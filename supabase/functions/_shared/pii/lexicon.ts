@@ -289,6 +289,18 @@ export const REF_LABELS = alt([
   "رقم الحجز", "رقم التأكيد", "رمز الحجز",
 ]);
 
+/** Labels that name one booking, in the other languages of REF_LABELS (Smart Inbox reconcile.ts, which links a later notice by
+ *  them). Never a customer's, a member's or a policy's number: those are the same on every booking a person makes. */
+export const BOOKING_REF_LABELS = alt([
+  "localizador", "c[óo]digo de (?:reserva|confirmaci[óo]n)", "n[úu]mero de (?:reserva|pedido|billete|confirmaci[óo]n)", "n[º°o]\\.? de (?:reserva|pedido)", "referencia",
+  "buchungs(?:nummer|code|referenz)", "reservierungsnummer", "bestellnummer", "auftragsnummer", "ticketnummer", "vorgangsnummer", "best[äa]tigungsnummer", "referenz",
+  "r[ée]f[ée]rence(?: de (?:la |votre )?r[ée]servation)?", "num[ée]ro de (?:r[ée]servation|dossier|commande|billet|confirmation)", "code de r[ée]servation", "n[º°o]\\.? de r[ée]servation",
+  "codice (?:di )?(?:prenotazione|pnr)", "numero (?:di prenotazione|d'ordine|biglietto|di conferma)", "riferimento",
+  "boekingsnummer", "reserveringsnummer", "bestelnummer", "ご?予約番号", "予約コード", "確認番号", "受付番号", "注文番号",
+  "n[úu]mero da reserva", "sipari[şs] (?:no|numaras[ıi])", "rezervasyon (?:no|kodu|numaras[ıi])", "κωδικ[όο]ς κρ[άα]τησης", "αρ\\.? κρ[άα]τησης",
+  "رقم الحجز", "رقم التأكيد", "رمز الحجز",
+]);
+
 /** Labels whose value a merchant issued (an order, item, parcel or tracking number): a long number after one is the
  *  merchant's, kept for the model ("Order # 204-7731850-6620913"); a short code with letters is still a reference. */
 export const MERCHANT_LABEL = "order|item|parcel|tracking|shipment|consignment|package|pedido|bestellung|bestellnummer|auftragsnummer|commande|ordine|bestelnummer|注文番号|sipari[şs]";

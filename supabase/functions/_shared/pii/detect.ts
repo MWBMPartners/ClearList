@@ -29,7 +29,8 @@ export type Span = { start: number; end: number; kind: PiiKind; value: string };
  *  alone, whatever its label says and in whatever language (`codes` below). Only the inbox's general reading sets it. */
 export type PiiContext = { knownNames?: readonly string[]; strict?: boolean; wide?: boolean; codes?: boolean };
 
-type Found = { start: number; end: number; kind: PiiKind | "keep"; priority: number };
+/** `label`: where the label that names a labelled value begins. */
+type Found = { start: number; end: number; kind: PiiKind | "keep"; priority: number; label?: number };
 
 // ---------------------------------------------------------------- regex helpers
 
@@ -277,8 +278,8 @@ function dni(number: string, letter: string): boolean { return DNI_LETTERS[Numbe
 // ---------------------------------------------------------------- the detectors
 
 type Ctx = { text: string; lines: Lines; mask: Uint8Array; out: Found[]; names: Found[]; context: PiiContext };
-const push = (c: Ctx, start: number, end: number, kind: Found["kind"], priority: number) => {
-  if (end > start) c.out.push({ start, end, kind, priority });
+const push = (c: Ctx, start: number, end: number, kind: Found["kind"], priority: number, label?: number) => {
+  if (end > start) c.out.push({ start, end, kind, priority, ...(label === undefined ? {} : { label }) });
 };
 const isProtected = (c: Ctx, start: number, end: number) => { for (let i = start; i < end; i++) if (c.mask[i]) return true; return false; };
 
@@ -370,7 +371,7 @@ function runs(c: Ctx, groups: Group[], sep: (between: string, prev: Group, next:
   return out;
 }
 
-const CARD_SEP = /^(?:[ \t]{1,3}|[ \t]{0,2}\r?\n[ \t]{0,2}|[ \t]?[-.][ \t]?)$/;
+const CARD_SEP = /^(?:[ \t]{1,3}|[ \t]{0,2}-?\r?\n[ \t]{0,2}|[ \t]?[-.][ \t]?)$/;
 const DOUBLED = [0, 2, 4, 6, 8, 1, 3, 5, 7, 9];
 function cards(c: Ctx, groups: Group[]) {
   for (const run of runs(c, groups, (s) => s.length <= 6 && CARD_SEP.test(s))) {
@@ -727,18 +728,18 @@ const SECRET_WORDS = new Set(["free", "available", "included", "provided", "belo
 function secrets(c: Ctx) {
   for (const m of matches(ACCESS, c.text)) {
     const [vs, ve] = m.indices!.groups!.v!;
-    push(c, vs, ve, "secret", 82);
+    push(c, vs, ve, "secret", 82, m.index);
   }
   for (const m of matches(SECRET, c.text)) {
     const [vs] = m.indices!.groups!.v!;
     const numeric = new RegExp(`^(?:${L.SECRET_NUMERIC})`, "i").test(m.groups!.lab.split(/[ \t]+/).pop() ?? "") || /^pin/i.test(m.groups!.lab);
     const digits = at(SECRET_DIGITS, c.text, vs);
-    if (digits && (numeric || digits[0].replace(/\D/g, "").length >= 6)) { push(c, vs, vs + digits[0].length, "secret", 83); continue; }
+    if (digits && (numeric || digits[0].replace(/\D/g, "").length >= 6)) { push(c, vs, vs + digits[0].length, "secret", 83, m.index); continue; }
     if (numeric) continue;
     const v = m.groups!.v.replace(/[.,;:)\]}]+$/u, "");
     if (v.length < 4 || SECRET_WORDS.has(v.toLowerCase())) continue;
     const secretLike = /\d/.test(v) || /[^\p{L}\p{N}]/u.test(v) || /\p{Ll}\p{Lu}/u.test(v) || (/^\p{Lu}{6,}$/u.test(v));
-    if (secretLike) push(c, vs, vs + v.length, "secret", 83);
+    if (secretLike) push(c, vs, vs + v.length, "secret", 83, m.index);
   }
 }
 
@@ -760,7 +761,8 @@ const ID_VALUE = sticky(`[A-Za-z0-9]{1,16}(?:[ -][A-Za-z0-9]{1,8}){0,4}`);
 const MARKUP = sticky(`(?:[ \\t]{0,3}<[^<>\\n]{0,80}>){1,6}[ \\t]{0,3}`);
 const DOB_LABEL = labelRe(L.DOB_LABELS);
 const MONTH = ci(L.MONTHS);
-const DOB_VALUE = sticky(`(?:\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}|\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}|\\d{1,2}(?:st|nd|rd|th|º|er)?\\.?[ \\t]{1,2}(?:${ci("of")}[ \\t]{1,2})?(?:${ci("de")}[ \\t]{1,2})?(?:${MONTH})\\.?,?[ \\t]{1,2}(?:${ci("de")}[ \\t]{1,2})?\\d{4}|(?:${MONTH})\\.?[ \\t]{1,2}\\d{1,2}(?:st|nd|rd|th)?,?[ \\t]{1,2}\\d{4})(?![\\p{L}\\p{N}])`);
+// A reader of a picture often leaves a space at a mark ("14/ 03 /1988"); the label says it is a birth date.
+const DOB_VALUE = sticky(`(?:\\d{1,2}[ ]?[./-][ ]?\\d{1,2}[ ]?[./-][ ]?\\d{2,4}|\\d{4}[ ]?[./-][ ]?\\d{1,2}[ ]?[./-][ ]?\\d{1,2}|\\d{1,2}(?:st|nd|rd|th|º|er)?\\.?[ \\t]{1,2}(?:${ci("of")}[ \\t]{1,2})?(?:${ci("de")}[ \\t]{1,2})?(?:${MONTH})\\.?,?[ \\t]{1,2}(?:${ci("de")}[ \\t]{1,2})?\\d{4}|(?:${MONTH})\\.?[ \\t]{1,2}\\d{1,2}(?:st|nd|rd|th)?,?[ \\t]{1,2}\\d{4})(?![\\p{L}\\p{N}])`);
 const PLATE_LABEL = labelRe(L.PLATE_LABELS);
 const PLATE_VALUE = sticky(`[A-Za-z0-9]{1,8}(?:[ -][A-Za-z0-9]{1,4}){0,2}(?![\\p{L}\\p{N}])`);
 const SORT_LABEL = labelRe(L.SORT_CODE_LABELS);
@@ -784,7 +786,7 @@ function labelled(c: Ctx, label: RegExp, value: RegExp, kind: Found["kind"], acc
     if (colon || /[ \t]$/.test(m[0])) {
       const v = at(value, c.text, end);
       const n = v ? accept(v[0], colon, m[0]) : 0;
-      if (n > 0) { push(c, end, end + n, kind, priority); continue; }
+      if (n > 0) { push(c, end, end + n, kind, priority, m.index); continue; }
     }
     // The value in brackets after the label word (the separator took the bracket as a qualifier).
     const labEnd = m.indices?.groups?.lab?.[1];
@@ -794,7 +796,7 @@ function labelled(c: Ctx, label: RegExp, value: RegExp, kind: Found["kind"], acc
         const vs = labEnd + open[0].length;
         const v = at(value, c.text, vs);
         const n = v ? accept(v[0], true, m[0]) : 0;
-        if (n > 0 && at(BRACKET_CLOSE, c.text, vs + n)) { push(c, vs, vs + n, kind, priority); continue; }
+        if (n > 0 && at(BRACKET_CLOSE, c.text, vs + n)) { push(c, vs, vs + n, kind, priority, m.index); continue; }
       }
     }
     // A label alone at the end of its line (OCR splits "Booking reference" from the value printed under it): the next
@@ -812,7 +814,7 @@ function labelled(c: Ctx, label: RegExp, value: RegExp, kind: Found["kind"], acc
     // A word before a number on that line is another field ("Points 14"), unless it is a short capital prefix ("PA 123456").
     const head = v![0].slice(0, n).split(" ")[0];
     if (head.length < n && !/\d/.test(head) && !/^[A-Z]{1,3}$/.test(head)) continue;
-    push(c, start, start + n, kind, priority);
+    push(c, start, start + n, kind, priority, m.index);
   }
 }
 
@@ -1942,6 +1944,141 @@ function strictMode(c: Ctx) {
   }
 }
 
+// ---------------------------------------------------------------- values a line break splits
+
+// A narrow screen, a chat bubble or a small receipt breaks a long line anywhere, so half a value ends one line and the
+// other half starts the next. The detectors above read a value on one line. Here every one that reads a number or a code
+// reads the text again with its lines put back together, and only what crosses a join is taken:
+//   glued: a line that ends in a hyphen, a slash or an underscore goes on with the next one ("30-" / "94-57"). A mark
+//     like that never ends a value, so whatever the joined line shows is believed as it would be on one line.
+//   spaced, tight: any other break, read as a space (between two groups) and as nothing (in the middle of one). Numbers
+//     also simply stand under each other, so this needs a reason: a label or check digits that ask for more than the
+//     first line gives, or a first line that ran to the edge.
+// An empty line is never crossed.
+
+const GLUED = /(?<=[\p{L}\p{N}][-/_])[ \t]{0,3}\r?\n[ \t]{0,3}(?=[\p{L}\p{N}])|(?<=\d)[ \t]{0,3}\r?\n[ \t]{0,3}(?=[-/]\d)/gu;
+const BROKEN = /(?<=[\p{L}\p{N}:.#])[ \t]{0,3}\r?\n[ \t]{0,3}(?=[\p{L}\p{N}])/gu;
+
+/** [text] with each break [at] matches replaced by [by]; `from[i]` is where its unit i was, `joins` where each join is. */
+function joined(text: string, breaks: RegExp, by: "" | " "): { text: string; from: Int32Array; joins: number[] } | null {
+  const found = [...matches(breaks, text)];
+  if (found.length === 0) return null;
+  const from = new Int32Array(text.length + 1), joins: number[] = [];
+  let out = "", at = 0, n = 0;
+  const copy = (end: number) => { out += text.slice(at, end); for (; at < end; at++) from[n++] = at; };
+  for (const m of found) {
+    copy(m.index);
+    joins.push(n);
+    if (by) { out += by; from[n++] = m.index; }
+    at = m.index + m[0].length;
+  }
+  copy(text.length);
+  return { text: out, from, joins };
+}
+
+/** The first of [joins] (in order) from [start] on, if it is before [end]; else -1. */
+function joinIn(joins: number[], start: number, end: number): number {
+  let lo = 0, hi = joins.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (joins[mid] < start) lo = mid + 1; else hi = mid; }
+  return lo < joins.length && joins[lo] < end ? joins[lo] : -1;
+}
+
+/** Whether line [n] ran to the edge: no line near it, bar the one it would go on to, is longer. */
+function fullLine(c: Ctx, n: number): boolean {
+  const width = c.lines.line(n).trimEnd().length;
+  let others = 0;
+  for (let k = Math.max(0, n - 3); k <= Math.min(c.lines.count - 1, n + 4); k++) {
+    if (k === n || k === n + 1) continue;
+    const w = c.lines.line(k).trim().length;
+    if (w > width) return false;
+    if (w > 0) others++;
+  }
+  return others > 0;
+}
+
+/** The rest of a value alone on its line, and no column of numbers under it. */
+const REST = /^[A-Z0-9][A-Z0-9 -]{1,11}$/;
+function restAlone(c: Ctx, n: number, rest: string): boolean {
+  const lone = (k: number) => k < c.lines.count && REST.test(c.lines.line(k).trim()) && /\d/.test(c.lines.line(k));
+  return c.lines.line(n).trim() === rest.trim() && lone(n) && !YEAR.test(rest.trim()) && !lone(n + 1);
+}
+
+/** Runs the detectors [run] names over [view] and takes what crosses a join, as far as [takes] says (0: not at all). */
+function readJoined(c: Ctx, view: { text: string; from: Int32Array; joins: number[] }, run: (v: Ctx) => void, takes: (f: Found, join: number, v: Ctx) => number) {
+  const v: Ctx = { text: view.text, lines: new Lines(view.text), mask: protectedMask(view.text, c.context.wide), out: [], names: [], context: c.context };
+  run(v);
+  for (const f of v.out) {
+    const join = joinIn(view.joins, f.label ?? f.start, f.end);
+    const end = join < 0 ? 0 : takes(f, join, v);
+    // Known by its whole shape, it beats the half a label found on the first line.
+    const priority = f.kind === "id" && f.label === undefined ? Math.max(f.priority, 81) : f.priority;
+    if (end > f.start) push(c, view.from[f.start], view.from[end - 1] + 1, f.kind, priority);
+  }
+}
+
+function gluedLines(c: Ctx) {
+  const glued = joined(c.text, GLUED, "");
+  if (!glued) return;
+  readJoined(c, glued, (v) => {
+    for (const m of matches(UUID, v.text)) push(v, m.index, m.index + m[0].length, "id", 100);
+    const groups = groupsOf(v);
+    ibans(v); cards(v, groups); phones(v, groups); nationalIds(v); wallets(v); secrets(v); refs(v); ids(v, c.context.codes === true); dobs(v); banks(v); plates(v); numbers(v, groups);
+    if (c.context.codes) codes(v);
+  }, (f) => joinIn(glued.joins, f.start, f.end) < 0 ? 0 : f.end);
+}
+
+function brokenLines(c: Ctx, by: "" | " ") {
+  const view = joined(c.text, BROKEN, by);
+  if (!view) return;
+  // What the first line gives by itself, by where it ends: a value that is whole there doesn't go on.
+  const ends = new Map(c.out.filter((f) => f.priority >= 75).map((f) => [f.end, f.end - f.start]));
+  const run = (v: Ctx) => {
+    nationalIds(v);
+    if (!by) { for (const m of matches(UUID, v.text)) push(v, m.index, m.index + m[0].length, "id", 100); wallets(v); vins(v); return; }
+    const groups = groupsOf(v);
+    ibans(v); phones(v, groups); secrets(v); refs(v); ids(v, c.context.codes === true); dobs(v); banks(v); plates(v); numbers(v, groups);
+    if (c.context.codes) codes(v);
+  };
+  readJoined(c, view, run, (f, join, v) => {
+    const value = v.text.slice(f.start, f.end), inside = joinIn(view.joins, f.start, f.end);
+    const splitLabel = join < f.start - 1;
+    if (inside < 0) {
+      // The label is what is split, or the value begins the line under its label. A bank's number and a birth date have a
+      // shape of their own; any other label's words also end sentences, so there the label is split or ends in a colon.
+      if (f.kind === "dob" || (f.kind === "bank" && (/^\d{2}-\d{2}-\d{2}$/.test(value) || !isProtected(v, f.start, f.end)))) return f.end;
+      if (isProtected(v, f.start, f.end) || YEAR.test(value) || !(splitLabel || /[:=#]/.test(v.text[join - 1]))) return 0;
+      return f.kind === "ref" && !/^(?=.*[A-Z])(?=.*\d)[A-Z0-9/_-]{5,}$|\d{6}/.test(value) ? 0 : f.end;
+    }
+    // An IBAN of a country this file knows: its length is settled, so its check digits aren't tried on every length.
+    if (f.kind === "iban") return Object.hasOwn(IBAN_LENGTHS, value.slice(0, 2).toUpperCase()) ? f.end : 0;
+    if (f.kind === "dob") return f.end;
+    const n = c.lines.of(view.from[inside - (by ? 0 : 1)]), second = inside + by.length;
+    const edge = () => fullLine(c, n);
+    const alone = () => edge() && restAlone(c, n + 1, v.text.slice(second, f.end));
+    // Known by its shape or its check digits alone: digits by themselves pass one time in ten by chance.
+    // A year ends a line as often as a number does, and a code that begins with its letters is a code of its own.
+    if (f.label === undefined && (YEAR.test(/\d*$/.exec(v.text.slice(f.start, inside))![0]) || (f.kind === "number" && /^\p{L}/u.test(v.text.slice(second, second + 1))))) return 0;
+    if (f.label === undefined) return f.kind !== "phone" && f.kind !== "number" && f.kind !== "keep" && /[A-Za-z]/.test(value) || alone() ? f.end : 0;
+    // The value takes the groups its second line begins with until it is seven long: what follows may be a number of its own.
+    const word = /^[A-Za-z0-9-]+/.exec(v.text.slice(second, f.end))?.[0] ?? "";
+    let end = word ? second + word.length : f.end;
+    while (end < f.end && v.text.slice(f.start, end).replace(/[^A-Za-z0-9]/g, "").length < 7) {
+      const next = /^[^A-Za-z0-9]+[A-Za-z0-9-]+/.exec(v.text.slice(end, f.end));
+      if (!next) break;
+      end += next[0].length;
+    }
+    if (alone()) return f.end;
+    if (isProtected(v, second, end) || YEAR.test(word)) return 0;
+    // Half a reference has a digit or is all capitals; a plain word at a line's end is only the sentence's last word.
+    if (f.kind === "ref" && !/\d|^[A-Z]{2,}[-/]?$/.test(v.text.slice(f.start, inside))) return 0;
+    const whole = ends.get(view.from[inside]);
+    // Whole on its first line for all its label asks, but short, and the line ran to the edge with more of it below.
+    if (whole !== undefined || f.kind === "ref" || f.kind === "secret") return (whole ?? 0) < 8 && edge() && /\d{2}/.test(word) ? end : 0;
+    if (f.kind === "keep") return 0;
+    return end;
+  });
+}
+
 // ---------------------------------------------------------------- putting it together
 
 /** The personal values in [text], as non-overlapping spans in order. [timings], when given, gets each stage's time in
@@ -1986,7 +2123,7 @@ export function detect(original: string, context: PiiContext = {}, timings?: Rec
     ["wallets", () => wallets(c)], ["handles", () => handles(c)], ["access", () => secrets(c)],
     ["refs", () => refs(c)], ["documents", () => ids(c, context.codes === true)], ["dobs", () => dobs(c)], ["banks", () => banks(c)],
     ["plates", () => plates(c)], ["ips", () => ips(c)], ["health", () => health(c)], ["names", () => names(c)],
-    ["addresses", () => addresses(c)], ["numbers", () => { numbers(c, groups); if (context.codes) codes(c); }], ["repeats", () => repeats(c)],
+    ["addresses", () => addresses(c)], ["numbers", () => { numbers(c, groups); if (context.codes) codes(c); }], ["spaced lines", () => brokenLines(c, " ")], ["tight lines", () => brokenLines(c, "")], ["glued lines", () => gluedLines(c)], ["repeats", () => repeats(c)],
     ["strict", () => { if (context.strict === true) strictMode(c); }],
   ];
   if (timings) timings.setup = clock() - t0;

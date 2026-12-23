@@ -11,7 +11,7 @@ import { looksLikeIcs } from "../ics.ts";
 import { printedDate } from "./adapters/booking.ts";
 import { isDict, jsonLdNodes } from "./adapters/jsonld.ts";
 import { bookingSubtype, type ItemSubtype, itemTypeOf } from "./item-type.ts";
-import { suspectLine } from "./prompts.ts";
+import { suspectLine, unwrappedLines } from "./prompts.ts";
 import { type KnownProvider, knownProvider } from "./providers.ts";
 import { classifyBooking, type ShapeResult } from "./shape.ts";
 
@@ -34,6 +34,8 @@ export type ItemDetails = {
 // ---------------------------------------------------------------- dates a source states
 
 const lines = (text: string | null) => (text ?? "").slice(0, 40_000).split(/\r\n|\r|\n|\f/u).filter((l) => l.length <= 400 && !suspectLine(l));
+/** The same, with a sentence that runs over several lines in one. */
+const sentences = (text: string | null) => unwrappedLines((text ?? "").slice(0, 40_000)).filter((l) => l.length <= 400);
 
 // "Free cancellation until 18:00 on 5 March 2027", "Cancel for free by 5 March 2027, 6pm". "Before 5 March" is left out: it
 // doesn't say whether the 4th or midnight is meant.
@@ -55,7 +57,7 @@ function clockIn(text: string): string | null {
 /** The last moment to cancel, as BookingChange's CancelBy reads it, only when the source states one day. No zone is ever
  *  printed next to it in practice, so it is the booking's own, else the capture's, which `assumed` says. */
 export function statedCancelBy(input: Pick<ExtractionInput, "text" | "timeZone">, zone: string | null): { text: string; assumed: boolean } | null {
-  const said = new Set(lines(input.text).flatMap((l) => {
+  const said = new Set(sentences(input.text).flatMap((l) => {
     const rest = NOT_FREE.test(l) ? null : CANCEL_BY.exec(l)?.[1];
     const day = rest && printedDate(rest);
     return day ? [[day, clockIn(rest)].filter(Boolean).join(" ")] : [];

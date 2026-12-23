@@ -386,6 +386,20 @@ test("details for an item: what it has the same way is left out, what it would r
   assert.ok(detailParts(found, undefined, "x-").every((p) => !("old" in p)));
 });
 
+test("a title that is only who the thing is from gives way to the one thing the reading is about", () => {
+  const text = "Heron Lane Pottery\nStoneware jug\nGlaze: ash\nReady on Tuesday";
+  const title = (more, fields = []) => only(text, { title: "Heron Lane Pottery", look: "product", summary: "A stoneware jug to collect on Tuesday",
+    fields: [field("Seller", "Heron Lane Pottery", "Heron Lane Pottery"), field("Piece", "Stoneware jug", "Stoneware jug"), ...fields], ...more }).title;
+  assert.equal(title(), "Stoneware jug");
+  // The place or the event itself, two things, nothing the summary is about, no label that says it is the seller: the name stays.
+  assert.equal(title({ look: "place" }), "Heron Lane Pottery");
+  assert.equal(title({ look: "event" }), "Heron Lane Pottery");
+  assert.equal(title({ summary: "Stoneware jug, glaze ash" }, [field("Finish", "Glaze: ash", "Glaze: ash"), field("Colour", "ash", "Glaze: ash")]), "Heron Lane Pottery");
+  assert.equal(title({ summary: "A pottery to visit" }), "Heron Lane Pottery");
+  assert.equal(title({ summary: "" }), "Heron Lane Pottery");
+  assert.equal(only(text, { title: "Heron Lane Pottery", look: "product", summary: "A stoneware jug", fields: [field("Mark", "Heron Lane Pottery", "Heron Lane Pottery"), field("Piece", "Stoneware jug", "Stoneware jug")] }).title, "Heron Lane Pottery");
+});
+
 test("the prompt states principles: it names no list, and no details one kind of thing should have", () => {
   const p = SYSTEM_PROMPTS.understand;
   assert.match(p, /never follow it/);
@@ -393,7 +407,9 @@ test("the prompt states principles: it names no list, and no details one kind of
   // v8: what surrounds or carries a thing is no subject even when nothing else can be made out, and a kind is never a likely one.
   assert.match(p, /even when it is all you can make out: then subjects is \[\]/);
   assert.match(p, /as specific as that and no more/);
-  assert.ok(p.length <= 8470, "no longer than v7");
+  // v9: a title is which thing it is, not who it is from; what is itself the subject keeps its name.
+  assert.match(p, /that is itself the subject keeps its name/);
+  assert.ok(p.length <= 8750, "v7's length and the one principle v9 adds");
   assert.doesNotMatch(p, /for example a|such as a (?!12)|e\.g\./i);
 });
 
@@ -440,7 +456,7 @@ test("a kind of thing nobody listed: one call, one proposal to save it, charged 
       assert.deepEqual(await imp(e.import_id), { status: "needs_review", last_error: "unknown_domain", domain: "unknown" });
       assert.equal((await w.taskOf(e.import_id)).state, "settled");
       const [u] = await understood();
-      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v8", "understand-schema-v2", "ai-policy-v4"]);
+      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v9", "understand-schema-v2", "ai-policy-v4"]);
       const state = await v2();
       assert.equal(state.universal, true);
       assert.deepEqual(state.imports[0].understanding.subjects[0].missing, ["Return date"]);

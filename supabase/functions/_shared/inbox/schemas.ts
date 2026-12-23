@@ -22,7 +22,7 @@ import {
 } from "./adapter.ts";
 import { PLACE_CATEGORIES, type PlaceCategory } from "./contract.ts";
 import { DATE_ROLES, LOOKS } from "./facts.ts";
-import { type GuidedTask, norm, type PromptTask, suspectLine } from "./prompts.ts";
+import { type GuidedTask, norm, type PromptTask, suspectLine, unwrappedLines } from "./prompts.ts";
 
 /** v3 (S2-09): receipts read adjustments and a kind, places a category, and the shopping-list and invoice schemas. */
 export const SCHEMA_VERSION = "inbox-schemas-v3";
@@ -825,10 +825,21 @@ export const CHANGE_CUES: Readonly<Record<ChangeKind, RegExp>> = {
   ].join("|"), "u"),
 };
 
-/** The change kinds `text` prints a cue for, strongest first (a cancellation, then a refund, then an amendment). Lines
- *  that read as instructions to a model are skipped: an injected line can't make a notice. */
+/** A condition: "if your event is" / "cancelled" is what may happen, and only the two lines together say so. */
+const CONDITION = /\b(?:if|unless|should|when|whenever|once|until|may|might|can|could|in case)\b/u;
+
+/** The lines of `text` a cue is looked for in: each as printed, then the sentences that run over several (prompts.ts
+ *  `unwrappedLines`), but for conditions. Lines that read as instructions to a model are skipped: an injected line can't
+ *  make a notice. */
+export function noticeLines(text: string | null): string[] {
+  const lines = (text ?? "").split(/\r\n|\r|\n|\f/u).map((l) => l.trim()).filter((l) => l && !suspectLine(l));
+  const printed = new Set(lines);
+  return [...lines, ...unwrappedLines(text).filter((l) => !printed.has(l) && !CONDITION.test(norm(l)))];
+}
+
+/** The change kinds `text` prints a cue for, strongest first (a cancellation, then a refund, then an amendment). */
 export function changeCues(text: string | null): ChangeKind[] {
-  const lines = (text ?? "").split(/\r\n|\r|\n|\f/u).filter((l) => !suspectLine(l)).map(norm);
+  const lines = noticeLines(text).map(norm);
   return (["cancellation", "refund", "amendment"] as const).filter((k) => lines.some((l) => CHANGE_CUES[k].test(l)));
 }
 

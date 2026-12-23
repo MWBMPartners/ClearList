@@ -21,9 +21,10 @@ import {
   type TripCancelPlansPayload, type TripPlanDraft, type TripUpdatePlansPayload, validateActionPayload,
 } from "./contract.ts";
 import { placeWords } from "./match.ts";
+import { BOOKING_REF_LABELS } from "../pii/lexicon.ts";
 import { localDay, norm, prepareSource, suspectLine } from "./prompts.ts";
 import type { RouteResult } from "./router.ts";
-import { type ChangeDraft, changeCues, type ChangeKind, dateInQuote, validateChange, type ValidationContext } from "./schemas.ts";
+import { type ChangeDraft, changeCues, type ChangeKind, dateInQuote, noticeLines, validateChange, type ValidationContext } from "./schemas.ts";
 import { looksLikeIcs, readIcs } from "../ics.ts";
 import { proposeBookings } from "./adapters/booking.ts";
 import { proposeReceipt } from "./adapters/receipt.ts";
@@ -70,25 +71,49 @@ const MIN_REFERENCE = 5;
 const LABELLED_REF = /\b(?:booking|reservation|confirmation|ticket|pnr|order|receipt|transaction|invoice)(?:\s+(?:reference|ref\.?|number|no\.?|code|id))?\s*(?:[:#]|\bno\.)\s*(?:#\s*)?([A-Za-z0-9][A-Za-z0-9-]{3,24})(?![A-Za-z0-9-])/giu;
 // "Refund for order RH-55120", "booking ZK4M9P has been changed": unlabelled, so a digit is required.
 const NAMED_REF = /\b(?:[Oo]rder|[Bb]ooking|[Rr]eservation|[Tt]icket)\s+(?:no\.?\s*|number\s*|#\s*)?([A-Z0-9][A-Z0-9-]{3,24})(?![A-Za-z0-9-])/gu;
+// The other ways a booking's own reference is printed: "Ref QV771803", "Your reference is QV-771803", "Booking ref QV 771803",
+// "Buchungsnummer QV771803". The label says less than those above, so a digit is required; a number that is the person's and not a
+// booking's ("Customer ref", "Membership reference"), or what a payment is to say, is left out.
+const NOT_A_BOOKING = "customer|client|member|membership|loyalty|account|policy|payment|supplier|tax|employee|staff|patient|student|case|claim";
+const OWN_REF = new RegExp(`(?<![\\p{L}\\p{N}])(?<!(?:${NOT_A_BOOKING})[ \\t]{1,3})(?:(?:(?:booking|reservation|confirmation|ticket|order)\\s{1,3})?(?:reference|ref\\.?)(?:\\s{1,3}(?:number|no\\.?|code))?`
+  + `|(?:booking|reservation|confirmation|ticket|order)\\s{1,3}(?:number|code|no\\.?|id)|${BOOKING_REF_LABELS})`
+  + `(?:\\s{0,3}[:：#=–-]{1,2}|\\s{1,3}(?:is|ist|es|est|è|é)(?![\\p{L}]))?\\s{0,3}(?<![\\p{L}\\p{N}])([A-Za-z]{2,3} \\d{4,10}|[A-Za-z0-9][A-Za-z0-9-]{3,24})(?![\\p{L}\\p{N}-])`, "giu");
+/** A date is no reference, whatever is printed before it. */
+const DATE_SHAPE = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}-\d{1,2}-(?:\d{4}|\d{2}))$/;
 // "Flight BB 108", "Train service 1A24": a leg's number, labelled.
 const LEG_NUMBER = /\b(?:[Ff]light|[Tt]rain(?: service)?|[Ss]ervice)\s+([A-Z0-9]{2}\s?\d{1,4}[A-Z]?|\d[A-Z]\d{2})(?![A-Za-z0-9])/gu;
 
+/** The lines references are read on: a label alone on its line goes with the value alone under it, and a value broken after
+ *  its hyphen with its other half. */
+function referenceLines(text: string | null): string[] {
+  const lines = (text ?? "").split(/\r\n|\r|\n|\f/u).map((l) => l.trim()).filter((l) => !suspectLine(l));
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const next = lines[i + 1] ?? "";
+    if (/[A-Z0-9]-$/.test(lines[i]) && /^[A-Z0-9]/.test(next)) { out.push(lines[i] + next); i++; }
+    else if (/^[A-Z0-9][A-Z0-9-]{4,24}$/.test(next) && /\p{L}/u.test(lines[i]) && lines[i].length <= 40 && !/\d/.test(lines[i])) out.push(`${lines[i]} ${next}`);
+    else out.push(lines[i]);
+  }
+  return out;
+}
+
 /** The references `text` prints after a label, as printed, at most 10: upper-case, at least 5 letters and digits, and a
- *  digit unless it is 6 or more letters (a PNR). Lines that read as instructions to a model are skipped. */
-function scanReferences(text: string | null): string[] {
+ *  digit unless it is 6 or more letters (a PNR). Lines that read as instructions to a model are skipped. `named`: only
+ *  what is labelled as a booking's or an order's in so many words. */
+function scanReferences(text: string | null, named = false): string[] {
   const out: string[] = [], seen: string[] = [];
   const take = (raw: string, needDigit: boolean) => {
-    if (!/^[A-Z0-9-]+$/.test(raw)) return;
+    if (!/^[A-Z0-9-]+(?: \d+)?$/.test(raw) || DATE_SHAPE.test(raw)) return;
     const ref = normalizeReference(raw);
     const digit = /\d/.test(ref);
     if (ref.length < MIN_REFERENCE || (needDigit && !digit) || (!digit && ref.length < 6) || seen.includes(ref)) return;
     seen.push(ref);
     out.push(raw);
   };
-  for (const line of (text ?? "").split(/\r\n|\r|\n|\f/u)) {
-    if (suspectLine(line)) continue;
+  for (const line of named ? (text ?? "").split(/\r\n|\r|\n|\f/u).filter((l) => !suspectLine(l)) : referenceLines(text)) {
     for (const m of line.matchAll(LABELLED_REF)) take(m[1], false);
     for (const m of line.matchAll(NAMED_REF)) take(m[1], true);
+    if (!named) for (const m of line.matchAll(OWN_REF)) take(m[1], true);
     if (out.length >= 10) break;
   }
   return out.slice(0, 10);
@@ -323,7 +348,7 @@ export function readChange(input: ExtractionInput): DeterministicResult | null {
   const cues = changeCues(text);
   const kind: ChangeKind | undefined = cues.includes("cancellation") ? "cancellation" : cues.includes("refund") ? "refund" : undefined;
   if (!kind) return null;
-  const lines = text.split(/\r\n|\r|\n|\f/u).map((l) => l.trim()).filter((l) => l && !suspectLine(l));
+  const lines = noticeLines(text);
   const cueLine = (k: ChangeKind) => lines.find((l) => l.length <= 300 && CUE_TEST[k](l));
   const statement = cueLine(kind);
   const references = scanReferences(text);
@@ -333,7 +358,9 @@ export function readChange(input: ExtractionInput): DeterministicResult | null {
     ? uniq(lines.filter((l) => l.length <= 300 && CUE_TEST.cancellation(l)).flatMap((l) => [...l.matchAll(LEG_NUMBER)].map((m) => m[1]))).slice(0, 20) : [];
   let refund = { amount: null as number | null, currency: "", quote: "", date: { value: "", quote: "" } };
   const refundLines = lines.filter((l) => l.length <= 300 && CUE_TEST.refund(l));
-  const amounts = refundLines.map((l) => ({ l, r: refundIn(l, input.locale) })).filter((x) => x.r !== null);
+  // A line and the sentence it is part of are one: the sentence counts only when no line has the amount by itself.
+  const readable = refundLines.map((l) => ({ l, r: refundIn(l, input.locale) })).filter((x) => x.r !== null);
+  const amounts = readable.filter((x) => !readable.some((y) => y !== x && x.l.includes(y.l)));
   if (amounts.length === 1) refund = { amount: amounts[0].r!.amount, currency: amounts[0].r!.currency, quote: amounts[0].l, date: { value: "", quote: "" } };
   else if (kind === "refund") return null; // a refund whose amount the rules can't read is the model's (or a person's)
   return {
@@ -443,6 +470,8 @@ async function preflight(input: ReconcileInput, deps: ReconcileDeps): Promise<Re
   if (cues.includes("cancellation") || cues.includes("refund")) {
     const det = readChange(input.input);
     const read = det ? validateChange(det.raw, noticeContext(input.input)) : null;
+    // Known by a looser label and by nobody: the item is read like any other, and flagged after it.
+    if (read?.draft && known.length === 0 && scanReferences(text, true).length === 0) return extract(["no_entity"]);
     if (read?.draft) return changeDecision("preflight", input, deps, read.draft, found, k);
     // The rules saw a cue but couldn't read the notice: a model reading is worth it only for something known.
     if (known.length === 1) return decision("preflight", "continue", { next: "read_change", entity: entityRef(known[0]), reasons: ["related"] });
@@ -597,7 +626,7 @@ async function afterExtraction(input: ReconcileInput, deps: ReconcileDeps, route
     // Nothing extracted. A notice the earlier stage couldn't link still goes to a person, flagged.
     if (cues.includes("cancellation")) return decision("extracted", "uncertain", { status: "needs_review", reasons: ["cancellation_unlinked"] });
     if (cues.includes("refund")) return decision("extracted", "uncertain", { status: "needs_review", reasons: ["refund_unlinked"] });
-    return decision("extracted", "new", { reasons: ["not_reconcilable"] });
+    return (cues.includes("amendment") ? await changedOnly(input, deps, route) : null) ?? decision("extracted", "new", { reasons: ["not_reconcilable"] });
   }
   if (route.domain === "booking" && "bookings" in draft) return booking(input, deps, route, draft, cues);
   if (route.domain === "receipt" && "merchant" in draft) return receipt(input, deps, route, draft, cues);
@@ -674,6 +703,69 @@ function applyToLeg(leg: BookingLeg, changes: FieldChange<PlanField, string>[]):
 
 const gatesOpen = (g: ReconcileGates | undefined) => !!g && g.autoFile && g.autoFileFlag && g.thresholdMet;
 
+/** The one start the general reading found printed, as a booking reader would have given it; null when it found none or several. */
+function printedStart(route: RouteResult): { date: string; time: string | null } | null {
+  const starts = (route.understanding?.subjects ?? []).flatMap((s) => s.facts.dates ?? []).filter((d) => d.role === "starts");
+  const [d] = starts;
+  const m = starts.length === 1 && d.basis === "printed" && !d.ask && !d.or ? /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?$/.exec(d.start) : null;
+  return m && { date: m[1], time: m[2] ?? null };
+}
+
+/**
+ * A notice that a booking was changed, in which the booking reader found no booking: it says what changed and leaves out what
+ * the booking is. The reference says which one. The new start is suggested when one is printed and the booking has one leg;
+ * otherwise the notice is only shown with the booking it is about. Null when its reference is nobody's.
+ */
+async function changedOnly(input: ReconcileInput, deps: ReconcileDeps, route: RouteResult): Promise<ReconcileDecision | null> {
+  const text = input.input.text ?? "";
+  const k = await keysFor(input.owner, text, printedReferences(text));
+  const known = byRef(await deps.lookup(k.keys));
+  if (known.length === 0) return null;
+  const review = (outcome: ReconcileOutcome, over: Partial<ReconcileDecision>) => decision("extracted", outcome, { status: "needs_review", ...over });
+  if (known.length > 1) return review("uncertain", { reasons: ["several_entities"] });
+  const e = known[0];
+  const flag = (why: ReconcileReason[]) => review("uncertain", { entity: entityRef(e), reasons: why, record: uncertainLink(input, e, k.keys, why) });
+  if (e.kind !== "booking" || e.snapshot?.kind !== "booking") return flag(["kind_conflict"]);
+  if (e.state === "cancelled") return flag(["entity_cancelled"]);
+  if (originGone(e)) return flag(["origin_dismissed"]);
+  const snap = e.snapshot, live = snap.legs.filter((l) => !l.cancelled), [leg] = live;
+  if (live.length !== 1) return flag(["which_legs"]);
+  const start = printedStart(route);
+  if (!start) return flag(["nothing_to_apply"]);
+  if (!e.origin_action || !ownsPlan(e, leg.plan)) return flag(["no_target"]);
+  // The plan is made as any booking's is, so its time zone is settled the same way.
+  const made = proposeBookings({ bookings: [{ kind: leg.kind as BookingDraft["bookings"][number]["kind"], title: leg.title, reference: null, number: null,
+    start: { date: start.date, time: start.time, place: null, time_zone: null }, end: null, price: null }] }, input.input);
+  const plan = made?.kind === "trip.add_plans" ? made.payload.plans[0] : undefined;
+  const d = plan && diffLeg(leg, plan, null);
+  // An end that would come before the new start was moved too, and the notice doesn't say where to.
+  const end = leg.ends_at ?? leg.end_date;
+  if (!d || d.changes.length === 0 || (end && end.slice(0, 10) < start.date) || (leg.ends_at && plan.starts_at && Date.parse(leg.ends_at) <= Date.parse(plan.starts_at))) return flag(["nothing_to_apply"]);
+  const action = checked("trip.update_plans", { new_ids: {}, target: { action: e.origin_action }, plans: [{ id: leg.plan, changes: d.changes }] });
+  if (!action) return flag(["no_target"]);
+  const words = new Set(placeWords(text));
+  const reasons: ReconcileReason[] = [];
+  if (![...snap.provider, ...placeWords(leg.title, leg.place)].some((w) => words.has(w)) && !(leg.number && mentionsNumber(text, leg.number))) reasons.push("uncorroborated");
+  if (d.dateMoved) reasons.push("date_moved");
+  if (e.origin_state !== "applied") reasons.push("origin_not_applied");
+  const why: ReconcileReason[] = [...reasons, "review_only"], uncertain = reasons.includes("uncorroborated");
+  const changed = uniq(d.changes.map((c) => c.field));
+  return review(uncertain ? "uncertain" : "update", {
+    entity: entityRef(e), action, uncertain, reasons: why, changed,
+    record: uncertain ? uncertainLink(input, e, k.keys, why) : {
+      relation: "amends", entity: e.id, base_version: e.version, extraction_version: input.extractionVersion ?? null, action: null, refs: k.keys,
+      snapshot: { ...snap, legs: snap.legs.map((l) => l === leg ? applyToLeg(l, d.changes) : l) }, changed, reasons: why,
+    },
+  });
+}
+
+/** Whether a booking known by a place's name alone ("The Old Mill", at The Old Mill): its title doesn't say what it is, so another
+ *  title is no other booking. */
+const namedByPlace = (legs: BookingLeg[]) => legs.some((l) => {
+  const title = placeWords(l.title), place = placeWords(l.place);
+  return title.length > 0 && title.every((w) => place.includes(w));
+});
+
 async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteResult, draft: BookingDraft, cues: ChangeKind[]): Promise<ReconcileDecision> {
   const evidence = route.extraction?.evidence ?? {};
   const items = draft.bookings.slice(0, 20);
@@ -734,10 +826,14 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
   if (![...kindsNew].some((x) => kindsOld.has(x))) return flag(["kind_conflict"]);
   const { pairs, byNumber, newOnly, oldOnly } = pairLegs(snap.legs, items.map((b, i) => ({ kind: b.kind, number: numbers[i] })));
   const providerShared = provider.some((w) => snap.provider.includes(w));
-  if (provider.length > 0 && snap.provider.length > 0 && !providerShared && byNumber === 0) return flag(["provider_conflict"]);
+  // A title is what a reading made of the page, not who the booking is with. Two titles under one reference may still be two things
+  // booked together, so they are one only when the notice says it changes a booking and names this one, or this one has only the name of its place.
+  const retitled = provider.length > 0 && snap.provider.length > 0 && !providerShared && byNumber === 0;
+  const named = retitled && placeWords(input.input.text).some((w) => snap.provider.includes(w));
+  if (retitled && !(cues.includes("amendment") && (named || namedByPlace(snap.legs)))) return flag(["provider_conflict"]);
   const placeShared = pairs.some(([i, j]) => placeWords(snap.legs[i].place, snap.legs[i].title).some((w) => placeWords(plans[j]?.place, plans[j]?.title).includes(w)));
   const dayShared = pairs.some(([i, j]) => plans[j] && day(snap.legs[i]) === day(plans[j]));
-  if (!(providerShared || byNumber > 0 || placeShared || dayShared)) reasons.push("uncorroborated");
+  if (retitled ? !named : !(providerShared || byNumber > 0 || placeShared || dayShared)) reasons.push("uncorroborated");
   if (pairs.length === 0) return flag(uniq([...reasons, "legs_changed"]));
   if (newOnly.length > 0) reasons.push("legs_changed");
 
@@ -747,7 +843,8 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
   let dateMoved = false, titleChanged = false;
   for (const [i, j] of pairs) {
     if (!plans[j]) continue;
-    const d = diffLeg(snap.legs[i], plans[j], items[j].title);
+    // Another title isn't a better one: the booking keeps its own.
+    const d = diffLeg(snap.legs[i], plans[j], retitled ? null : items[j].title);
     dateMoved ||= d.dateMoved;
     titleChanged ||= d.titleChanged;
     if (d.changes.length > 0) { updates.push({ id: snap.legs[i].plan, changes: d.changes }); nextLegs[i] = applyToLeg(snap.legs[i], d.changes); }
@@ -755,6 +852,8 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
   const price = origin.price;
   const priceChanged = !!price && !!snap.price && (price.amount_minor !== snap.price.amount_minor || price.currency !== snap.price.currency);
   if (updates.length === 0 && newOnly.length === 0 && !priceChanged) {
+    // It says something changed and the reading didn't get what: no repeat.
+    if (cues.includes("amendment") && pairs.some(([, j]) => plans[j] && !day(plans[j]))) return flag(uniq([...reasons, "nothing_to_apply"]));
     // Every leg it prints is one the entity has, unchanged: a repeat. No new proposal, no charge.
     return reasons.includes("uncorroborated") || reasons.includes("reference_unverified") ? flag(reasons)
       : duplicate("extracted", input, e, "same_facts", k.keys, null);
@@ -790,7 +889,8 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
 
 async function receipt(input: ReconcileInput, deps: ReconcileDeps, _route: RouteResult, draft: ReceiptDraft, cues: ChangeKind[]): Promise<ReconcileDecision> {
   const merchant = draft.merchant ? norm(draft.merchant).replace(/[^\p{L}\p{N}]+/gu, "") || null : null;
-  const k = await keysFor(input.owner, input.input.text, printedReferences(input.input.text));
+  // A till prints a "Ref" of its own that can be the same on every receipt, so only an order's or a receipt's number counts.
+  const k = await keysFor(input.owner, input.input.text, scanReferences(input.input.text, true));
   const factsKey = merchant && draft.purchased_on && draft.currency && draft.total_minor !== null
     ? await keyedHash(input.owner, "receipt", `${merchant}|${draft.purchased_on}|${draft.currency}|${draft.total_minor}`) : null;
   if (factsKey) k.keys.push({ kind: "receipt", hash: factsKey });
