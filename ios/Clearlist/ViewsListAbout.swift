@@ -7,7 +7,7 @@
 //  with its lock; a private list's mark on Lists; and the one suggestion to turn the switch on. Android: `ListAboutSettings.kt`.
 //
 //  Identifiers: `lists-about-phone`, `lists-about-phone-note`, `lists-about-hint`, `lists-about`, `lists-about-note`,
-//  `lists-about-again`, `lists-private-link`, `lists-private-page`, `lists-private-<id>`, `lists-private-note-<id>`,
+//  `lists-about-again`, `lists-private-link`, `lists-private-<id>`, `lists-private-note-<id>`,
 //  `list-private`, `list-private-note`, `list-private-mark`, `list-about-words`, `list-about-remove`, `lists-about-words-<id>`,
 //  `lists-about-edit-<id>`, `lists-about-remove-<id>`, `lists-about-remove-all`, `lists-about-offer`, `lists-about-offer-accept`,
 //  `lists-about-offer-dismiss`.
@@ -110,7 +110,6 @@ struct PrivateListsView: View {
         }
         .styledList()
         .navigationTitle(ListAboutText.privateTitle)
-        .accessibilityIdentifier("lists-private-page")
         .onAppear { reader.refresh() }
         .task { await reader.sync() }
     }
@@ -157,7 +156,13 @@ struct ListAccessSections: View {
     let name: String
     let reader: ListAboutReader
     let store: FilingMemoryStore
-    @State private var memory = FilingMemory()
+    /// Read from the start: with nothing to show there is no view to read it from.
+    @State private var memory: FilingMemory
+
+    init(listID: String, name: String, reader: ListAboutReader, store: FilingMemoryStore) {
+        (self.listID, self.name, self.reader, self.store) = (listID, name, reader, store)
+        _memory = State(initialValue: store.memory)
+    }
 
     var body: some View {
         Group {
@@ -192,10 +197,6 @@ struct ListAccessSections: View {
                 .styledRow()
             }
         }
-        .onAppear {
-            memory = store.memory
-            reader.refresh()
-        }
     }
 }
 
@@ -221,28 +222,26 @@ struct ListAccessOfferSection: View {
     @State private var asks = false
 
     var body: some View {
-        Group {
-            if reader.isOfferDue && reader.isAvailable == true {
-                Section {
-                    Text(ListAboutText.offer)
-                        .appFont(size: 15)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("lists-about-offer")
-                    Button { asks = true } label: {
-                        Label(ListAboutText.offerAccept, systemImage: "sparkles").frame(minHeight: 44)
-                    }
-                    .listAccessNotice(isPresented: $asks, reader: reader)
-                    .accessibilityIdentifier("lists-about-offer-accept")
-                    Button(ListAboutText.offerDismiss) { reader.dismissOffer() }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("lists-about-offer-dismiss")
-                } header: {
-                    StyleSectionTitle(title: ListAboutText.suggested)
+        // Whether there is anything to offer is asked when it falls due (`checkOffer`): an empty section runs nothing.
+        if reader.isOfferDue && reader.isAvailable == true {
+            Section {
+                Text(ListAboutText.offer)
+                    .appFont(size: 15)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("lists-about-offer")
+                Button { asks = true } label: {
+                    Label(ListAboutText.offerAccept, systemImage: "sparkles").frame(minHeight: 44)
                 }
-                .styledRow()
+                .listAccessNotice(isPresented: $asks, reader: reader)
+                .accessibilityIdentifier("lists-about-offer-accept")
+                Button(ListAboutText.offerDismiss) { reader.dismissOffer() }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("lists-about-offer-dismiss")
+            } header: {
+                StyleSectionTitle(title: ListAboutText.suggested)
             }
+            .styledRow()
         }
-        .task { await reader.checkOffer() }
     }
 }
 

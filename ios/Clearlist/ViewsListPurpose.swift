@@ -116,6 +116,7 @@ struct ListPurposeSheet: View {
         .appStyled()
         .presentationDetents([.medium, .large])
         .onAppear {
+            reader.refresh()
             text = list.purpose ?? ""
             accepted = !text.isEmpty && UserDefaults.standard.string(forKey: suggestedKey) == text
         }

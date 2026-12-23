@@ -201,6 +201,7 @@ struct InboxChooserView<Extra: View>: View {
         // No list was offered, or the person chose one that wasn't: the one time the switch is suggested (A13).
         if action.kind == "item.save", case .done = outcome, !offered.contains(where: { $0 != nil && $0 == destination.id }) {
             ListAboutReader.shared.noteMiss()
+            Task { await ListAboutReader.shared.checkOffer() }
         }
         finished(outcome)
     }

@@ -358,12 +358,12 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 - [ ] "Learned what 1 list is for." [ServicesListAbout.swift:792]
 - [ ] "Learned what {number} lists are for." [ServicesListAbout.swift:792]
 - [ ] " More to read: {number}." [ServicesListAbout.swift:793]
-- [ ] "What Your Lists Are For" [ViewsListAbout.swift:303]
-- [ ] "Remove “{word}”" [ViewsListAbout.swift:288]
-- [ ] "Remove All of These" [ViewsListAbout.swift:290]
-- [ ] "Remove All" [ViewsListAbout.swift:298]
-- [ ] "Remove words for {name}" [ViewsListAbout.swift:294]
-- [ ] "Learned on this iPhone from what's on your lists. These words only help suggest a list, and yours count for more. Words you remove don't come back." [ViewsListAbout.swift:306]
+- [ ] "What Your Lists Are For" [ViewsListAbout.swift:302]
+- [ ] "Remove “{word}”" [ViewsListAbout.swift:287]
+- [ ] "Remove All of These" [ViewsListAbout.swift:289]
+- [ ] "Remove All" [ViewsListAbout.swift:297]
+- [ ] "Remove words for {name}" [ViewsListAbout.swift:293]
+- [ ] "Learned on this iPhone from what's on your lists. These words only help suggest a list, and yours count for more. Words you remove don't come back." [ViewsListAbout.swift:305]
 
 ### Learned Rules: What Your Lists Are For
 

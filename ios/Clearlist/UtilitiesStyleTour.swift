@@ -366,7 +366,9 @@ private struct TourListAbout: View {
         case .privateLists:
             NavigationStack { PrivateListsView(reader: reader) }
         case .listSettings:
-            if reader.isOn { ListPurposeSheet(list: list, reader: reader, store: { store }) }
+            // Something to hang the task on while the switch is still going on.
+            Color.clear.styledCanvas()
+                .sheet(isPresented: .constant(reader.isOn)) { ListPurposeSheet(list: list, reader: reader, store: { store }) }
         case .off, .on:
             NavigationStack {
                 List {
