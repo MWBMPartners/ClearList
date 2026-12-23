@@ -34,7 +34,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(nameField.waitForExistence(timeout: 5))
         nameField.tap()
         nameField.typeText(listName)
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
 
         // Creating a list opens it.
         let card = app.buttons["list-\(listName)"]
@@ -97,7 +97,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText(listName)
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         let card = app.buttons["list-\(listName)"]
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
         app.backToLists()
@@ -224,7 +224,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText(listName)
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))
         addItem.tap()
@@ -296,7 +296,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText(listName)
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
         app.backToLists()
 
@@ -367,7 +367,7 @@ final class ClearlistUITests: XCTestCase {
         name.typeText("Party \(UUID().uuidString.prefix(6))")
         // Create moves with the keyboard, which comes back after the typing.
         app.waitForKeyboardToSettle()
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))
         addItem.tap()
@@ -434,7 +434,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText("Picnic \(UUID().uuidString.prefix(6))")
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))
         addItem.tap()
@@ -483,7 +483,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText("Trip \(UUID().uuidString.prefix(6))")
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
         app.buttons["More options"].tap()
         let addEvent = app.buttons["Add Event Details…"]
@@ -572,7 +572,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText("Links \(UUID().uuidString.prefix(6))")
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))
         addItem.tap()
@@ -608,7 +608,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText("Rename \(UUID().uuidString.prefix(6))")
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))
         addItem.tap()
@@ -722,7 +722,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText("Picture \(UUID().uuidString.prefix(6))")
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))
         addItem.tap()
@@ -761,7 +761,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText("Price \(UUID().uuidString.prefix(6))")
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))
         addItem.tap()
@@ -1041,7 +1041,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText(listName)
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))
         addItem.tap()
@@ -1089,7 +1089,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText("AX Shop \(UUID().uuidString.prefix(6))")
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))
         for item in ["Semi-skimmed organic milk", "Bread"] {
@@ -1140,7 +1140,7 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText("AX Item \(UUID().uuidString.prefix(6))")
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))
         addItem.tap()

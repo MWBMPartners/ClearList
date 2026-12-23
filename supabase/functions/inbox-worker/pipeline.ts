@@ -666,7 +666,9 @@ async function commitReconciled(ctx: Context, deps: WorkerDeps, d: ReconcileDeci
   }
   // A repeat keeps no extraction (as a byte-identical duplicate keeps none), so it is never a candidate a later import is
   // matched against; what its reading cost stays in the ledger.
-  const extraction = d.outcome === "duplicate" ? null : reading.extraction as ExtractionRow | null;
+  // An action always hangs on an extraction (inbox_worker_write refuses one without): where no reader left one, the row says how
+  // the item was read.
+  const extraction = d.outcome === "duplicate" ? null : (reading.extraction ?? (d.action ? unreadRow(ctx, reading) : null)) as ExtractionRow | null;
   const written = await store.write(job, extraction, actions, reading.domain, d.outcome === "duplicate" ? d.duplicateOf : null);
   const stale = await recordDecision(ctx, deps, d, { action: written.actions[0]?.id ?? null, payload: d.action?.payload ?? null }, written.version);
   if (stale) return stale;
@@ -688,6 +690,11 @@ async function commitReconciled(ctx: Context, deps: WorkerDeps, d: ReconcileDeci
   const done = await store.complete(job, status, charge, null);
   log(deps, { event: "job", lane: job.lane, status, route: reading.reason, calls: reading.calls, charged: done.task_state === "settled", reconcile: d.outcome });
   return { kind: "completed", status: done.status ?? status, charged: done.task_state === "settled" };
+}
+
+/** The extraction of an action that no reader's draft is behind: the general reading's, or what the rules alone made out. */
+function unreadRow(ctx: Context, { route, domain }: Reading): ExtractionRow {
+  return ctx.general && route ? describedRow({ ...route, domain: (domain ?? route.domain) as RouteResult["domain"] }, ctx.general.key) : changeExtraction(null, domain ?? "unknown");
 }
 
 /** The extraction a change reading (routeChange, or the rules before any paid step) is kept as. */
@@ -728,7 +735,7 @@ export async function beforePaidStep(ctx: Context, deps: WorkerDeps, lane: Lane)
     trace(deps, "route");
     const domain = pre.entity?.kind ?? null;
     return commitReconciled(ctx, deps, pre, {
-      extraction: pre.action ? changeExtraction(null, domain ?? "unknown") : null, domain, charge: false, calls: 0, reason: "reconciled",
+      extraction: null, domain, charge: false, calls: 0, reason: "reconciled",
       reused: false, match: null, base: null,
     });
   }
@@ -777,6 +784,12 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
   else if (route.status === "extracted" && route.extraction?.draft && hasAdapter(adapters, route.domain)) [action = null, ...siblings] = proposeActions(adapters, route.domain, route.extraction.draft, input);
   const draft = route.extraction?.draft ?? null;
 
+  // A rerun is decided on what the first run read: what this capture's own general reading said goes with the stored draft.
+  if (reused && !route.understanding && ctx.general) {
+    const own = await ctx.general.reading.stored();
+    if (own?.read) route = { ...route, understanding: own.u };
+  }
+
   // Reconciliation after the paid step (CONTRACT §15, step 2): new, a repeat, an update of something the person already
   // has, or uncertain. Null when it can't answer.
   const post = await reconcileFor(ctx, deps, { route, proposed: action });
@@ -803,7 +816,7 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
       thresholdMet: deps.thresholdMet === true, match, typedDrafts: typed,
     });
     return commitReconciled(ctx, deps, post, {
-      extraction: extractionRowOf(route, reused), domain: route.domain, charge: route.charge, calls: route.calls.length, reason: route.reason,
+      extraction: extractionRowOf(route, reused), domain: route.domain === "unknown" ? post.entity?.kind ?? route.domain : route.domain, charge: route.charge, calls: route.calls.length, reason: route.reason,
       reused, match, base, route,
     });
   }
@@ -939,8 +952,13 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
 
 // ---------------------------------------------------------------- one job
 
-/** Turns whatever a job's run throws into its outcome. A refusal from the database means the job isn't ours any more or
- *  can't be reached: it is left alone, because its lease runs out and the sweep requeues it. */
+/** The database turned down what the job read as invalid or against a constraint (SQLSTATE classes 22 and 23): the same reading
+ *  would be turned down again. */
+const writeRefused = (e: StoreError): boolean => !e.stale && e.fn === "inbox_worker_write" && /^2[23]/.test(e.code ?? "");
+
+/** Turns whatever a job's run throws into its outcome. A store that says the job isn't ours any more, or can't be reached,
+ *  leaves the job alone: its lease runs out and the sweep requeues it, until its attempts are used. A reading that can't be
+ *  stored isn't paid for again: a person decides, uncharged. */
 export async function guarded(job: Job, deps: WorkerDeps, run: () => Promise<JobOutcome>): Promise<JobOutcome> {
   const { store } = deps;
   try { return await run(); }
@@ -953,6 +971,11 @@ export async function guarded(job: Job, deps: WorkerDeps, run: () => Promise<Job
         await store.event(job.owner_id, job.import_id, "worker.processed", { lane: job.lane, outcome: "needs_review", domain: e.domain,
           route: "domain_paused", model_calls: 0, actions: 0, charged: false });
         await store.complete(job, "needs_review", false, "domain_paused");
+        return { kind: "completed", status: "needs_review", charged: false };
+      }
+      if (e instanceof StoreError && writeRefused(e)) {
+        log(deps, { event: "write_refused", code: logCode(e.hint ?? e.code) });
+        await store.complete(job, "needs_review", false, "write_refused");
         return { kind: "completed", status: "needs_review", charged: false };
       }
       if (e instanceof StoreError) { log(deps, { event: "store_error", code: logCode(e.hint ?? e.code) }); return e.stale ? { kind: "stale" } : { kind: "unavailable" }; }

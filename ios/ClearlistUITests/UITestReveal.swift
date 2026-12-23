@@ -167,3 +167,25 @@ extension XCUIApplication {
         return min(height, keyboard.frame.minY - 44)
     }
 }
+
+extension XCUIElement {
+    /// Taps once the element has stood still for a second. On iOS 27's simulator the keyboard slides away shortly after a test
+    /// types and comes back, and a sheet follows it down and up: a tap sent in between lands where the element was.
+    @MainActor
+    func tapWhenStill(timeout: TimeInterval = 8) {
+        var last = CGRect.null
+        var since = Date()
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let now = exists ? frame : .null
+            if now != last {
+                last = now
+                since = Date()
+            } else if !now.isNull && Date().timeIntervalSince(since) >= 1 {
+                break
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        tap()
+    }
+}

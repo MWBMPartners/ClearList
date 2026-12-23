@@ -424,7 +424,7 @@ final class BillUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText(name)
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
     }
 

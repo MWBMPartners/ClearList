@@ -165,7 +165,7 @@ final class TripSetupUITests: XCTestCase {
         XCTAssertFalse(element(app, "range-calendar").exists, "The calendar closes on a whole range")
         capture("New List, a place's own days", app: app)
 
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10), "The trip opens on its overview")
         for stop in ["Sagrada Família,", "Sagrada Família Metro,"] {
             let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", stop)).firstMatch
