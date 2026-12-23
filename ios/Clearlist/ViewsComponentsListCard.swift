@@ -124,10 +124,12 @@ struct HomeListRow: View {
                         .lineLimit(2)
                     PrivateListMark(list: list)
                 }
-                Text(summary.tintLine)
-                    .appFont(size: 13)
-                    .foregroundStyle(colors.ink)
-                    .lineLimit(1)
+                ListPeople(of: list.id) { people in
+                    Text(summary.tintLine(with: people))
+                        .appFont(size: 13)
+                        .foregroundStyle(colors.ink)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 8)
             if list.isPinned {
@@ -256,13 +258,6 @@ private struct Summary {
         }
     }
 
-    /// The first other member's name on a shared list, if known.
-    private var otherMember: String? {
-        let me = (SupabaseManager.shared.currentUserId ?? "").lowercased()
-        return SharedListSyncEngine.shared.membersByList[list.id]?
-            .first { $0.userId.lowercased() != me }?.displayName
-    }
-
     private var yoursSuffix: String { yours > 0 ? " · \(yours) yours" : "" }
 
     /// "Shared · 51 min. ago"
@@ -270,11 +265,13 @@ private struct Summary {
         (isShared ? "Shared · " : "") + list.updatedAt.relativeFormatted + yoursSuffix
     }
 
-    /// "1 to get · with Aleesha", "Nothing yet"
-    var tintLine: String {
+    /// "1 to get · with Aleesha" (the first other person on a shared list, once known), "Nothing yet"
+    func tintLine(with people: [ListShareMember]) -> String {
         guard total > 0 else { return "Nothing yet" }
         guard remaining > 0 else { return "All done" }
-        let who = isShared ? (otherMember.map { " · with \($0)" } ?? " · shared") : ""
+        let me = (SupabaseManager.shared.currentUserId ?? "").lowercased()
+        let other = people.first { $0.userId.lowercased() != me }?.displayName
+        let who = isShared ? (other.map { " · with \($0)" } ?? " · shared") : ""
         return "\(remaining) \(verb)\(who)\(yoursSuffix)"
     }
 

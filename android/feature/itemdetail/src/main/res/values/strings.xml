@@ -8,8 +8,8 @@
     <string name="item_add_emoji">Add Emoji</string>
     <string name="item_change_emoji">Change Emoji</string>
     <string name="item_emoji_none">None</string>
+    <!-- The name and the pencil beside it (ViewsItemNameField.swift:52, :71). -->
     <string name="item_name_placeholder">Item name</string>
-    <!-- The pencil beside the name (ViewsItemDetailSheet.swift:282). -->
     <string name="item_rename">Rename</string>
 
     <!-- Photo (:238-293). -->
@@ -93,7 +93,9 @@
 
     <!-- Notes and Info (:537-570). -->
     <string name="item_notes">Notes</string>
+    <!-- The notes field (ViewsItemNotesField.swift:32). -->
     <string name="item_notes_placeholder">Add a note…</string>
+    <!-- Info (ViewsItemDetailSheet.swift:570). -->
     <string name="item_info">Info</string>
     <string name="item_created">Created</string>
     <string name="item_collected">Collected</string>

@@ -40,8 +40,8 @@ nonisolated enum InboxOCR {
     /// Whether a capture's text is read in blocks: only while the server reads any kind of capture for this person (API_CONTRACT
     /// §19.4 `universal`). Kept in the App Group, since the share extension reads photos too. Off, the text is V1's to the byte.
     static var inBlocks: Bool {
-        get { UserDefaults(suiteName: AppGroup.identifier)?.bool(forKey: blocksKey) ?? false }
-        set { UserDefaults(suiteName: AppGroup.identifier)?.set(newValue, forKey: blocksKey) }
+        get { AppGroup.defaults?.bool(forKey: blocksKey) ?? false }
+        set { AppGroup.defaults?.set(newValue, forKey: blocksKey) }
     }
     static let blocksKey = "clearlist.inbox.universal"
 

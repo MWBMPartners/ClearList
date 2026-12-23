@@ -37,8 +37,10 @@ nonisolated enum QuantityFormat {
 /// To set up: Xcode → target → Signing & Capabilities → + Capability → App Groups → add "group.com.mwbm.Clearlist"
 nonisolated enum AppGroup {
     static let identifier = "group.com.mwbm.Clearlist"
-    /// The one store for `@AppStorage`. A view that makes its own (`UserDefaults(suiteName:)`) makes a new one each time it is
-    /// made again, which SwiftUI takes for a changed setting: the whole screen is then drawn a second time.
+    /// The one store of the shared settings: read and write them only through it. A screen hears a setting change only when
+    /// it is written through the store the screen reads (Home once missed Smart Filing being turned on in Settings). And a
+    /// view that makes a store of its own makes a new one each time it is made again, which SwiftUI takes for a changed
+    /// setting: the whole screen is then drawn a second time.
     nonisolated(unsafe) static let defaults = UserDefaults(suiteName: identifier)
 }
 
@@ -1527,6 +1529,6 @@ nonisolated enum AppGroupService {
     // MARK: Private
 
     private static var sharedDefaults: UserDefaults? {
-        UserDefaults(suiteName: AppGroup.identifier)
+        AppGroup.defaults
     }
 }

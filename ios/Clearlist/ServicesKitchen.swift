@@ -37,7 +37,7 @@ struct KitchenFacts {
     func atHome(_ ingredients: [String]) -> [String: Kitchen.Hint] { Kitchen.atHome(ingredients, bought: bought, today: today) }
 
     func estimate(_ ingredients: [String]) -> Kitchen.Estimate? {
-        let code = CurrencyFormat.currencyCode(shared: UserDefaults(suiteName: AppGroup.identifier), legacy: .standard)
+        let code = CurrencyFormat.currencyCode(shared: AppGroup.defaults, legacy: .standard)
         return Kitchen.estimate(ingredients, prices: prices, preferred: code, today: today)
     }
 

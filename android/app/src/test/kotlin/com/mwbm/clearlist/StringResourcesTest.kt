@@ -598,12 +598,12 @@ class StringResourcesTest {
                 "header_share_hint" to ".accessibilityHint(\"Manage who it's shared with\")",
                 "assign_hint" to ".accessibilityHint(\"Choose who's getting it\")",
                 // Home's headers, each count's noun worded inline (ViewsHomeView.swift:717-759).
-                "home_summary" to "\"\\(totals.remaining) \\(itemWord) to get across \\(totals.lists) \\(listWord)\"",
-                "home_ledger_summary" to "\"\\(itemWord) to get\\nacross \\(totals.lists) \\(listWord)\"",
-                "home_tint_summary" to "\"\\(totals.remaining) \\(itemWord) left across \\(totals.lists) \\(listWord)\"",
-                "home_items" to "let itemWord = totals.remaining == 1 ? \"item\" : \"items\"",
-                "home_item_word" to "let itemWord = totals.remaining == 1 ? \"item\" : \"items\"",
-                "home_lists" to "let listWord = totals.lists == 1 ? \"list\" : \"lists\"",
+                "home_summary" to "\"\\(total.left) \\(total.itemWord) to get across \\(total.lists) \\(total.listWord)\"",
+                "home_ledger_summary" to "\"\\(total.itemWord) to get\\nacross \\(total.lists) \\(total.listWord)\"",
+                "home_tint_summary" to "\"\\(total.left) \\(total.itemWord) left across \\(total.lists) \\(total.listWord)\"",
+                "home_items" to "var itemWord: String { left == 1 ? \"item\" : \"items\" }",
+                "home_item_word" to "var itemWord: String { left == 1 ? \"item\" : \"items\" }",
+                "home_lists" to "var listWord: String { lists == 1 ? \"list\" : \"lists\" }",
                 // A Home row's line, iOS's suffixes as parts (ViewsComponentsListCard.swift:245-265).
                 "home_row_join" to "\" · \\(yours) yours\"",
                 "home_yours" to "\" · \\(yours) yours\"",

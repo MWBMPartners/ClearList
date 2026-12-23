@@ -1108,7 +1108,7 @@ final class InboxStore {
     /// The count the Smart Inbox widget shows, and nothing else (docs/widgets/DESIGN.md W26): the number on the Home
     /// toolbar badge, and whether that button shows. Written under the active account; a change reloads the widget.
     func publishWidgetSnapshot() {
-        let defaults = UserDefaults(suiteName: AppGroup.identifier)
+        let defaults = AppGroup.defaults
         let enabled = InboxSheetModel.showsToolbarButton(smartFilingEnabled: InboxSmartFiling.isEnabled(in: defaults), rowCount: rows.count)
         if AppGroupService.writeWidgetInbox(WidgetInboxSnapshot(count: unresolvedCount, enabled: enabled)) {
             WidgetReloads.reload([WidgetKinds.inbox])

@@ -12,6 +12,7 @@ struct ListDestination: View, Equatable {
     /// Opens a list inside a group.
     let onOpen: (ClearList) -> Void
     private nonisolated let id: ObjectIdentifier
+    private let shownFor = ShownFor.now
 
     init(list: ClearList, onOpen: @escaping (ClearList) -> Void) {
         self.list = list
@@ -20,7 +21,7 @@ struct ListDestination: View, Equatable {
     }
 
     /// With `.equatable()`, the screen behind an open list can be drawn again without drawing the list again too.
-    nonisolated static func == (one: Self, other: Self) -> Bool { one.id == other.id }
+    nonisolated static func == (one: Self, other: Self) -> Bool { one.id == other.id && one.shownFor == other.shownFor }
 
     @AppStorage(V2Flags.shellKey) private var v2Stored = false
     private var isV2: Bool { V2Flags.isShellOn(stored: v2Stored) }

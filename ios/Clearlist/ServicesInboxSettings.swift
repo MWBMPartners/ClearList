@@ -15,6 +15,32 @@
 import Foundation
 import Observation
 
+/// Whether Smart Filing is on, for the screens that show the inbox only then. It follows the stored switch whoever writes it,
+/// and announces a real change only: an `@AppStorage` would draw those screens again for every write to the shared settings.
+@Observable
+final class SmartFilingSwitch {
+    static let shared = SmartFilingSwitch()
+    private(set) var isOn: Bool
+
+    @ObservationIgnored private let defaults: UserDefaults?
+    @ObservationIgnored private var observer: (any NSObjectProtocol)?
+
+    init(defaults: UserDefaults? = AppGroup.defaults) {
+        self.defaults = defaults
+        isOn = InboxSmartFiling.isEnabled(in: defaults)
+        observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.read() }
+        }
+    }
+
+    deinit { observer.map(NotificationCenter.default.removeObserver) }
+
+    private func read() {
+        let stored = InboxSmartFiling.isEnabled(in: defaults)
+        if stored != isOn { isOn = stored }
+    }
+}
+
 /// The settings object the server answers.
 nonisolated struct InboxSettings: Equatable, Sendable {
     var smartFiling = false
@@ -133,7 +159,7 @@ final class InboxSettingsModel {
     /// This phone's switch follows the server's. When that turns it on (by the toggle here, or because it was turned on
     /// elsewhere), the inbox starts now: the capture key is registered, so what is added next is sent rather than left
     /// waiting until the app is next brought to the front.
-    static func followOnDevice(_ on: Bool, defaults: UserDefaults? = UserDefaults(suiteName: AppGroup.identifier),
+    static func followOnDevice(_ on: Bool, defaults: UserDefaults? = AppGroup.defaults,
                                start: @escaping @MainActor () async -> Void = { await InboxStore.shared.foreground() }) {
         let turnedOn = on && !InboxSmartFiling.isEnabled(in: defaults)
         InboxSmartFiling.setEnabled(on, in: defaults)

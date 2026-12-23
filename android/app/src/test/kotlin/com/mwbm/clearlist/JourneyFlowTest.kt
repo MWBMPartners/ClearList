@@ -691,6 +691,7 @@ class JourneyFlowTest {
             if (op == "consent") consented = body["version"] !is JsonNull
             return when (op) {
                 "status", "consent" -> ok("""{"v":1,"available":true,"consent":$consented,"consent_version":1}""")
+                "lists_status" -> ok("""{"v":1,"available":false,"consent":false,"consent_version":2,"private":[]}""")
                 "approve" -> ok("""{"v":1,"state":"device","undo":null,"key":"journey"}""")
                 else -> ok("""{"v":1,"requestId":"r1","kind":"action_proposals","text":"Here","proposals":[],"approvals":[]}""")
             }

@@ -27,7 +27,7 @@ enum AISettings {
     // MARK: - Shared Defaults Reader
 
     private static var defaults: UserDefaults? {
-        UserDefaults(suiteName: AppGroup.identifier)
+        AppGroup.defaults
     }
 
     // MARK: - Permission Checks (called by intents)

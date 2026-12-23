@@ -377,8 +377,7 @@ class LinkSourcesTest {
         assertTrue("MenuEntry(stringResource(R.string.menu_rename), \"pencil\")" in androidMenu)
 
         // The pencil: label "Rename", id item-name-edit, hidden when read-only, 32 square, 8 after the name.
-        val sheet = swift("ViewsItemDetailSheet.swift")
-        val header = sheet.substringAfter("// Name\n").substringBefore("private func beginRenaming")
+        val header = swift("ViewsItemNameField.swift").substringBefore("private func beginRenaming")
         for (line in listOf(
             "if !isReadOnly {",
             "Image(systemName: \"pencil\")",

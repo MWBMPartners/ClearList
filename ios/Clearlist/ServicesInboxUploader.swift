@@ -25,11 +25,11 @@ import Foundation
 nonisolated enum InboxSmartFiling {
     static let defaultsKey = "clearlist.inbox.smartFiling"
 
-    static var isEnabled: Bool { isEnabled(in: UserDefaults(suiteName: AppGroup.identifier)) }
+    static var isEnabled: Bool { isEnabled(in: AppGroup.defaults) }
 
     static func isEnabled(in defaults: UserDefaults?) -> Bool { defaults?.bool(forKey: defaultsKey) ?? false }
 
-    static func setEnabled(_ enabled: Bool, in defaults: UserDefaults? = UserDefaults(suiteName: AppGroup.identifier)) {
+    static func setEnabled(_ enabled: Bool, in defaults: UserDefaults? = AppGroup.defaults) {
         defaults?.set(enabled, forKey: defaultsKey)
     }
 }
@@ -40,7 +40,7 @@ nonisolated struct InboxCaptureKeyFlag: @unchecked Sendable {
     static let defaultsKey = "clearlist.inbox.keyNeedsRegistration"
     let defaults: UserDefaults?
 
-    init(defaults: UserDefaults? = UserDefaults(suiteName: AppGroup.identifier)) { self.defaults = defaults }
+    init(defaults: UserDefaults? = AppGroup.defaults) { self.defaults = defaults }
 
     private var scopes: [String] { defaults?.stringArray(forKey: Self.defaultsKey) ?? [] }
 
@@ -63,7 +63,7 @@ extension Notification.Name {
 nonisolated enum InboxDeviceID {
     static let defaultsKey = "clearlist.inbox.deviceID"
 
-    static func current(in defaults: UserDefaults? = UserDefaults(suiteName: AppGroup.identifier)) -> UUID {
+    static func current(in defaults: UserDefaults? = AppGroup.defaults) -> UUID {
         if let text = defaults?.string(forKey: defaultsKey), let id = UUID(uuidString: text) { return id }
         let id = UUID()
         defaults?.set(id.uuidString.lowercased(), forKey: defaultsKey)
@@ -94,7 +94,7 @@ nonisolated struct InboxRetrySchedule: @unchecked Sendable {
     static let defaultsKey = "clearlist.inbox.notBefore"
     let defaults: UserDefaults?
 
-    init(defaults: UserDefaults? = UserDefaults(suiteName: AppGroup.identifier)) { self.defaults = defaults }
+    init(defaults: UserDefaults? = AppGroup.defaults) { self.defaults = defaults }
 
     private func load() -> [String: Double] { defaults?.dictionary(forKey: Self.defaultsKey) as? [String: Double] ?? [:] }
 
@@ -271,7 +271,7 @@ nonisolated final class InboxUploader: NSObject, URLSessionDataDelegate, @unchec
     /// uses `background(identifier:)`.
     init(outbox: InboxOutbox, endpoint: InboxEndpoint = .production, sessionConfiguration: URLSessionConfiguration,
          keyProvider: @escaping @Sendable (String) -> InboxCaptureKey?,
-         defaults: UserDefaults? = UserDefaults(suiteName: AppGroup.identifier),
+         defaults: UserDefaults? = AppGroup.defaults,
          clock: @escaping @Sendable () -> Date = { Date() }, jitter: @escaping @Sendable () -> Double = { Double.random(in: 0.85...1.15) }) {
         self.outbox = outbox
         self.endpoint = endpoint

@@ -46,7 +46,7 @@ enum CurrencyFormat {
 
     /// Where the chosen code is stored; shared with the widget, Live Activity and intents. UserDefaults is
     /// thread-safe but not marked Sendable, hence `unsafe`.
-    nonisolated(unsafe) static let sharedDefaults = UserDefaults(suiteName: AppGroup.identifier)
+    nonisolated(unsafe) static let sharedDefaults = AppGroup.defaults
 
     /// The active ISO 4217 currency code.
     nonisolated static var currencyCode: String { currencyCode(shared: sharedDefaults, legacy: .standard) }

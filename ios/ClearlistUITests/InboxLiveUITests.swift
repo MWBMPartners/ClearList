@@ -72,10 +72,11 @@ final class InboxLiveUITests: XCTestCase {
             }
             let notice = element(app, "inbox-filed"), filed = notice.waitForExistence(timeout: 20)
             keep(app, "\(name)-3-filed")
-            // The notice, and its Undo, go after ten seconds: that press comes first, and what the script reads is what was saved before it.
+            // What the script reads is what was saved before Undo. The notice goes after ten seconds, which that can take: the row
+            // keeps an Undo of its own.
             _ = try await ask("note?step=filed")
-            let undo = filed && element(app, "inbox-filed-undo").exists ? element(app, "inbox-filed-undo") : element(app, "inbox-undo-\(action)")
-            if undo.waitForExistence(timeout: 5), undo.isHittable { undo.tap() }
+            let onNotice = element(app, "inbox-filed-undo"), onRow = element(app, "inbox-undo-\(action)")
+            if filed, onNotice.exists, onNotice.isHittable { onNotice.tap() } else if onRow.waitForExistence(timeout: 5) { onRow.tapWhenStill() }
             try await Task.sleep(for: .seconds(3))
             keep(app, "\(name)-4-undone")
             _ = try await ask("note?step=undone")
@@ -139,7 +140,8 @@ final class InboxLiveUITests: XCTestCase {
             for _ in 0..<6 where !file.exists { app.swipeUp() }
         }
         guard file.waitForExistence(timeout: 8) else { return false }
-        let open = app.buttons["Open"].firstMatch, status = element(app, "inbox-capture-status")
+        // The file picker's own: something filed before has an Open too, on its row in the inbox behind.
+        let open = app.buttons.matching(NSPredicate(format: "label == 'Open' AND NOT identifier BEGINSWITH 'inbox-'")).firstMatch, status = element(app, "inbox-capture-status")
         // A tap while the files still scroll only stops them.
         for _ in 0..<3 where file.exists {
             file.tapWhenStill()

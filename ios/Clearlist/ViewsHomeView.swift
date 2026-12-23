@@ -69,7 +69,7 @@ struct HomeView: View, Equatable {
     @State private var showInbox = false
     @State private var launchInboxScanner = false
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(InboxSmartFiling.defaultsKey, store: AppGroup.defaults) private var smartFilingOn = false
+    private var smartFilingOn: Bool { SmartFilingSwitch.shared.isOn }
     /// The open list: beside Lists on a wide screen, pushed over it on a narrow one.
     @State private var selectedList: ClearList?
     /// What a narrow (collapsed) Lists shows: Lists itself, or the open list over it.
@@ -194,9 +194,12 @@ struct HomeView: View, Equatable {
     private let selectedTab: Binding<ShellTab>
     /// The tabs that bar shows: V1's two, or V2's three.
     private let tabs: [ShellTab]
+    private let shownFor = ShownFor.now
 
     /// Drawn again for its own lists and state, not whenever the app around the tabs is (see `==`).
-    nonisolated static func == (one: HomeView, other: HomeView) -> Bool { one.tabs == other.tabs }
+    nonisolated static func == (one: HomeView, other: HomeView) -> Bool {
+        one.tabs == other.tabs && one.shownFor == other.shownFor
+    }
 
     init(selectedTab: Binding<ShellTab> = .constant(.lists), tabs: [ShellTab] = ShellTab.v1) {
         self.selectedTab = selectedTab
@@ -1427,15 +1430,16 @@ struct HomeView: View, Equatable {
     @ViewBuilder
     private func groupCardRow(for group: ClearList, at index: Int, of count: Int, theme: Theme) -> some View {
         let members = GroupTree.lists(in: group.id, from: everyList).filter(isShown)
-        GroupCard(group: group, lists: members,
-                  people: SharedListSyncEngine.shared.members(of: group.id).compactMap(\.displayName),
-                  onOpen: { selectedList = group }) { list in
-            Button { selectedList = list } label: {
-                HomeListRow(list: list, me: me, isSelected: isOpen(list))
+        ListPeople(of: group.id) { people in
+            GroupCard(group: group, lists: members, people: people.compactMap(\.displayName),
+                      onOpen: { selectedList = group }) { list in
+                Button { selectedList = list } label: {
+                    HomeListRow(list: list, me: me, isSelected: isOpen(list))
+                }
+                .buttonStyle(CardPressStyle())
+                .accessibilityIdentifier("list-\(list.name)")
+                .contextMenu { WhenShown { listMenu(for: list) } }
             }
-            .buttonStyle(CardPressStyle())
-            .accessibilityIdentifier("list-\(list.name)")
-            .contextMenu { WhenShown { listMenu(for: list) } }
         }
         .listRowInsets(EdgeInsets(top: 6, leading: Self.sideInset(theme), bottom: 6, trailing: Self.sideInset(theme)))
         .listRowBackground(Color.clear)

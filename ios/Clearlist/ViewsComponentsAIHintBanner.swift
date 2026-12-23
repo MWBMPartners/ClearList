@@ -12,7 +12,7 @@ struct AIHintBanner: View {
     let message: String
     let dismissKey: String
 
-    private static let aiSuite = UserDefaults(suiteName: AppGroup.identifier)
+    private static let aiSuite = AppGroup.defaults
 
     @AppStorage private var isDismissed: Bool
 

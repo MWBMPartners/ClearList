@@ -33,8 +33,9 @@ struct GroupsHomeView: View, Equatable {
 
     /// Drawn again for its own lists and state, not whenever the app around the tabs is (see `HomeView`).
     nonisolated static func == (one: Self, other: Self) -> Bool {
-        one.tabs == other.tabs && one.invitationWaiting == other.invitationWaiting
+        one.tabs == other.tabs && one.invitationWaiting == other.invitationWaiting && one.shownFor == other.shownFor
     }
+    private let shownFor = ShownFor.now
 
     /// Projects on their own: one in a group shows on that group's page.
     private func projects(besides groups: [ClearList]) -> [ClearList] {

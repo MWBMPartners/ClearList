@@ -74,7 +74,7 @@ struct SettingsView: View {
 
     // ── AI & Automation ─────────────────────────────────────────────────
     // Stored in the shared App Group suite so App Intents can read them.
-    private static let aiSuite = UserDefaults(suiteName: AppGroup.identifier)
+    private static let aiSuite = AppGroup.defaults
 
     @AppStorage("clearlist.ai.enabled", store: SettingsView.aiSuite)
     private var aiEnabled = false

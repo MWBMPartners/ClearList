@@ -30,7 +30,7 @@ struct DashboardView: View, Equatable {
     @Query private var everyList: [ClearList]
     @AppStorage("clearlist.nativeGroceryListID") private var nativeGroceryListID = ""
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
-    @AppStorage(InboxSmartFiling.defaultsKey, store: AppGroup.defaults) private var smartFilingOn = false
+    private var smartFilingOn: Bool { SmartFilingSwitch.shared.isOn }
 
     @State private var path: [ShellRoute] = []
     @State private var facts = HomeFeedFacts()
@@ -57,7 +57,8 @@ struct DashboardView: View, Equatable {
     @State private var news = HomeNews()
 
     /// Drawn again for its own lists and state, not whenever the app around the tabs is (see `HomeView`).
-    nonisolated static func == (one: Self, other: Self) -> Bool { one.tabs == other.tabs }
+    nonisolated static func == (one: Self, other: Self) -> Bool { one.tabs == other.tabs && one.shownFor == other.shownFor }
+    private let shownFor = ShownFor.now
 
     private var accountScope: String { SupabaseManager.shared.accountLease.scope }
     private var feed: HomeFeed { HomeFeed.make(facts, prefs: HomeFeedStore.shared.prefs, now: now) }
