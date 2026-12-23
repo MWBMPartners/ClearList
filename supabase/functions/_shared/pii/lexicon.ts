@@ -498,6 +498,9 @@ export const ADDRESS_LABELS = alt([
   "ご?住所", "お届け先", "届け先", "送付先", "配送先", "お住まい",
 ]);
 
+/** A postcode's label. Alone on its line, the code under it is a person's, not a letterhead's. */
+export const POSTCODE_LABELS = "post ?code|zip(?: ?code)?|eircode|c[óo]digo postal|code postal|postleitzahl|plz|codice postale";
+
 /** A business address label: its street is kept ("Hotel address:", "Venue:"). */
 export const BUSINESS_ADDRESS = "(?:hotel|venue|restaurant|store|shop|office|branch|museum|meeting point|station|airport|location|clinic|pharmacy)";
 
@@ -559,7 +562,7 @@ export const HEALTH = {
     "(?:comida|men[úu]|essen|repas|pasto|cibo)\\s{1,2}(?:halal|kosher)", "religious (?:diet|meals?|reasons)",
   ],
   condition: [
-    "diabet(?:es|ic)", "epilep(?:sy|tic)", "asthma(?:tic)?", "HIV(?: positive)?", "cancer", "chemo(?:therapy)?", "dialysis",
+    "(?:type [12] )?diabet(?:es|ic)", "epilep(?:sy|tic)", "asthma(?:tic)?", "HIV(?: positive)?", "cancer", "chemo(?:therapy)?", "dialysis",
     "dementia", "alzheimer'?s", "parkinson'?s", "multiple sclerosis", "autis(?:m|tic)", "ADHD", "bipolar", "schizophreni(?:a|c)",
     "depression", "anxiety disorder", "PTSD", "heart condition", "cardiac condition", "pacemaker", "stoma", "colostomy",
     "insulin", "seizures?", "hepatitis", "tuberculosis", "COPD", "mental health", "psychiatric", "antidepressants?", "methadone",
