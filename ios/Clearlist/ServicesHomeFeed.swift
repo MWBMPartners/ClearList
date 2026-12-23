@@ -136,12 +136,11 @@ enum HomeFactsCollector {
         guard smartSuggestions, list.listType == .grocery, list.isVisible(in: accountScope) else { return [] }
         let lists = CompanionInboxApplier.activeLists(in: context, accountScope: accountScope)
         let engine = SharedListSyncEngine.shared
-        var facts = HomeFeedFacts()
-        facts.lists = ContentView.widgetSnapshots(of: lists, accountScope: accountScope,
-                                                  actor: { engine.itemActor(for: $0) }, me: engine.myUserIDForRules)
-        facts.groceryID = list.id.uuidString
-        facts.stock = stock(in: context, now: now)
-        return Array(HomeFeed.runningLow(facts, now: now, calendar: .current).filter { !prefs.hides($0, now: now) }.prefix(runningLowLimit))
+        guard lists.contains(where: { $0.id == list.id }), ItemRules.canAdd(engine.itemActor(for: list), list.rules) else { return [] }
+        let waiting = Set(lists.flatMap { $0.items.filter { !$0.isCrossedOut && !$0.isChecked }.map { StockEstimate.key($0.name) } })
+        let low = HomeFeed.runningLow(stock(in: context, now: now), waiting: waiting, groceryID: list.id.uuidString,
+                                      groceryName: list.name, now: now, calendar: .current)
+        return Array(low.filter { !prefs.hides($0, now: now) }.prefix(runningLowLimit))
     }
 
     static let runningLowLimit = 2

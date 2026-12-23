@@ -486,11 +486,17 @@ nonisolated struct HomeFeed: Equatable {
             return []
         }
         let waiting = Set(facts.lists.flatMap { $0.items.filter { !$0.isChecked }.map { StockEstimate.key($0.name) } })
-        let low = facts.stock.compactMap { fact -> (score: Int, card: HomeCard)? in
+        return runningLow(facts.stock, waiting: waiting, groceryID: groceryID, groceryName: grocery.name, now: now, calendar: calendar)
+    }
+
+    /// The same from what a list's own screen has: `waiting` holds the keys of the names still to be got.
+    static func runningLow(_ stock: [HomeStockFact], waiting: Set<String>, groceryID: String, groceryName: String,
+                           now: Date, calendar: Calendar) -> [HomeCard] {
+        let low = stock.compactMap { fact -> (score: Int, card: HomeCard)? in
             guard !waiting.contains(StockEstimate.key(fact.name)),
                   let estimate = StockEstimate.make(purchases: fact.purchases, now: now, calendar: calendar), estimate.isLikelyLow else { return nil }
             return (estimate.score, HomeCard(id: "lowStock:\(fact.name)", kind: .lowStock, fingerprint: estimate.lastDay, listID: groceryID,
-                                             name: fact.name, otherName: grocery.name, emoji: fact.emoji, count: estimate.typicalDays,
+                                             name: fact.name, otherName: groceryName, emoji: fact.emoji, count: estimate.typicalDays,
                                              days: estimate.elapsedDays))
         }.sorted { ($1.score, $0.card.id) < ($0.score, $1.card.id) }.map(\.card)
         return low
