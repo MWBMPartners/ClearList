@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.share
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -26,9 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -45,6 +40,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.type.AppFont
+import com.mwbm.clearlist.core.designsystem.component.FormRow as SharedFormRow
 
 /*
  * The share sheet's look: iOS 26's Form in a sheet drawn by the system, not the app's style (the extension has none),
@@ -136,26 +132,7 @@ internal fun FormRow(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val shape = position.shape(CARD_RADIUS)
-    val separator = ShareColors.separator()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = CARD_INSET)
-            .clip(shape)
-            .background(ShareColors.card(), shape)
-            .then(modifier)
-            .drawBehind {
-                if (position.hasRowBelow) {
-                    val line = SEPARATOR.toPx()
-                    val from = CARD_PADDING.toPx()
-                    drawRect(separator, Offset(from, size.height - line), size.copy(width = size.width - from * 2, height = line))
-                }
-            }.heightIn(min = ROW_MIN_HEIGHT)
-            .padding(horizontal = CARD_PADDING, vertical = ROW_VERTICAL_PADDING),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
+    SharedFormRow(position, modifier, card = ShareColors.card(), line = ShareColors.separator(), content = content)
 }
 
 /**
@@ -233,17 +210,12 @@ internal fun Section(
 }
 
 // iOS 26's Form, as the design system's Form measured it (core/designsystem component/Form.kt).
-private val CARD_INSET = 16.dp
 internal val CARD_PADDING: Dp = 16.dp
-private val CARD_RADIUS = 26.dp
 private val TEXT_INSET = 32.dp
 private val FIRST_HEADER_TOP = 14.dp
 private val HEADER_TOP = 28.dp
 private val HEADER_BOTTOM = 10.5.dp
 private val SECTION_GAP = 35.dp
-private val ROW_VERTICAL_PADDING = 14.5.dp
-private val ROW_MIN_HEIGHT = 52.dp
-private val SEPARATOR = 1.dp
 
 /**
  * iOS 26's bar ([com.mwbm.clearlist.core.designsystem.component.SheetBar]): the content 66 below the sheet's top, the

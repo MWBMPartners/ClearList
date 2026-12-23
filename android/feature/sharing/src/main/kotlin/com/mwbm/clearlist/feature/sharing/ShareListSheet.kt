@@ -79,6 +79,7 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.abbreviatedRelativeText
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formCardColor
+import com.mwbm.clearlist.core.designsystem.component.formSeparator
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetStoreOwner
@@ -902,7 +903,7 @@ private fun InviteRowView(
                 Modifier
                     .fillMaxWidth()
                     .background(formCardColor())
-                    .separator(position, CARD_PADDING + INVITE_TEXT_OFFSET)
+                    .formSeparator(position, CARD_PADDING + INVITE_TEXT_OFFSET, HAIRLINE)
                     .padding(start = CARD_PADDING, end = 8.dp, top = ROW_PADDING, bottom = ROW_PADDING),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
