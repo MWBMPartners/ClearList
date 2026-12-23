@@ -1,16 +1,11 @@
 package com.mwbm.clearlist.screens
 
-import android.graphics.Bitmap
-import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isRoot
-import androidx.core.graphics.createBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.mwbm.clearlist.core.data.ReceiptPhoto
-import com.mwbm.clearlist.core.featureslogic.OcrFragment
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.feature.receipts.ReceiptImages
 import com.mwbm.clearlist.feature.receipts.ReceiptTextRecognizer
@@ -46,20 +41,14 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RunWith(AndroidJUnit4::class)
 class TalkBackScreensTest : MainScreensTest() {
-    /** Scan List's photo opens, and reads as a short list (Robolectric has no ML Kit or photo library). */
+    /** Scan List's photo opens, and reads as a short list. */
     @BindValue
     @JvmField
-    val images: ReceiptImages =
-        object : ReceiptImages {
-            override suspend fun load(uri: Uri): Bitmap = createBitmap(8, 8)
-
-            override fun photo(bitmap: Bitmap): ReceiptPhoto = error("Scan List reads the text itself")
-        }
+    val images: ReceiptImages = openingImages
 
     @BindValue
     @JvmField
-    val recognizer: ReceiptTextRecognizer =
-        ReceiptTextRecognizer { listOf("- milk", "• Bread", "2) bananas", "Greek yoghurt").map { OcrFragment(it, 1f, null) } }
+    val recognizer: ReceiptTextRecognizer = listRecognizer
 
     @Test
     fun home() = check(Screen.HOME)
