@@ -77,8 +77,11 @@ const NW = "\\p{Lu}[\\p{L}\\p{M}'’]{0,24}(?:-\\p{L}[\\p{L}\\p{M}'’]{0,24}){0
 /** A name word after the first, which may carry a hyphenated particle ("al-Rashid", "el-Amin"). */
 const NWP = `(?:(?:${L.HYPHEN_PARTICLES})-)?${NW}`;
 /** One to five name words, with lowercase particles between them ("José Ángel Martínez Ruiz", "Ludwig van Beethoven",
- *  "Gwilym ap Rhys", "Omar al-Rashid"). */
-const NAMESEQ = `${NW}(?:[ \\t]{1,2}(?:(?:${L.PARTICLES})[ \\t]{1,2}){0,2}${NWP}){0,4}`;
+ *  "Gwilym ap Rhys", "Omar al-Rashid"). A full stop ends the name, as it ends a sentence ("… with Nova. Doors open"),
+ *  unless it stands after an initial or two letters ("J. R. Hartley", "Ma. Isabel"). */
+const NAMESEQ = `${NW}(?:(?<![\\p{L}\\p{M}]{3}\\.)[ \\t]{1,2}(?:(?:${L.PARTICLES})[ \\t]{1,2}){0,2}${NWP}){0,4}`;
+/** A shortened name in a field of its own: "Guest: Thos. Hardy". */
+const NAMESEQ_SHORTENED = `${NW}(?:[ \\t]{1,2}(?:(?:${L.PARTICLES})[ \\t]{1,2}){0,2}${NWP}){0,4}`;
 /** A name in Han, Kana or Hangul: "中村 陽翔", an optional honorific suffix (様, さま, 殿, さん, 씨) and a reading in
  *  brackets ("(ナカムラ ハルト)"). */
 const CJK_NAME = "(?:[\\p{Script=Han}]{1,4}(?:[ \\t\\u3000][\\p{Script=Han}]{1,4})?|[\\p{Script=Katakana}ー]{2,12}(?:[ \\t\\u3000・][\\p{Script=Katakana}ー]{2,12})?|[\\p{Script=Hangul}]{2,4}(?:[ \\t][\\p{Script=Hangul}]{1,4})?)(?:[ \\t\\u3000]?(?:様|さま|殿|さん|씨|님))?(?:[ \\t\\u3000]?[(（][\\p{Script=Katakana}\\p{Script=Hiragana}ー・ \\t\\u3000]{2,24}[)）])?";
@@ -1045,12 +1048,14 @@ const HONOR = rx(`${B0}${HONORIFIC}`);
 // "Thanks for riding, Priya": a thank-you addressed to someone.
 const THANKS = rx(`${B0}(?:${ci("thanks|thank you|cheers|gracias|danke|merci|grazie")})(?:[ \\t]{1,2}${ci("for")}[ \\t]{1,2}[\\p{L}' ]{1,25}?)?,[ \\t]{1,2}`);
 const WITH = rx(`${B0}(?:${ci("with|w\\/|con|mit|avec|insieme a")})[ \\t]{1,2}`);
+const WITH_BUSINESS = rx(`${B0}(?:${ci(L.WITH_BUSINESS)})(?:[ \\t]{1,2}\\p{Ll}{1,12})?[ \\t]{1,2}$`, "u");
 const HEADER = rx(`(?<![^\\n])(?:${ci("from|to|cc|reply-to|sender")})[ \\t]{0,2}:[ \\t]{0,3}`);
 const CLOSING = rx(`(?<![^\\n])[ \\t]{0,3}(?:${ci(L.CLOSINGS)})[ \\t]{0,2}[,.!]?[ \\t]{0,3}$`, "gmu");
 const AIRLINE_ANY = rx(`(?<![\\p{L}\\p{N}/])${AIRLINE}(?![\\p{L}\\p{N}/])`);
 // A boarding pass's bar code text (IATA BCBP): "M1" then the passenger's SURNAME/GIVEN in a 20-character field.
 const BCBP = /(?<![A-Z0-9])M[1-4]([A-Z][A-Z'\/ -]{19})[E ]([A-Z0-9]{5,7}) {0,2}(?=[A-Z]{6})/g;
 const VALUE = sticky(`(?:${HONORIFIC})?(?:${AIRLINE}|${NAMESEQ})`);
+const FIELD_VALUE = sticky(`(?:${HONORIFIC})?${NAMESEQ_SHORTENED}(?=[ \\t]*(?:[,;|(<]|\\r?\\n|$))`);
 const SEQ = sticky(NAMESEQ);
 const HON_START = rx(`^${HONORIFIC}`, "u");
 const TITLED = new RegExp(` (?:${L.PAX_TITLES})$`);
@@ -1095,8 +1100,10 @@ function businessAfter(text: string, end: number): boolean {
  *  runs into a business word ("Wild Wales Adventures") or starts with a car make ("Toyota Prius") is no person. With
  *  [soft] (a labelled field), days and months may be name words ("Guest: Sunday Adebanjo"). */
 function nameAt(c: Ctx, index: number, min = 1, soft = false): [number, number] | null {
-  const m = at(VALUE, c.text, index);
-  if (!m) return null;
+  const whole = at(VALUE, c.text, index);
+  if (!whole) return null;
+  // A field's own full stop shortens a name: it goes on to the field's end.
+  const m = (soft && /\.$/.test(whole[0]) && at(FIELD_VALUE, c.text, index)) || whole;
   let start = index;
   const hon = HON_START.exec(m[0]);
   if (hon) start += hon[0].length;
@@ -1177,13 +1184,17 @@ function extendName(c: Ctx, e: number): number {
     if (!nameWord(m)) break;
     e += m[0].length;
     k++;
+    // A full stop after a whole word ends the sentence.
+    if (/\p{L}{3}\.$/u.test(m[0])) { e--; break; }
   }
   // Words that run into a business word are the business's name ("Prydderch Welsh Tuition"): not taken.
   return e > e0 && businessAfter(c.text, e) ? e0 : e;
 }
 
-/** [label]: where the words that name the person begin ("Guest:", "Dear", "Mr"), when there are any. */
+/** [label]: where the words that name the person begin ("Guest:", "Dear", "Mr"), when there are any. The full stop after
+ *  the last word is the sentence's. */
 function addName(c: Ctx, start: number, end: number, label?: number) {
+  if (/\p{L}{2}\.$/u.test(c.text.slice(Math.max(start, end - 4), end))) end--;
   c.names.push({ start, end, kind: "name", priority: 55, ...(label === undefined ? {} : { label }) });
 }
 
@@ -1302,6 +1313,8 @@ function names(c: Ctx) {
   }
   for (const m of matches(WITH, text)) {
     const ln = c.lines.of(m.index);
+    // "Thank you for dining with …", "Your order with …": a business writes to its customer about itself.
+    if (WITH_BUSINESS.test(text.slice(Math.max(c.lines.start(ln), m.index - 60), m.index))) continue;
     // A menu or receipt line ("Burger with Sweet Potato Fries 12.50") prints an amount: its "with" is food.
     const ls = c.lines.start(ln), le = c.lines.end(ln);
     if (/\d[.,]\d{2}(?!\d)/.test(text.slice(Math.max(ls, m.index - 80), Math.min(le, m.index + 120)))) continue;

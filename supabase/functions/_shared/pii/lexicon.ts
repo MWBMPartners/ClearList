@@ -104,6 +104,16 @@ export const NAME_PHRASES = alt([
   "(?:birthday )?(?:card|gift|present|presents|gifts|flowers|cake|surprise) for", "tickets? for",
 ]);
 
+/** What a business writes to its customer before "with" and its own name: "Thank you for dining with …", "Your order with
+ *  …". Never "your booking with" or "your appointment with": those name a host, a hairdresser or a doctor as often. */
+export const WITH_BUSINESS = alt([
+  "(?:thanks|thank you|thankyou)(?: very much| so much)? for (?:booking|ordering|shopping|dining|eating|staying|flying|travell?ing|sailing|riding|banking|renting|registering|signing up|your (?:order|purchase|booking|reservation|stay|custom))",
+  "your (?:order|purchase|account|policy|subscription|membership|contract|plan)",
+  "gracias por (?:reservar|comprar|viajar|volar)", "(?:tu|su) (?:pedido|compra|cuenta|p[óo]liza)",
+  "(?:vielen dank|danke) f[üu]r (?:ihre|deine) (?:bestellung|buchung|reservierung)", "(?:ihre|deine) bestellung",
+  "merci d['’]avoir (?:r[ée]serv[ée]|command[ée]|voyag[ée])", "votre commande", "grazie per aver (?:prenotato|ordinato|viaggiato)", "il (?:tuo|suo) ordine",
+]);
+
 /** Greetings a name follows: "Dear", "Hi", "Estimado", "Sehr geehrte Frau", "Cher". */
 export const GREETINGS = alt([
   "dear", "hi", "hello", "hey", "hiya", "good (?:morning|afternoon|evening)", "estimad[oa]s?", "querid[oa]s?", "hola",
