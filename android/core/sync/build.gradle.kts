@@ -15,13 +15,13 @@ dependencies {
     testImplementation(project(":testing:ios-sources"))
 }
 
-// PushE2ETest and SealedPushTest read the shared push vectors from the backend's tests folder (never a copy).
-val pushVectors = rootProject.layout.projectDirectory.file("../supabase/tests/push-e2e-vectors.json")
+// PushE2ETest and SealedPushTest read the backend's push vectors (never a copy), and ItemFactsStorageTest iOS's wire
+// vectors: an edit to either reruns them.
+val sharedVectors =
+    rootProject.layout.projectDirectory.files(
+        "../supabase/tests/push-e2e-vectors.json",
+        "../ios/ClearlistTests/ItemFactsWireVectors.json",
+    )
 tasks.withType<Test>().configureEach {
-    inputs.file(pushVectors).withPropertyName("pushE2eVectors").withPathSensitivity(PathSensitivity.RELATIVE)
-}
-
-val factsWireVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/ItemFactsWireVectors.json")
-tasks.withType<Test>().configureEach {
-    inputs.file(factsWireVectors).withPropertyName("itemFactsWireVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(sharedVectors).withPropertyName("sharedVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
