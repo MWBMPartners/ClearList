@@ -5,6 +5,7 @@
 //   node make.mjs --only c014,h003                 remake some pictures of a set and check their hashes
 //   node make.mjs --set t1 --items plan.json       pictures of items composed elsewhere (supabase/eval/thousand): each entry
 //                                                  { id, items, form?, unreadable?, injection?, grade?, how?: [ways to spoil] }
+//   … --look pages                                 the same, on the other page layouts (pages.mjs)
 //   node make.mjs --truth                          work the truth out again from the pictures already made
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,13 +17,15 @@ import { compose } from "./compose.mjs";
 import { written } from "./content.mjs";
 import { OBJECTS, scene } from "./draw.mjs";
 import { OUT, rng, sha256 } from "./lib.mjs";
-import { clean, DEVICES, measure, printed, screen } from "./render.mjs";
+import { clean, DEVICES, measure, printed, screen, use } from "./render.mjs";
 import { buildCases } from "./truth.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const flag = (name, fallback) => { const i = process.argv.indexOf(name); return i < 0 ? fallback : process.argv[i + 1]; };
 const set = flag("--set", "main"), seed = flag("--seed", set), only = flag("--only", null)?.split(",");
 const main = set === "main";
+// --look pages: other page layouts, and other words around the subject.
+if (flag("--look", null)) use(await import(`./${flag("--look")}.mjs`));
 const count = Number(flag("--count", main ? 220 : 120));
 const dir = main ? OUT : join(OUT, "sets", set);
 
