@@ -57,7 +57,9 @@ final class InboxUITests: XCTestCase {
 
     /// The icon's VoiceOver value, empty when nothing waits. Native's bar reads its own badge: "2 items".
     private func badge(_ app: XCUIApplication) -> String {
-        (element(app, "inbox-button").value as? String) ?? ""
+        // The bar words its own badge: "2 items" on iOS 27, "2" on iOS 26.
+        let value = (element(app, "inbox-button").value as? String) ?? ""
+        return value == "1" ? "1 item" : Int(value) == nil ? value : "\(value) items"
     }
 
     @MainActor

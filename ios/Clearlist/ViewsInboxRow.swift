@@ -169,8 +169,8 @@ struct InboxRowView: View {
             }
             if row.canDismiss {
                 Button { Task { await dismissCapture() } } label: {
-                    // 30 and the bordered style's own padding make 44 points to tap.
-                    Text("Dismiss").frame(minHeight: 30)
+                    // With the bordered style's own padding, 44 points to tap; iOS 26 also draws a half-height sheet 4% smaller.
+                    Text("Dismiss").frame(minHeight: 32)
                 }
                 .buttonStyle(.bordered)
                 .disabled(working)
