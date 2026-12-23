@@ -19,6 +19,7 @@ import { detect } from "../_shared/pii/detect.ts";
 import { CONTENT } from "../_shared/ai/purposes.ts";
 import { SMALL_MODEL } from "../_shared/inbox/cost.ts";
 import { inboxPurpose } from "../_shared/inbox/model.ts";
+import { sha256Hex } from "../_shared/json.ts";
 import { SYSTEM_PROMPTS } from "../_shared/inbox/prompts.ts";
 import { SCHEMAS } from "../_shared/inbox/schemas.ts";
 import { ANTHROPIC_URL } from "../parse-receipt/anthropic.ts";
@@ -46,9 +47,6 @@ export interface RelayDeps {
 const answer = (status: number, body: string, headers: Record<string, string> = {}) =>
   new Response(body, { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
 const no = () => answer(404, '{"error":"not_found"}');
-
-export const hexHash = async (s: string): Promise<string> =>
-  Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))), (b) => b.toString(16).padStart(2, "0")).join("");
 
 /** `text`, unpadded base64url, as exactly `length` bytes, or null. */
 function bytes(text: string, length: number): Uint8Array<ArrayBuffer> | null {
@@ -120,7 +118,7 @@ export async function permitted(text: string, allowed: Pick<Allowed, "prompts">)
   try { body = JSON.parse(text); } catch { return null; }
   const out = decodeBody(body);
   if (!out || out.model !== SMALL_MODEL || out.fallback) return null;
-  const [system, schema] = await Promise.all([hexHash(out.system), hexHash(JSON.stringify(out.schema))]);
+  const [system, schema] = await Promise.all([sha256Hex(out.system), sha256Hex(JSON.stringify(out.schema))]);
   const prompt = allowed.prompts.find((p) => p.system === system && p.schema === schema);
   const asking = out.system === ASSISTANT_SYSTEM;
   const own = !asking && out.parts.length === 2 && !Object.values(SYSTEM_PROMPTS).includes(out.system) ? withoutMenu(body, out.parts) : body;

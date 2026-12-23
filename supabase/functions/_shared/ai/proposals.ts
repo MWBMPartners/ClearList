@@ -11,7 +11,7 @@
 // proposal from the target's revision as it stands then, and still checks the person's access and the command's own rules.
 // Pure TypeScript: no network, no logs, and the time is an argument.
 
-import { epochDay, isObject } from "../json.ts";
+import { canonicalJson, epochDay, isObject, sha256Hex } from "../json.ts";
 import { cleanText } from "../notice-text.ts";
 import { restore, type PiiMap } from "../pii/tokenise.ts";
 import { unsafe } from "../../trip-ai/sanitize.ts";
@@ -256,24 +256,17 @@ export function rebound(p: Proposal, now: (b: Bound) => Bound): Proposal | null 
 
 // ---------------------------------------------------------------- approval
 
-/** The same value always gives the same text: keys sorted, nothing left out. */
-function canonical(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
-  if (isObject(v)) return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`;
-  return JSON.stringify(v ?? null);
-}
-
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 
 /** What an approval covers. `sources` and `needsApproval` are shown, not carried out, so they aren't part of it. */
-export async function proposalHash(p: Pick<Proposal, "action" | "target" | "params" | "risk">): Promise<string> {
-  return hex(await crypto.subtle.digest("SHA-256", utf8(canonical({ v: PROPOSALS_VERSION, action: p.action, target: p.target, params: p.params, risk: p.risk }))));
+export function proposalHash(p: Pick<Proposal, "action" | "target" | "params" | "risk">): Promise<string> {
+  return sha256Hex(canonicalJson({ v: PROPOSALS_VERSION, action: p.action, target: p.target, params: p.params, risk: p.risk }));
 }
 
 /** The key the command that carries `p` out is recorded under, so that doing it twice does it once. */
 export async function idempotencyKey(user: string, requestId: string, index: number, p: Proposal): Promise<string> {
-  return hex(await crypto.subtle.digest("SHA-256", utf8(canonical({ user, requestId, index, hash: await proposalHash(p) }))));
+  return sha256Hex(canonicalJson({ user, requestId, index, hash: await proposalHash(p) }));
 }
 
 export const APPROVAL_TTL_S = 600;
@@ -285,7 +278,7 @@ const hmacKey = (key: string) => {
 };
 /** Who was shown a proposal, and where: the request it answered and its place in that answer. */
 export type Step = { user: string; requestId: string; index: number };
-const signed = (step: Step, expires: number, hash: string) => utf8(`clearlist-approval|${PROPOSALS_VERSION}|${canonical(step)}|${expires}|${hash}`);
+const signed = (step: Step, expires: number, hash: string) => utf8(`clearlist-approval|${PROPOSALS_VERSION}|${canonicalJson(step)}|${expires}|${hash}`);
 
 /** The token `step.user` holds for having been shown exactly `p` there, good for ten minutes from `nowS` (Unix seconds). */
 export async function approvalToken(p: Proposal, step: Step, nowS: number, key: string): Promise<string> {

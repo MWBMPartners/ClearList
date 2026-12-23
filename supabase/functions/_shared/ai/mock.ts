@@ -3,7 +3,7 @@
 // network. The Smart Inbox's simulated and recorded modes are this client.
 
 import { type CallMode, estimateInputTokens } from "../inbox/cost.ts";
-import { isObject } from "../json.ts";
+import { canonicalJson, isObject, sha256Hex } from "../json.ts";
 import { batchParams, CUSTOM_ID, failureForStatus, guarded, readProviderError, type MessagesBody, type ModelClient, type ModelMode, readEnvelope } from "./anthropic.ts";
 import { fail, type ModelResult } from "./provider.ts";
 
@@ -12,16 +12,9 @@ export type Canned = { message: unknown } | { status: number; retryAfterS?: numb
 export type Recordings = ReadonlyMap<string, Canned>;
 export type Simulator = (body: MessagesBody, mode: CallMode) => Canned | Promise<Canned>;
 
-function stable(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
-  if (isObject(v)) return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}`;
-  return JSON.stringify(v) ?? "null";
-}
-
 /** A recording's key: the SHA-256 of the request, less `fallbacks` (a budget choice, not part of the question). */
-export async function requestKey(body: MessagesBody): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(stable(batchParams(body))));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+export function requestKey(body: MessagesBody): Promise<string> {
+  return sha256Hex(canonicalJson(batchParams(body)));
 }
 
 /** The emptiest reply a schema allows: "" for text, null where null is allowed, [] for lists, "unknown"/"none" for

@@ -1,6 +1,20 @@
 /** A non-null, non-array object. */
 export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 
+/** The same value always gives the same text: keys sorted, nothing left out. Stored idempotency keys and approval hashes
+ *  are made from this text, so it must not change. */
+export function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(",")}]`;
+  if (isObject(v)) return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(v[k])}`).join(",")}}`;
+  return JSON.stringify(v) ?? "null";
+}
+
+/** The SHA-256 of `text` (as UTF-8), lowercase hex. */
+export async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** A model reply's JSON: at most [max] characters, a ```json fence stripped. Throws [message] when it isn't text or is too long, SyntaxError when it isn't JSON.
  *  The closing fence is cut with `endsWith` and `trimEnd`, the same as `/\s*```$/` (whose `\s` is `trimEnd`'s white space)
  *  but linear: the regex retried every run of white space in the reply (S2-18, P1-L10). */

@@ -1,6 +1,7 @@
 /** OpenID identity tokens (Apple and Google): signing keys, signature and claims. */
 
 import { encoder } from "../_shared/jwt.ts";
+import { sha256Hex as sha256 } from "../_shared/json.ts";
 
 export class DeletionError extends Error {
   status: number;
@@ -19,9 +20,7 @@ export function decode(value: string): Uint8Array<ArrayBuffer> {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new DeletionError(401, "Invalid identity token", true);
   return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=")), c => c.charCodeAt(0));
 }
-export async function sha256(value: string): Promise<string> {
-  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))), b => b.toString(16).padStart(2, "0")).join("");
-}
+export { sha256 };
 
 // Each provider's signing keys, memoized per isolate and per transport (tests
 // inject their own fetcher). Honors Cache-Control max-age (default 1 h, cap 1
