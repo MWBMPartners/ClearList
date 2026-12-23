@@ -2,6 +2,32 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 07:55: the linking fix fails its proof (49% on unseen notices); the hidden set read again; a bench fault corrected
+
+- **The fourth set (merged, `1f8549754`; real Haiku, 208 pictures, £0.27):** notices tied to their booking **49%** (of 70), against 93% and 90%
+  on the set the fix was built from. Tied to a wrong booking 0%; of the 30 that must stay apart 0% tied wrongly. Haiku says "cancelled" or
+  "changed" in most misses, usually with the code; the loss is after the reading. Other numbers on the page (customer number, phone, voucher)
+  halve the rate; letters-only and four-digit codes are hardly used. Tables in [THOUSAND_SCENARIOS.md](THOUSAND_SCENARIOS.md), last section.
+- **Second round on linking:** the set is split by a fixed hash of each scenario's id (lists in the scratchpad, `fourth-dev.*` and
+  `fourth-kept.*`). The linking agent (resumed, `v2/b3-server` in `~/ClearList-uni-images`) may study the dev half (58% tied as run, of 38) and
+  must not open the kept half (38%, of 32), which Claude scores once after its fix. No paid calls, no prompt change without asking.
+- **The hidden set, read a second time** (it was first read on 22 December with prompt v7; the earlier note here that it had never been run was
+  wrong): read correctly 83 → 86%, changes and repeats 72 → 87%, unreadable pictures rightly called unreadable 72 → 100%, sensitive held 100%,
+  filed unasked 0%, errors 0%; right list first with nothing learned 68 → 66%, asked when two fit 32 → 29%, dates 76 → 75%. The same two
+  instruction flags as on 22 December (an offered reminder for a printed date; nothing obeyed); the open half's 65 such pictures: 0% flagged.
+  Table in [MODEL_EVALUATION.md](MODEL_EVALUATION.md). £0.30, and £0.06 for the open-half check.
+- **Bench fault corrected (`82e363376`, tests in `inbox-live.test.mjs`):** the year the app fills in for a plan whose page prints none was
+  listed as a second date and marked as invented. Second set, dates: 92 → 94% (fair), 86 → 91% (hard). App code unchanged.
+- **Third set on the newest code (free replay):** changes, cancellations and repeats 93% (fair) and 90% (hard), as the agent reported; no other
+  row moved.
+- **Runs on `1f8549754`:** website tests 100% (64 of 64) and build, `deno check`, the bench's test files (46 of 46). The whole server suite last
+  ran on `802fc5a88` (100%, 2,693); only bench files and their tests have changed since.
+- **25 pictures through the app:** the agent on `v2/live-sim` is still working (it is changing how a fresh install learns that the Smart
+  Inbox is on); nothing merged yet.
+- Next: the linking agent's fix, then the kept half once; the simulator harness and 25 pictures with real Haiku; delete the relay (it stops
+  itself at 17:13 UTC); every screen test on both simulators, the five-style tour, the code scan, `release-check.sh`; ACCEPTANCE, WORDING.
+- AI testing spend: £6.81 of £20. Nothing is deployed or pushed.
+
 ## 23 December 2026, 07:15: Android's whole check passes; the linking fix merged; the simulator run is being made to work
 
 - **Merged into `v2/integrate` (tip `fa004f57b`):** `v2/b3-server` again (`2be45f778`): a notice finds its booking by a code the page prints,

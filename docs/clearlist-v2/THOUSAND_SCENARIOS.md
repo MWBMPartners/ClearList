@@ -4,7 +4,7 @@
 
 Every scenario was run twice: with **real Haiku**, and with a free **stand-in** that makes Haiku's usual reading mistakes. The headline figures come from 940 scenarios. The other 60 were a first look, shown apart below. A sample size in brackets means the group is small, so read that figure loosely.
 
-**Newest figures:** the sections below describe the first run, before the fixes. What the fixed code does on fresh pictures is in [the third set](#the-third-set-the-final-proof-23-december-after-every-fix) at the end.
+**Newest figures:** the sections below describe the first run, before the fixes. What the fixed code does on fresh pictures is in [the third set](#the-third-set-the-final-proof-23-december-after-every-fix) at the end. Whether tying a notice to its booking holds on notices nobody had seen is in [the fourth set](#the-fourth-set-notices-nobody-had-seen-23-december) after it: **not yet, 49%**.
 
 ## In short
 
@@ -300,6 +300,41 @@ With word meanings on the iPhone as well, the hard half's nothing-learned figure
 - **Invented** (7% and 11%): the day a message was sent taken as the day of the thing (about 1% of pictures), one page split into several items (about 2%), and misread numbers.
 - The stand-in found a real fault first: 0.6% of captures (2 of 354) never finished. Fixed before the paid run, where 0% failed.
 
-**The second set read again** (new prompt and the phone reader that checks unknown currency signs; both columns scored by the same rules): changes and cancellations 40% → 80% (fair) and 40% → 97% (hard cases); every detail right 69% → 72% and 70% → 70%; said something the picture doesn't 11% → 9% and 14% → 12%; dates 90% → 92% and 90% → 86%. Right list first with nothing learned moved 83% → 68% on the fair half's 24 to 25 captures, a difference of three, and 42% → 45% on the hard half.
+**The second set read again** (new prompt and the phone reader that checks unknown currency signs; both columns scored by the same rules): changes and cancellations 40% → 80% (fair) and 40% → 97% (hard cases); every detail right 69% → 72% and 70% → 70%; said something the picture doesn't 11% → 9% and 14% → 12%; dates 90% → 92% and 90% → 86% as first scored, 94% and 91% once the bench stopped counting a year the app fills in as a second date (see the fourth set below). Right list first with nothing learned moved 83% → 68% on the fair half's 24 to 25 captures, a difference of three, and 42% → 45% on the hard half.
 
 Cost: the third set without the menu £0.41 (354 pictures, 511 calls), with the menu £0.42, the second set again £0.37.
+
+## The fourth set: notices nobody had seen (23 December)
+
+The fix that ties a notice to its booking was built from the third set's misses, so its 93% and 90% there prove nothing about new notices. A fourth set was made by an agent that had not read the fix or any results: 70 notices that belong to an earlier booking (30 called off, 30 moved, 10 sent again) and 30 that must stay apart, with new topics, wording, code labels, code formats and page layouts (0% shared with the earlier sets). Real Haiku read all 208 pictures once on the merged code (`1f8549754`, `understand-prompt-v10`); none ended in an error.
+
+| Real Haiku, the fourth set | Result |
+| --- | ---: |
+| Notices tied to their booking | **49%** (of 70) |
+| … called off / moved / sent again | 53% (of 30) / 43% (of 30) / 50% (of 10) |
+| Tied to another booking | 0% (of 70) |
+| A change taken for a repeat | 0% |
+| Must stay apart: tied to a booking it isn't about | 0% (of 30) |
+| … two bookings that print one code: tied to the one the notice names | 25% (of 8); to the other one 0%; to neither 75% |
+| Dates and reminders right | 79% |
+| Every detail right | 89% |
+| Said something the picture doesn't | 4% |
+
+Where it ties and where it doesn't (tied to its booking):
+
+| | Result |
+| --- | ---: |
+| The code after a usual label / an unusual phrase / alone on the next line / inside a sentence / no code | 40% (of 15) / 64% (of 14) / 67% (of 15) / 50% (of 18) / 0% (of 8) |
+| The code is letters only / a short number / digits / letters and digits / written with a slash | 17% (of 6) / 0% (of 3) / 43% (of 7) / 67% (of 6) / 90% (of 10) |
+| Nothing else on the page / also a customer number / a phone number / a voucher code | 69% (of 16) / 33% (of 18) / 31% (of 16) / 39% (of 18) |
+
+**What it shows.**
+
+- **The fix does not generalise yet: 49% on notices nobody had seen, against 93% and 90% on the set it was built from.** It is safe (nothing was tied to a wrong booking, and nothing that should stay apart was tied wrongly), but about half of real changes and cancellations would still arrive as a new item beside the booking they are about.
+- Haiku is not the weak part here either: in most of the misses its reply says "cancelled" or "changed", usually with the code, and the earlier picture had become a booking. The loss is in the code after the reading.
+- Other numbers on the page (a customer number, a phone number, a voucher) halve the rate, and codes of letters only or of four digits are hardly ever used.
+- **Next:** the set is split in two by a fixed rule. The agent who wrote the fix may study one half (58% tied as run, of 38); the other half (38%, of 32) stays unseen by it and is scored once after the next fix. That figure, not the studied half's, is the one to trust.
+
+**A fault in the bench, found on the way.** A page that prints a day without a year ("21 Jan, 08:00") is described without one, and the app fills the year in when it saves a plan. The bench listed the saved date as a second date, and the marking counted it as invented. More notices are tied since the fix, so more were marked down for it: dates on the second set's hard half fell from 90% to 86%. Corrected in the bench only (`82e363376`): the plan's day is the described day; another day, time or printed year still counts. With it the second set reads 94% (fair) and 91% (hard) for dates, and "said something the picture doesn't" 9% and 9%. The third set's figures do not move. The fourth set's maker met the same thing and made every moved booking print a year or a weekday.
+
+Cost: the fourth set £0.27 (208 pictures).
