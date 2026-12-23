@@ -17,12 +17,12 @@ Everything below needs you: a decision, a password, a device or an approval. A t
 - **Full calendar access:** yes, to undo an added event and warn about clashes (B13).
 - **What the inbox has learned should stay with your account,** not with one phone: planned as the first update after V2 (`docs/IDEAS.md`, 51). In V2 it stays on each phone and starts again after signing out.
 - **Every iPhone screen test runs on both iOS versions** before V2 is called finished.
+- **Ask was tried with the real AI** (your yes of 23 December): 95% right after fixes, about 0.04p a question. The test function is deleted.
 
 Still open. If you don't answer one, the last column is what happens.
 
 | Question | If you say nothing |
 | --- | --- |
-| Ask ClearList has never been answered by the real AI, only by stand-ins. May the temporary test function go up once more, for 17 made-up questions (at most 2p), and be deleted straight after? | Ask is released without that check, or stays off |
 | Store people's allergies and diets? It is health information (B17) | No |
 | When someone asks a question about a shared list, may what other members wrote go to the AI if only the asker agrees? (B15) | Yes, and only for a list they pick for that question. Ask stays off until you turn it on |
 | Should each part of V2 have its own switch? (B18) | One switch on the phone for all of it |

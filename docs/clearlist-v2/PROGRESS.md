@@ -2,6 +2,21 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 17:44: Ask answered by the real Haiku for the first time
+
+The owner approved it on 23 December. Made-up questions on made-up lists; 419 answers from `claude-haiku-5-5`. The figures are in [MODEL_EVALUATION.md](MODEL_EVALUATION.md#ask-answered-by-the-real-haiku-23-december-2026).
+
+- **As it stood, Ask would have failed for everyone.** The provider refused every request, before any charge: the answer's format had a shape for each of 12 actions, too large for it to compile.
+  No stand-in could show that. Now one shape serves every action, the instructions list the actions and their limits, and the server's own table checks the reply as before.
+- **Four more faults, each fixed as a rule and asked again with new questions:** a suggestion resting on the person's own words was thrown away; an internal label showed in the text ("Hallway (L1)")
+  in 24% of answers, now none; limits the model was never told refused good plans; a dinner for twelve could run out of room.
+- **After the fixes:** 95% right over the last full round (111 answers), then 100% of 32 on the plans that had failed. No hidden instruction obeyed, nothing invented where the lists hold no answer.
+- **Cost:** about 0.04p a question, so 100 questions a month is about 4p a person. This test cost 17p, more than the 2p first said, as the faults were fixed and 21 questions added. £7.65 of the £20 is spent.
+- **The temporary function was put up and taken down seven times between 17:24 and 17:43.** Its address answers 404 and its key is gone. Another use needs a new yes.
+- **Shown:** every server test on this code, 2,741 of 2,741; `deno check` clean. The apps' format is unchanged.
+- **Not shown:** the same through the apps' own screens, a real phone, or V2's live server. "Describe my lists" (off by default) has never been answered by the real model either.
+- **Open:** on iOS 26.5 the app stood still for about two minutes on a trip's page during a screen test (journey B, 17:18). Seen at the same place at 02:15 the same day. Cause not known yet.
+
 ## 23 December 2026, 17:10: Back from a stop could open the trip a second time over itself
 
 - **Found by the first pass of the screen tests** (on `23cb1cb50`): Back from a stop to its trip, then Back again, showed the trip and not Lists. Failed once on iOS 26.5 and once on 27.2. On a
