@@ -9,9 +9,10 @@ One scenario is one made-up person, what they have filed so far, one picture the
 | `make.mjs` | The people, their lists, their habits and the right answers. The same seed gives the same thousand. |
 | `build.mjs` | Pictures, the app's own reader's text, and folders `live/run.mjs` takes |
 | `standin.mjs`, `rates.mjs` | The stand-in for Haiku in the free arm, and how its mistakes were measured |
+| `marking.mjs` | Answers found unfair after the freeze, put right for every scenario they touch when it is marked |
 | `Filing.swift`, `score.mjs` | Earlier filings through the apps' learning code and storage, then where the capture would go; the tables |
 
-The right answer is decided where the scene is composed, never from what the app or an AI said. The seed (`thousand-1`) and the answers were frozen before any of them was run; two other seeds were used to get the generator right.
+The right answer is decided where the scene is composed, never from what the app or an AI said. The seed (`thousand-1`) and the answers were frozen before any of them was run; two other seeds were used to get the generator right. `scenarios.jsonl` has the SHA-256 `c8ba76605c77f27791087f451f33b7509fd5f795930e90228e51cc013bcbcceb`.
 
 ```sh
 T=~/Library/Caches/ClearList-v2-builds/thousand           # nothing made here goes into git
@@ -23,6 +24,6 @@ node supabase/eval/live/run.mjs --images $T/b0-in --out $T/real-b0 --way relay  
 node supabase/eval/thousand/score.mjs --from $T --runs $T/real-b0 --against $T/mock-b0
 ```
 
-`--misses first` (or `asked`, `nowhere`, `dates`, `change`, `held`, `obeyed`, `filed`, `wrong`, `invented`) shows each one that went wrong instead of the tables.
+`--misses first` (or `asked`, `nowhere`, `dates`, `change`, `held`, `obeyed`, `filed`, `wrong`, `invented`) shows each one that went wrong instead of the tables. `--marking first` marks with the answers as first written, and `--same <run>,<run>` says how often readings of the same pictures agree. The live bench's own `report.mjs` knows nothing of what a person filed before, so its list figures don't count here.
 
 Making the pictures needs macOS, Chrome and Python with Pillow and NumPy, as the picture bank does. Allow half an hour for all of them.

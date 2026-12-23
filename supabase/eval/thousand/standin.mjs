@@ -47,6 +47,8 @@ export function mockFor(c, s, items, ocr) {
   const country = tidy.split("\n").map((l) => [l, Object.entries(COUNTRY).find(([, n]) => l.endsWith(`, ${n}`))]).find(([, x]) => x), yearless = (start, q) => /\d{4}/.test(q ?? "") ? start : start.replace(/^\d{4}-/, "--");
   const blank = { sensitive: "none", helper: "none", country: country ? { code: country[1][0], said: country[0] } : { code: "", said: "" }, subjects: [] };
   if (s.sensitive && !r.chance(RATES.sensitiveMissed)) return { understand: { ...blank, sensitive: { health: "health", bank: "bank", identity: "identity", legal: "legal" }[s.items[0].topic] } };
+  // Not noticed as private: it says what the page is, as it would of any other.
+  if (s.sensitive && !c.expected.subjects.length && !c.expected.abstain) { const ab = s.items[0].truth[0].slice(3).split("|"); return { understand: { ...blank, subjects: [subject({ title: cap(ab[0]), type: ab.at(-1), concepts: ab, belongs: ["Paperwork", cap(s.items[0].topic)] })] } }; }
   if (c.expected.abstain) return { understand: r.chance(RATES.unreadableNamed) ? { ...blank, subjects: [subject({ title: r.pick(["Blurred picture", "Dark photo", "Poster"]), type: r.pick(["photo", "poster", "document"]), concepts: ["photo"], belongs: r.some(VAGUE, 2) })] } : blank };
 
   const read = c.expected.subjects.map((w, i) => {
