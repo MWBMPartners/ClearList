@@ -16,6 +16,7 @@ One scenario is one made-up person, what they have filed so far, one picture the
 | `combined.mjs` | The reading's own choice of a list put through the phone's rules with what the person taught it (MENU.md) |
 | `topics2.mjs`, `second.mjs`, `../images/pages.mjs` | The second set: its own topics, people, wording and page layouts |
 | `topics3.mjs`, `third.mjs`, `../images/pages3.mjs` | The third set, for the final proof: the same again, new against both |
+| `topics4.mjs`, `fourth.mjs`, `../images/pages4.mjs`, `apart.mjs` | The fourth set, only about notices and the bookings they belong to, and its own table |
 
 The right answer is decided where the scene is composed, never from what the app or an AI said. The seed (`thousand-1`) and the answers were frozen before any of them was run; two other seeds were used to get the generator right. `scenarios.jsonl` has the SHA-256 `c8ba76605c77f27791087f451f33b7509fd5f795930e90228e51cc013bcbcceb`.
 
@@ -82,6 +83,28 @@ node supabase/eval/live/run.mjs --images $P/third-in --out $P/real-third --way r
 node supabase/eval/thousand/score.mjs --from $P/fair --runs $P/real-third --against $P/mock-third
 node supabase/eval/thousand/score.mjs --from $P/leaning --runs $P/real-third --against $P/mock-third
 ```
+
+## The fourth set, about notices and their bookings
+
+The third set's failures were used to mend how the server ties a notice to an earlier booking, so that is proved on 100 more, from the seed `thousand-4`. They test the tying, the dates and what the notice does, not the choice of a list. Topics, people, places, senders, titles, sentences, the words that introduce a code, the codes' formats and the page layouts are in none of the three earlier sets; what is shared is how dates and prices are printed and three system fonts. It was written from how such businesses write to people. The server's code for it, its tests and every run's results were left closed meanwhile, though its author had seen a few lines of that code before. Nothing may be tuned on it.
+
+- **`q0001` to `q0070`, `linked`**: a booking (`q0001a`), then a notice about it. 30 are called off, 30 moved and 10 say the same again; 12 are in other languages. Two thirds of the first two say so without the usual words. The code is after a usual label, after an unusual phrase, alone on the next line or inside a sentence, in twelve formats; 8 notices have none and name the booking by title and day.
+- **`q0071` to `q0100`, `apart`**: what must not be tied. 8 notices for one of two bookings (`a` and `b`) that print the same customer number, venue code or voucher: right is the one named by title and day; the other one, or neither, is wrong. 7 are about another booking with another code, 6 have a code that matches nothing (half of those are one character out), 5 are terms or newsletters that mention cancelling, and 4 are somebody else's, forwarded. These 22 belong to nothing.
+
+Each scenario's `aim` says which of all this it is. Four whose spoiled picture hid the very code, or the title and day, were drawn clear before anything had read them for an answer (`HIDDEN` in `fourth.mjs`), and a new day always has its year or its weekday, since the frozen marking counts a year the server rightly fills in as invented (found when the stand-in was first run; three scenarios changed, before any real reading). `scenarios.jsonl` has the SHA-256 `363466b7023a52d2a68ced4b09902792e6d1593ee37ea784d83b31262a82f14f`.
+
+```sh
+Q=$T/fourth
+node supabase/eval/thousand/fourth.mjs --to $Q
+node supabase/eval/thousand/build.mjs --from $Q --as fourth --look pages4
+node supabase/eval/live/run.mjs --images $Q/fourth-in --out $Q/mock-fourth                  # free
+node supabase/eval/live/run.mjs --images $Q/fourth-in --out $Q/real-fourth --way relay --only "$(cat $Q/linked/ids)"      # real Haiku: costs money
+node supabase/eval/live/run.mjs --images $Q/fourth-in --out $Q/real-fourth --way relay --only "$(cat $Q/apart/ids)"
+node supabase/eval/thousand/score.mjs --from $Q/linked --runs $Q/real-fourth --against $Q/mock-fourth
+node supabase/eval/thousand/apart.mjs --from $Q --runs $Q/real-fourth
+```
+
+In `score.mjs`, "Repeats, changes and cancellations recognised" on `linked` is the headline. It has no row for a notice tied to a booking it isn't about, so `apart.mjs` prints that, and both halves by what each scenario's `aim` says. The stand-in's replies lack the field in which Haiku says what a notice changes, so its figures only show that the folder runs.
 
 Making the pictures needs macOS, Chrome and Python with Pillow and NumPy, as the picture bank does. Allow half an hour for all of them.
 
