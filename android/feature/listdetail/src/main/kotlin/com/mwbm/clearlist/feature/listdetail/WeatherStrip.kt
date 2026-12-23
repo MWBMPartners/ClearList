@@ -35,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,6 +79,7 @@ import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTextStyle
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberReduceMotion
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.EventPlace
@@ -91,7 +91,6 @@ import com.mwbm.clearlist.core.featureslogic.WeatherText
 import com.mwbm.clearlist.core.model.WeatherAttribution
 import com.mwbm.clearlist.core.model.WeatherDay
 import com.mwbm.clearlist.core.model.WeatherHour
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -339,14 +338,8 @@ public fun WeatherDaySheet(
     val longPattern = remember(locale) { DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM") }
     val zone = EventPlace.zone(ui.forecast?.tz ?: ui.request.timeZoneId, ui.request.zone)
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Medium, SheetDetent.Large), initialDetent)
-    val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, dismiss)
     // The hours come from the store; a typical day, or a forecast day without any, has none to ask for.
     val loaded by produceState<HoursLoad>(HoursLoad.Loading, day.date, ui.request) {
         value =

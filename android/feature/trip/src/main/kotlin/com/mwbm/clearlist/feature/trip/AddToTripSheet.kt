@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +38,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.TripLayout
@@ -146,14 +146,8 @@ internal fun AddToTripContent(
 ) {
     val colors = ClearlistTheme.colors
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Medium, SheetDetent.Large), SheetDetent.Medium)
-    val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, dismiss)
     val title = stringResource(R.string.list_add_to_trip_title)
     LocalSheetWindow.current.Show(sheet, { dismiss() }, showsGrabber = true, containerColor = colors.canvas) {
         Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {

@@ -65,6 +65,7 @@ import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -131,14 +132,8 @@ public fun SignInSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberClearlistSheetState(listOf(SheetDetent.Large))
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
-    val cancel: () -> Unit = {
-        scope.launch {
-            sheetState.hide()
-            dismissed()
-        }
-    }
+    val cancel = rememberSheetClose(sheetState::hide, dismissed)
     ClearlistBottomSheet(onDismissRequest = { dismissed() }, state = sheetState) {
         val inPlace = LocalSheetsInPlace.current
         val insets =

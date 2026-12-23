@@ -31,7 +31,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,12 +70,12 @@ import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.rememberShowing
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.AnalyticsText
 import com.mwbm.clearlist.core.featureslogic.SelectedBasketItem
 import com.mwbm.clearlist.core.featureslogic.TrackedBasket
-import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
@@ -132,22 +131,13 @@ internal fun CreateBasketSheet(
     onDismiss: () -> Unit,
 ) {
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Large))
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
-    var closed by remember { mutableStateOf(false) }
-    val close: () -> Unit = {
-        if (!closed) {
-            closed = true
-            scope.launch {
-                sheet.hide()
-                dismissed()
-            }
-        }
-    }
+    val closing = remember { mutableStateOf(false) }
+    val close = rememberSheetClose(sheet::hide, onDismiss, closing)
     val colors = ClearlistTheme.colors
     val title = stringResource(R.string.basket_create)
     val form = state.form
-    LocalSheetWindow.current.Show(sheet, { if (!closed) dismissed() }, showsGrabber = false, containerColor = colors.canvas) {
+    LocalSheetWindow.current.Show(sheet, { if (!closing.value) dismissed() }, showsGrabber = false, containerColor = colors.canvas) {
         // However it closes, the keyboard goes with it.
         val keyboard = LocalSoftwareKeyboardController.current
         DisposableEffect(Unit) { onDispose { keyboard?.hide() } }

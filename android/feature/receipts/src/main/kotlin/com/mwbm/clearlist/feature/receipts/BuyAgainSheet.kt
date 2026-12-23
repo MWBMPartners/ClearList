@@ -42,8 +42,6 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +73,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.rememberShowing
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -83,7 +82,6 @@ import com.mwbm.clearlist.core.designsystem.rememberMediumDate
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
-import kotlinx.coroutines.launch
 import java.time.ZoneId
 
 /** iOS has no identifiers on the sheet; these are the tags tests find its parts by. */
@@ -146,7 +144,7 @@ internal fun BuyAgainSheet(
         return
     }
     val sheet = rememberClearlistSheetState(DETENTS, initialDetent)
-    val close = rememberClose(sheet, onDismiss)
+    val close = rememberSheetClose(sheet::hide, onDismiss, remember { mutableStateOf(false) })
     LaunchedEffect(state.isFinished) { if (state.isFinished) close() }
     val haptics = rememberClearlistHaptics()
     LaunchedEffect(state.isAdded) { if (state.isAdded) haptics(ClearlistHaptic.SUCCESS) }
@@ -183,26 +181,6 @@ internal fun BuyAgainSheet(
                         AddBar(state, accent ?: tokens.brand, actions)
                     }
                 }
-            }
-        }
-    }
-}
-
-/** Closes [sheet] (it slides away, then [onDismiss]), once however often it's asked. */
-@Composable
-private fun rememberClose(
-    sheet: ClearlistSheetState,
-    onDismiss: () -> Unit,
-): () -> Unit {
-    val scope = rememberCoroutineScope()
-    val dismissed by rememberUpdatedState(onDismiss)
-    var closed by remember { mutableStateOf(false) }
-    return {
-        if (!closed) {
-            closed = true
-            scope.launch {
-                sheet.hide()
-                dismissed()
             }
         }
     }
@@ -442,7 +420,7 @@ private fun Unavailable(
 @Composable
 private fun NoListSheet(onDismiss: () -> Unit) {
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Medium))
-    val close = rememberClose(sheet, onDismiss)
+    val close = rememberSheetClose(sheet::hide, onDismiss, remember { mutableStateOf(false) })
     LocalSheetWindow.current.Show(sheet, onDismiss, showsGrabber = false, containerColor = glassColor(sheet)) {
         Column(Modifier.fillMaxSize()) {
             SheetBar(

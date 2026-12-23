@@ -31,7 +31,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,11 +67,11 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.glass
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.AddPanel
 import com.mwbm.clearlist.core.model.ListType
-import kotlinx.coroutines.launch
 
 /** Which of the add panel's sheets is up. */
 internal sealed interface AddSheet {
@@ -98,13 +97,7 @@ internal fun LargeSheet(
     content: @Composable BoxScope.(close: () -> Unit) -> Unit,
 ) {
     val state = rememberClearlistSheetState(listOf(SheetDetent.Large))
-    val scope = rememberCoroutineScope()
-    val close: () -> Unit = {
-        scope.launch {
-            state.hide()
-            onDismiss()
-        }
-    }
+    val close = rememberSheetClose(state::hide, onDismiss)
     LocalSheetWindow.current.Show(state, onDismiss, showsGrabber, ClearlistTheme.colors.canvas) { content(close) }
 }
 

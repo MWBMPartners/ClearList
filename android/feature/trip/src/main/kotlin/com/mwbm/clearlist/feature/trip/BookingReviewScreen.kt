@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -71,6 +70,7 @@ import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTextStyle
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BookingDraft
 import com.mwbm.clearlist.core.featureslogic.BookingKind
@@ -79,7 +79,6 @@ import com.mwbm.clearlist.core.featureslogic.BookingTarget
 import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_CENTRE
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_HEIGHT
-import kotlinx.coroutines.launch
 import java.util.Locale
 
 // Review Booking (holiday plan M9b, docs/plans/designs/M9b-bookings-ics-offline.md §1.11; iOS ViewsBookingReviewView.swift): the
@@ -417,14 +416,8 @@ private fun BookingRowEditor(
     var name by rememberSaveable(key) { mutableStateOf(draft.name) }
     var stopOpen by remember { mutableStateOf(false) }
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Medium, SheetDetent.Large), SheetDetent.Large)
-    val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDone)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, dismiss)
     val titles =
         review.choices.associate { choice ->
             choice.target to

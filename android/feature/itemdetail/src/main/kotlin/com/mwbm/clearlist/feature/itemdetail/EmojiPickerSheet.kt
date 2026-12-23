@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -45,9 +44,9 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
-import kotlinx.coroutines.launch
 
 /**
  * "Emoji" (iOS `EmojiPickerSheet`, ViewsComponentsEmojiPicker.swift): the chosen emoji in a 96 tile (or a smiling
@@ -66,14 +65,7 @@ internal fun EmojiPickerSheet(
     val labels = systemLabels()
     // iOS asks for the medium detent, but the keyboard raises the sheet to the top: it's drawn there.
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Large))
-    val scope = rememberCoroutineScope()
-    val dismiss by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, onDismiss)
     LocalSheetWindow.current.Show(sheet, onDismiss, showsGrabber = true, containerColor = sheetColor(SheetDetent.Large, tokens.darkMode)) {
         Column(Modifier.fillMaxSize()) {
             SheetBar(

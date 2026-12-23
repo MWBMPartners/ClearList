@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -52,6 +51,7 @@ import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTextStyle
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.ItemDetail
 import com.mwbm.clearlist.core.featureslogic.ListSchedule
@@ -59,7 +59,6 @@ import com.mwbm.clearlist.core.featureslogic.ListScheduleForm
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
 import com.mwbm.clearlist.core.platform.AskForNotifications
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
@@ -81,14 +80,8 @@ internal fun ScheduleSheet(
     val zone = LocalZone.current()
     val now = LocalNow.current()
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Large))
-    val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, dismiss)
     // iOS asks for notifications as a repeat or the reminder is switched on.
     var asksForNotifications by rememberSaveable { mutableStateOf(false) }
     AskForNotifications(asksForNotifications)

@@ -36,7 +36,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -69,12 +68,12 @@ import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.utcMillis
 import com.mwbm.clearlist.core.featureslogic.ShareForm
 import com.mwbm.clearlist.core.featureslogic.ShareImport
 import com.mwbm.clearlist.core.featureslogic.ShareItem
 import com.mwbm.clearlist.core.model.TripType
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -164,14 +163,7 @@ internal fun ShareSheet(
 ) {
     val form = state.form ?: return
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Large))
-    val scope = rememberCoroutineScope()
-    val closed by rememberUpdatedState(onClose)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            closed()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, onClose)
     LaunchedEffect(state.finished) { if (state.finished) close() }
     val isPdf = state.pdfName != null
     val title =

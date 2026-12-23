@@ -31,7 +31,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -60,6 +59,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetStoreOwner
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -411,14 +411,8 @@ internal fun SettingsSheet(
     val push: (SettingsPage) -> Unit = { pages = pages + it }
     val pop: () -> Unit = { pages = pages.dropLast(1) }
     var query by rememberSaveable { mutableStateOf(initialQuery) }
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheetState.hide()
-            dismissed()
-        }
-    }
+    val close = rememberSheetClose(sheetState::hide, dismissed)
     var confirmingSignOut by rememberSaveable { mutableStateOf(false) }
     // "Delete your Clearlist account permanently?", then the Delete Account sheet over Settings (:171-176, :239).
     var confirmingDelete by rememberSaveable { mutableStateOf(initialConfirmingDelete) }

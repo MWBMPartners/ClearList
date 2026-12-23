@@ -63,6 +63,7 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.featureslogic.BookingPlan
 import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
 import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
@@ -94,13 +95,7 @@ internal fun HubSheet(
     content: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Large), dismissible = dismissible)
-    val scope = rememberCoroutineScope()
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            onDismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, onDismiss)
     val colors = ClearlistTheme.colors
     LocalSheetWindow.current.Show(sheet, onDismiss, showsGrabber = false, containerColor = colors.canvas) {
         Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {

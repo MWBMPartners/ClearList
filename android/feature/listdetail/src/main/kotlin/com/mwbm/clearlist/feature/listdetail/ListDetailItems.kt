@@ -114,12 +114,12 @@ import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.core.sync.ItemAttribution
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
-import com.mwbm.clearlist.core.designsystem.R as DesignR
-import com.mwbm.clearlist.feature.groups.R as PendingR
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
+import com.mwbm.clearlist.core.designsystem.R as DesignR
+import com.mwbm.clearlist.feature.groups.R as PendingR
 
 /** A row's place in its section, for Soft's cards (iOS `RowPosition`). */
 internal typealias RowPosition = FormRowPosition

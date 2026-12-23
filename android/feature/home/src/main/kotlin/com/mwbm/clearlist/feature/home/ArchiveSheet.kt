@@ -91,6 +91,7 @@ import com.mwbm.clearlist.core.designsystem.component.UndoBar
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberHighContrastText
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -141,12 +142,7 @@ internal fun ArchiveSheet(
     LaunchedEffect(opened, entry) { if (opened != null && entry == null) opened = null }
     val scope = rememberCoroutineScope()
     val haptics = rememberClearlistHaptics()
-    val close: () -> Unit = {
-        scope.launch {
-            sheetState.hide()
-            onDismiss()
-        }
-    }
+    val close = rememberSheetClose(sheetState::hide, onDismiss)
     // iOS `restore`: an open list again, with the success haptic; deleting plays the deleter's medium one.
     val restore = { list: ClearList ->
         haptics(ClearlistHaptic.SUCCESS)

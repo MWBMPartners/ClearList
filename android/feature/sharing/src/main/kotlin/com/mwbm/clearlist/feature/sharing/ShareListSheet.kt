@@ -83,6 +83,7 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formCardColor
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetStoreOwner
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
@@ -193,7 +194,6 @@ internal fun ShareEntrySheet(
         pickedGroup == true -> sheet(choice.groupId)
         else -> {
             val detents = rememberClearlistSheetState(DETENTS, SheetDetent.Medium)
-            val scope = rememberCoroutineScope()
             val dismissed by rememberUpdatedState(onDismiss)
             LocalSheetWindow.current.Show(
                 detents,
@@ -206,12 +206,7 @@ internal fun ShareEntrySheet(
                     choice.listName,
                     onShareGroup = { pickedGroup = true },
                     onShareListOnly = { pickedGroup = false },
-                    onCancel = {
-                        scope.launch {
-                            detents.hide()
-                            dismissed()
-                        }
-                    },
+                    onCancel = rememberSheetClose(detents::hide, onDismiss),
                 )
             }
         }

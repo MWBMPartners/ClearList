@@ -15,8 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +29,6 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.R
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
-import kotlinx.coroutines.launch
 
 /**
  * What a shared list would get, part by part, before anything is put there (ARCHITECTURE A12; iOS `SharedPartsSheet`,
@@ -48,14 +45,7 @@ public fun SharedPartsSheet(
 ) {
     val colors = ClearlistTheme.colors
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Large))
-    val scope = rememberCoroutineScope()
-    val dismiss by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, onDismiss)
     val parts = facts.shareableParts
     var left by remember { mutableStateOf(emptySet<String>()) }
     val locale = LocalConfiguration.current.locales[0]

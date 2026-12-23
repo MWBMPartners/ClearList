@@ -57,6 +57,7 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.featureslogic.DueText
 import com.mwbm.clearlist.core.featureslogic.TripAiEditForm
 import com.mwbm.clearlist.core.featureslogic.TripText
@@ -94,12 +95,7 @@ internal fun TripAiEditSheet(
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Medium, SheetDetent.Large), LocalStopSheetDetent.current)
     val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, dismiss)
     val title = stringResource(R.string.trip_ai_edit_title)
     val locale = LocalLocale.current.platformLocale
     val use24Hour = rememberUse24Hour()

@@ -57,6 +57,7 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.feature.auth.GoogleProviderButton
@@ -212,14 +213,8 @@ internal fun DeleteAccountSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberClearlistSheetState(listOf(SheetDetent.Large), dismissible = !state.isDeleting)
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheetState.hide()
-            dismissed()
-        }
-    }
+    val close = rememberSheetClose(sheetState::hide, dismissed)
     LaunchedEffect(state.finished) { if (state.finished) close() }
     val colors = ClearlistTheme.colors
     val title = stringResource(R.string.delete_account_title)

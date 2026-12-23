@@ -23,7 +23,6 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,10 +47,10 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.designsystem.component.glass
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
-import kotlinx.coroutines.launch
 
 /** iOS has these as accessibility identifiers; Android's testTags are identical (docs/plans/designs/M7-bills.md §5.8). */
 internal object BillTags {
@@ -222,19 +221,10 @@ internal fun BillSheet(
     content: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
     val sheet = rememberClearlistSheetState(detents, initialDetent, dismissible = dismissible)
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
-    var closed by remember { mutableStateOf(false) }
-    val close: () -> Unit = {
-        if (!closed) {
-            closed = true
-            scope.launch {
-                sheet.hide()
-                dismissed()
-            }
-        }
-    }
-    LocalSheetWindow.current.Show(sheet, { if (!closed) dismissed() }, detents.size > 1, ClearlistTheme.colors.canvas) {
+    val closing = remember { mutableStateOf(false) }
+    val close = rememberSheetClose(sheet::hide, onDismiss, closing)
+    LocalSheetWindow.current.Show(sheet, { if (!closing.value) dismissed() }, detents.size > 1, ClearlistTheme.colors.canvas) {
         Column(Modifier.fillMaxSize()) { content(close) }
     }
 }

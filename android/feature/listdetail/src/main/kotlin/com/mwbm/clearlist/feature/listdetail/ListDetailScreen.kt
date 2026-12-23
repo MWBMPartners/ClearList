@@ -143,11 +143,11 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import com.mwbm.clearlist.feature.groups.R as GroupsR
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
+import com.mwbm.clearlist.feature.groups.R as GroupsR
 
 /**
  * What the screen's controls do. The view model's writes, and the features later milestones bring, each null (and

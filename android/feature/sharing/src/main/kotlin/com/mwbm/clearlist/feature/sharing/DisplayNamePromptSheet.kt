@@ -20,7 +20,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,9 +47,9 @@ import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.network.DisplayNames
-import kotlinx.coroutines.launch
 
 /**
  * Shows [prompter]'s prompt whenever it asks (iOS `displayNamePrompt(before:)`): wherever an action can wait for a
@@ -83,14 +82,8 @@ internal fun DisplayNamePromptSheet(
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Medium), dismissible = !prompt.isSaving)
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismissed)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismissed()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, dismissed)
     LaunchedEffect(prompt.isSaved) { if (prompt.isSaved) close() }
     var name by rememberSaveable { mutableStateOf(prompt.prefill) }
     val save = { if (name.isNotBlank()) onSave(name) }

@@ -41,7 +41,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -78,6 +77,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.rememberShowing
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BillDraft
@@ -261,18 +261,9 @@ internal fun ReceiptScannerFrame(
     // A swipe must not throw away a reviewed receipt, or close mid-save (iOS `interactiveDismissDisabled` on the
     // review); Cancel still leaves.
     val sheet = rememberClearlistSheetState(DETENTS, dismissible = !reviewing)
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
-    var closed by remember { mutableStateOf(false) }
-    val close: () -> Unit = {
-        if (!closed) {
-            closed = true
-            scope.launch {
-                sheet.hide()
-                dismissed()
-            }
-        }
-    }
+    val closing = remember { mutableStateOf(false) }
+    val close = rememberSheetClose(sheet::hide, onDismiss, closing)
     // With no review screen a read receipt closes the scanner (a frame on, so a sheet that has only just appeared has
     // begun to slide in, and its slide away isn't cut short by it).
     if (reviewing && (if (isBill) billReview else review) == null) {
@@ -299,7 +290,7 @@ internal fun ReceiptScannerFrame(
             },
         )
     }
-    LocalSheetWindow.current.Show(sheet, { if (!closed) dismissed() }, showsGrabber = false, containerColor = sheetBackground()) {
+    LocalSheetWindow.current.Show(sheet, { if (!closing.value) dismissed() }, showsGrabber = false, containerColor = sheetBackground()) {
         val inPlace = LocalSheetsInPlace.current
         Column(Modifier.fillMaxSize()) {
             if (!reviewing) {

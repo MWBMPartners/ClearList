@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
@@ -61,6 +60,7 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.featureslogic.BarLayout
 import com.mwbm.clearlist.core.featureslogic.LoyaltyBarcode
@@ -68,7 +68,6 @@ import com.mwbm.clearlist.core.featureslogic.LoyaltyCardForm
 import com.mwbm.clearlist.core.featureslogic.LoyaltyCardPoints
 import com.mwbm.clearlist.core.featureslogic.PointValue
 import com.mwbm.clearlist.core.model.LoyaltyCard
-import kotlinx.coroutines.launch
 import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -94,14 +93,8 @@ internal fun AddLoyaltyCardSheet(
 ) {
     var form by rememberSaveable(stateSaver = LoyaltyCardFormSaver) { mutableStateOf(initialForm) }
     val sheetState = rememberClearlistSheetState(listOf(SheetDetent.Large))
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheetState.hide()
-            dismissed()
-        }
-    }
+    val close = rememberSheetClose(sheetState::hide, dismissed)
     val title = stringResource(R.string.loyalty_add_title)
     ClearlistBottomSheet(onDismissRequest = { dismissed() }, state = sheetState, containerColor = ClearlistTheme.colors.canvas) {
         Column(Modifier.fillMaxSize().imePadding().semantics { paneTitle = title }) {
@@ -297,7 +290,6 @@ internal fun LoyaltyCardDetailSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberClearlistSheetState(listOf(SheetDetent.Large))
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
     ClearlistBottomSheet(onDismissRequest = { dismissed() }, state = sheetState, containerColor = systemSheetBackground()) {
         Column(Modifier.fillMaxSize()) {
@@ -306,12 +298,7 @@ internal fun LoyaltyCardDetailSheet(
                 BAR_HEIGHT,
                 BAR_CENTRE,
                 trailing = {
-                    SheetButton(stringResource(R.string.settings_done), sheetButtonText()) {
-                        scope.launch {
-                            sheetState.hide()
-                            dismissed()
-                        }
-                    }
+                    SheetButton(stringResource(R.string.settings_done), sheetButtonText(), onClick = rememberSheetClose(sheetState::hide, onDismiss))
                 },
             )
             Column(

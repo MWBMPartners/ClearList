@@ -53,7 +53,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -128,6 +127,7 @@ import com.mwbm.clearlist.core.designsystem.component.accentDatePickerColors
 import com.mwbm.clearlist.core.designsystem.component.accentTimePickerColors
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -143,11 +143,11 @@ import com.mwbm.clearlist.core.model.Place
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import com.mwbm.clearlist.core.designsystem.R as DesignR
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 
 /** What the sheet's controls do: the view model's writes. */
 @Immutable
@@ -292,7 +292,6 @@ internal fun ItemDetailSheet(
     planPlacePicker: @Composable (initialQuery: String, onBack: () -> Unit) -> Unit = { _, _ -> },
 ) {
     val sheet = rememberClearlistSheetState(DETENTS, initialDetent)
-    val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
     val dismissed by rememberUpdatedState(actions.dismissed)
     var finished by remember { mutableStateOf(false) }
@@ -303,12 +302,7 @@ internal fun ItemDetailSheet(
             dismiss()
         }
     }
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            finish()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, finish)
     // Deleted here or elsewhere, or its list has gone: the sheet goes too (iOS `dismiss()` when not available).
     LaunchedEffect(state.isGone) { if (state.isGone) close() }
     var picking by rememberSaveable { mutableStateOf(initialEmojiPicker) }

@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -33,6 +34,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -244,13 +246,7 @@ public fun ClearlistBottomSheet(
     containerColor: Color = ClearlistTheme.colors.canvas,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    val dismiss: () -> Unit = {
-        scope.launch {
-            state.hide()
-            onDismissRequest()
-        }
-    }
+    val dismiss = rememberSheetClose(state::hide, onDismissRequest)
     LocalSheetsInPlace.current?.let { inPlace ->
         LaunchedEffect(Unit) { state.show() }
         val topInset = with(LocalDensity.current) { inPlace.topInset.toPx() }
@@ -301,6 +297,29 @@ public fun ClearlistBottomSheet(
         // Activity's do (inventory §6).
         Box(Modifier.semantics { testTagsAsResourceId = true }) {
             ClearlistSheetLayout(state, dismiss, modifier, showsGrabber, containerColor, topInset, lift = lift, content = content)
+        }
+    }
+}
+
+/**
+ * A sheet's or cover's close button: slides it away with [hide], then calls [onDismiss] (its latest value). With [closing]
+ * it does so once: it is set on the first tap, and later taps do nothing.
+ */
+@Composable
+public fun rememberSheetClose(
+    hide: suspend () -> Unit,
+    onDismiss: () -> Unit,
+    closing: MutableState<Boolean>? = null,
+): () -> Unit {
+    val scope = rememberCoroutineScope()
+    val dismissed by rememberUpdatedState(onDismiss)
+    return {
+        if (closing?.value != true) {
+            closing?.value = true
+            scope.launch {
+                hide()
+                dismissed()
+            }
         }
     }
 }

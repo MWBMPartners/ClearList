@@ -80,7 +80,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import com.mwbm.clearlist.feature.groups.R as GroupsR
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -88,6 +87,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import com.mwbm.clearlist.feature.groups.R as GroupsR
 
 /** What the New Project and Edit Project form starts from. */
 public data class ProjectForm(

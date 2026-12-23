@@ -40,7 +40,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -80,6 +79,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.rememberShowing
 import com.mwbm.clearlist.core.designsystem.component.tactile
 import com.mwbm.clearlist.core.featureslogic.ScannedListItems
@@ -201,22 +201,13 @@ internal fun OcrScanSheet(
     onDismiss: () -> Unit,
 ) {
     val sheet = rememberClearlistSheetState(DETENTS)
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
-    var closed by remember { mutableStateOf(false) }
-    val close: () -> Unit = {
-        if (!closed) {
-            closed = true
-            scope.launch {
-                sheet.hide()
-                dismissed()
-            }
-        }
-    }
+    val closing = remember { mutableStateOf(false) }
+    val close = rememberSheetClose(sheet::hide, onDismiss, closing)
     val previewing = state.phase == OcrScanPhase.PREVIEW
     // The lines show on the style's canvas (iOS `styledList`); the rest on the sheet's own background.
     val background = if (previewing) ClearlistTheme.colors.canvas else sheetBackground()
-    LocalSheetWindow.current.Show(sheet, { if (!closed) dismissed() }, showsGrabber = false, containerColor = background) {
+    LocalSheetWindow.current.Show(sheet, { if (!closing.value) dismissed() }, showsGrabber = false, containerColor = background) {
         val inPlace = LocalSheetsInPlace.current
         Column(Modifier.fillMaxSize()) {
             // Over the lines the bar ends 2 below its buttons' foot (their reach to 48 dp), so Select All's 48 dp fits
