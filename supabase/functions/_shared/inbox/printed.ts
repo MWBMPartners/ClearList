@@ -1,12 +1,15 @@
 // What a quote prints, in any language the runtime knows (ClearList V2, the general reading; understand.ts): days, months,
 // times and currencies, whatever the phone's own language is. Every name, numeral, order and sign comes from the runtime's
-// calendar and currency data (Intl), never from a list written here. A form that can be read two ways is settled by the
+// calendar and currency data (Intl), never from a list written here, but for how each currency is cut short (currencies.ts). A form that can be read two ways is settled by the
 // content (the weekday beside it, another date, the country it shows) or said to be two ways: it is never guessed. V1's
 // readers keep schemas.ts `dateInQuote`, which goes by the phone's region. Pure TypeScript: no logs.
 
+import { decimalToMinor, validCurrency } from "../money.ts";
 import { digitOf } from "../pii/detect.ts";
+import { NEWER, SHORT_FORMS, USED_IN, USUAL } from "./currencies.ts";
 import { norm } from "./prompts.ts";
-import { currencyEvidenced, escapeRe, monthNames, SYMBOLS, timeInQuote } from "./schemas.ts";
+import { blocksOf, prints, wider } from "./quotes.ts";
+import { amountInQuote, currencyEvidenced, escapeRe, LIMITS, monthNames, type Page, SYMBOLS, timeInQuote } from "./schemas.ts";
 
 /** What else the content says that settles a form with two readings. */
 export type Setting = {
@@ -309,29 +312,63 @@ export function clockIn(hhmm: string, quote: string): boolean {
 
 const signOf = (locale: string, currency: string, currencyDisplay: "symbol" | "narrowSymbol") =>
   plainDigits(new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay }).formatToParts(1).find((p) => p.type === "currency")!.value);
-/** Each sign, and the currencies written with it. */
+const plainSign = (s: string) => plainDigits(s).trim();
+/** Each sign and short form, and the currencies written with it. */
 const signs = lazy(() => {
   const out = new Map<string, Set<string>>(), add = (s: string, c: string) => { if (s !== c.toLowerCase()) out.set(s, (out.get(s) ?? new Set()).add(c)); };
   for (const c of Intl.supportedValuesOf("currency")) { add(signOf("en", c, "narrowSymbol"), c); add(signOf("en-001", c, "symbol"), c); }
   for (const [c, own] of Object.entries(SYMBOLS)) for (const s of own) add(s, c);
+  for (const [c, own] of Object.entries(SHORT_FORMS)) for (const s of own) add(plainSign(s), c);
   return out;
 });
+/** The forms that only count in capitals: those that are written in no other way. */
+const capitals = lazy(() => {
+  const forms = Object.values(SHORT_FORMS).flat(), loud = (s: string) => /^[A-Z.]{2,}$/.test(s), small = new Set(forms.filter((s) => !loud(s)).map(plainSign));
+  return new Set(forms.filter(loud).map(plainSign).filter((s) => !small.has(s)));
+});
+const usual = lazy(() => new Map(Object.entries(USUAL).map(([s, c]) => [plainSign(s), c])));
 /** The one currency the whole world reads a sign as ("£", "€", "US$"), or null for a sign that several countries share, and for a
  *  single letter: beside a number that is as often a unit or a page ("12 p", "R 4"), so a code, a name or a country must say so. */
 const only = (sign: string): string | null => {
+  const known = usual().get(sign);
+  if (known) return known;
   const of = [...signs().get(sign) ?? []], world = of.filter((c) => currencyEvidenced(c, sign, "") && !of.some((o) => o !== c && currencyEvidenced(o, sign, "")));
   return of.length === 1 && !/^\p{L}$/u.test(sign) ? of[0] : world[0] ?? null;
 };
 
-/** The sign beside the number `value` in `quote`, and the two as printed; the sign is null when the number stands alone. */
-export function amountAt(value: RegExpMatchArray, quote: string): { sign: string | null; text: string } {
-  const from = value.index!, to = from + value[0].length;
-  const before = /(?<![\p{L}\p{N}])[\p{L}\p{Sc}.]{1,5} ?$/u.exec(quote.slice(0, from))?.[0] ?? /\p{Sc} ?$/u.exec(quote.slice(0, from))?.[0];
-  const after = /^ ?[\p{L}\p{Sc}]{1,5}\.?(?![\p{L}\p{N}])/u.exec(quote.slice(to))?.[0] ?? /^ ?\p{Sc}/u.exec(quote.slice(to))?.[0];
-  const bare = (t: string) => { const s = plainDigits(t); return signs().has(s) ? s : s.replace(/\.$/, ""); };
-  if (before !== undefined && signs().has(bare(before))) return { sign: bare(before), text: quote.slice(from - before.length, to) };
-  if (after !== undefined && signs().has(bare(after))) return { sign: bare(after), text: quote.slice(from, to + after.length) };
-  return { sign: null, text: value[0] };
+/** `value` as an ISO 4217 code, else null. */
+export const isoCurrency = (value: unknown): string | null =>
+  validCurrency(value) ?? (typeof value === "string" ? NEWER.find((c) => c === value.trim().toUpperCase()) ?? null : null);
+
+const EDGE = /[\p{L}\p{N}]/u;
+/** What `printed` is as a sign, or null when it is none. */
+function signOfText(printed: string): string | null {
+  const s = plainSign(printed), known = signs().has(s) ? s : s.replace(/\.$/, "");
+  return signs().has(known) && (!capitals().has(known) || printed === printed.toUpperCase()) ? known : null;
+}
+/** The longest sign at the end of `text` (`before` a number) or at its start, a space away at most; not a piece of a word. */
+function signBeside(text: string, before: boolean): { sign: string; text: string } | null {
+  const chars = Array.from(before ? text.slice(-24) : text.slice(0, 24));
+  for (let n = Math.min(chars.length, 10); n > 0; n--) {
+    const part = (before ? chars.slice(-n) : chars.slice(0, n)).join(""), next = (before ? chars.at(-n - 1) : chars[n]) ?? " ", own = before ? part[0] : part[part.length - 1];
+    if (!(before ? /^\S+(?: \S+)* ?$/u : /^ ?\S+(?: \S+)*$/u).test(part) || (EDGE.test(own) && EDGE.test(next))) continue;
+    const sign = signOfText(part.trim());
+    if (sign !== null) return { sign, text: part };
+  }
+  return null;
+}
+
+/** The sign beside the number `value` in `quote`, and the two as printed; the sign is null when the number stands alone. Of one on
+ *  each side it is the one that `code` can be written with, else the one before. */
+export function amountAt(value: RegExpMatchArray, quote: string, code: string | null = null): { sign: string | null; text: string } {
+  const from = value.index!, to = from + value[0].length, before = signBeside(quote.slice(0, from), true), after = signBeside(quote.slice(to), false);
+  const beside = before && after && code !== null && !signFits(code, before.sign) && signFits(code, after.sign) ? after : before ?? after;
+  return !beside ? { sign: null, text: value[0] } : { sign: beside.sign, text: beside === before ? quote.slice(from - before.text.length, to) : quote.slice(from, to + beside.text.length) };
+}
+/** The sign that `unit` is, when the content prints it away from the number, as the head of a column does; null otherwise. */
+export function signIn(unit: unknown, s: Setting): string | null {
+  const sign = typeof unit === "string" ? signOfText(unit.trim()) : null;
+  return sign !== null && !/^\p{L}$/u.test(sign) && new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(sign)}(?!\\p{L})`, "u").test(plainDigits(s.text)) ? sign : null;
 }
 
 /** A currency's full names, for one of them and for several ("Canadian dollar", "Canadian dollars"), in every language. */
@@ -349,19 +386,41 @@ function namesOf(currency: string): Set<string> {
 
 /** Whether an amount printed with `sign` could be in `code`: "£" is Egypt's too, and never the euro. */
 export const signFits = (code: string, sign: string | null): boolean =>
-  sign === null || (signs().get(sign)?.has(code) ?? false) || [...signs()].some(([s, of]) => of.has(code) && s.includes(sign));
+  sign === null || (signs().get(sign)?.has(code) ?? false) || [...signs()].some(([s, of]) => of.has(code) && /\p{Sc}/u.test(sign) && s.includes(sign));
 
 /** The currency of an amount printed with `sign` that the reply calls `code` (null: it gave none, or only the sign), or null
  *  when nothing settles it. A sign that several countries share is settled by a code or name in the content, by the country the
  *  content shows, else by the phone's own. With no code from the reply, one of the sign's currencies must be left: it goes by
  *  codes and countries only, since reading every currency's name in every language takes a second. */
 export function currencyIn(code: string | null, sign: string | null, s: Setting): string | null {
+  // The country the content shows writes it so: a sign the world reads as one currency is there its own.
+  const theirs = code === null && sign !== null && s.country !== null ? [...(signs().get(sign) ?? [])].filter((c) => usedIn(c, s.country!)) : [];
+  if (theirs.length === 1) return theirs[0];
   const one = sign === null ? null : only(sign);
   if (one !== null && (code === null || code === one)) return one;
   if (code !== null) return signFits(code, sign) && (coded(code, s) || named(code, s) || settledBy(code, sign, s)) ? code : null;
   const all = sign === null ? [] : [...(signs().get(sign) ?? [])], said = all.filter((c) => coded(c, s));
   const left = said.length === 1 ? said : (said.length ? said : all).filter((c) => settledBy(c, sign, s));
   return left.length === 1 ? left[0] : null;
+}
+
+/** Where `text` prints the amount `value`, a plain decimal. */
+export function amountsIn(value: string, text: string): RegExpMatchArray[] {
+  const places = value.split(".")[1]?.length ?? 0;
+  return [...text.matchAll(/\p{Nd}(?:[\p{Nd}.,٫٬'’ ]*\p{Nd})?/gu)].filter((t) => amountInQuote(decimalToMinor(value, places), places, plainDigits(t[0])));
+}
+
+/** What schemas.ts checks a reader's quotes and amounts by on the general reading's path. `text`: the source's lines. */
+export function pageOf(text: string, evidence: string, locale: string): Page {
+  const blocks = blocksOf(text), setting: Setting = { text: evidence, country: null, locale };
+  return {
+    prints: (t) => prints(evidence, t),
+    wider: (quote) => wider(blocks, quote, LIMITS.quoteChars),
+    currency: (raw, quote, amount) => {
+      const code = isoCurrency(raw), beside = amountsIn(amount, quote).map((t) => amountAt(t, quote, code).sign);
+      return currencyIn(code, beside.find((s) => s !== null) ?? (code ? null : signIn(raw, setting)), setting);
+    },
+  };
 }
 
 const coded = (code: string, s: Setting): boolean => new RegExp(`(?<!\\p{L})${code.toLowerCase()}(?!\\p{L})`, "u").test(plainDigits(s.text));
@@ -372,9 +431,12 @@ function named(code: string, s: Setting): boolean {
   return [...namesOf(code)].some((word) => text.includes(word) && new RegExp(`${UNSPACED.test(word) ? "" : "(?<!\\p{L})"}${escapeRe(word)}`, "u").test(text));
 }
 
+/** Whether `code` is the currency of `country`: most codes begin with it. */
+const usedIn = (code: string, country: string): boolean => code.startsWith(country) || (USED_IN[code]?.includes(country) ?? false);
+
 /** The country the content shows, else the phone's, writes `code` with this sign. */
 function settledBy(code: string, sign: string | null, s: Setting): boolean {
   if (sign === null) return false;
   const region = s.country ?? /^[A-Za-z]{2,3}[_-](?:[A-Za-z]{4}[_-])?([A-Za-z]{2})\b/.exec(s.locale)?.[1].toUpperCase(), home = region ? localeOf(region) : null;
-  return home !== null && (signOf(home, code, "symbol").replace(/\.$/, "") === sign || currencyEvidenced(code, sign, home));
+  return home !== null && (usedIn(code, region!) || signOf(home, code, "symbol").replace(/\.$/, "") === sign || currencyEvidenced(code, sign, home));
 }

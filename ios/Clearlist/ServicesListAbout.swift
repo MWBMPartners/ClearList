@@ -144,6 +144,10 @@ final class ListAboutReader {
     private(set) var isUnsaved = false
     /// The one suggestion to turn it on is waiting to be shown.
     private(set) var isOfferDue = false
+    /// Agreed, and Private Lists not yet closed with Done: nothing has been sent.
+    private(set) var needsReview = false
+    /// The review has opened by itself since Settings was last shown.
+    @ObservationIgnored var reviewShown = false
 
     @ObservationIgnored private let describer: any ListDescribing
     @ObservationIgnored private let client: AskClient
@@ -199,49 +203,52 @@ final class ListAboutReader {
     }
 
     /// The lists still to be read by the server: not private, with three things on them or more.
-    static func toRead(_ places: InboxPlaces, about: ListsAbout, access: AIListState, today: Int) -> [ListToRead] {
+    static func toRead(_ places: InboxPlaces, about: ListsAbout, memory: FilingMemory, today: Int) -> [ListToRead] {
         readable(places).compactMap { id, list in
             guard written(list).count >= 3, about.wants(id, named: list.name, today: today),
-                  !lock(list, id: id, scope: places.scope, access: access).isLeftOut else { return nil }
+                  !lock(list, id: id, scope: places.scope, memory: memory).isLeftOut else { return nil }
             if list.isSharedRemotely { return ListToRead(id: id, name: list.name) }
             let items = written(list).sorted { $0.createdAt > $1.createdAt }.prefix(ListToRead.maxItems).map(\.name)
             return ListToRead(id: id, name: list.name, own: .init(kind: list.listType.rawValue, items: items))
         }
     }
 
-    /// The inbox's own check, over the name, what the person said it is for and what is on it.
-    private static func looksSensitive(_ list: ClearList) -> Bool {
-        SensitiveWords.isHeld(([list.name, list.purpose ?? ""] + written(list).map(\.name)).joined(separator: "\n"))
+    /// What filing has taught of a list: what the things chosen for it were to be kept under.
+    private static func learnedWords(_ list: ClearList, _ memory: FilingMemory) -> [String] {
+        written(list).flatMap { item in
+            [item.id, item.sameItemID].compactMap { $0?.uuidString.lowercased() }.flatMap { memory.belongs?[$0] ?? [] }
+        }.sorted()
     }
 
-    static func lock(_ list: ClearList, id: String, scope: String, access: AIListState) -> ListLock {
-        let why = automatic(list, id: id, access: access)
+    /// By its name, read with its words, as the server reads it; and by the captures' own check over what is on it.
+    private static func looksSensitive(_ list: ClearList, id: String, memory: FilingMemory) -> Bool {
+        let words = [list.purpose ?? ""] + (memory.about?.words(for: id, named: list.name) ?? []) + learnedWords(list, memory)
+        return ListMatter.isHeld(list.name, words: words.filter { !$0.isEmpty })
+            || SensitiveWords.isHeld(([list.name, list.purpose ?? ""] + written(list).map(\.name)).joined(separator: "\n"))
+    }
+
+    static func lock(_ list: ClearList, id: String, scope: String, memory: FilingMemory) -> ListLock {
+        let access = memory.ai ?? AIListState(), why = automatic(list, id: id, memory: memory)
         return ListLock.of(onlyHere: !list.isSharedRemotely && !list.isEligibleForBackup(in: scope), shared: why == .shared,
                            sensitive: why == .sensitive, saved: access.saved[id], pending: access.pending[id],
                            renamed: access.isRenamed(id, name: list.name))
     }
 
     /// Why a list is private by itself: by this phone's look, or because the server left it out of the menu.
-    static func automatic(_ list: ClearList, id: String, access: AIListState) -> ListLockReason? {
-        list.isSharedRemotely || access.heldBack?[id] == "shared" ? .shared
-            : access.heldBack?[id] == "sensitive" || looksSensitive(list) ? .sensitive : nil
+    static func automatic(_ list: ClearList, id: String, memory: FilingMemory) -> ListLockReason? {
+        let held = memory.ai?.heldBack?[id]
+        return list.isSharedRemotely || held == "shared" ? .shared
+            : held == "sensitive" || looksSensitive(list, id: id, memory: memory) ? .sensitive : nil
     }
 
     /// The menu: what the server is to hold of each list that isn't private.
     static func menu(_ places: InboxPlaces, memory: FilingMemory) -> [MenuList] {
-        let access = memory.ai ?? AIListState()
-        let open = readable(places).filter { !lock($0.list, id: $0.id, scope: places.scope, access: access).isLeftOut }
+        let open = readable(places).filter { !lock($0.list, id: $0.id, scope: places.scope, memory: memory).isLeftOut }
             .sorted { $0.list.updatedAt > $1.list.updatedAt }.prefix(MenuList.maxLists)
         return open.map { id, list in
-            var learned: [String] = []
-            for item in written(list) {
-                for key in [item.id, item.sameItemID].compactMap({ $0?.uuidString.lowercased() }) {
-                    learned += memory.belongs?[key] ?? []
-                }
-            }
             return MenuList(id: id, name: list.name, kind: MenuList.kinds.contains(list.listType.rawValue) ? list.listType.rawValue : "general",
                             words: MenuList.words(purpose: list.purpose, about: memory.about?.words(for: id, named: list.name) ?? [],
-                                                  learned: learned.sorted()),
+                                                  learned: learnedWords(list, memory)),
                             shared: list.isSharedRemotely)
         }
     }
@@ -249,6 +256,7 @@ final class ListAboutReader {
     /// For Settings: what is on this device, then what the server says.
     func load() async {
         message = nil
+        reviewShown = false
         let store = store()
         takeOver(store)
         dropOldAgreement(store)
@@ -300,20 +308,33 @@ final class ListAboutReader {
         isChanging = true
         message = nil
         defer { isChanging = false; refresh() }
+        // Which notice they saw.
+        refresh()
         do {
             let reply = try await client.listsConsent(version: Self.noticeVersion)
             guard reply.status.available, (reply.agreed ?? 0) >= Self.noticeVersion else { throw AskFailure.unavailable }
             guard self.store().scope == store.scope else { return }
             let phoneReads = onPhone
+            reviewShown = false
             store.change {
                 var access = $0.ai ?? AIListState()
                 (access.isOn, access.sent, access.offer, access.hasMenu) = (true, nil, "done", reply.menu)
+                (access.needsReview, access.toldItems) = (true, !phoneReads)
                 if let locks = reply.locks { access.saved = locks }
                 $0.ai = access
                 $0.withdrawsAbout = nil
                 if !phoneReads { $0.startAbout(onPhone: false) }
             }
         } catch { message = ListAboutText.notTurnedOn(error as? AskFailure ?? .unreachable) }
+    }
+
+    /// Done on Private Lists: now the menu goes, and what is to be read is read.
+    func finishReview() async {
+        let store = store()
+        guard store.memory.ai?.needsReview == true else { return }
+        store.change { $0.ai?.needsReview = nil }
+        refresh()
+        await run()
     }
 
     /// What the server's reading learned goes at once; then the server hears that the agreement is withdrawn, which removes its
@@ -327,6 +348,7 @@ final class ListAboutReader {
         store.change {
             $0.ai?.isOn = false
             $0.ai?.sent = nil
+            $0.ai?.needsReview = nil
             if $0.about?.onPhone != true { $0.endAbout() }
             $0.withdrawsAbout = true
         }
@@ -399,7 +421,7 @@ final class ListAboutReader {
     func isPrivate(_ list: ClearList) -> Bool {
         let store = store()
         guard let access = store.memory.ai, access.isOn else { return false }
-        return Self.lock(list, id: list.id.uuidString.lowercased(), scope: store.scope, access: access).isLeftOut
+        return Self.lock(list, id: list.id.uuidString.lowercased(), scope: store.scope, memory: store.memory).isLeftOut
     }
 
     /// The person's tap on a list's lock. It shows as on once the server has it.
@@ -407,7 +429,7 @@ final class ListAboutReader {
         let store = store()
         guard store.memory.ai?.isOn == true, let list = Self.readable(places()).first(where: { $0.id == id })?.list,
               list.isSharedRemotely || list.isEligibleForBackup(in: store.scope) else { return }
-        let why = Self.automatic(list, id: id, access: store.memory.ai ?? AIListState())
+        let why = Self.automatic(list, id: id, memory: store.memory)
         let state = ListLock.state(locked: locked, shared: why == .shared, sensitive: why == .sensitive)
         let name = list.name
         store.change {
@@ -443,6 +465,7 @@ final class ListAboutReader {
                         for (id, state) in access.pending where memory.ai?.pending[id] == state { memory.ai?.pending[id] = nil }
                     }
                 }
+                guard store.memory.ai?.needsReview != true else { isUnsaved = false; return }
                 let menu = Self.menu(places(), memory: store.memory)
                 // Which lists and what of them, whatever their order: using a list isn't a reason to send it again.
                 let text = String(decoding: try JSONSerialization.data(withJSONObject: menu.sorted { $0.id < $1.id }.map(\.json),
@@ -547,9 +570,11 @@ final class ListAboutReader {
     /// `batch` lists at a time. The first refusal ends the round, and nothing more is asked by itself that day (`byHand`: the
     /// person's own tap may).
     private func read(_ store: FilingMemoryStore, byHand: Bool) async {
-        guard !isReading, !onPhone, let access = store.memory.ai, access.isOn, let about = store.memory.about, about.onPhone != true,
+        // Not before Done on Private Lists, and never item names under a notice that didn't say they are sent.
+        guard !isReading, !onPhone, let access = store.memory.ai, access.isOn, access.needsReview != true, access.toldItems == true,
+              let about = store.memory.about, about.onPhone != true,
               isAllowed(), byHand || about.stopped?.day != today() else { return }
-        let pending = Self.toRead(places(), about: about, access: access, today: byHand ? .min : today())
+        let pending = Self.toRead(places(), about: about, memory: store.memory, today: byHand ? .min : today())
         guard !pending.isEmpty else {
             if about.stopped != nil { store.change { $0.about?.stopped = nil }; refresh() }
             return
@@ -614,6 +639,7 @@ final class ListAboutReader {
         store.change {
             $0.ai?.isOn = false
             $0.ai?.sent = nil
+            $0.ai?.needsReview = nil
             if $0.about?.onPhone != true { $0.endAbout() }
         }
         refresh()
@@ -632,15 +658,16 @@ final class ListAboutReader {
         isOn = access != nil
         isPhoneOn = onPhone && memory.offOnPhone != true
         isOfferDue = memory.ai?.offer == "due" && !isOn
+        needsReview = access?.needsReview == true
         lists = []
         if let access {
             let places = places()
             lists = Self.readable(places).map { id, list in
-                var lock = Self.lock(list, id: id, scope: places.scope, access: access)
+                var lock = Self.lock(list, id: id, scope: places.scope, memory: memory)
                 // Not while it is on its way: only once it didn't get there.
                 lock.isUnsaved = lock.isUnsaved && isUnsaved
                 return ListAccess(id: id, name: list.name, lock: lock,
-                                  automatic: Self.automatic(list, id: id, access: access))
+                                  automatic: Self.automatic(list, id: id, memory: memory))
             }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         } else {
             isUnsaved = false
@@ -648,9 +675,9 @@ final class ListAboutReader {
         if onPhone {
             stopped = stopped == "offline" ? stopped : nil
             counts = (read, isPhoneOn && phone == .ready ? Self.toDescribe(places(), about: memory.about ?? ListsAbout()).count : 0)
-        } else if let access, let about = memory.about, about.onPhone != true {
+        } else if let access, access.needsReview != true, access.toldItems == true, let about = memory.about, about.onPhone != true {
             if stopped != "offline" { stopped = about.stopped?.reason }
-            counts = (read, Self.toRead(places(), about: about, access: access, today: .min).count)
+            counts = (read, Self.toRead(places(), about: about, memory: memory, today: .min).count)
         } else {
             if stopped != "offline" { stopped = nil }
             counts = (read, 0)
@@ -734,7 +761,14 @@ nonisolated enum ListAboutText {
     // The switch and its notice.
     static let title = "Let the AI See My Lists" // OWNER REVIEW
     static let noticeTitle = "Let the AI See Your Lists?" // OWNER REVIEW
-    static let notice = "To suggest the right list, ClearList shares the names of your lists, and a few words on what each is for, with Anthropic, our AI provider, when it reads something you capture. To learn what a list is for, it also sends the list's name and up to 12 of its item names once, and again if you rename it. Shared lists and lists that look sensitive start as Private. Lists you mark Private are left out, and so are lists kept only on this phone. What they say may be shared with Anthropic, including any health or other sensitive details. By continuing, you consent to this. You can turn it off here at any time, and what was learned is then removed." // OWNER REVIEW
+    private static let noticeStart = "To suggest the right list, ClearList shares the names of your lists, and a few words on what each is for, with Anthropic, our AI provider, when it reads something you capture. " // OWNER REVIEW
+    /// Only where Haiku describes lists.
+    private static let noticeItems = "To learn what a list is for, it also sends the list's name and up to 12 of its item names once, and again if you rename it. " // OWNER REVIEW
+    private static let noticeEnd = "Shared lists and lists that look sensitive start as Private. Lists you mark Private are left out, and so are lists kept only on this phone. What they say may be shared with Anthropic, including any health or other sensitive details. By continuing, you consent to this. You can turn it off here at any time, and what was learned is then removed." // OWNER REVIEW
+
+    static func notice(phoneDescribes: Bool) -> String {
+        noticeStart + (phoneDescribes ? "" : noticeItems) + noticeEnd
+    }
     static let agree = "Continue" // OWNER REVIEW
     static let off = "Off by default. Turn it on so ClearList can suggest the right list for what you capture." // OWNER REVIEW
     static let unreachable = "ClearList can't be reached. Check your connection." // OWNER REVIEW
@@ -760,8 +794,10 @@ nonisolated enum ListAboutText {
 
     static func unlockTitle(_ name: String) -> String { "Let the AI See “\(name)”?" } // OWNER REVIEW
 
-    static func unlockMessage(_ reason: ListLockReason?) -> String {
-        let sent = "Its name, a few words on what it is for and up to 12 of its item names may be shared with Anthropic" // OWNER REVIEW
+    static func unlockMessage(_ reason: ListLockReason?, sendsItems: Bool) -> String {
+        let sent = sendsItems
+            ? "Its name, a few words on what it is for and up to 12 of its item names may be shared with Anthropic" // OWNER REVIEW
+            : "Its name and a few words on what it is for may be shared with Anthropic" // OWNER REVIEW
         return reason == .shared
             ? "Other people's words are on this list too. " + sent + "." // OWNER REVIEW
             : "It looks like it is about health, identity, bank or legal matters. " + sent + ", including any health or other sensitive details." // OWNER REVIEW
@@ -779,6 +815,12 @@ nonisolated enum ListAboutText {
         case (false, _): return "You let the AI see this one." // OWNER REVIEW
         }
     }
+
+    // The look at the lists before anything goes.
+    static let reviewTitle = "Choose What Stays Private" // OWNER REVIEW
+    static let reviewBody = "Lists marked Private are left out. The names of your other lists are shared when you tap Done." // OWNER REVIEW
+    static let reviewDone = "Done" // OWNER REVIEW
+    static let reviewWaiting = "On. Nothing is shared until you tap Done." // OWNER REVIEW
 
     // What a list is for.
     static let forTitle = "What This List Is For" // OWNER REVIEW
@@ -815,8 +857,10 @@ nonisolated enum ListAboutText {
     }
 
     /// The line under the switch.
-    static func state(isOn: Bool, isReading: Bool, stopped: String?, isUnsaved: Bool, seen: Int, kept: Int) -> String {
+    static func state(isOn: Bool, isReading: Bool, stopped: String?, isUnsaved: Bool, seen: Int, kept: Int,
+                      needsReview: Bool = false) -> String {
         guard isOn else { return stopped == "offline" ? unreachable : off }
+        if needsReview { return reviewWaiting }
         if isUnsaved || stopped == "offline" { return "On. ClearList couldn't reach the server, so your latest changes aren't saved yet." } // OWNER REVIEW
         let lists = seen == 1 ? "The AI can see 1 list." : "The AI can see \(seen) lists." // OWNER REVIEW
         let state = "On. \(lists) \(kept == 1 ? "1 is private." : "\(kept) are private.")" // OWNER REVIEW

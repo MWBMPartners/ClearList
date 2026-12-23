@@ -125,7 +125,8 @@ private final class Rig {
     }
 
     func id(_ list: ClearList) -> String { list.id.uuidString.lowercased() }
-    func on() async { await reader.turnOn(); await reader.run() }
+    /// Continue on the notice, then Done on Private Lists.
+    func on() async { await reader.turnOn(); await reader.finishReview() }
 
     /// More things on `list`, newer than the others.
     func add(_ names: [String], to list: ClearList) {
@@ -313,6 +314,46 @@ private final class Rig {
         #expect(!on.reader.isOfferDue)
     }
 
+    @Test func nothingGoesBetweenContinueAndDoneAndALockSetThereGoesFirst() async throws {
+        let rig = try Rig()
+        let mine = rig.list("Narrowboat"), other = rig.list("Loft")
+        await rig.reader.turnOn()
+        await rig.reader.run(); await rig.reader.run(byHand: true); await rig.reader.load()
+        #expect(rig.reader.isOn && rig.reader.needsReview && !rig.server.ops.contains("lists") && !rig.server.ops.contains("lists_menu"))
+        await rig.reader.setPrivate(true, id: rig.id(mine))
+        #expect(rig.reader.privateIDs == [rig.id(mine)] && !rig.server.ops.contains("lists_menu"))
+        await rig.reader.finishReview()
+        let ops = rig.server.ops.filter { $0 != "lists_status" }
+        #expect(ops == ["lists_consent", "lists_private", "lists", "lists_menu"] && !rig.reader.needsReview)
+        #expect(rig.server.asked.last?.map { $0["id"] as? String } == [rig.id(other)])
+        #expect(rig.server.menus.last?.map { $0["id"] as? String } == [rig.id(other)])
+    }
+
+    @Test func theNoticeSaysItemNamesAreSentOnlyWhereTheyAre() async throws {
+        let server = ListAboutText.notice(phoneDescribes: false), onPhone = ListAboutText.notice(phoneDescribes: true)
+        let sentence = "To learn what a list is for, it also sends the list's name and up to 12 of its item names once, and again if you rename it. "
+        #expect(server.contains(sentence) && server.replacingOccurrences(of: sentence, with: "") == onPhone && !onPhone.contains("item names"))
+        #expect(!ListAboutText.unlockMessage(.shared, sendsItems: false).contains("item names"))
+        // Agreed where the phone describes: no item name goes afterwards either, even if it no longer can.
+        let rig = try phone()
+        rig.list("Blue tin", ["Perch", "Feeder", "Seed"])
+        await rig.on()
+        rig.model.ready = .switchedOff
+        await rig.reader.run(byHand: true)
+        #expect(rig.reader.isOn && rig.server.asked.isEmpty && !rig.server.menus.isEmpty)
+    }
+
+    @Test func aNameAloneLocksByTheServersRule() throws {
+        struct File: Decodable { struct Case: Decodable { var text: String, held: Bool }; var cases: [Case] }
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../supabase/tests/list-matter-vectors.json")
+        let cases = try JSONDecoder().decode(File.self, from: Data(contentsOf: url.standardizedFileURL)).cases
+        #expect(cases.count >= 100)
+        for item in cases {
+            let parts = item.text.components(separatedBy: "\n")
+            #expect(ListMatter.isHeld(parts[0], words: Array(parts.dropFirst())) == item.held, "\(item.text)")
+        }
+    }
+
     @Test func anEarlierAgreementDoesNotTurnTheSwitchOn() async throws {
         let rig = try Rig()
         rig.list("Hide notes")
@@ -370,7 +411,7 @@ private final class Rig {
         rig.list("Hide notes")
         await rig.reader.turnOn()
         rig.server.offline = true
-        await rig.reader.run()
+        await rig.reader.finishReview()
         #expect(rig.reader.stopped == "offline" && rig.about?.lists.isEmpty == true)
         rig.server.offline = false
         await rig.reader.run()
@@ -452,7 +493,7 @@ private final class Rig {
 
         await rig.reader.turnOn()
         rig.server.refusals = [(403, "consent_required")]
-        await rig.reader.run()
+        await rig.reader.finishReview()
         #expect(!rig.reader.isOn && rig.about == nil)
     }
 
@@ -491,7 +532,7 @@ private final class Rig {
                    state("unavailable"), state("failed"), state(nil, 0), state(nil, 1, 1), state(nil, 2, 3)]
         #expect(Set(all).count == all.count)
         #expect(state(nil, 2, 3) == "On. The AI can see 2 lists. 3 are private.")
-        #expect(ListAboutText.notice.contains("Anthropic") && ListAboutText.notice.contains("consent") && !ListAboutText.notice.contains("remove the personal"))
+        #expect([true, false].map(ListAboutText.notice).allSatisfy { $0.contains("Anthropic") && $0.contains("consent") && !$0.contains("remove the personal") })
     }
 
     @Test func locksAndMenuWordsFollowTheSharedVectors() throws {

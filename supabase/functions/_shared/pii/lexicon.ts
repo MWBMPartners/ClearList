@@ -104,6 +104,16 @@ export const NAME_PHRASES = alt([
   "(?:birthday )?(?:card|gift|present|presents|gifts|flowers|cake|surprise) for", "tickets? for",
 ]);
 
+/** What a business writes to its customer before "with" and its own name: "Thank you for dining with …", "Your order with
+ *  …". Never "your booking with" or "your appointment with": those name a host, a hairdresser or a doctor as often. */
+export const WITH_BUSINESS = alt([
+  "(?:thanks|thank you|thankyou)(?: very much| so much)? for (?:booking|ordering|shopping|dining|eating|staying|flying|travell?ing|sailing|riding|banking|renting|registering|signing up|your (?:order|purchase|booking|reservation|stay|custom))",
+  "your (?:order|purchase|account|policy|subscription|membership|contract|plan)",
+  "gracias por (?:reservar|comprar|viajar|volar)", "(?:tu|su) (?:pedido|compra|cuenta|p[óo]liza)",
+  "(?:vielen dank|danke) f[üu]r (?:ihre|deine) (?:bestellung|buchung|reservierung)", "(?:ihre|deine) bestellung",
+  "merci d['’]avoir (?:r[ée]serv[ée]|command[ée]|voyag[ée])", "votre commande", "grazie per aver (?:prenotato|ordinato|viaggiato)", "il (?:tuo|suo) ordine",
+]);
+
 /** Greetings a name follows: "Dear", "Hi", "Estimado", "Sehr geehrte Frau", "Cher". */
 export const GREETINGS = alt([
   "dear", "hi", "hello", "hey", "hiya", "good (?:morning|afternoon|evening)", "estimad[oa]s?", "querid[oa]s?", "hola",
@@ -398,6 +408,39 @@ export const SOCIAL_LABELS = "ig|insta(?:gram)?|twitter|tiktok|snap(?:chat)?|tel
 /** Words that make a wallet-shaped string a wallet when its checksum can't be read cheaply (base58). */
 export const CRYPTO_CUES = "btc|bitcoin|eth|ether|ethereum|wallet|crypto|usdt|usdc|sats|lightning|ltc|litecoin|deposit|address";
 
+/** What an identity document calls itself, printed on a line of its own (`identity.ts`). */
+export const IDENTITY_TITLES = alt([
+  "(?:provisional |full )?driving licen[cs]e", "driver['’]?s?['’]? licen[cs]e", "learner(?:['’]?s)? (?:permit|licen[cs]e)", "(?:national |photo )?identity card", "identification card",
+  "(?:national )?id card", "(?:permanent )?residen(?:ce|t) (?:permit|card)", "passport(?: card)?", "trwydded yrru", "cead[úu]nas tiom[áa]na", "cead[úu]nas",
+  "permiso de condu(?:cir|cci[óo]n)", "licencia de condu(?:cir|cci[óo]n)", "carn[ée] de conducir", "documento (?:nacional )?de identi(?:dad|dade)", "c[ée]dula de (?:identidad|ciudadan[íi]a)",
+  "tarjeta de identidad(?: de extranjero)?", "permiso de residencia", "pasaporte", "permis de conduire", "carte (?:nationale )?d['’]identit[ée]", "titre de s[ée]jour", "passeport",
+  "f[üu]hrerschein", "f(?:ü|u|ue)hrerausweis", "fahrausweis", "citizen card", "personalausweis", "identit[äa]tskarte", "aufenthaltstitel", "reisepass", "patente di guida", "carta d(?:i |['’])identit[àa]", "permesso di soggiorno", "passaporto",
+  "rijbewijs", "identiteitskaart", "verblijfs(?:titel|document|vergunning)", "paspoort", "carta de condu[çc][ãa]o", "cart[ãa]o de cidad[ãa]o", "bilhete de identidade", "carteira (?:nacional de habilita[çc][ãa]o|de identidade)",
+  "t[íi]tulo de resid[êe]ncia", "passaporte", "s[üu]r[üu]c[üu] belgesi", "k[iİ]ml[iİ]k kart[ıiI]", "pasaport", "[άα]δεια οδ[ήη]γησης", "δ[ίι]πλωμα οδ[ήη]γησης", "(?:δελτ[ίι]ο|αστυνομικ[ήη]) ταυτ[όο]τητας?", "διαβατ[ήη]ριο",
+  "رخصة (?:ال)?قيادة", "بطاقة (?:ال)?هوية", "جواز (?:ال)?سفر", "運転免許証", "在留カード", "個人番号カード", "身分証明書", "k[öo]rkort", "k[øo]rekort", "f[øo]rerkort", "id-kort", "nationellt id-kort", "pr?awo jazdy", "dow[óo]d osobisty", "ajokortti", "henkil[öo]kortti",
+]);
+
+/** The labels an identity document prints over or beside its fields. Those that stay readable are here too: they say what
+ *  the page is, and where the field before them ends. */
+export const IDENTITY_LABELS = {
+  name: alt(["sur ?names?", "family names?", "last names?", "(?:given|first|other|full) names?", "forenames?", "names?", "noms?", "pr[ée]noms?", "nach ?name", "vor ?namen?", "familienname", "geburtsname", "cognome", "nome", "nomi", "apellidos?", "nombres?", "naam", "voor ?na(?:am|men)", "achternaam",
+    "apelidos?", "nome\(s\) pr[óo]prios?", "soyad[ıi]?", "ad[ıi]", "επ[ώω]νυμο", "όνομα|ονομα", "cyfenw", "enwau?", "sloinne", "r[ée]amhainm", "efternamn", "f[öo]rnamn", "etternavn", "fornavn", "efternavn", "nazwisko", "imi(?:ę|e|ona)", "氏名", "holder(?:['’]s name)?"]),
+  birth: alt(["date of birth", "birth ?date", "born", "d\.?o\.?b\.?", "geburts(?:datum|tag)", "date de naiss(?:ance|\.)", "n[ée](?:\(e\)|e)? le", "data di nascita", "(?:place and date|date and place) of birth", "luogo e data di nascita", "fecha de nac(?:imiento|\.)", "geboortedatum", "data de nascimento", "do[ğg]um tarihi", "ημερομην[ίι]α γ[έε]ννησης",
+    "dyddiad geni", "d[áa]ta breithe", "f[öo]delse(?:datum|tid)", "f[øo]dselsdato", "data urodzenia", "生年月日"]),
+  birthplace: alt(["place of birth", "birth ?place", "geburtsort", "lieu de naiss(?:ance|\.)", "luogo di nascita", "(?:place and date|date and place) of birth", "luogo e data di nascita", "lugar de nac(?:imiento|\.)", "geboorteplaats", "local de nascimento", "naturalidade", "do[ğg]um yeri", "τ[όο]πος γ[έε]ννησης", "man geni", "[áa]it bhreithe", "f[öo]delseort", "f[øo]dested", "miejsce urodzenia"]),
+  number: alt(["(?:passport|document|card|identity|licen[cs]e|personal|national|support|id|dl)(?: card)? (?:no|nr|number|num)\.?", "passeport n[°º]", "n[°º]?\.? (?:du |de )?(?:passeport|document|carte|permis)", "num[ée]ro (?:du |de )?(?:passeport|document|carte|permis)", "(?:pass|ausweis|dokument|karten|f[üu]hrerschein)-?(?:nr\.?|nummer)",
+    "(?:national |rijks)?regist(?:er|re)(?: (?:no|nr|number)|nr)\\.?", "kaart ?nummer", "(?:n[º°]|numero|n[úu]mero) (?:de |do )?documento", "numero (?:documento|carta|passaporto)", "documento n\.?", "(?:n[úu]m\.?|n[úu]mero) (?:de )?(?:soporte|documento|pasaporte)", "dni", "nie", "idesp", "document ?nummer", "paspoortnummer", "bsn", "persoonsnummer", "n[.º°]? ?(?:do )?documento", "nif", "t\.?c\.? kimlik no", "seri no", "αριθμ[όο]ς", "personnummer", "fødselsnummer", "cpr", "pesel", "numer", "第"]),
+  address: alt(["(?:home |permanent |residential )?address", "residence", "anschrift", "wohnort", "adresse", "domicile", "residenza", "indirizzo(?: di residenza)?", "domicilio", "adres", "woonplaats", "morada", "cyfeiriad", "seoladh", "adress", "διε[ύυ]θυνση", "住所"]),
+  nationality: alt(["nationality", "citizenship", "staatsangeh[öo]rigkeit", "nationalit[ée]", "cittadinanza", "nacionalidad", "nationaliteit", "nacionalidade", "uyru[ğg]u", "υπηκο[όο]τητα", "cenedligrwydd", "n[áa]isi[úu]ntacht", "nationalitet", "obywatelstwo", "国籍"]),
+  issue: alt(["(?:date of )?issue(?:d(?: on| by)?)?(?: date)?", "issuing", "ausstellungsdatum", "ausgestellt am", "date de d[ée]liv(?:rance|r\.)", "d[ée]livr[ée]e? (?:le|par)", "(?:data di )?(?:rilascio|emissione)", "(?:fecha de )?(?:expedici[óo]n|emisi[óo]n)", "(?:datum van )?afgifte", "data de emiss[ãa]o", "verili[şs] tarihi", "utf[äa]rdad", "data wydania", "交付"]),
+  expiry: alt(["(?:date of )?exp(?:iry|iration|ires)?\.?(?: date)?", "valid (?:until|thru|to)", "(?:licen[cs]e )?expiry", "g[üu]ltig bis", "date d['’]expir(?:ation|\.)", "expire le", "(?:data di )?scadenza", "validez", "v[áa]lido hasta", "(?:fecha de )?caducidad", "geldig tot", "(?:data de )?validade", "v[áa]lido at[ée]", "son ge[çc]erlilik(?: tarihi)?", "ge[çc]erlilik", "giltigt? (?:till|t\.o\.m\.)", "gyldig til", "termin wa[żz]no[śs]ci", "有効期限"]),
+  other: alt(["sex", "sexe", "sexo", "sesso", "geschlecht", "geslacht", "gender", "cinsiyeti?", "rhyw", "height", "gr[öo](?:ß|ss)e", "taille", "statura", "estatura", "altura", "lengte", "eye ?s?(?: colou?r)?", "augenfarbe", "type", "typ", "code", "country code", "authority", "beh[öo]rde", "autorit[ée]", "autorit[àa]", "autoridad", "autoriteit", "class(?:es)?", "licen[cs]e type", "signature(?: of (?:holder|bearer))?", "unterschrift", "firma", "handtekening"]),
+} as const;
+
+/** Countries as identity documents print them, beside `PLACE_WORDS`: never the holder's name. */
+export const COUNTRY_WORDS = new Set(["united", "kingdom", "uk", "gb", "great", "britain", "northern", "deutschland", "osterreich", "schweiz", "suisse", "svizzera", "francaise", "france", "italia", "italiana", "espana", "nederland", "nederlanden", "belgie",
+  "belgique", "polska", "sverige", "danmark", "norge", "suomi", "turkiye", "eire", "usa", "states", "of", "and", "the", "der", "de", "zealand", "new"]);
+
 /** Labels whose value is a date of birth. */
 export const DOB_LABELS = alt([
   "date of birth", "birth ?date", "d\\.? ?o\\.? ?b\\.?", "born(?: on)?", "birthday", "geburtsdatum", "geb\\.", "geboren(?: am)?",
@@ -498,6 +541,9 @@ export const ADDRESS_LABELS = alt([
   "ご?住所", "お届け先", "届け先", "送付先", "配送先", "お住まい",
 ]);
 
+/** A postcode's label. Alone on its line, the code under it is a person's, not a letterhead's. */
+export const POSTCODE_LABELS = "post ?code|zip(?: ?code)?|eircode|c[óo]digo postal|code postal|postleitzahl|plz|codice postale";
+
 /** A business address label: its street is kept ("Hotel address:", "Venue:"). */
 export const BUSINESS_ADDRESS = "(?:hotel|venue|restaurant|store|shop|office|branch|museum|meeting point|station|airport|location|clinic|pharmacy)";
 
@@ -559,7 +605,7 @@ export const HEALTH = {
     "(?:comida|men[úu]|essen|repas|pasto|cibo)\\s{1,2}(?:halal|kosher)", "religious (?:diet|meals?|reasons)",
   ],
   condition: [
-    "diabet(?:es|ic)", "epilep(?:sy|tic)", "asthma(?:tic)?", "HIV(?: positive)?", "cancer", "chemo(?:therapy)?", "dialysis",
+    "(?:type [12] )?diabet(?:es|ic)", "epilep(?:sy|tic)", "asthma(?:tic)?", "HIV(?: positive)?", "cancer", "chemo(?:therapy)?", "dialysis",
     "dementia", "alzheimer'?s", "parkinson'?s", "multiple sclerosis", "autis(?:m|tic)", "ADHD", "bipolar", "schizophreni(?:a|c)",
     "depression", "anxiety disorder", "PTSD", "heart condition", "cardiac condition", "pacemaker", "stoma", "colostomy",
     "insulin", "seizures?", "hepatitis", "tuberculosis", "COPD", "mental health", "psychiatric", "antidepressants?", "methadone",

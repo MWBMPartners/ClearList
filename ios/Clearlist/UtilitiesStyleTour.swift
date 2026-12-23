@@ -186,6 +186,7 @@ private struct StyleTourHost: View {
         case "lists-about": sheet { TourListAbout(list: s.groceries, phone: .switchedOff) }
         case "lists-about-on": sheet { TourListAbout(list: s.groceries, phone: .switchedOff, page: .on) }
         case "lists-about-phone": sheet { TourListAbout(list: s.groceries, phone: .ready) }
+        case "lists-review": sheet { TourListAbout(list: s.groceries, phone: .switchedOff, page: .review) }
         case "lists-private": sheet { TourListAbout(list: s.groceries, phone: .switchedOff, page: .privateLists) }
         case "list-settings-ai": sheet { TourListAbout(list: s.groceries, phone: .switchedOff, page: .listSettings) }
 
@@ -318,7 +319,7 @@ private struct TourListDescriber: ListDescribing {
 /// Lists page; and a list's own settings. Nothing is sent.
 private struct TourListAbout: View {
     static let scope = "tour-lists-about"
-    enum Page { case off, on, privateLists, listSettings }
+    enum Page { case off, on, review, privateLists, listSettings }
 
     let list: ClearList
     let page: Page
@@ -353,7 +354,7 @@ private struct TourListAbout: View {
                 await reader.load()
                 if page != .off {
                     await reader.turnOn()
-                    await reader.run()
+                    if page != .review { await reader.finishReview() }
                 }
                 await reader.describe()
                 memory = store.memory
@@ -365,6 +366,8 @@ private struct TourListAbout: View {
         switch page {
         case .privateLists:
             NavigationStack { PrivateListsView(reader: reader) }
+        case .review:
+            NavigationStack { PrivateListsView(reader: reader, done: {}) }
         case .listSettings:
             // Something to hang the task on while the switch is still going on.
             Color.clear.styledCanvas()

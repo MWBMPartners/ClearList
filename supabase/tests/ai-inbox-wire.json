@@ -17,19 +17,19 @@
  },
  "task:understand:text": {
   "requests": 9,
-  "sha256": "9a8da5497b04bfa9ebd67a1160dfd34ad3883bd40e2efc201bb56dff6ec6eab2"
+  "sha256": "940e5a8f8508dbc19de4896c3faf17cadba6e1a5a7c3a886caa74597c0064278"
  },
  "task:understand:pdf": {
   "requests": 9,
-  "sha256": "520d446ddfec7f881aba960cea5242f7fa8943906e831c14e628e1c10d592336"
+  "sha256": "8d4d2486031c2d1c7b7c44b0af3f5f2625ea7b7eb1f93c91323c17abf2a33ee3"
  },
  "task:understand:jpeg": {
   "requests": 9,
-  "sha256": "36084c5969cbfe3abfd66865c669d10dedfa973d19adc52465a45b30d4b7f963"
+  "sha256": "8f864b3cd0ffda14e7436328fb309eacbdd36c7d575d9d3be3e844e8aa61b307"
  },
  "task:understand:png": {
   "requests": 9,
-  "sha256": "0b6292672a45c40ad2c707488e48bf1c61ea993a4c317d141e6fa9973f9f85ac"
+  "sha256": "592f5327320606c5a780bd9cf98c218bd70913ede71ac4d43d66223bb84d06db"
  },
  "task:combined:text": {
   "requests": 9,
@@ -65,19 +65,19 @@
  },
  "task:booking:text": {
   "requests": 9,
-  "sha256": "ca5a8e00401c414d8c28e80870250e77b7b1f22e915d26cec4d4afd561905ea9"
+  "sha256": "41413d566afd85da02623c3a47101189444d728728e90f411e0c1a2838300b76"
  },
  "task:booking:pdf": {
   "requests": 9,
-  "sha256": "e39851255da2d678977445fa1d000c1a43d284577b6333cee659292f582c734b"
+  "sha256": "25316c87a7b652d40fda600bbb0d40bde35ea02f60b47309e84bb97b127509d8"
  },
  "task:booking:jpeg": {
   "requests": 9,
-  "sha256": "12ee6046b8c3fc9ce0ff48efca6adf909595d532f179e25467d5a8b3bd3e717b"
+  "sha256": "3b41805eaffc6fc458f534867b9abd48490ab247b29352812e0f09a545286067"
  },
  "task:booking:png": {
   "requests": 9,
-  "sha256": "17244fe2fc5e726492132d7ccee4e09d45edb3bde2e0c87b79ece4bb6f8e5618"
+  "sha256": "c31df3aa94cc9c41607001604077216189402e89df3403729cb2bb18051de7ed"
  },
  "task:receipt:text": {
   "requests": 9,
@@ -269,15 +269,15 @@
  },
  "doc:booking-hotel": {
   "requests": 10,
-  "sha256": "69bdcc83eed15da65c3ad6d47c17ab5e4cc604e43bbd618a7f238011497ecd6f"
+  "sha256": "9d0786ab9a0a5872357e91963e9ce21def689ceb628ea0360c3f03a535e177d4"
  },
  "doc:booking-flight": {
   "requests": 10,
-  "sha256": "3c488e056bc535b541fdb5e946796ed40209b1dd0e6d7621c66a1e2eadb946db"
+  "sha256": "fd0c251c53a63990032a33b5cafafd9798002bf6b0187662dccf3796caad81c9"
  },
  "doc:booking-train": {
   "requests": 10,
-  "sha256": "b56d9c9eb0119714dec423c4a3ef13392f44bee94634af56912f435f9c0245a0"
+  "sha256": "3d105f3cb9bfc2f4648a6877af88049068c9d136fe702c54dbc00e02f04204c5"
  },
  "doc:booking-car-hire": {
   "requests": 10,
@@ -357,19 +357,19 @@
  },
  "doc:fixture-flight": {
   "requests": 10,
-  "sha256": "afcabe77881ab8b364b58f571f4b20b954d997691d3346c8c086190f1ca82ba4"
+  "sha256": "7a73f0bdca2e4aa061c16895f11e85480adeba24d76ec634dfaa3d6e9908d96c"
  },
  "doc:fixture-hotel": {
   "requests": 10,
-  "sha256": "70b66cef0ae8b2262300746ca3243ad54f6cb1d67660a5813ab05dbb8214e6b5"
+  "sha256": "c86241679e76da2d6f8a59990bf6c5f7376ab0ef72b5a88b6b8564b3d7e0b1f2"
  },
  "doc:fixture-train": {
   "requests": 10,
-  "sha256": "26dfbcbe5ff6b7fb8af1dfcb5b1cc90063d3fbddccd745c1cf774be165fbd45e"
+  "sha256": "9d2baaefd00c51121231d7582d5309ca0db00232e4c97d8eb145d080ba12ef31"
  },
  "doc:fixture-event": {
   "requests": 10,
-  "sha256": "7bdb247bba0f5be38fe20d06f38d7d39f3e178f7264bef8f3bf8db1f8c4b7a04"
+  "sha256": "a0880e607d28c18bfc2fa69a77b871b586a92556d51adc9081f55911a41c416f"
  },
  "doc:fixture-receipt": {
   "requests": 10,
@@ -389,7 +389,7 @@
  },
  "doc:fixture-low-evidence": {
   "requests": 10,
-  "sha256": "475a3e1f6cc0b70d339084ab39812d8bc639941a8a7b59913c41a68cca8232a8"
+  "sha256": "b1d7ae582fa7af01963d0cfeb3698287ce9dcf2a27c8267b1cbfcc4e5ba9c766"
  },
  "doc:fixture-bank": {
   "requests": 4,

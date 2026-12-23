@@ -142,3 +142,17 @@ Not checked here: Settings ▸ the "words your lists have learned" page, which a
 Faults fixed in this pass: group rows' separators now start under the text in Ledger, Soft and Compact; sheet bar buttons (Done, Cancel, Back) have a faint edge on the white page of Ledger and Tint light, so they no longer disappear (this shows on older pages too); a waiting capture's Dismiss button keeps its shape in every style.
 
 Seen and left: at the largest text the booking review's title is cut to "R…"; right to left with English sample text moves full stops and numbers to the wrong end; Ledger's pop-up menus have hardly any edge; the Android group page shows the list marker where iOS shows the list's emoji.
+
+## Lists the AI may see (A13, iOS)
+
+Built with the shared style parts and **not yet looked at** in any style. Tour pages (`-ClearlistTourPage`): the five below and `lists-review`.
+
+| Screen | Tour page | iOS (Native Ledger Tint Soft Compact) | iOS source |
+|---|---|---|---|
+| Settings ▸ Smart Inbox: the switch off, with what was learned | `lists-about` | not yet looked at | ViewsListAbout.swift `ListAboutSettingsRows` |
+| The same, switch on | `lists-about-on` | not yet looked at | ViewsListAbout.swift `ListAboutSettingsRows` |
+| The same where the phone's own model reads the lists | `lists-about-phone` | not yet looked at | ViewsListAbout.swift `ListAboutSettingsRows` |
+| Private Lists | `lists-private` | not yet looked at | ViewsListAbout.swift `PrivateListsView` |
+| Choose What Stays Private (the look before anything goes) | `lists-review` | not yet looked at | ViewsListAbout.swift `PrivateListsView`, `ListReviewRow` |
+| A list's own settings: its lock and what it is for | `list-settings-ai` | not yet looked at | ViewsListAbout.swift `ListAccessSections` |
+| The mark on Lists and the one suggestion in the inbox | none | not yet looked at | ViewsListAbout.swift `PrivateListMark`, `ListAccessOfferSection` |
