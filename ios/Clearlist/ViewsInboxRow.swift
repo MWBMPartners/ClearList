@@ -111,6 +111,7 @@ struct InboxRowView: View {
     var showCalendar: (UUID, [CalendarDraft]) -> Void = { _, _ in }
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var original: InboxOriginalFile?
     /// ClearList V2: the waiting capture being filed by hand.
     @State private var byHand: ReviewedCapture?
@@ -217,11 +218,15 @@ struct InboxRowView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline) {
+            // At the largest text the status goes under the name, which shows whole.
+            let large = typeSize.isAccessibilitySize
+            let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            layout {
                 Text(InboxSheetModel.title(row))
                     .appFont(size: 17, weight: .semibold)
-                    .lineLimit(2)
-                Spacer(minLength: 8)
+                    .lineLimit(large ? nil : 2)
+                if !large { Spacer(minLength: 8) }
                 Text(InboxSheetModel.statusLabel(row))
                     .appFont(size: 13, weight: .medium)
                     .foregroundStyle(row.isUnresolved ? Color.warningText : Color.secondary)

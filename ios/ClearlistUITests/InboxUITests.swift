@@ -15,11 +15,12 @@ final class InboxUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(seeded: Bool, nothingFound: Bool = false) -> XCUIApplication {
+    private func launch(seeded: Bool, nothingFound: Bool = false, failsOnceEmpty: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-ClearlistStyle", "native"]
             + (seeded ? ["-clearlist.uiTestSeedInbox", "YES"] : [])
             + (nothingFound ? ["-clearlist.uiTestSeedInboxNothingFound", "YES"] : [])
+            + (failsOnceEmpty ? ["-clearlist.uiTestSeedInboxFailsOnceEmpty", "YES"] : [])
         app.launch()
         return app
     }
@@ -115,6 +116,31 @@ final class InboxUITests: XCTestCase {
         dismiss.tap()
         XCTAssertTrue(waitUntil { !self.element(app, "inbox-row-\(self.receiptImport)").exists }, "A dismissed item leaves the inbox")
         XCTAssertTrue(element(app, "inbox-row-\(linkImport)").exists)
+    }
+
+    /// "Nothing to Review" alone would say the inbox is empty when it only couldn't be read.
+    @MainActor
+    func testAnEmptyInboxSaysWhenItCouldNotLoadAndCanBePulledDown() {
+        let app = launch(seeded: true, failsOnceEmpty: true)
+        openSheet(app)
+        for id in [linkAction, receiptAction] {
+            let dismiss = element(app, "inbox-dismiss-\(id)")
+            reveal(dismiss, in: app)
+            dismiss.tap()
+            XCTAssertTrue(waitUntil { !dismiss.exists })
+        }
+        let empty = element(app, "inbox-empty"), error = element(app, "inbox-refresh-error")
+        XCTAssertTrue(empty.waitForExistence(timeout: 10))
+        func pull() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
+        }
+        for _ in 0..<3 where !error.exists { pull(); _ = error.waitForExistence(timeout: 5) }
+        XCTAssertTrue(error.exists, "The look that failed is said")
+        XCTAssertTrue(empty.exists)
+        for _ in 0..<3 where error.exists { pull(); _ = waitUntil(timeout: 5) { !error.exists } }
+        XCTAssertFalse(error.exists, "Pulling down looks again")
+        XCTAssertTrue(empty.exists)
     }
 
     @MainActor

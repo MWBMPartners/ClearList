@@ -297,9 +297,11 @@ import Testing
             return (200, self.settingsJSON(smart: server.smart, consent: server.consent))
         }
         var device = true
-        let model = InboxSettingsModel(api: api, setDevice: { device = $0 })
+        var forgotCalendar = false
+        let model = InboxSettingsModel(api: api, setDevice: { device = $0 }, forgetCalendar: { forgotCalendar = true })
         await model.load()
         await model.withdrawConsent()
+        #expect(forgotCalendar, "what is kept of added calendar entries goes too")
         #expect(!model.settings.consentGiven && !model.settings.smartFiling)
         #expect(!device)
     }

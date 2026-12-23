@@ -47,6 +47,9 @@ struct InboxChooserView<Extra: View>: View {
     /// What the person picked: a suggestion never replaces it.
     @State private var picked: Picked?
     @State private var showPicker = false
+    /// What the calendar already holds at the time, while the calendar is part of the place shown.
+    @State private var notices: [InboxCalendarNotice] = []
+    @Environment(\.scenePhase) private var scenePhase
 
     struct Picked: Equatable { var destination: Destination; var inGroup: UUID? }
 
@@ -75,6 +78,9 @@ struct InboxChooserView<Extra: View>: View {
             }
         }
         .task(id: "\(action.version) \(store.levels.count) \(store.learningRevision)") { load() }
+        .task(id: "\(action.version) \(showsCalendar) \(store.calendarRevision) \(scenePhase == .active)") {
+            notices = showsCalendar ? await store.calendarNotices(for: action) : []
+        }
         .sheet(isPresented: $showPicker) {
             if let model {
                 InboxDestinationPicker(model: model, start: picked?.destination ?? model.suggestion?.destination) { destination, group in
@@ -84,6 +90,8 @@ struct InboxChooserView<Extra: View>: View {
             }
         }
     }
+
+    private var showsCalendar: Bool { (picked?.destination ?? model?.suggestion?.destination)?.calendar == true }
 
     private func load() {
         let made = InboxChoiceModel.make(action: action, store: store, details: details)
@@ -135,6 +143,7 @@ struct InboxChooserView<Extra: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let reason { note(reason).accessibilityIdentifier("inbox-reason-\(id)") }
             if let basis { note(InboxBasisText.line(basis)).accessibilityIdentifier("inbox-basis-\(id)") }
+            if destination.calendar { InboxCalendarLines(notices: notices, store: store, id: id) }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -194,6 +203,7 @@ struct InboxChooserView<Extra: View>: View {
         do { payload = try correction() }
         catch let error as InboxEditError { finished(.refused(error.message)); return }
         catch { finished(.refused("That can't be saved. Check the details.")); return }
+        if destination.calendar { store.calendarTapped() }
         working = true
         defer { working = false }
         let offered = model?.suggestions.map(\.id) ?? []
@@ -398,6 +408,9 @@ struct InboxChosenView: View {
     let showCalendar: (UUID, [CalendarDraft]) -> Void
     let finished: (InboxStore.ChoiceOutcome) -> Void
 
+    @State private var notices: [InboxCalendarNotice] = []
+    @Environment(\.scenePhase) private var scenePhase
+
     private var id: String { action.id.uuidString.lowercased() }
     private var isMine: Bool { action.claimDevice == store.applier.deviceID() }
     private var claimRanOut: Bool { action.claimUntil.flatMap(InboxPayloads.timestamp).map { $0 < Date() } ?? false }
@@ -412,11 +425,18 @@ struct InboxChosenView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(action.state == "applied" ? "Saved to: \(place)" : "Saving to: \(place)")
-                .appFont(size: 15)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("inbox-saved-to-\(id)")
-            if action.state == "applying" && !isMine {
+            if action.state != "undone" {
+                Text(action.state == "applied" ? "Saved to: \(place)" : "Saving to: \(place)")
+                    .appFont(size: 15)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("inbox-saved-to-\(id)")
+            }
+            if let line = store.calendarNotes[action.id] {
+                secondary(line).accessibilityIdentifier("inbox-calendar-undone-\(id)")
+            }
+            if action.state == "undone" {
+                EmptyView()
+            } else if action.state == "applying" && !isMine {
                 if claimRanOut {
                     button("Finish on This iPhone", "inbox-finish-here-\(id)") { await run { await store.resume(action) } }
                 } else {
@@ -427,7 +447,7 @@ struct InboxChosenView: View {
             } else if action.state == "applying" {
                 secondary("Adding…")
             }
-            if action.state == "applied" && action.calendarStays {
+            if action.state == "applied" && action.calendarStays && !store.holdsCalendarEvent(action.id) {
                 secondary(InboxDestinationText.calendarStays).accessibilityIdentifier("inbox-calendar-stays-\(id)")
             }
         }
@@ -438,16 +458,21 @@ struct InboxChosenView: View {
         secondary(InboxDestinationText.calendarStatus(action.calendarOutcome))
             .accessibilityIdentifier("inbox-calendar-status-\(id)")
         if action.calendarOutcome != "saved" {
+            InboxCalendarLines(notices: notices, store: store, id: id)
             AdaptiveButtons {
                 button("Add to Calendar", "inbox-add-calendar-\(id)") { await addToCalendar() }
                 if action.state == "applying" && destination.kind == nil {
                     button("Not Now", "inbox-not-now-\(id)") { await run { await store.giveUp(action) } }
                 }
             }
+            .task(id: "\(action.version) \(store.calendarRevision) \(scenePhase == .active)") {
+                notices = await store.calendarNotices(for: action)
+            }
         }
     }
 
     private func addToCalendar() async {
+        store.calendarTapped()
         // A choice left from before is checked again first (§15.3).
         if action.state == "applying" {
             await run { await store.resume(action) }

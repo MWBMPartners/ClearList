@@ -170,7 +170,7 @@ The app opens the system's own event editor, filled in: on iOS `EKEventEditViewC
 - **When it is asked:** the first time the person taps Add to Calendar, by the system's own prompt. Never at launch, never to show a warning. Refused: exactly as before, with no Undo and no warnings, and the app doesn't ask again.
 - **Calendar Scanning stays a separate choice.** Access given here must not turn it on, and turning it off must not stop Undo.
 - **Clashes** (`CalendarClash`, pure, both phones on `CalendarClashVectors.json`):
-  - *Already there:* same name (spaces, marks and capitals aside) and the same start. For an all-day thing, the same first day. A thing with no name is never already there.
+  - *Already there:* same name (spaces, marks and capitals aside) and the same start. For an all-day thing, the same first day. A thing with no name is never already there. One event in two calendars counts once, and its copies are no clash.
   - *Clash:* a timed event overlaps a timed thing. Touching ends don't count. An event with no length counts from the thing's start up to, not at, its end.
   - *Ignored:* cancelled and declined events in both rules. For clashes also events shown as free, all-day events, and timed ones of 24 hours or longer.
   - An all-day thing clashes with nothing. At most three clashes are named: the earliest first, then by name, then by id.

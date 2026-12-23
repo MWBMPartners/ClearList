@@ -6,9 +6,9 @@
 //  nothing is in the calendar until the person taps Add there. It runs outside the app (iOS 17+), so it needs no
 //  calendar permission, and none is asked for here. Android: `core/platform` `CalendarInsert.kt`.
 //
-//  Undo: without read access the app can't find or remove the event after it is saved, so the screen must not offer
-//  an Undo for it. It can say it was added, and that it can be deleted in Calendar. Present in a sheet; the caller
-//  closes it in `onFinish`.
+//  Undo: with full access (ARCHITECTURE A9; asked before this opens, by `InboxCalendarKeeper`) the saved event's
+//  identifier is kept and Undo can remove it. Without it the app can only say the entry can be deleted in Calendar.
+//  Present in a sheet; the caller closes it in `onFinish`.
 //
 
 import SwiftUI
@@ -20,7 +20,8 @@ struct CalendarEventEditor: UIViewControllerRepresentable {
     enum Outcome { case saved, cancelled, deleted }
 
     let draft: CalendarDraft
-    let onFinish: (Outcome) -> Void
+    /// The second value is the saved event's identifier, when the system says it.
+    let onFinish: (Outcome, String?) -> Void
 
     func makeUIViewController(context: Context) -> EKEventEditViewController {
         let store = EKEventStore()
@@ -44,15 +45,15 @@ struct CalendarEventEditor: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
 
     final class Coordinator: NSObject, EKEventEditViewDelegate {
-        let onFinish: (Outcome) -> Void
-        init(onFinish: @escaping (Outcome) -> Void) { self.onFinish = onFinish }
+        let onFinish: (Outcome, String?) -> Void
+        init(onFinish: @escaping (Outcome, String?) -> Void) { self.onFinish = onFinish }
 
         func eventEditViewController(_ controller: EKEventEditViewController,
                                      didCompleteWith action: EKEventEditViewAction) {
             switch action {
-            case .saved: onFinish(.saved)
-            case .deleted: onFinish(.deleted)
-            default: onFinish(.cancelled)
+            case .saved: onFinish(.saved, controller.event?.eventIdentifier)
+            case .deleted: onFinish(.deleted, nil)
+            default: onFinish(.cancelled, nil)
             }
         }
     }
