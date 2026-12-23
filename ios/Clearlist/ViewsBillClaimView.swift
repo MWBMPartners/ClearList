@@ -626,23 +626,26 @@ struct BillEditLineSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Item", text: $name)
-                    .accessibilityIdentifier("bill-edit-line-name")
-                Stepper(value: $quantity, in: 1...Int(BillMath.maxQuantity)) {
-                    Text("Quantity: \(quantity)").monospacedDigit()
-                }
-                .accessibilityIdentifier("bill-edit-line-quantity")
-                TextField("Price", text: $price)
+                Group {
+                    TextField("Item", text: $name)
+                        .accessibilityIdentifier("bill-edit-line-name")
+                    Stepper(value: $quantity, in: 1...Int(BillMath.maxQuantity)) {
+                        Text("Quantity: \(quantity)").monospacedDigit()
+                    }
+                    .accessibilityIdentifier("bill-edit-line-quantity")
+                    TextField("Price", text: $price)
                     #if canImport(UIKit)
-                    .keyboardType(.decimalPad)
+                        .keyboardType(.decimalPad)
                     #endif
-                    .accessibilityIdentifier("bill-edit-line-price")
+                        .accessibilityIdentifier("bill-edit-line-price")
+                }
+                .styledRow()
             }
+            .styledList()
             .navigationTitle("Edit Line")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

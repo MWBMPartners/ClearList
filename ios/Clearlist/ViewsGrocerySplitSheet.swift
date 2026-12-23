@@ -377,7 +377,9 @@ struct GrocerySplitWithSheet: View {
                     }
                 }
                 .accessibilityIdentifier("receipt-split-list-\(list.name)")
+                .styledRow()
             }
+            .styledList()
             .navigationTitle("Split With")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)

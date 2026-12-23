@@ -288,7 +288,7 @@ struct InboxRowView: View {
                 fieldList(action, id: action.id.uuidString.lowercased())
                 flagNotes(action, id: action.id.uuidString.lowercased())
             }
-            HStack {
+            AdaptiveButtons {
                 Button(InboxSheetModel.justMeLabel) { Task { await decide(pair.expense, .confirm) } }
                     .prominentButton()
                     .accessibilityIdentifier("inbox-alternative-just-me-\(bill)")
@@ -484,7 +484,7 @@ struct InboxRowView: View {
         let trips = candidates[action.id] ?? []
         let question = InboxSheetModel.question(of: action)
         if editingAction == action.id {
-            HStack {
+            AdaptiveButtons {
                 Button("Save and Confirm") { Task { await saveCorrection(action) } }
                     .prominentButton()
                     .accessibilityIdentifier("inbox-save-\(id)")
@@ -502,7 +502,7 @@ struct InboxRowView: View {
             }
             let lists = listOptions[action.id]
             if let lists { listQuestionControls(action, id: id, lists: lists) }
-            HStack {
+            AdaptiveButtons {
                 // A changed booking is accepted field by field, never all at once.
                 if !held && trips.isEmpty && lists == nil && !InboxReconcileReports.holdsForReview(action) {
                     Button("Confirm") { Task { await decide(action, .confirm) } }
@@ -575,7 +575,7 @@ struct InboxRowView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("inbox-kept-\(id)")
         }
-        HStack {
+        AdaptiveButtons {
             if let destination = InboxDestination.resolve(action, in: modelContext) {
                 Button(destination.buttonTitle) {
                     switch destination {

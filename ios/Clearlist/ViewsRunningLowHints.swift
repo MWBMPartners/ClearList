@@ -17,42 +17,51 @@ struct RunningLowHints: View {
     let smartSuggestions: Bool
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var cards: [HomeCard] = []
 
     var body: some View {
         let theme = Theme.current
         VStack(spacing: 6) {
             ForEach(cards) { card in
-                HStack(spacing: 10) {
-                    Image(systemName: card.kind.symbol)
-                        .appFont(size: 15)
-                        .foregroundStyle(theme.textSecondary)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(HomeCardText.title(card)).appFont(size: 14, weight: .medium).foregroundStyle(theme.text)
-                        Text(HomeCardText.detail(card, now: .now)).appFont(size: 12).foregroundStyle(theme.textSecondary)
+                // At the largest sizes the words have the width to themselves, with the buttons below.
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                    : AnyLayout(HStackLayout(spacing: 10))
+                layout {
+                    HStack(spacing: 10) {
+                        Image(systemName: card.kind.symbol)
+                            .appFont(size: 15)
+                            .foregroundStyle(theme.textSecondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(HomeCardText.title(card)).appFont(size: 14, weight: .medium).foregroundStyle(theme.text)
+                            Text(HomeCardText.detail(card, now: .now)).appFont(size: 12).foregroundStyle(theme.textSecondary)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("running-low-\(card.name)")
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("running-low-\(card.name)")
-                    Button("Add") { add(card) }
-                        .appFont(size: 15, weight: .semibold)
-                        .foregroundStyle(theme.accent)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Add \(card.name) to \(list.name)")
-                        .accessibilityIdentifier("running-low-add-\(card.name)")
-                    Button { dismiss(card) } label: {
-                        Image(systemName: "xmark")
-                            .appFont(size: 13, weight: .semibold)
-                            .foregroundStyle(theme.textTertiary)
+                    HStack(spacing: 10) {
+                        Button("Add") { add(card) }
+                            .appFont(size: 15, weight: .semibold)
+                            .foregroundStyle(theme.accent)
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Add \(card.name) to \(list.name)")
+                            .accessibilityIdentifier("running-low-add-\(card.name)")
+                        Button { dismiss(card) } label: {
+                            Image(systemName: "xmark")
+                                .appFont(size: 13, weight: .semibold)
+                                .foregroundStyle(theme.textTertiary)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss \(card.name) suggestion")
+                        .accessibilityIdentifier("running-low-dismiss-\(card.name)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Dismiss \(card.name) suggestion")
-                    .accessibilityIdentifier("running-low-dismiss-\(card.name)")
                 }
                 .padding(.leading, 14)
                 .padding(.vertical, 4)

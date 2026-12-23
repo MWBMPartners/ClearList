@@ -54,6 +54,7 @@ struct InboxSettingsSection: View {
                 }
                 .disabled(model.isSaving)
                 .accessibilityIdentifier("inbox-lane")
+                .redrawnWithStyle()
                 Toggle("File Low-Risk Items Automatically", isOn: autoFile)
                     .disabled(model.isSaving || !model.settings.autoFileAvailable)
                     .accessibilityIdentifier("inbox-auto-file")
@@ -88,6 +89,7 @@ struct InboxSettingsSection: View {
                 }
                 .disabled(model.isSaving)
                 .accessibilityIdentifier("inbox-settings-retention")
+                .redrawnWithStyle()
                 Text(Self.retentionNote)
                     .appFont(size: 13)
                     .foregroundStyle(.secondary)

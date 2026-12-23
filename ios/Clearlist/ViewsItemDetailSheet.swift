@@ -151,6 +151,7 @@ struct ItemDetailSheet: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { keyboardInset = $0 }
+                .styledSwitches()
             }
             .stage { $0
                 .navigationTitle("Item Details")
@@ -377,7 +378,7 @@ struct ItemDetailSheet: View {
                     .appFont(size: 15)
                     .foregroundStyle(.secondary)
             }
-            .tint(accentColor)
+            .styledSwitches(tint: accentColor)
             .accessibilityIdentifier("item-due-toggle")
             if item.dueDate != nil {
                 DatePicker("Due By", selection: Binding(

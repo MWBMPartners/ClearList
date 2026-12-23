@@ -112,6 +112,27 @@ extension Color {
         let luminance = 0.2126 * Double(fill.linearRed) + 0.7152 * Double(fill.linearGreen) + 0.0722 * Double(fill.linearBlue)
         return RGB.whiteReads(onLuminance: luminance) ? .white : .black
     }
+
+    /// This colour as the track of a switch that is on: itself, or deeper where Apple's white knob wouldn't show on it
+    /// (`RGB.shareUnderWhiteKnob`), as on every style's dark-mode accent and the paler list colours. Worked out as it is
+    /// drawn: taken from the environment instead, a switch on screen as dark mode came on kept its light-mode answer.
+    var underWhiteKnob: Color {
+        #if canImport(UIKit) && !os(watchOS)
+        let own = UIColor(self)
+        return Color(UIColor { UIColor(Color(own.resolvedColor(with: $0)).deepenedUnderWhiteKnob(in: EnvironmentValues())) })
+        #else
+        return deepenedUnderWhiteKnob(in: EnvironmentValues())
+        #endif
+    }
+
+    private func deepenedUnderWhiteKnob(in environment: EnvironmentValues) -> Color {
+        let own = resolve(in: environment)
+        let luminance = 0.2126 * Double(own.linearRed) + 0.7152 * Double(own.linearGreen) + 0.0722 * Double(own.linearBlue)
+        let share = Float(RGB.shareUnderWhiteKnob(ofLuminance: luminance))
+        guard share < 1 else { return self }
+        return Color(Color.Resolved(colorSpace: .sRGBLinear, red: own.linearRed * share, green: own.linearGreen * share,
+                                    blue: own.linearBlue * share, opacity: own.opacity))
+    }
 }
 
 // MARK: - Font + Style
@@ -216,6 +237,12 @@ extension View {
         modifier(AppStyledModifier())
     }
 
+    /// For a menu picker on a page where the style is changed, as Settings: Apple's button keeps the accent it was first
+    /// drawn with, so a new one is drawn.
+    func redrawnWithStyle() -> some View {
+        modifier(RedrawnWithStyleModifier())
+    }
+
     /// A List or Form on the style's canvas.
     func styledList() -> some View {
         modifier(StyledListModifier())
@@ -233,9 +260,18 @@ extension View {
         modifier(ProminentButtonModifier())
     }
 
+    /// The app's switches: Apple's own, on a track its white knob shows on. `tint` is the style's accent unless a page has
+    /// a colour of its own (a list's); a switch's own `.tint` around this does nothing.
+    ///
+    /// A sheet doesn't always take a toggle style from the page that opened it, so each page sets it: `styledList()`,
+    /// `styledCanvas()` and `appStyled()` do, and a page with a switch and none of those calls this (`StyleTests` looks).
+    func styledSwitches(tint: Color? = nil) -> some View {
+        toggleStyle(SwitchStyle()).transformEnvironment(\.switchTint) { if let tint { $0 = tint } }
+    }
+
     /// A non-list screen on the style's canvas.
     func styledCanvas() -> some View {
-        background(Theme.current.canvas.ignoresSafeArea())
+        background(Theme.current.canvas.ignoresSafeArea()).styledSwitches()
     }
 
     /// A card inside a list row or on the canvas: the style's corner radius, and (outside Native, whose cards stand
@@ -280,6 +316,48 @@ private struct ProminentButtonModifier: ViewModifier {
     }
 }
 
+extension EnvironmentValues {
+    /// A page's own colour for its switches; the style's accent when nil.
+    @Entry fileprivate var switchTint: Color?
+}
+
+/// Apple paints a switch's knob white whatever the track. On a dark-mode accent that was 1.1–2.9:1 (in Ledger and Tint a
+/// white pill with nothing in it), so a pale track is deepened until the knob shows. Only the tint is set: a toggle in a
+/// menu stays a ticked menu item.
+private struct SwitchStyle: ToggleStyle {
+    @Environment(\.switchTint) private var tint
+
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration).tint((tint ?? Theme.current.accent).underWhiteKnob)
+    }
+}
+
+private struct RedrawnWithStyleModifier: ViewModifier {
+    @State private var drawn = StyleStore.shared.style
+
+    func body(content: Content) -> some View {
+        content
+            .id(drawn)
+            // A moment later: drawn in the same turn, the new button still took the last style's accent.
+            .onChange(of: StyleStore.shared.style) { _, style in
+                Task { drawn = style }
+            }
+    }
+}
+
+/// Buttons side by side, or one under another when the text is too large for that; in a plain row each was cut short.
+struct AdaptiveButtons<Content: View>: View {
+    var spacing: CGFloat?
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: spacing) { content }
+            VStack(alignment: .leading, spacing: spacing) { content }
+        }
+    }
+}
+
 private struct AppStyledModifier: ViewModifier {
     func body(content: Content) -> some View {
         let theme = Theme.current
@@ -290,6 +368,7 @@ private struct AppStyledModifier: ViewModifier {
             .font(.app(.body))
             .foregroundStyle(text, theme.textSecondary, theme.textTertiary)
             .tint(theme.accent)
+            .styledSwitches()
     }
 }
 
@@ -299,6 +378,7 @@ private struct StyledListModifier: ViewModifier {
             .scrollContentBackground(.hidden)
             .background(Theme.current.canvas.ignoresSafeArea())
             .barsStayPut()
+            .styledSwitches()
     }
 }
 
