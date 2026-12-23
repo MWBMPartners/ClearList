@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -520,8 +521,19 @@ public fun InboxSheetContent(
                     style = appText(13f, WarningText.color()),
                 )
             }
+            // An empty inbox may only be one that couldn't be read, so it says so and can be pulled down too.
+            val refreshFailed = state.lastError != null
             if (groups.isEmpty() && headsUp.isEmpty() && learned.isEmpty() && !offersLists) {
-                InboxEmptyState(Modifier.weight(1f))
+                PullToRefreshBox(
+                    isRefreshing = state.isRefreshing,
+                    onRefresh = { scope.launch { host.refresh() } },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        if (refreshFailed) item(key = "refresh-error") { RefreshError() }
+                        item(key = "empty") { InboxEmptyState(Modifier.fillParentMaxHeight(if (refreshFailed) 0.8f else 1f)) }
+                    }
+                }
             } else {
                 PullToRefreshBox(
                     isRefreshing = state.isRefreshing,
@@ -529,15 +541,7 @@ public fun InboxSheetContent(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 ) {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                        if (state.lastError != null) {
-                            item(key = "refresh-error") {
-                                BasicText(
-                                    stringResource(R.string.inbox_refresh_error),
-                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(INBOX_REFRESH_ERROR_TAG),
-                                    style = appText(13f, WarningText.color()),
-                                )
-                            }
-                        }
+                        if (refreshFailed) item(key = "refresh-error") { RefreshError() }
                         inboxHeadsUpItems(
                             headsUp,
                             canOpen = { host.canOpenHeadsUp(it) || (openers.openRecipe != null && it.link.kind == "recipe") },
@@ -648,6 +652,23 @@ private fun SectionFooter(text: String) {
 }
 
 @Composable
+private fun RefreshError() {
+    BasicText(
+        stringResource(R.string.inbox_refresh_error),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(INBOX_REFRESH_ERROR_TAG),
+        style = appText(13f, WarningText.color()),
+    )
+}
+
+/** The larger text sizes, where two lines of a title hold only a word or so each. */
+@Composable
+private fun largeText(): Boolean = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+
+private fun titleLines(large: Boolean): Int = if (large) Int.MAX_VALUE else 2
+
+private const val LARGE_FONT_SCALE = 1.5f
+
+@Composable
 private fun InboxEmptyState(modifier: Modifier) {
     val colors = ClearlistTheme.colors
     Column(
@@ -678,7 +699,7 @@ private fun FiledByItself(rows: List<InboxRow>) {
                 InboxSheetModel.title(row),
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 style = appText(15f, ClearlistTheme.colors.text),
-                maxLines = 2,
+                maxLines = titleLines(largeText()),
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -1022,19 +1043,31 @@ private fun RowHeader(
 ) {
     val colors = ClearlistTheme.colors
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+        val large = largeText()
+        val title = @Composable { modifier: Modifier ->
             BasicText(
                 InboxSheetModel.title(row),
-                Modifier.weight(1f),
+                modifier,
                 style = appText(17f, colors.text, FontWeight.SemiBold),
-                maxLines = 2,
+                maxLines = titleLines(large),
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        val status = @Composable {
             BasicText(
                 InboxSheetModel.statusLabel(row),
                 Modifier.testTag(inboxStatusTag(row.id)),
                 style = appText(13f, if (row.isUnresolved) WarningText.color() else colors.textSecondary, FontWeight.Medium),
             )
+        }
+        if (large) {
+            title(Modifier.fillMaxWidth())
+            status()
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                title(Modifier.weight(1f))
+                status()
+            }
         }
         BasicText(InboxSheetModel.sourceLine(row, host::relative), style = appText(13f, colors.textSecondary))
     }
