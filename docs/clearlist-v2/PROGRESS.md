@@ -2,7 +2,7 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
-## 23 December 2026, 09:50: the second linking round merged; 56% on the unseen half, so a third round with another rule
+## 23 December 2026, 09:28: the second linking round merged; 56% on the unseen half, so a third round with another rule
 
 - **Merged:** `v2/b3-server` (`ddf19a5c2`). Its agent ran 578 tests over 36 files (100%); the whole server suite is owed on the final tip.
 - **The unseen half, scored once: 38 → 56% tied to its booking (of 32), 0% tied wrongly.** The studied half says 100%, so it was fitted to its examples again. Cause and
