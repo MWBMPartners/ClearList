@@ -2,6 +2,37 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 21:36: the trip page's standstill found and fixed; main buttons, switches and steppers read in dark mode
+
+- **The standstill** (last entry's open question): on iOS 26.5 a trip's page stopped answering for up to two minutes in the middle of a scroll, on Back from a packing list, or as Add Stay opened.
+  Samples of the stuck app show Apple's layout going round and round inside the page's lazy stack, with none of the app's code in it. The same fault as the stop agenda had (1.47 in
+  [IOS_RECOMMENDED_CHANGES.md](../IOS_RECOMMENDED_CHANGES.md)).
+- **Fix** (`af823e188`): the page lays its few cards out whole. Back from a packing list: 41 and 38 seconds before, at most 3.5 after. Journey B, which ran past its five minutes, now takes just over three, twice.
+  In 1,025 recorded screen tests no other page stood still. The app in the store lays the page out the same way, so it can do this too; it gets no update of its own.
+- **Main buttons were blank pills in dark mode** (`fd8b0abe0`), 1.1:1 in Tint and 1.2:1 in Ledger: Apple writes their labels in white whatever the fill. 24 places, among them Save, Read Booking and Add Expense in V2's inbox and trips.
+  One style for all of them now writes in the ink meant for the fill, and a test keeps it so.
+- **Switches had the same fault, on both phones** (`8320e079c`): a white knob on a nearly white track. A track too pale for the knob is deepened until it shows at 3:1, a list's own colour too.
+  Android's main buttons on Balances and Delete Account had it as well.
+  A sheet doesn't always take the look from the page that opened it, so the first version missed some (the inbox's Save To, an item's page); each page now sets it, a test checks that every page
+  with a switch does, and the style tour measures the drawn track of every switch that is on in dark mode.
+- **Seven pages weren't on the chosen style at all** (iPhone only, same commit): Import Booking and its review, a plan's editor there, a scanned bill's line, Split With, a detail's editor and an archived list
+  kept Apple's grey form or a plain white page. They follow it now, a test holds every form to it, and four are new in the tour.
+  Their pictures showed two more faults, both fixed: an archived list's Delete was a black bin on a dark bar, and Import Booking's Choose Photo and Choose PDF were cut off in Compact.
+- **Five rows of buttons were cut short at the largest text** ("Op…", "Un…"), on both phones; now they stack. "Running low" on a list did the same on the iPhone; its buttons now sit under the words at those sizes.
+- **Settings' menus kept the old style's colour** when the style was changed on the page, until Settings was opened again (iPhone only); a new one is drawn now.
+- **A stepper's − and + could vanish** (iPhone only, `ae96c6852`): where a number could go no lower, the − faded into a track of heavy grey, on all 14 steppers. A test holds every stepper to the fix.
+  Same commit: in a booking's review and five rows like it, the icon ran into the words at the largest text sizes.
+- **Android now reads the inbox while it is closed** (`d076a940a`), about every four hours, as the iPhone already did. It stops at sign-out, and nothing runs with the inbox switched off.
+- **Found by looking at the pictures of the style tour**, whose inbox pages now show the Save button, a filed item and "How Much ClearList Does" in all five styles, light and dark, at the largest text and right to left.
+- **Test faults put right, not the app's:** a quick add tapped a row under the bottom bar; a swiped-open Delete slid shut as it was read; five test files had a scroll helper that only went up and passed what it wanted. The tour's coffee had no list on its made-up
+  purchases, so "running low" never showed. One failure on iOS 27.2 (a new project, 19:21) was a test script of mine closing the app on both simulators; it now closes only its own.
+  Three inbox tests failed on a simulator with 25 lists left over from other tests, and pass from a clean install on both versions.
+- **Shown on this code:** Android's whole check, 12,095 tests, 0 failed, 34 skipped (21:35). The iPhone's style tests, 16 of 16. The style tour's older forms (an archived
+  list, booking import and its review, a scanned bill's line) on iOS 27.2 and 26.5, and the item page on 26.5; the forms' pictures were looked at in all five styles.
+- **Shown on the build before the stepper fix:** nine bill tests, three on splitting groceries and the booking import, on 27.2.
+- **Not shown yet:** the whole iPhone suite, unit and screen tests, on both versions: started at 21:36. Android's background read on a real device.
+- **Unsteady:** Android's picture of Shopping at large text was one pixel off once with the computer very busy, and passes alone.
+
 ## 23 December 2026, 17:44: Ask answered by the real Haiku for the first time
 
 The owner approved it on 23 December. Made-up questions on made-up lists; 419 answers from `claude-haiku-5-5`. The figures are in [MODEL_EVALUATION.md](MODEL_EVALUATION.md#ask-answered-by-the-real-haiku-23-december-2026).
@@ -15,7 +46,7 @@ The owner approved it on 23 December. Made-up questions on made-up lists; 419 an
 - **The temporary function was put up and taken down seven times between 17:24 and 17:43.** Its address answers 404 and its key is gone. Another use needs a new yes.
 - **Shown:** every server test on this code, 2,741 of 2,741; `deno check` clean. The apps' format is unchanged.
 - **Not shown:** the same through the apps' own screens, a real phone, or V2's live server. "Describe my lists" (off by default) has never been answered by the real model either.
-- **Open:** on iOS 26.5 the app stood still for about two minutes on a trip's page during a screen test (journey B, 17:18). Seen at the same place at 02:15 the same day. Cause not known yet.
+- **Open:** on iOS 26.5 the app stood still for about two minutes on a trip's page during a screen test (journey B, 17:18). Seen at the same place at 02:15 the same day. Found and fixed, 21:36 above.
 
 ## 23 December 2026, 17:10: Back from a stop could open the trip a second time over itself
 
