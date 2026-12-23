@@ -808,6 +808,8 @@ function prints(page: Set<string>, name: string | null | undefined): boolean {
 }
 
 const NOT_A_BOOKING_LABEL = new RegExp(`(?<!\\p{L})(?:${NOT_A_BOOKING}|kunden?|mitglied|cliente|soci[oa]|sóci[oa]|membre|klant|lid|medlem|klient|müşteri|üye|phone|tel)`, "iu");
+/** What a reading puts who a page is from under. Every booking with them has that name in common. */
+const SENDER = /^(?:from|by|sender|sent by|signed(?: by)?|business|company|firm|provider|organi[sz]er|host|seller|shop|entreprise|firma|unternehmen|empresa|azienda|bedrijf|von|van|de|da|od)$/iu;
 /** The numbers the general reading wrote down, whatever the page calls them, but for those it says are the person's own. */
 const describedNumbers = (route: RouteResult): string[] => printedNumbers({ subjects: (route.understanding?.subjects ?? []).map((s) =>
   ({ title: s.title, facts: { ...s.facts, fields: s.facts.fields?.filter((f) => !NOT_A_BOOKING_LABEL.test(f.label)) } })) });
@@ -847,7 +849,7 @@ async function bookingsOf(input: ReconcileInput, deps: ReconcileDeps, route: Rou
     ...[...(await keysFor(input.owner, null, uniq([...tokens, ...words]))).refs].map(([h, c]) => [h, fold(c)] as const)]);
   // What this capture calls the thing; what kind of thing it is counts only beside a code.
   const one = u?.subjects.length === 1 ? u.subjects[0] : null, kind = one?.facts.type ?? null;
-  const calls = uniq([one?.title, ...(drafts.length === 1 ? [drafts[0].title] : []), ...(one?.facts.fields ?? []).flatMap((f) => f.kind === "text" && !/\d{3}/.test(f.text) && f.text.length <= 80 ? [f.text] : [])].flatMap((t) => nameOf(t) ?? [])).slice(0, 8);
+  const calls = uniq([one?.title, ...(drafts.length === 1 ? [drafts[0].title] : []), ...(one?.facts.fields ?? []).flatMap((f) => f.kind === "text" && !SENDER.test(f.label.trim()) && !/\d{3}/.test(f.text) && f.text.length <= 80 ? [f.text] : [])].flatMap((t) => nameOf(t) ?? [])).slice(0, 8);
   const names = await sharedKeysFor(input.owner, calls.filter((n) => tellsApart(n, kind)).map((n) => [`name:${n}`, n]));
   const kinds = await sharedKeysFor(input.owner, uniq([...calls, ...(nameOf(kind) ? [nameOf(kind)!] : [])]).flatMap((n) => [[`kind:${n}`, n], [`name:${n}`, n]] as const));
   const printedOn = daysOf(u, input.input, says.changed), onlyDay = drafts.length === 1 ? drafts[0].start?.date?.slice(5, 10) : null;
@@ -873,7 +875,8 @@ async function bookingsOf(input: ReconcileInput, deps: ReconcileDeps, route: Rou
     if (agrees(e) === 0 && (several || (told && days.had.length > 0 && (hits(e, kinds).length === 0 || legsOf(e).some((l) => day(l)))))) return false;
     if (strong(e)) return labelled || (e.snapshot?.kind === "booking" && (told || legsOf(e).some((l) => prints(page, l.title) || prints(page, l.place))));
     if (!told || e.snapshot?.kind !== "booking" || another(e)) return false;
-    return alike(e) && (its(e) || days.had.length === 0 || on(e, days.had));
+    // Kept without a day, and called the same: nothing says that it had another.
+    return alike(e) && (its(e) || days.had.length === 0 || on(e, days.had) || (named(e) && legsOf(e).every((l) => !day(l))));
   };
   const most = (some: EntityView[]) => { const best = Math.max(...some.map(agrees)); return some.filter((e) => agrees(e) === best); };
   // One code on several: the one that agrees in most.
@@ -881,7 +884,7 @@ async function bookingsOf(input: ReconcileInput, deps: ReconcileDeps, route: Rou
   const again = told || printedDays(u, true).length > 1 ? [] : coded.filter((e) => e.state === "active" && !originGone(e) && legsOf(e).length === 1 && !another(e) && (named(e) || hits(e, kinds).length > 0) && started(e));
   if (ours.length > 0 || !told) return about(ours, { sure: ours.length > 0 && ours.every(strong) && !several, same: again.length === 1 ? again[0] : null });
   // By name and day alone: a name that says more than what kind of thing it is, on a page that prints no code its booking's didn't.
-  const others = uniq([...whole, ...words.filter(unsayable).map(fold)]), byTitle = (e: EntityView) => hits(e, names).length === 0;
+  const others = uniq([...whole, ...unsayable(text, words).map(fold)]), byTitle = (e: EntityView) => hits(e, names).length === 0;
   const both = views.filter((e) => legsOf(e).length === 1 && !another(e) && named(e) && others.every((c) => hits(e, all.refs).includes(c)) && on(e, days.had.length ? days.had : days.all));
   // A booking kept under nothing but what kind of thing it is has no name to tell it by.
   const plain = both.length === 1 && byTitle(both[0]) ? await sharedKeysFor(input.owner, legsOf(both[0]).flatMap((l) => nameOf(l.title) ?? []).map((n) => [`kind:${n}`, n])) : null;

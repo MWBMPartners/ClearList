@@ -63,7 +63,7 @@ export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore, k
   const saved = item ? [] : await store.saved(job).then((rows) => Array.isArray(rows) ? rows : [],
     (e) => { if (e instanceof StoreError && (e.code === "PGRST202" || e.code === "42883")) return []; throw e; });
   const general: General = {
-    key: plainKey, item, saved, codes: tokensOf(saved.length ? text : null), words: mayBeCodes(saved.length ? text : null).filter(unsayable), page: new Set(saved.length ? words(text) : []),
+    key: plainKey, item, saved, codes: tokensOf(saved.length ? text : null), words: saved.length ? unsayable(text, mayBeCodes(text)) : [], page: new Set(saved.length ? words(text) : []),
     reading: {
       before: keptOf(loaded.job.carry)?.general ?? null,
       // On `loaded` too: finishing the job clears it.

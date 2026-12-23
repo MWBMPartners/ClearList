@@ -4,6 +4,7 @@
 // pages print the same one. Pure.
 
 import { detect } from "../pii/detect.ts";
+import { saysChange } from "./happened.ts";
 import { suspectLine } from "./prompts.ts";
 
 /** A day in numbers, or with its month's name in capitals. */
@@ -111,8 +112,10 @@ export function mayBeCodes(text: string | null): string[] {
   return [...out];
 }
 
-/** Whether what `mayBeCodes` found is more likely a code than a word: a digit in it, or hardly a letter that makes it sayable. */
-export const unsayable = (code: string): boolean => /\d/.test(code) || (code.match(/[AEIOUY]/g) ?? []).length * 5 <= code.length;
+/** Of what `mayBeCodes` found on the page, what is more likely a code than a word: it has a digit, or hardly a letter that makes it sayable,
+ *  or stands in capitals after words that don't ("Your number is …"), and isn't what the page says happened ("Status: CANCELLED"). */
+export const unsayable = (text: string | null, codes: string[]): string[] => codes.filter((c) => /\d/.test(c) || (c.match(/[AEIOUY]/g) ?? []).length * 4 <= c.length
+  || (!saysChange(c) && new RegExp(`\\p{Ll}{2}[^\\n\\r]*(?<![\\p{L}\\p{N}])${c}(?![\\p{L}\\p{N}])`, "u").test(text ?? "")));
 
 /** Whether `page` has most of the words of `name`: two readings of one page call a thing by nearly the same words. */
 export function mostOf(name: readonly string[], page: ReadonlySet<string>): boolean {

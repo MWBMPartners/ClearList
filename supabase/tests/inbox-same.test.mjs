@@ -9,7 +9,7 @@ import { rpc } from "./inbox-v1-wire.mjs";
 import { other, owner, workerFixture } from "./inbox-worker-harness.mjs";
 import { cannedMessage, emptyReply } from "../functions/_shared/inbox/model.ts";
 import { savedBefore } from "../functions/_shared/inbox/same.ts";
-import { fold, tokensOf } from "../functions/_shared/inbox/codes.ts";
+import { fold, mayBeCodes, tokensOf, unsayable } from "../functions/_shared/inbox/codes.ts";
 import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
 import { WorkerStore } from "../functions/inbox-worker/store.ts";
 
@@ -586,6 +586,18 @@ test("a name of one word that isn't its kind, and a day that only the booking re
   assert.equal((await story(swim, called("Moonswim", "It is off\n11 May 2027", off("It is off"), [date("2027-05-11", "11 May 2027")]))).about, 0);
   const notice = ["Attic studio, mornings\nIt is off\n11 May 2027", reading("Attic studio, mornings", "message", [], { change: off("It is off"), helper: "booking" }), [seat({ title: "Attic studio, mornings", start: end({ date: "2027-05-11", quote: "11 May 2027" }) })]];
   assert.equal((await story(room("RT-552K"), notice)).about, 0);
+});
+
+test("a word in capitals that a sentence leads up to is somebody's code; a heading, or what happened, is a word", () => {
+  for (const [text, codes] of [["Your number is TOLUVIAQ", ["TOLUVIAQ"]], ["KQGFDDHH", ["KQGFDDHH"]], ["TEXT MESSAGE", []], ["Status: CANCELLED", []], ["Say 4471", ["4471"]]]) assert.deepEqual(unsayable(text, mayBeCodes(text)), codes, text);
+});
+
+test("one reference and the same sender are not the same booking: another thing of theirs isn't changed", async () => {
+  const from = [field("From", "The front desk")], page = (name, day, said, what) => [`${name}\n${said}\nBooking reference: RT-552K\nThe front desk`,
+    reading(name, "booking", [date(day, said)], { helper: "booking", fields: from, ...(what ? { change: { what: "changed", said: what, reference: "RT-552K" } } : {}) }), [seat({ title: name, reference: "RT-552K", start: end({ date: day, quote: said }) })]];
+  const about = async (name) => (await story(page("Attic studio, mornings", "2027-05-11", "11 May 2027"), page(name, "2027-05-18", "Moved to 18 May 2027", "Moved to 18 May 2027"))).about;
+  assert.equal(await about("Pedal boats"), null);
+  assert.equal(await about("Attic studio, mornings"), 0);
 });
 
 test("an earlier item is found by a run both print with its name, day or kind, or by its name and old day; another code or another day parts them", () => {

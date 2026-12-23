@@ -50,6 +50,9 @@ export const toldWeakly = toldAs("weak");
 /** Whether the reading itself answered that something happened, with a quote the page prints. */
 export const saysSo = (u: Described | null | undefined): boolean => u?.change?.what !== undefined;
 
+/** Whether `word` says by itself that something was changed or cancelled. */
+export const saysChange = (word: string): boolean => [CANCELLED, CHANGED, CANCELLATION, CHANGE].some((x) => x.test(norm(word)));
+
 /** What the reading says happened. Its words count only for the one thing it found: of several, which one isn't said. */
 export function happened(u: Described | null | undefined): Happened {
   if (u?.change?.what) return { cancelled: u.change.what === "cancelled", changed: u.change.what === "changed" };
