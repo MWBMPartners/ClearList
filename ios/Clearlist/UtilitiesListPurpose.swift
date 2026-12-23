@@ -522,6 +522,36 @@ nonisolated enum MeaningLearning {
         return out
     }
 
+    /// Where the person has put things like this lately, `DestinationLearning.threshold` days running and nowhere else since: what the
+    /// lists are called and hold can't say that they changed their mind, or that this one kind of thing has a place of its own.
+    nonisolated struct Latest: Equatable, Sendable {
+        var id: String
+        /// Where such things went before that.
+        var before: Set<String>
+    }
+
+    /// `alike`: things of the same type, or with the same concept; else those that share a word with it. Words people use of
+    /// everything don't count.
+    static func latest(_ state: MeaningLearningState?, account: String?, _ meaning: CaptureMeaning, alike: Bool, today: Int) -> Latest? {
+        guard let account else { return nil }
+        func telling(_ key: String) -> Set<String> {
+            Set(ListPurpose.words(String(key.drop { $0 != ":" }.dropFirst())).filter { !ListPurpose.wide.contains($0) && !ListPurpose.vague.contains($0) }.map(ListPurpose.form))
+        }
+        let same = Set(keys(meaning)), words = same.reduce(into: Set<String>()) { $0.formUnion(telling($1)) }
+        var days: [Int: Set<Destination>] = [:]
+        for entry in own(state, account).entries {
+            let shared = telling(entry.key).intersection(words)
+            guard alike ? same.contains(entry.key) && !shared.isEmpty : !shared.isEmpty else { continue }
+            for event in entry.events where event.day >= today - DestinationLearning.windowDays {
+                if let choice = event.choice { days[event.day, default: []].insert(choice) }
+            }
+        }
+        let latest = days.sorted { $0.key > $1.key }
+        guard let choice = latest.first?.value.first, let id = choice.id else { return nil }
+        let run = latest.prefix { $0.value == [choice] }.count
+        return run >= DestinationLearning.threshold ? Latest(id: id, before: Set(latest.dropFirst(run).flatMap(\.value).compactMap(\.id)).subtracting([id])) : nil
+    }
+
     private static func own(_ state: MeaningLearningState?, _ account: String) -> DestinationLearningState {
         guard let state, state.account == account else { return DestinationLearningState() }
         return state.state

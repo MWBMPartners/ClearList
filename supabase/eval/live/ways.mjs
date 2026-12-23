@@ -47,9 +47,10 @@ function transport(way, env, relayKey) {
 /**
  * { fetch(ctx, url, init), stop, stopped() }: why no more calls are made, or null.
  * onCall(ctx, call): each finished call, with its raw reply. onStop(ctx): a call that was refused because of stopped(). inspect(ctx, body): what to note about what is about to leave.
+ * dressing(ctx, body): another request to send in place of this one, { body, undress(text), note }, or null (menu.mjs).
  * mockReply(ctx, prompt, body): the stand-in's answer as an object, undefined for an empty one, or { status } for a failure.
  */
-export function modelWay({ way = "mock", dir, stop, env = process.env, send = (...a) => fetch(...a), onCall = () => {}, onStop = () => {}, inspect = () => ({}), mockReply = () => undefined, atOnce = AT_ONCE, relayKey }) {
+export function modelWay({ way = "mock", dir, stop, env = process.env, send = (...a) => fetch(...a), onCall = () => {}, onStop = () => {}, inspect = () => ({}), mockReply = () => undefined, dressing = () => null, atOnce = AT_ONCE, relayKey }) {
   if (!WAYS.includes(way)) throw new Error(`no such way: ${way}`);
   const leave = way === "mock" ? null : transport(way, env, relayKey);
   // The stand-in costs nothing, so its arithmetic is kept with the run and never with the real money.
@@ -68,10 +69,10 @@ export function modelWay({ way = "mock", dir, stop, env = process.env, send = (.
 
   async function one(ctx, url, init) {
     if (url !== ANTHROPIC_URL) return answer(404);
-    const body = JSON.parse(init.body);
+    const asked = JSON.parse(init.body), other = dressing(ctx, asked), body = other?.body ?? asked;
     if (body.model !== SMALL_MODEL || body.fallbacks !== undefined) return answer(400);
     // What the relay would refuse for its size is this case's own error, not the end of the run.
-    if (way === "relay" && !fits(decodeBody(body)?.parts ?? [])) return answer(413);
+    if (way === "relay" && !fits(decodeBody(asked)?.parts ?? [])) return answer(413);
     await enter();
     try {
       if (over) return stopFor(ctx, over);
@@ -79,11 +80,11 @@ export function modelWay({ way = "mock", dir, stop, env = process.env, send = (.
       const worst = worstCaseMicroUsd({ model: body.model, mode: "standard", inputTokens: 2 * estimateInputTokens(body, "upper"), maxTokens: body.max_tokens, fallback: false });
       const hold = purse.hold(worst);
       if (hold === null) return stopFor(ctx, "the next call could pass the spending limit");
-      const call = { prompt: PROMPT_NAMES.get(body.system) ?? "unknown", way, status: null, ms: null, model: body.model, usage: null, costMicroUsd: worst, costKnown: false, raw: null, ...inspect(ctx, body) };
+      const call = { prompt: PROMPT_NAMES.get(asked.system) ?? "unknown", way, status: null, ms: null, model: body.model, usage: null, costMicroUsd: worst, costKnown: false, raw: null, ...inspect(ctx, body), ...other?.note };
       const started = performance.now();
       const settle = (cost) => { purse.settle(hold, cost); Object.assign(call, { costMicroUsd: cost, costKnown: true }); };
       try {
-        const res = way === "mock" ? await mocked(ctx, call.prompt, body) : await leave(init.body, init.signal, send, hold.number);
+        const res = way === "mock" ? await mocked(ctx, call.prompt, body) : await leave(other ? JSON.stringify(body) : init.body, init.signal, send, hold.number);
         const text = await res.text();
         call.status = res.status;
         // The relay's one refusal: off, expired, out of calls, or a request it won't forward. Nothing after it would fare better.
@@ -97,7 +98,7 @@ export function modelWay({ way = "mock", dir, stop, env = process.env, send = (.
           if (cost !== null && reply.reply.usage.outputTokens > 0) settle(cost);
         // A request that was turned away costs nothing. A server error may have cost something.
         } else if (res.status < 500 && res.status !== 408) settle(0);
-        return new Response(text, { status: res.status, headers: res.headers.get("retry-after") ? { "retry-after": res.headers.get("retry-after") } : {} });
+        return new Response(other ? other.undress(text) : text, { status: res.status, headers: res.headers.get("retry-after") ? { "retry-after": res.headers.get("retry-after") } : {} });
       } catch (e) {
         call.status = e?.name === "TimeoutError" ? "timeout" : "network";
         throw e;

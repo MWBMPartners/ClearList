@@ -239,7 +239,16 @@ nonisolated enum DestinationSuggest {
         }
         func isOpen(_ id: String) -> Bool { inTime(id) && !isOver(id) }
 
-        let ranked = ListPurpose.rank(meaning, (capture.profiles ?? []).filter { byID[$0.id] != nil && isOpen($0.id) })
+        var ranked = ListPurpose.rank(meaning, (capture.profiles ?? []).filter { byID[$0.id] != nil && isOpen($0.id) })
+        // Of two lists that fit about as well, where they put things like this now comes before where they used to, or where the
+        // wider kind goes.
+        for alike in [true, false] {
+            guard let today, let latest = MeaningLearning.latest(capture.learned, account: capture.account, meaning, alike: alike, today: today),
+                  let first = ranked.first, let at = ranked.firstIndex(where: { $0.id == latest.id }),
+                  ListPurpose.isClose(first, ranked[at]), alike || latest.before.contains(first.id) else { continue }
+            ranked.insert(ranked.remove(at: at), at: 0)
+            break
+        }
         let strong = ranked.filter(\.strong)
         /// What they usually do is only chosen when nothing else fits well.
         func agrees(_ target: Destination) -> Bool { strong.allSatisfy { $0.id == target.id } }

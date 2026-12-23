@@ -34,6 +34,8 @@ nonisolated enum InboxOCR {
     static let scannedPageLongestSide: CGFloat = 2_000
     /// The whole read of one file gives up after this long.
     static let timeout: TimeInterval = 20
+    /// Amounts are read a second time (`AmountSigns`) only this early in that, so a slow phone never loses the text over it.
+    static let signsWithin: TimeInterval = 6
 
     /// Whether a capture's text is read in blocks: only while the server reads any kind of capture for this person (API_CONTRACT
     /// §19.4 `universal`). Kept in the App Group, since the share extension reads photos too. Off, the text is V1's to the byte.
@@ -48,10 +50,11 @@ nonisolated enum InboxOCR {
     /// `blocks` (V2): what stands together on the page stays together (`TextBlocks`), instead of every line by its height.
     static func read(_ url: URL, mime: String, timeout: TimeInterval = InboxOCR.timeout, codes: Bool = false, blocks: Bool = false) async -> InboxOCRResult {
         guard mime == "application/pdf" || mime.hasPrefix("image/") else { return InboxOCRResult() }
+        let signsBy = Date().addingTimeInterval(min(signsWithin, timeout / 3))
         return await withTaskGroup(of: InboxOCRResult?.self) { group in
             group.addTask {
-                if mime == "application/pdf" { return await Self.readPDFWithScanFallback(url, blocks: blocks) }
-                let text = await Self.recognize(imageAt: url, blocks: blocks)
+                if mime == "application/pdf" { return await Self.readPDFWithScanFallback(url, blocks: blocks, signsBy: signsBy) }
+                let text = await Self.recognize(imageAt: url, blocks: blocks, signsBy: signsBy)
                 return InboxOCRResult(text: codes ? Self.adding(codes: Self.codes(imageAt: url), to: text) : text)
             }
             group.addTask {
@@ -67,23 +70,23 @@ nonisolated enum InboxOCR {
     // MARK: PDF
 
     /// The text layer, else (a scan with no layer) the first pages read with Vision. Honours cancellation between pages.
-    static func readPDFWithScanFallback(_ url: URL, blocks: Bool = false) async -> InboxOCRResult {
+    static func readPDFWithScanFallback(_ url: URL, blocks: Bool = false, signsBy: Date = .distantPast) async -> InboxOCRResult {
         let layer = readPDF(url)
         guard layer.text == nil, layer.pages != nil, !Task.isCancelled else { return layer }
-        guard let scanned = await recognizeScannedPDF(url, blocks: blocks) else { return layer }
+        guard let scanned = await recognizeScannedPDF(url, blocks: blocks, signsBy: signsBy) else { return layer }
         return InboxOCRResult(text: scanned, pages: layer.pages)
     }
 
     /// Renders up to `maxScannedPDFPages` pages with PDFKit, one at a time, and reads each with Vision; the text of the
     /// pages in order, bounded as any sidecar, or nil when nothing useful was read (or the work was cancelled).
-    static func recognizeScannedPDF(_ url: URL, blocks: Bool = false) async -> String? {
+    static func recognizeScannedPDF(_ url: URL, blocks: Bool = false, signsBy: Date = .distantPast) async -> String? {
         guard let document = PDFDocument(url: url) else { return nil }
         var collected = ""
         var scalars = 0
         for index in 0..<min(document.pageCount, maxScannedPDFPages) {
             if Task.isCancelled { return nil }
             guard let image = renderedPage(document.page(at: index)) else { continue }
-            if let chunk = await recognize(cgImage: image, blocks: blocks), !chunk.isEmpty {
+            if let chunk = await recognize(cgImage: image, blocks: blocks, signsBy: signsBy), !chunk.isEmpty {
                 collected += chunk + "\n"
                 scalars += chunk.unicodeScalars.count
             }
@@ -181,30 +184,44 @@ nonisolated enum InboxOCR {
     }
 
     /// Vision text recognition, accurate and language-corrected, from the image's own file (Vision reads it itself).
-    static func recognize(imageAt url: URL, blocks: Bool = false) async -> String? {
-        await recognize(size: blocks ? size(ofImageAt: url) : nil) { VNImageRequestHandler(url: url, options: [:]) }
+    static func recognize(imageAt url: URL, blocks: Bool = false, signsBy: Date = .distantPast) async -> String? {
+        await recognize(size: blocks ? size(ofImageAt: url) : nil, signsBy: signsBy) { VNImageRequestHandler(url: url, options: [:]) }
     }
 
     /// The same request over a bitmap held in memory (a rendered page of a scanned PDF).
-    static func recognize(cgImage: CGImage, blocks: Bool = false) async -> String? {
-        await recognize(size: blocks ? CGSize(width: cgImage.width, height: cgImage.height) : nil) { VNImageRequestHandler(cgImage: cgImage, options: [:]) }
+    static func recognize(cgImage: CGImage, blocks: Bool = false, signsBy: Date = .distantPast) async -> String? {
+        await recognize(size: blocks ? CGSize(width: cgImage.width, height: cgImage.height) : nil, signsBy: signsBy) { VNImageRequestHandler(cgImage: cgImage, options: [:]) }
     }
 
-    private static func recognize(size: CGSize?, _ makeHandler: () -> VNImageRequestHandler) async -> String? {
+    /// `signsBy`: until when the amounts in a text read in blocks may be read a second time.
+    private static func recognize(size: CGSize?, signsBy: Date, _ makeHandler: () -> VNImageRequestHandler) async -> String? {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
         request.automaticallyDetectsLanguage = true
+        let others = AmountSigns.languages.map { language in
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            request.recognitionLanguages = [language]
+            return request
+        }
         return await withTaskCancellationHandler {
             { () -> String? in
                 if Task.isCancelled { return nil }
                 let handler = makeHandler()
                 do { try handler.perform([request]) } catch { return nil }
                 if Task.isCancelled { return nil }
-                return InboxTextSidecar.bounded(text(from: request.results ?? [], size: size))
+                guard let size else { return InboxTextSidecar.bounded(lines(from: request.results ?? [])) }
+                var pieces = pieces(from: request.results ?? [], size: size)
+                if AmountSigns.isNeeded(pieces), Date() < signsBy, (try? handler.perform(others)) != nil {
+                    pieces = AmountSigns.settled(pieces, by: others.map { Self.pieces(from: $0.results ?? [], size: size) })
+                }
+                if Task.isCancelled { return nil }
+                return InboxTextSidecar.bounded(TextBlocks.text(pieces))
             }()
         } onCancel: {
-            request.cancel()
+            ([request] + others).forEach { $0.cancel() }
         }
     }
 

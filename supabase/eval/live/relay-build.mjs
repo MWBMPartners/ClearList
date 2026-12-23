@@ -1,5 +1,5 @@
 // Prepares one deployment of the temporary relay (functions/ai-test-relay/README.md):
-//   node supabase/eval/live/relay-build.mjs [--hours 24] [--calls 3000]   makes a key pair, and writes the list for the function
+//   node supabase/eval/live/relay-build.mjs [--hours 24] [--calls 3000] [--menu]   makes a key pair, and writes the list for the function
 //   node supabase/eval/live/relay-build.mjs --off                         puts the committed, empty list back, deletes the key
 // The private key goes to ~/.clearlist-live-test/relay-key.json, readable by this user only, and never to the screen, the
 // function or the repository. The function gets the public key, the end date and the prompts. Nothing is deployed.
@@ -22,8 +22,8 @@ async function main(argv) {
     return 0;
   }
   const hours = Number(flag(argv, "hours", 24)), calls = Number(flag(argv, "calls", LIMITS.calls));
-  if (!(hours > 0 && hours <= MAX_HOURS) || !(Number.isInteger(calls) && calls > 0 && calls <= LIMITS.calls)) { console.error(`relay-build.mjs [--hours 1-${MAX_HOURS}] [--calls 1-${LIMITS.calls}] | --off`); return 2; }
-  const { allowed, file } = build({ hours, calls });
+  if (!(hours > 0 && hours <= MAX_HOURS) || !(Number.isInteger(calls) && calls > 0 && calls <= LIMITS.calls)) { console.error(`relay-build.mjs [--hours 1-${MAX_HOURS}] [--calls 1-${LIMITS.calls}] [--menu] | --off`); return 2; }
+  const { allowed, file } = build({ hours, calls, menu: argv.includes("--menu") });
   await mkdir(HOME, { recursive: true, mode: 0o700 });
   // Removed first, so that it is made anew with its own permissions.
   await rm(KEY_FILE, { force: true });
