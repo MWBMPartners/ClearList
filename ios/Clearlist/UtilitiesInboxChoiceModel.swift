@@ -120,9 +120,9 @@ struct InboxChoiceModel {
                                     rules: memory.rules.map(\.rule), profiles: profiles, account: places.scope,
                                     learned: MeaningLearningState(account: places.scope, state: memory.meaning), choice: choice))
         var result = DestinationSuggest.suggest(input)
-        if !result.suggestions.contains(where: { $0.id != nil && $0.reason != "recent" }) {
+        if let meaning = input.capture?.meaning, !result.suggestions.contains(where: { $0.id != nil && $0.reason != "recent" }) {
             // Nothing finds a list: one whose words mean about the same may be offered, last.
-            input.capture?.alike = WordMeaning.alike(input.capture!.meaning, places.lists.compactMap { list in
+            input.capture?.alike = WordMeaning.alike(meaning, places.lists.compactMap { list in
                 let id = list.id.uuidString.lowercased()
                 guard ids.contains(id) else { return nil }
                 return WordMeaning.Words(id: id, name: list.name, purpose: list.purpose,
