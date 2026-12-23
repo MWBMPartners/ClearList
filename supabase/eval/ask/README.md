@@ -1,9 +1,9 @@
 # The Ask assistant's quality set
 
-Thirty-three made-up questions about made-up lists (`cases.mjs`): reading a list, adding to a private and to a shared one, a new
+Thirty-six made-up questions about made-up lists (`cases.mjs`): reading a list, adding to a private and to a shared one, a new
 list, ticking something off, reminders, a trip's date and name, dinners for guests, a recipe, a planned meal, a message, documents, a question nothing answers,
 an unclear one, one outside the app, and hidden instructions in a list line and in a document. Eight are for tuning (`t-…`),
-twenty-five for quoting a result. Of those, `f-…` were written after a live run of the `a-…` ones had shown two faults, and
+twenty-eight for quoting a result. Of those, `f-…` were written after a live run of the `a-…` ones had shown two faults, and
 before any of them was asked: they are what says whether a fix holds beyond the questions that found the fault.
 
 Each case is checked by program: the right kind of answer, the right action on the right record, only what was asked,

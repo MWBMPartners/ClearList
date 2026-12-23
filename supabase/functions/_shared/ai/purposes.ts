@@ -91,7 +91,7 @@ export const PURPOSES = {
   },
   /** Ask ClearList: one bounded request, answered or turned into proposals. Off until the owner sets its limits and flag. */
   "assistant.command": {
-    feature: "assistant", provider: "anthropic", models: [SMALL_MODEL, STRONG_MODEL], second: SECOND_MODEL, effort: "low", maxOutputTokens: 2000, fallback: false,
+    feature: "assistant", provider: "anthropic", models: [SMALL_MODEL, STRONG_MODEL], second: SECOND_MODEL, effort: "low", maxOutputTokens: 4000, fallback: false,
     prompts: [{ system: ASSISTANT_SYSTEM, schema: ASSISTANT_SCHEMA }], instruction: ASSISTANT_INSTRUCTION,
     content: { command: { parts: 1, chars: 4_000 }, app_context: { parts: 1, chars: 24_000 }, evidence: { parts: 4, chars: 40_000 } },
     residual: "strict", calls: { max: 2, timeoutMs: 25_000, deadlineMs: 40_000 },

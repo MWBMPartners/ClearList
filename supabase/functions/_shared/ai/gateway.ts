@@ -135,6 +135,20 @@ function states(text: string, value: string): boolean {
   }
   return false;
 }
+/** `text` as a person may read it, who never saw the labels: one in brackets after a name goes, and one that stands for a record is
+ *  its name, or goes where the name is there already. A label that is a word of the request's or its content's own ("Terminal T1") stays. */
+export function unlabelled(text: string, records: readonly { ref: string; title: string }[], documents: readonly string[], content: string): string {
+  const own = (ref: string) => new RegExp(`(?<![\\p{L}\\p{N}])${ref}(?![\\p{L}\\p{N}])`, "u").test(content);
+  const titles = new Map(records.filter((r) => !own(r.ref)).map((r) => [r.ref, cleanText(r.title)])), refs = [...titles.keys(), ...documents.filter((d) => !own(d))];
+  if (refs.length === 0) return text;
+  const label = `(?:${refs.join("|")})(?![\\p{L}\\p{N}])`;
+  return text.replace(new RegExp(`\\s*[(\\[]${label}(?:\\s*[,;&/]\\s*${label})*[)\\]]`, "gu"), "")
+    .replace(new RegExp(`(\\s*)(?<![\\p{L}\\p{N}])(${label})`, "gu"), (all, space: string, ref: string) => {
+      const title = titles.get(ref);
+      return title === undefined ? all : text.toLowerCase().includes(title.toLowerCase()) ? "" : `${space}${title}`;
+    }).trim();
+}
+
 /** `text` without the sentences that state one of `values`, line by line; null when none is left. */
 function without(text: string, values: string[]): string | null {
   const lines = text.split("\n").map((line) => line.split(/(?<=[.!?…。！？])\s+/u).filter((s) => !values.some((v) => states(s, v))).join(" ")).filter((l) => l.trim() !== "");
@@ -150,10 +164,11 @@ function readAnswer(raw: string | null, requestId: string, sent: Sent, instructi
   try { parsed = modelJson(raw, LIMITS.reply, "reply"); } catch { return null; }
   if (conforms(parsed, ASSISTANT_SCHEMA) !== null) return null;
   const r = parsed as Reply;
+  const content = [sent.command, ...context.flatMap((c) => [c.title, ...c.lines]), ...sent.documents.map((d) => d.text)].join("\n");
   const shown = (written: string, max: number, min = 1): string | null => {
     const text = cleanText(written);
     if (Array.from(text).length > max || Array.from(text).length < min || unsafe(text)) return null;
-    return cleanText(restore(text, sent.map));
+    return unlabelled(cleanText(restore(text, sent.map)), context, sent.documents.map((d) => d.ref), content);
   };
   if (r.fields.length > LIMITS.fields || r.missing.length > LIMITS.notes || r.contradictions.length > LIMITS.notes) return null;
   if ((r.kind === "action_proposals") !== (r.proposals.length > 0)) return null;

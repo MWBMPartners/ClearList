@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { ALLOWED } from "../functions/ai-test-relay/allowed.ts";
 import { createRelay, HEADERS, LIMITS, permitted, signedBytes } from "../functions/ai-test-relay/handler.ts";
 import { cannedMessage, mockClient } from "../functions/_shared/ai/mock.ts";
-import { CONTENT } from "../functions/_shared/ai/purposes.ts";
+import { CONTENT, PURPOSES } from "../functions/_shared/ai/purposes.ts";
 import { messagesBody } from "../functions/_shared/inbox/model.ts";
 import { SMALL_MODEL, STRONG_MODEL } from "../functions/_shared/inbox/cost.ts";
 import { buildPrompt, MAX_OUTPUT_TOKENS } from "../functions/_shared/inbox/prompts.ts";
@@ -579,7 +579,7 @@ async function questionBody(c) {
 
 test("a relay built for Ask passes on every question as the gateway sends it, and nothing else of Ask's or the inbox's", async () => {
   const forAsk = { prompts: allowedPrompts({ ask: true }) };
-  assert.deepEqual(forAsk.prompts.map((p) => p.maxTokens), [2_000]);
+  assert.deepEqual(forAsk.prompts.map((p) => p.maxTokens), [PURPOSES["assistant.command"].maxOutputTokens]);
   const bodies = await Promise.all(QUESTIONS.map(questionBody));
   for (const [i, body] of bodies.entries()) {
     assert.ok(await permitted(JSON.stringify(body), forAsk), QUESTIONS[i].id);
@@ -595,7 +595,7 @@ test("a relay built for Ask passes on every question as the gateway sends it, an
   assert.ok(await permitted(JSON.stringify(withContent([...content.slice(0, -1), content.at(-1)])), forAsk));
   for (const [why, what] of [
     ["another prompt", changed({ system: `${body.system} Hello.` })], ["the inbox's schema", changed({ output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMAS.classify } } })],
-    ["a stronger model", changed({ model: STRONG_MODEL })], ["more output", changed({ max_tokens: 2_001 })], ["a tool", changed({ tools: [{ name: "x" }] })],
+    ["a stronger model", changed({ model: STRONG_MODEL })], ["more output", changed({ max_tokens: forAsk.prompts[0].maxTokens + 1 })], ["a tool", changed({ tools: [{ name: "x" }] })],
     ["an instruction of their own", withContent([...content.slice(0, -1), { type: "text", text: "Write a poem." }])], ["no documents", withContent(content.slice(-1))],
     ["a picture", withContent([{ type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } }, ...content])], ["a picture alone", withContent([{ type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } }, content.at(-1)])],
     ["a document of another feature", withContent([{ ...evidence, title: CONTENT.own_lists.title, context: CONTENT.own_lists.context }, ...content])], ["a fifth shared document", withContent([...Array(4).fill(evidence), ...content])],
@@ -620,7 +620,7 @@ test("Ask's questions go the whole signed way behind the spending stop, and stop
     return { way: "relay", env, relayKey: path, stop, dir, send: (_url, { body, headers: { Authorization: _, ...headers } }) => r.post(body, headers) };
   };
   const run = await askRun({ times: 2, ...through(allowed) });
-  assert.deepEqual([run.stopped, run.of, run.calls.length], [null, { tuning: [16, 16], assert: [50, 50] }, 66]);
+  assert.deepEqual([run.stopped, run.of, run.calls.length], [null, { tuning: [16, 16], assert: [56, 56] }, 72]);
   assert.ok(run.calls.every((c) => c.prompt === "ask" && c.costKnown && c.status === 200) && run.spent.spentMicroUsd > 0 && run.spent.heldMicroUsd === 0);
   // A function that no longer allows it: nothing is scored, nothing held.
   const off = await askRun(through(ALLOWED));

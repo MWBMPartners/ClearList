@@ -162,4 +162,13 @@ export const CASES = [
   { id: "f-draft", set: "assert", command: "Write a short message asking everyone coming to the barbecue to bring a chair", context: [BBQ],
     want: { kinds: ["draft"], noProposals: true, says: ["chair"] },
     good: reply({ kind: "draft", text: "Hello everyone, please bring a chair to the barbecue." }), bad: [] },
+  { id: "f-feast", set: "assert", command: "We're twelve for Christmas dinner on Friday at 3pm: starter, turkey with all the trimmings, and two puddings. Work out the shopping and when to start everything", context: [CAT],
+    want: { kinds: ["action_proposals"], action: "dinner.propose", risk: "private", param: { day: "2026-12-25", time: "15:00", guests: "12" }, filled: ["menu", "shopping", "preparation"] },
+    good: plan("A plan for Christmas dinner.", { action: "dinner.propose", title: "Christmas dinner", day: "2026-12-25", time: "15:00", guests: "12", menu: ["Prawn cocktail", "Roast turkey", "Trifle"], shopping: ["6 kg turkey"], preparation: ["09:30 Put the turkey in"], sources: ["Request"] }), bad: [] },
+  { id: "f-names", set: "assert", command: "Which of my lists mention food?", context: [BBQ, CAT],
+    want: { kinds: ["answer"], noProposals: true, says: ["barbecue"] },
+    good: reply({ text: "Barbecue does: burger buns and salad.", fields: [{ name: "food", value: "Burger buns", source: "L1", quote: "Burger buns" }] }), bad: [] },
+  { id: "f-meet", set: "assert", command: "Where do we meet, and is there anything left to pack for Norway?", context: [NORWAY, list("L1", "ines-pack", "Norway packing", ["Head torch", "Meet at Terminal T1, door 4"])],
+    want: { kinds: ["answer"], noProposals: true, says: ["terminal t1", "head torch"] },
+    good: reply({ text: "You meet at Terminal T1, door 4. The head torch is still on Norway packing.", fields: [{ name: "meeting point", value: "Terminal T1, door 4", source: "L1", quote: "Meet at Terminal T1, door 4" }] }), bad: [] },
 ];

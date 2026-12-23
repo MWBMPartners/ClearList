@@ -7,7 +7,7 @@ import test, { after, before, beforeEach } from "node:test";
 import { anthropicAdapter, anthropicClient } from "../functions/_shared/ai/anthropic.ts";
 import { ASSISTANT_SCHEMA, ASSISTANT_SYSTEM } from "../functions/_shared/ai/assistant.ts";
 import { readRequest } from "../functions/_shared/ai/contract.ts";
-import { ask } from "../functions/_shared/ai/gateway.ts";
+import { ask, unlabelled } from "../functions/_shared/ai/gateway.ts";
 import { ledgerOver } from "../functions/_shared/ai/ledger.ts";
 import { mockClient, written } from "../functions/_shared/ai/mock.ts";
 import { openaiAdapter } from "../functions/_shared/ai/openai.ts";
@@ -71,7 +71,7 @@ test("a request is answered: one bounded call, its cost recorded, one task charg
   assert.deepEqual(r, { ok: true, result: { schemaVersion: 1, requestId: raw.requestId, kind: "action_proposals", text: "Add eggs to Weekly shop.", fields: [], missing: [], contradictions: [], sources: ["L1"],
     proposals: [{ action: "item.add", target: { type: "list", id: "list-1", revision: "7", shared: false }, params: { items: ["Eggs"] }, risk: "private", needsApproval: true, sources: ["L1"] }] } });
   const body = JSON.parse(w.sent[0]);
-  assert.deepEqual([Object.keys(body), body.model, body.max_tokens, body.output_config.effort], [["model", "max_tokens", "output_config", "system", "messages"], "claude-haiku-5-5", 2000, "low"]);
+  assert.deepEqual([Object.keys(body), body.model, body.max_tokens, body.output_config.effort], [["model", "max_tokens", "output_config", "system", "messages"], "claude-haiku-5-5", 4000, "low"]);
   assert.deepEqual([body.system, body.output_config.format.schema], [ASSISTANT_SYSTEM, ASSISTANT_SCHEMA]);
   assert.deepEqual(body.messages[0].content.map(b => b.title ?? b.type), ["Request", "Their ClearList data", "text"]);
   assert.equal(body.messages[0].content[1].source.data, "L1 (list): Weekly shop\n- Oat milk\n- Bread\n\nL2 (shared list): Flat shop\n- Bin bags");
@@ -218,6 +218,16 @@ test("the person's own words are a source: never shown as a fact from their data
     assert.deepEqual([doubted.result.text, doubted.result.fields, doubted.result.missing], ["You want eggs.", [], ["price"]]);
   }
   assert.equal((await answer(said({ source: "L9", quote: "eggs for £3" }))).error, "invalid_output", "a label nobody gave");
+});
+
+test("a person never reads the labels: a record is called by its name, and a word that only looks like a label stays", () => {
+  const records = [{ ref: "L1", title: "Weekly shop" }, { ref: "L2", title: "Flat" }, { ref: "T1", title: "Rome" }], say = (text, content = "Eggs") => unlabelled(text, records, ["E1"], content);
+  for (const [text, want] of [
+    ["Weekly shop (L1), Flat (L2) or Rome (T1)?", "Weekly shop, Flat or Rome?"], ["Both lists (L1, L2) have eggs.", "Both lists have eggs."], ["Add it to L2.", "Add it to Flat."], ["Add it to the Flat list L2.", "Add it to the Flat list."],
+    ["The invoice (E1) is for £64.", "The invoice is for £64."], ["L10 and XL1 and L1a stay.", "L10 and XL1 and L1a stay."], ["No labels here (at all).", "No labels here (at all)."],
+  ]) assert.equal(say(text), want);
+  assert.equal(say("Meet at Terminal T1 for Rome.", "Terminal T1, door 4"), "Meet at Terminal T1 for Rome.");
+  assert.equal(unlabelled("As it is (L1)", [], [], ""), "As it is (L1)");
 });
 
 test("malformed provider output is never an answer: not JSON, another shape, cut off, refused, a tool call, too long", async () => {

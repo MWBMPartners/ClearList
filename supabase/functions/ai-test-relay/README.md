@@ -57,7 +57,7 @@ schema on the list, no more output than that prompt's limit (4,000 tokens for th
 other; 4,000 is also fixed in the code), no tools, and exactly one picture (JPEG or PNG, 5 MB) or one text (60 KB), which must
 also pass the inbox's own check for personal details.
 
-Built with `--ask`, it allows Ask's requests and none of the inbox's: Ask's own system prompt and schema, at most 2,000 tokens of
+Built with `--ask`, it allows Ask's requests and none of the inbox's: Ask's own system prompt and schema, at most 4,000 tokens of
 output, and only the texts Ask sends (one request, one set of the app's records, at most four shared documents; 60 KB together, no
 picture), which must pass Ask's own, stricter check for personal details.
 

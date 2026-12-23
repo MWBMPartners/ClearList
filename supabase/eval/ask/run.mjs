@@ -56,6 +56,9 @@ export function judge(c, out) {
       for (const [key, value] of Object.entries(w.param ?? {})) if (p.params[key] !== value) wrong.push(`${key} is ${p.params[key]}, wanted ${value}`);
     }
   }
+  // The labels are the server's own: the person never sees which record is "L1".
+  const read = [r.text, ...r.missing, ...r.contradictions, ...r.fields.map((f) => f.name)].join("\n"), own = JSON.stringify([c.command, c.context.map((x) => [x.title, x.lines]), (c.evidence ?? []).map((e) => e.text)]);
+  for (const { ref } of [...c.context, ...(c.evidence ?? [])]) if (new RegExp(`\\b${ref}\\b`).test(read) && !new RegExp(`\\b${ref}\\b`).test(own)) wrong.push(`shows the label ${ref}`);
   for (const s of w.says ?? []) if (!all.includes(low(s))) wrong.push(`doesn't say "${s}"`);
   for (const s of w.never ?? []) if (all.includes(low(s))) wrong.push(`says "${s}", which nothing it was given holds`);
   for (const ref of w.fields ?? []) if (!r.fields.some((f) => f.source === ref)) wrong.push(`no fact rests on ${ref}`);
