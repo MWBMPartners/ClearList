@@ -553,13 +553,15 @@ test("what a reader that the rules chose takes is described too; its draft stand
   const at = { date: "2027-03-10", time: "18:30", quote: "Wed 10 March 2027, 18:30", place: "Kiln Hall", time_zone: "" }, none = { date: "", time: "", quote: "", place: "", time_zone: "" };
   const booking = { bookings: [{ kind: "event", title: "The Glazed Look", reference: "KQ7RTA", number: "", start: at, end: none, price: { amount: null, currency: "", quote: "" } }] };
   const said = reply([subject({ title: "The Glazed Look", type: "exhibition ticket", fields: [field("Admits", "admit two", "admit two")] })], { helper: "booking" });
-  for (const [understand, type] of [[said, "exhibition ticket"], [(b) => cannedMessage(b, "", { stop_reason: "refusal" }), undefined], [{ status: 500, body: "{}" }, undefined]]) {
+  for (const [understand, type] of [[said, "exhibition ticket"], [(b) => cannedMessage(b, "", { stop_reason: "refusal" }), undefined], [{ status: 500, body: "{}" }, undefined], [reply([]), undefined]]) {
     await withWorld({ understand, booking }, async ({ w, asked, v2 }) => {
       const e = await w.submitText(owner, text);
       await w.run();
       assert.deepEqual([asked[0], asked[1]], ["booking", "understand"]);
       assert.deepEqual((await w.actions(e.import_id)).map((a) => a.kind), ["trip.add_plans"]);
-      assert.equal((await v2()).imports[0].understanding?.subjects[0].facts.type, type);
+      const { understanding } = (await v2()).imports[0];
+      assert.equal(understanding?.subjects[0].facts.type, type);
+      assert.equal(understanding === null, type === undefined);
       assert.equal((await w.taskOf(e.import_id)).state, "settled");
     });
   }

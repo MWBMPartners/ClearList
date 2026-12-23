@@ -755,9 +755,11 @@ async function generalImport(run: Run, g: GeneralReading): Promise<RouteResult> 
  *  sort of thing it is or for its other details. The draft stands by itself when the reading can't be made or gives nothing. */
 async function alsoDescribed(run: Run, g: GeneralReading, content: PromptContent, drafted: RouteResult): Promise<RouteResult> {
   let read: Read | RouteResult;
-  try { read = await readGeneral(run, g, content, null); } catch (e) { if (!heldBack(e) && !paused(e)) throw e; return again(run, drafted); }
+  // One that recognised nothing isn't kept: the app would say so beside a draft that says what it is.
+  const told: GeneralReading = { ...g, save: async (u, menu) => { if (u.subjects.length) await g.save(u, menu); } };
+  try { read = await readGeneral(run, told, content, null); } catch (e) { if (!heldBack(e) && !paused(e)) throw e; return again(run, drafted); }
   if ("status" in read) return read.sensitive ? read : again(run, drafted);
-  return described(again(run, drafted), read);
+  return read.u.subjects.length ? described(again(run, drafted), read) : again(run, drafted);
 }
 
 /** `result` again, with every call made since. */
