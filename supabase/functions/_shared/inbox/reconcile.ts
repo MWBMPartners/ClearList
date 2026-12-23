@@ -778,14 +778,19 @@ const NOT_A_BOOKING_LABEL = new RegExp(`(?<!\\p{L})(?:${NOT_A_BOOKING}|kunden?|m
 /** The numbers the general reading wrote down, whatever the page calls them, but for those it says are the person's own. */
 const describedNumbers = (route: RouteResult): string[] => printedNumbers({ subjects: (route.understanding?.subjects ?? []).map((s) =>
   ({ title: s.title, facts: { ...s.facts, fields: s.facts.fields?.filter((f) => !NOT_A_BOOKING_LABEL.test(f.label)) } })) });
-/** The codes the page prints, for a capture the general reading read as one thing: of several, whose each is isn't said. */
-const codesOf = (input: ReconcileInput, route: RouteResult): string[] => route.understanding?.subjects.length === 1 ? pageCodes(input.input.text) : [];
+/** The codes the page prints, for a capture the general reading read as one thing: of several, whose each is isn't said. Not one it
+ *  wrote down as the person's own. */
+function codesOf(input: ReconcileInput, route: RouteResult): string[] {
+  if (route.understanding?.subjects.length !== 1) return [];
+  const its = describedNumbers(route), own = printedNumbers(route.understanding).filter((n) => !its.includes(n));
+  return pageCodes(input.input.text).filter((c) => !own.includes(c));
+}
 
 /**
  * The bookings this capture prints the reference of: by a labelled one or the one the general reading says it goes by, or else by a number the general reading wrote down. How a
  * page labels its reference is its own affair, but a number with no label we know says less: it counts only when the capture has no
  * labelled one, and prints the booking's whole name or its place too, or says that something was changed or cancelled. A code that only
- * its shape tells (codes.ts) says least: it counts only for a capture said to be about a change or a cancellation, and only for a booking
+ * its shape tells (codes.ts) says least: it counts only when the reading wrote none down, for a capture said to be about a change or a cancellation, and only for a booking
  * that it prints most of the name of, or the start.
  */
 async function bookingsOf(input: ReconcileInput, deps: ReconcileDeps, route: RouteResult): Promise<{ k: Keys; found: EntityView[] }> {
@@ -793,7 +798,7 @@ async function bookingsOf(input: ReconcileInput, deps: ReconcileDeps, route: Rou
   const k = await keysFor(input.owner, input.input.text, [...printedReferences(input.input.text), ...drafted, ...toldReference(route.understanding)]);
   if (k.refs.size > 0) return { k, found: byRef(await deps.lookup(k.keys)) };
   const page = pageOf(input, route), says = happened(route.understanding), told = says.changed || says.cancelled;
-  const written = new Set(describedNumbers(route)), seen = told ? codesOf(input, route).filter((c) => !written.has(c)) : [];
+  const written = new Set(describedNumbers(route)), seen = told && written.size === 0 ? codesOf(input, route) : [];
   const numbered = await keysFor(input.owner, input.input.text, [...written, ...seen]);
   const found = numbered.refs.size ? byRef(await deps.lookup(numbered.keys)) : [];
   const starts = (route.understanding?.subjects ?? []).flatMap((s) => s.facts.dates ?? []).filter((d) => d.basis === "printed" && (d.role === "starts" || d.role === "past"));
@@ -831,7 +836,7 @@ async function describedAgain(input: ReconcileInput, deps: ReconcileDeps, route:
   const text = input.input.text ?? "";
   if (!changes && !route.understanding) return null;
   // One that is off isn't moved: `cancelledAfter` found that it is about another day.
-  if (route.understanding?.change?.what === "cancelled") return null;
+  if (happened(route.understanding).cancelled) return null;
   const { k, found: known } = await bookingsOf(input, deps, route);
   if (known.length === 0) return null;
   if (!changes) {
