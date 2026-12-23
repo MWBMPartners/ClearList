@@ -202,25 +202,8 @@ enum InboxKeptList {
 /// What this device changed on an item for an accepted `item.set_details`, so Undo here puts back exactly that.
 struct InboxDetailJournal {
     nonisolated struct Entry: Codable, Equatable, Sendable {
-        var before: Values
-        var after: Values
-    }
-
-    nonisolated struct Values: Codable, Equatable, Sendable {
-        var facts: String?
-        var estimatedPrice: Double?
-        var costMinor: Int?
-        var currency: String?
-        var link: String?
-        var dueDate: Date?
-        var notes: String?
-        var placeName: String?
-
-        @MainActor init(_ item: ListItem) {
-            let s = ItemDetailSnapshot(item)
-            (facts, estimatedPrice, costMinor, currency) = (s.facts, s.estimatedPrice, s.costMinor, s.currency)
-            (link, dueDate, notes, placeName) = (s.link, s.dueDate, s.notes, s.placeName)
-        }
+        var before: ItemDetailSnapshot
+        var after: ItemDetailSnapshot
     }
 
     var defaults: UserDefaults
@@ -262,21 +245,6 @@ struct InboxDetailJournal {
         defaults.set(all, forKey: seenKey)
     }
 
-    /// Puts back each value the accept changed, where it still stands.
-    @MainActor static func restore(_ entry: Entry, on item: ListItem) {
-        let now = Values(item)
-        func back<V: Equatable>(_ key: ReferenceWritableKeyPath<ListItem, V>, _ path: KeyPath<Values, V>) {
-            guard entry.before[keyPath: path] != entry.after[keyPath: path], now[keyPath: path] == entry.after[keyPath: path] else { return }
-            item[keyPath: key] = entry.before[keyPath: path]
-        }
-        back(\.estimatedPrice, \.estimatedPrice)
-        back(\.costMinor, \.costMinor)
-        back(\.currency, \.currency)
-        back(\.link, \.link)
-        back(\.dueDate, \.dueDate)
-        back(\.notes, \.notes)
-        back(\.placeName, \.placeName)
-    }
 }
 
 // MARK: - The applier's half
@@ -336,7 +304,7 @@ extension InboxApplier {
     func writeDetails(_ payload: InboxSetDetails, actionID: UUID, scope: String, in context: ModelContext) throws -> Written {
         let item = try detailTarget(payload.itemID, in: context)
         guard item.detailReading != .newer else { throw InboxChoiceRefusal(reason: "failed") }
-        let before = InboxDetailJournal.Values(item)
+        let before = ItemDetailSnapshot(item)
         let journal = InboxDetailJournal(defaults: defaults, scope: scope)
         var written = Written()
         for part in payload.parts {
@@ -386,7 +354,7 @@ extension InboxApplier {
         guard let item = (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id })))?.first,
               item.detailReading != .newer else { return false }
         let journal = InboxDetailJournal(defaults: defaults, scope: scope)
-        if let entry = journal.entry(for: row.id) { InboxDetailJournal.restore(entry, on: item) }
+        if let entry = journal.entry(for: row.id) { entry.before.restoreBuiltIns(item, after: entry.after) }
         var facts = item.details
         for part in payload.parts {
             let entry = part.new["id"]?.string
