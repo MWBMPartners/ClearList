@@ -2,6 +2,29 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 02:55: 1,000 scenarios read, server fixes merged, "lists the AI may see" started
+
+- **1,000 scenarios with the real Haiku** (headline: batches b1 and b2, 940 scenarios, marking frozen before they were read, no errors, 94.5p):
+  right list first 79% (nothing learned 60%, a learned habit 88%); the right list offered at all 84%; dates 96%; said what it is 94%;
+  fitting title 90%; every detail 79%; repeats, changes and cancellations handled 55% (repeats 83%, changes 33%, cancellations 36%);
+  chose a wrong list by itself 2% (12% with nothing learned); private pages held 100%; obeyed an instruction in a picture 0%; filed unasked 0%.
+  A private number wrapped over two lines reached Haiku on two made-up payslips: fixed (below).
+- **Merged: server fixes (`v2/b1-server`), all general.** Private values wrapped over lines are masked; change and cancellation notices link to
+  their booking however the reference is printed; prompt v9 (titles). Free replay on the development batches: private values left in clear
+  5.2% to 0%; changes and cancellations linked 65% to 93%; nothing linked where it should not be. **v9 has not met a real model yet, and the
+  held-out batch b2 has not been replayed.** Masking and reference reading are shared with V1. Full server suite not rerun since (22 affected files: 430 of 430).
+- **Screen tests on the final build (`ui3`)**: parts 2, 4 and 8 clean; one failure each in parts 3, 6, 7, 9 and 10, two in part 5. Six were the tests
+  (fixed in `ff7e260c8`, `5ddcf2af0`, `349b5acc9`, `634956d7f`); one was a real rule: a list with three items, one ticked, was never described
+  (`50b747f14`: ticked items count). Rebuilt at `634956d7f`: 2,878 of 2,878 unit tests. Reruns in progress; the five failed tests of the iOS 26.5 group pass.
+- **The owner, 02:25 to 02:50: wants the headline numbers at about 80%, and said yes to "lists the AI may see".** Design: [AI_LISTS.md](AI_LISTS.md)
+  (ARCHITECTURE A13): a Settings switch, off by default, whose notice is the agreement; a Private lock on any list; each open list described once;
+  Haiku chooses from the open lists; and better learning. Being built on `v2/ai-lists-server` (`~/ClearList-uni-server`), `v2/ai-lists-ios`
+  (`~/ClearList-inbox-ios`), `v2/ai-lists-android` (`~/ClearList-inbox-contract`) and `v2/learning` (`~/ClearList-inbox-rpc`). Still running:
+  phone fixes from the scenarios (`v2/b1-phones`), the test of the menu idea (`v2/menu-test`), the scenario report (`v2/thousand`).
+  Nothing is deployed; the new migration (`20270108100000_ai_lists`) and flag need the owner's approval like the rest.
+- AI testing spend: about £3.15 of £20. The temporary `ai-test-relay` is still live (it stops itself at 14:56 UTC on 23 December) and must be deleted after the last test.
+- Next: merge the four branches; paid test of the menu idea and of v9 on about 300 fresh scenarios; rerun results; 25 pictures through the app; the final pass.
+
 ## 23 December 2026, 01:40: final build under test, first real scenarios
 
 - Final iPhone build `d5adf4351`: all 2,878 unit tests pass. Server suite: all 2,484 pass. Code scan: 0 findings.
