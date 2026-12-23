@@ -8,7 +8,8 @@
 //  Two settings. Where the phone has Apple's on-device model (ServicesListDescriber.swift), the phone reads the lists: on by
 //  default, and nothing is sent. The switch is separate and off until the person agrees to the notice: it lets the server keep a
 //  menu of the lists that aren't private, and, where the phone has no model, reads each of those once. A private list goes in
-//  neither. Android: `core/data` `ListAboutReader`.
+//  neither, and the phone's model doesn't read one either. The locks are the account's, and Ask honours them with the switch
+//  off too. Android: `core/data` `ListAboutReader`.
 //
 
 import Foundation
@@ -179,12 +180,14 @@ final class ListAboutReader {
     /// What there is to say of a list: everything on it. A ticked item says as much about what the list is for as one still to do.
     private static func written(_ list: ClearList) -> [ListItem] { list.items.filter { !$0.isDeleted } }
 
-    /// The lists the phone's model is still to look at: with three things on it or more, and none the inbox's sensitive check holds.
-    /// One kept only on this device too, since nothing leaves it.
-    static func toDescribe(_ places: InboxPlaces, about: ListsAbout) -> [(id: String, name: String, list: ListToDescribe, stage: Int)] {
-        readable(places).compactMap { id, list in
+    /// The lists the phone's model is still to look at: with three things on it or more, not private, and none the inbox's sensitive
+    /// check holds. With the switch off, one kept only on this device too, since nothing leaves it.
+    static func toDescribe(_ places: InboxPlaces, memory: FilingMemory) -> [(id: String, name: String, list: ListToDescribe, stage: Int)] {
+        let about = memory.about ?? ListsAbout()
+        return readable(places).compactMap { id, list in
             let items = written(list), stage = ListToDescribe.stage(items.count)
-            guard about.wantsDescribing(id, named: list.name, stage: stage) else { return nil }
+            guard about.wantsDescribing(id, named: list.name, stage: stage),
+                  !isLeftOut(list, id: id, scope: places.scope, memory: memory) else { return nil }
             let read = ListToDescribe(name: list.name, kind: list.listType.rawValue, items: items.sorted { $0.createdAt > $1.createdAt }.map(\.name))
             return ListToDescribe.stage(read.items.count) > 0 && !read.isHeld ? (id, list.name, read, stage) : nil
         }
@@ -222,11 +225,20 @@ final class ListAboutReader {
                            renamed: access.isRenamed(id, name: list.name))
     }
 
+    /// Whether nothing of this list goes to an AI, the phone's own model included: with the switch on, by its lock; with it off,
+    /// only by a lock the person set.
+    static func isLeftOut(_ list: ClearList, id: String, scope: String, memory: FilingMemory) -> Bool {
+        guard let access = memory.ai else { return false }
+        return access.isOn ? lock(list, id: id, scope: scope, memory: memory).isLeftOut
+            : access.saved[id] == "private" || access.pending[id] == "private"
+    }
+
     /// Why a list is private by itself: by this phone's look, or because the server left it out of the menu.
     static func automatic(_ list: ClearList, id: String, memory: FilingMemory) -> ListLockReason? {
         let held = memory.ai?.heldBack?[id]
         return list.isSharedRemotely || held == "shared" ? .shared
-            : held == "sensitive" || looksSensitive(list, id: id, memory: memory) ? .sensitive : nil
+            : held == "sensitive" || memory.about?.isHeld(id, named: list.name) == true || looksSensitive(list, id: id, memory: memory)
+                ? .sensitive : nil
     }
 
     /// The menu: what the server is to hold of each list that isn't private.
@@ -260,20 +272,41 @@ final class ListAboutReader {
             guard self.store().scope == store.scope else { return }
             isAvailable = reply.status.available && reply.status.consentVersion == Self.noticeVersion
             if stopped == "offline" { stopped = nil }
+            keepLocks(reply.locks, in: store)
             if isOn {
                 if (reply.agreed ?? 0) < Self.noticeVersion { endedElsewhere(store) }
-                else {
-                    store.change {
-                        $0.ai?.hasMenu = reply.menu
-                        if let locks = reply.locks { $0.ai?.saved = locks }
-                    }
-                }
+                else { store.change { $0.ai?.hasMenu = reply.menu } }
             }
         } catch let failure as AskFailure where failure == .unreachable {
             stopped = "offline"
         } catch is CancellationError {
         } catch { isAvailable = false }
         refresh()
+    }
+
+    /// The account's locks, for Ask: read with the other calls it makes, and kept with the switch off too.
+    func readLocks(with client: AskClient) async {
+        let store = store()
+        guard store.scope != "guest", let reply = try? await client.listsStatus(), self.store().scope == store.scope else { return }
+        keepLocks(reply.locks, in: store)
+        refresh()
+    }
+
+    private func keepLocks(_ locks: [String: String]?, in store: FilingMemoryStore) {
+        store.change {
+            var access = $0.ai ?? AIListState()
+            access.locksRead = true
+            if let locks { access.saved = locks }
+            $0.ai = access
+        }
+    }
+
+    /// Whether this phone knows which lists the account keeps private. A guest has no account to keep any.
+    var locksKnown: Bool {
+        let store = store()
+        guard store.scope != "guest" else { return true }
+        guard let access = store.memory.ai else { return false }
+        return access.isOn || access.locksRead == true || !access.saved.isEmpty
     }
 
     /// Words a reading made under the earlier agreement, which the switch replaces.
@@ -288,7 +321,7 @@ final class ListAboutReader {
         let store = store()
         // The server is asked only where the switch has been met with, or words from its reading are still here.
         let memory = store.memory
-        guard memory.ai != nil || memory.about.map({ $0.onPhone != true }) == true || memory.withdrawsAbout == true else { return await run() }
+        guard memory.ai?.offer != nil || memory.about.map({ $0.onPhone != true }) == true || memory.withdrawsAbout == true else { return await run() }
         await load()
         await run()
     }
@@ -311,7 +344,7 @@ final class ListAboutReader {
             store.change {
                 var access = $0.ai ?? AIListState()
                 (access.isOn, access.sent, access.offer, access.hasMenu) = (true, nil, "done", reply.menu)
-                (access.needsReview, access.toldItems) = (true, !phoneReads)
+                (access.needsReview, access.toldItems, access.locksRead) = (true, !phoneReads, true)
                 if let locks = reply.locks { access.saved = locks }
                 $0.ai = access
                 $0.withdrawsAbout = nil
@@ -409,11 +442,23 @@ final class ListAboutReader {
         store.change { $0.ai?.openedAs?[id] = name }
     }
 
-    /// Whether nothing of this list goes by itself. Only while the switch is on.
+    /// Whether nothing of this list goes by itself (`isLeftOut`).
     func isPrivate(_ list: ClearList) -> Bool {
         let store = store()
-        guard let access = store.memory.ai, access.isOn else { return false }
-        return Self.lock(list, id: list.id.uuidString.lowercased(), scope: store.scope, memory: store.memory).isLeftOut
+        return Self.isLeftOut(list, id: list.id.uuidString.lowercased(), scope: store.scope, memory: store.memory)
+    }
+
+    /// A list that is private now keeps none of the words the phone's model wrote for it. What the person typed is on the list.
+    private func forgetPrivate(_ store: FilingMemoryStore) {
+        let memory = store.memory
+        guard memory.ai != nil, let about = memory.about, about.onPhone == true else { return }
+        let places = places()
+        var next = about
+        for (id, list) in Self.readable(places)
+        where next.lists[id] != nil && Self.isLeftOut(list, id: id, scope: places.scope, memory: memory) {
+            next.forget(id, named: list.name, held: Self.automatic(list, id: id, memory: memory) == .sensitive)
+        }
+        if next != about { store.change { $0.about = next } }
     }
 
     /// Which list a reading said its subject fits, as filing may use it (API_CONTRACT §20.6): nil with the switch off, and only of lists that
@@ -526,7 +571,7 @@ final class ListAboutReader {
         guard store.scope != "guest", isAllowed(), !isReading, describer.state(locale) == .ready else { return refresh() }
         takeOver(store)
         guard store.memory.offOnPhone != true else { return refresh() }
-        let pending = Self.toDescribe(places(), about: store.memory.about ?? ListsAbout())
+        let pending = Self.toDescribe(places(), memory: store.memory)
         guard !pending.isEmpty else { return refresh() }
         if store.memory.about == nil { store.change { $0.startAbout(onPhone: true) } }
         refresh()
@@ -535,6 +580,11 @@ final class ListAboutReader {
         defer { isReading = false; refresh() }
         for (id, name, list, stage) in pending {
             guard !Task.isCancelled, describer.state(locale) == .ready else { return }
+            // Locked since the round began: the model doesn't get it.
+            let now = places()
+            if Self.readable(now).contains(where: { $0.id == id && Self.isLeftOut($0.list, id: id, scope: now.scope, memory: store.memory) }) {
+                continue
+            }
             var description: ListDescription?
             do {
                 let said = try await describer.describe(list, locale: locale)
@@ -650,6 +700,7 @@ final class ListAboutReader {
     func refresh() {
         let store = store()
         checkNames(store)
+        forgetPrivate(store)
         let memory = store.memory
         let read = memory.about?.lists.values.filter { !$0.words.isEmpty }.count ?? 0
         phone = describer.state(locale)
@@ -674,7 +725,7 @@ final class ListAboutReader {
         }
         if onPhone {
             stopped = stopped == "offline" ? stopped : nil
-            counts = (read, isPhoneOn && phone == .ready ? Self.toDescribe(places(), about: memory.about ?? ListsAbout()).count : 0)
+            counts = (read, isPhoneOn && phone == .ready ? Self.toDescribe(places(), memory: memory).count : 0)
         } else if let access, access.needsReview != true, access.toldItems == true, let about = memory.about, about.onPhone != true {
             if stopped != "offline" { stopped = about.stopped?.reason }
             counts = (read, Self.toRead(places(), about: about, memory: memory, today: .min).count)

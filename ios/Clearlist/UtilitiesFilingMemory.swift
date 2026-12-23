@@ -36,6 +36,8 @@ nonisolated struct ListsAbout: Codable, Equatable, Sendable {
         var stage: Int?
         /// The day the server had no such list. It may be asked about again on a later one.
         var missing: Int?
+        /// The words said the list is sensitive, and have gone: that is still known, under this name.
+        var held: Bool?
     }
 
     /// Why the last round ended early, and the day. Nothing is asked again by itself that day.
@@ -81,6 +83,22 @@ nonisolated struct ListsAbout: Codable, Equatable, Sendable {
             entry.words = words
             entry.line = description?.line.flatMap { isRefused($0, for: id) ? nil : $0 }
         }
+        lists[id] = entry
+    }
+
+    func isHeld(_ id: String, named name: String) -> Bool {
+        lists[id].map { $0.held == true && Self.isSame($0.name, name) } ?? false
+    }
+
+    /// The list is private now: what was written of it goes, and it is looked at again if it is opened. `held`: it is private as
+    /// sensitive, which only those words may have said, so that stays known.
+    mutating func forget(_ id: String, named name: String, held: Bool) {
+        guard var entry = lists[id] else { return }
+        guard entry.isRemoved || held else {
+            lists[id] = nil
+            return
+        }
+        (entry.name, entry.words, entry.line, entry.held) = (name, [], nil, held ? true : nil)
         lists[id] = entry
     }
 

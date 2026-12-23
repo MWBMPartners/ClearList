@@ -642,6 +642,40 @@ private func cards(_ session: AskSession) async -> [AskProposalCard] {
     }
 }
 
+// MARK: - Private lists (A13)
+
+@MainActor
+@Suite struct AskPrivateListTests {
+    @Test func askHoldsBackWhatTheAccountKeepsPrivateWithTheSwitchOff() async throws {
+        let fixture = try Fixture()
+        let stub = StubAsk()
+        let reader = ListAboutReader(
+            client: AskClient(transport: stub), places: { InboxPlaces(lists: [fixture.list], scope: "ada", canAdd: { _ in true }) },
+            store: { FilingMemoryStore(defaults: fixture.defaults, scope: "ada") })
+        var actions = fixture.actions
+        actions.listAbout = reader
+        let id = fixture.list.id.uuidString.lowercased()
+        func outcome() -> AskContext.Outcome { AskContext.pick(actions.contextInput("What is on my groceries list?")) }
+        // The locks can't be read: found by its name, it is asked about first.
+        await reader.readLocks(with: AskClient(transport: stub))
+        #expect(outcome() == .which(.unsure, options: [id]))
+        stub.on("lists_status", ["available": true, "consent": false, "consent_version": 2, "private": [["id": id, "state": "private"]]])
+        await reader.readLocks(with: AskClient(transport: stub))
+        #expect(outcome() == .which(.privateList, options: [id]))
+    }
+
+    @Test func homeReadsTheLocksBeforeAskCanBeOpened() async {
+        let stub = StubAsk()
+        stub.on("status", ["available": true, "consent": true, "consent_version": 1])
+        let home = AskHome()
+        home.makeClient = { AskClient(transport: stub) }
+        var readWhileClosed: [Bool] = []
+        home.readLocks = { _ in readWhileClosed.append(!home.available) }
+        await home.refresh()
+        #expect(readWhileClosed == [true] && home.available)
+    }
+}
+
 // MARK: - Home, when the account changes
 
 @MainActor

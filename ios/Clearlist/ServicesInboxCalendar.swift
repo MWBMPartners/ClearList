@@ -30,6 +30,8 @@ nonisolated struct InboxKeptEvent: Codable, Equatable, Sendable {
     var start: Int
     var end: Int
     var allDay: Bool
+    /// The same events that were there besides it when it was added: the person's own, never taken for it.
+    var others: [String]?
 }
 
 /// An event as it is now.
@@ -222,7 +224,17 @@ struct InboxCalendarKeeper {
     func added(_ eventID: String, for action: UUID, scope: String) async {
         guard calendar.access() == .full, let found = await calendar.event(id: eventID) else { return }
         let store = kept(scope: scope)
-        store.set(store.events(action).filter { $0.id != found.event.id } + [found.event], for: action)
+        var event = found.event
+        let others = await copies(of: event).map(\.event.id).filter { $0 != event.id }
+        event.others = others.isEmpty ? nil : others
+        store.set(store.events(action).filter { $0.id != event.id } + [event], for: action)
+    }
+
+    /// The events that look exactly like it: title, start, end and all day.
+    private func copies(of kept: InboxKeptEvent) async -> [InboxFoundEvent] {
+        await calendar.found(from: kept.start - 1, to: max(kept.end, kept.start) + 1).filter {
+            $0.event.title == kept.title && $0.event.start == kept.start && $0.event.end == kept.end && $0.event.allDay == kept.allDay
+        }
     }
 
     /// Takes back what was added for `action`. What is left to ask about (changed since) stays kept.
@@ -243,22 +255,21 @@ struct InboxCalendarKeeper {
     func remove(_ kept: InboxKeptEvent, evenIfChanged: Bool) async -> InboxCalendarUndo {
         guard calendar.access() == .full else { return .noAccess }
         var found = await calendar.event(id: kept.id)
-        if found == nil {
-            // An identifier can change (a first sync, a move to another calendar). Only an exact copy is taken for it:
-            // title, start, end and all day. Of several, there is no telling which is ours.
-            let copies = await calendar.found(from: kept.start - 1, to: max(kept.end, kept.start) + 1).filter {
-                $0.event.title == kept.title && $0.event.start == kept.start && $0.event.end == kept.end
-                    && $0.event.allDay == kept.allDay
-            }
-            guard copies.count < 2 else { return .failed }
-            found = copies.first
+        let isCopy = found == nil
+        if isCopy {
+            // An identifier can change (a first sync, a move to another calendar). Only an exact copy is taken for it, never
+            // one that was there before. Of several, there is no telling which is ours.
+            let same = await copies(of: kept).filter { kept.others?.contains($0.event.id) != true }
+            guard same.count < 2 else { return .failed }
+            found = same.first
         }
         guard let now = found else { return .gone }
         if now.repeats { return .repeats }
         if now.hasGuests { return .hasGuests }
         var unchanged = now.event
-        unchanged.id = kept.id
-        if !evenIfChanged && unchanged != kept { return .changed(kept) }
+        (unchanged.id, unchanged.others) = (kept.id, kept.others)
+        // A copy may be the person's own, so it is asked about like a changed one.
+        if !evenIfChanged && (isCopy || unchanged != kept) { return .changed(kept) }
         return await calendar.remove(id: now.event.id) ? .removed : .failed
     }
 }

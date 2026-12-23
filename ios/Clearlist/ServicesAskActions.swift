@@ -36,6 +36,8 @@ struct AskActions {
     var smartSuggestions = true
     var now: @MainActor () -> Date = { Date() }
     var syncEngine: SharedListSyncEngine = .shared
+    /// The account's private lists (A13).
+    var listAbout: ListAboutReader = .shared
 
     // MARK: - Records
 
@@ -117,6 +119,7 @@ struct AskActions {
     func contextInput(_ question: String, pickedIDs: [String] = []) -> AskContext.Input {
         let all = lists
         var input = AskContext.Input(question: question, pickedIDs: pickedIDs)
+        let unread = !listAbout.locksKnown
         for list in all {
             let kind: AskContext.Kind = switch Self.kind(of: list) {
             case .group: .group
@@ -138,14 +141,14 @@ struct AskActions {
             if list.isSharedRemotely {
                 place.people = people(for: list).compactMap { person in person.userID.map { AskContext.Person(id: $0.lowercased(), name: person.name) } }
             }
-            place.isPrivate = ListAboutReader.shared.isPrivate(list)
+            (place.isPrivate, place.unread) = (listAbout.isPrivate(list), unread)
             input.places.append(place)
         }
         input.places += recipes.map { recipe in
             let lines = (try? JSONDecoder().decode([String].self, from: Data(recipe.ingredientsJSON.utf8))) ?? []
             return AskContext.Place(id: Self.id(recipe.id), kind: .recipe, name: recipe.name, revision: revision(of: recipe),
                                     shared: recipe.list?.isSharedRemotely == true,
-                                    isPrivate: recipe.list.map(ListAboutReader.shared.isPrivate) ?? false,
+                                    isPrivate: recipe.list.map(listAbout.isPrivate) ?? false, unread: unread && recipe.list != nil,
                                     items: lines.enumerated().map { AskContext.Item(id: "\(Self.id(recipe.id)):\($0.offset)", name: $0.element) })
         }
         return input

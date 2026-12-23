@@ -83,7 +83,7 @@ struct AskContextCheck {
         let places = ((contexts[entry["context"] as? String ?? ""] as? JSON)?["places"] as? [JSON] ?? []).map { p in
             AskContext.Place(
                 id: p["id"] as! String, kind: AskContext.Kind(rawValue: p["kind"] as! String)!, name: p["name"] as! String, revision: p["revision"] as? String ?? "1",
-                shared: p["shared"] as? Bool ?? false, isPrivate: p["private"] as? Bool ?? false, parentID: p["parent"] as? String, start: p["start"] as? String, end: p["end"] as? String, destination: p["destination"] as? String,
+                shared: p["shared"] as? Bool ?? false, isPrivate: p["private"] as? Bool ?? false, unread: p["unread"] as? Bool ?? false, parentID: p["parent"] as? String, start: p["start"] as? String, end: p["end"] as? String, destination: p["destination"] as? String,
                 items: (p["items"] as? [JSON] ?? []).map { i in
                     AskContext.Item(id: i["id"] as! String, name: i["name"] as! String, revision: i["revision"] as? String ?? "1", done: i["done"] as? Bool ?? false, due: i["due"] as? String,
                                     day: i["day"] as? String, time: i["time"] as? String, assignee: i["assignee"] as? String, note: i["note"] as? String, price: i["price"] as? String,

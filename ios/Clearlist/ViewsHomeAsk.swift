@@ -24,6 +24,7 @@ final class AskHome {
     private var scope: String?
     /// Tests stand in their own.
     var makeClient: @MainActor () -> AskClient? = { AskHome.client() }
+    var readLocks: @MainActor (AskClient) async -> Void = { await ListAboutReader.shared.readLocks(with: $0) }
 
     var available: Bool { AskConsentText.offersAsk(status) }
 
@@ -51,6 +52,8 @@ final class AskHome {
         guard let client = makeClient() else { status = nil; return }
         let asked = scope
         let answer = try? await client.status()
+        // The account's private lists, before Ask can be opened.
+        if scope == asked, AskConsentText.offersAsk(answer) { await readLocks(client) }
         if scope == asked { status = answer }
     }
 
