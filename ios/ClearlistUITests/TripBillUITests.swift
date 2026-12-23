@@ -169,7 +169,7 @@ final class TripBillUITests: XCTestCase {
         kind.tap()
         field.tap()
         field.typeText(name)
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         XCTAssertTrue(element(app, "trip-empty").waitForExistence(timeout: 10), "The new trip opens")
     }
 
@@ -182,7 +182,7 @@ final class TripBillUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText(name)
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
     }
 
