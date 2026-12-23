@@ -34,17 +34,10 @@ nonisolated struct InboxOriginalFetcher: Sendable {
             configuration.urlCache = nil
             configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
             configuration.timeoutIntervalForRequest = 30
-            let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+            let session = URLSession(configuration: configuration, delegate: RefuseRedirects(), delegateQueue: nil)
             defer { session.finishTasksAndInvalidate() }
             return try await session.download(for: request)
         })
-    }
-
-    private final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            completionHandler(nil)
-        }
     }
 
     /// https, the storage host, the default port, no credentials.
