@@ -2,6 +2,29 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 07:15: Android's whole check passes; the linking fix merged; the simulator run is being made to work
+
+- **Merged into `v2/integrate` (tip `fa004f57b`):** `v2/b3-server` again (`2be45f778`): a notice finds its booking by a code the page prints,
+  whatever it is called there and even when the reading left it out (`_shared/inbox/codes.ts`; rule and safeguards in
+  [CONTRACT.md](../universal-inbox/CONTRACT.md) section 15); the day a message was sent no longer counts as a new start. `v2/android-check`
+  (`802fc5a88`): no call above Android 8 in the app (three would have crashed on older phones), the lint and ktlint errors, and five tests
+  (the only expectations changed follow iOS's shared page search field).
+- **Linking, the agent's free replays, before → after:** third set changes, cancellations and repeats 73 → 93% (fair) and 59 → 90% (hard);
+  second set 80 → 80% and 97 → 97% (no harm, and no proof of the gain: it never had this difficulty); b0+b1 94 → 94%; linked wrongly 0% in all
+  three; hostile pairs sharing a reference 47% → 47%. Still unlinked on the third set: 9% of follow-ups (5 of 54).
+  **The gain is proved only on the set it was built from**, so a fourth set (about 70 notice-and-booking pairs and 30 that must not link, new
+  wording, code labels and layouts) is being made on `v2/thousand-4` by an agent told not to read the fix or any results.
+- **Runs:** full server suite 100% (2,693 of 2,693) and `deno check` clean on `802fc5a88`; Android `./gradlew check` passes on the agent's branch
+  (8,475 Android unit tests and 3,479 JVM tests, 0 failed; one right-to-left screenshot failed once by a pixel and passed twice after, cause not
+  found); iPhone unit tests last on `804adb4e5` (2,890 of 2,890; no app code has changed since but one UI test's launch arguments).
+- **25 pictures through the app: not yet.** Three tries with the free stand-in added nothing. Causes so far: the live test opened on Lists while
+  the inbox button is on Home (fixed, `5b5102e7b`); a fresh install has the Smart Inbox off on the device, so Home shows no button; one try
+  was lost to an overloaded machine (load above 170). With an agent on `v2/live-sim` in `~/ClearList-inbox-ios`, stand-in only.
+- **Running:** the picture bank read again by today's phone reader (`read-blocks-final.jsonl`), for the hidden half once.
+- Next: the fourth set with real Haiku; the hidden half once; 25 pictures through the app with real Haiku; delete the relay; every screen test
+  on both simulators, the five-style tour, the code scan, `release-check.sh`; ACCEPTANCE, WORDING; merge into `claude/clearlist-v2`.
+- AI testing spend: £6.19 of £20. Nothing is deployed or pushed.
+
 ## 23 December 2026, 06:30: the learning rule merged; the third set's fresh figures; Android's whole check fails in three groups
 
 - **Merged into `v2/integrate`:** `v2/learning` (`804adb4e5`): the person's own choices, one by one and newest most, decide the order; the reading's
