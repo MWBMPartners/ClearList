@@ -45,7 +45,8 @@ public object ListMenu {
             val phrase = raw.trim().split(Regex("\\s+")).joinToString(" ")
             val said = forms(phrase)
             val isGeneral =
-                phrase.codePointCount(0, phrase.length) <= MAX_LENGTH && isPlain(phrase) && said.isNotEmpty() &&
+                phrase.codePointCount(0, phrase.length) <= MAX_LENGTH && isPlain(phrase) &&
+                    !ListPurpose.words(phrase).all { it in ListPurpose.VAGUE } &&
                     said.none { it in specific } && (language in NOUNS || !hasCapitalInside(phrase)) && !SensitiveWords.mentions(phrase)
             if (out.size < MAX_WORDS && isGeneral && out.none { forms(it) == said }) out += phrase
         }

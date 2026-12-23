@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
 import com.mwbm.clearlist.core.featureslogic.FilingRule
 import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
+import com.mwbm.clearlist.core.featureslogic.Habit
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.ListPurpose
 import com.mwbm.clearlist.core.featureslogic.MeaningLearningState
@@ -77,7 +78,7 @@ internal fun saveModel(
     learned: MeaningLearningState?,
     belongs: List<String> = emptyList(),
     rules: List<FilingRule> = emptyList(),
-    /** Items the person chose the list for themselves (lower-case ids). */
+    /** Items the person chose the list for themselves (lower-case ids), the oldest choice first. */
     chosen: Set<String> = emptySet(),
     /** What each of [chosen] is kept under ([PurposeItem.belongs]). */
     keptUnder: Map<String, List<String>> = emptyMap(),
@@ -90,6 +91,7 @@ internal fun saveModel(
     val places = DestinationSuggest.eligible(everywhere)
     val byId = places.associateBy { it.id }
     val facts = factsOf(JsonObject(save.facts - "source").toString()) ?: ItemFacts()
+    val since = Habit.since(chosen)
     val profiles =
         lists.filter { it.id.toString() in byId }.map { list ->
             ListPurpose.profile(
@@ -99,7 +101,7 @@ internal fun saveModel(
                 items(list).sortedByDescending { it.createdAt }.map { item ->
                     val own = factsOf(item.factsJson)
                     val id = item.id.toString()
-                    PurposeItem(item.name, own?.type, own?.concepts.orEmpty(), id in chosen, keptUnder[id].orEmpty())
+                    PurposeItem(item.name, own?.type, own?.concepts.orEmpty(), id in since, keptUnder[id].orEmpty(), since[id])
                 },
                 list.listType.everydayWords,
                 about?.words(list.id.toString(), list.name),

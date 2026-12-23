@@ -18,6 +18,7 @@ struct ItemFactsLogicCheck {
             ("ItemFactsVectors", ItemFactsAnswer.answer),
             ("ItemDatesVectors", ItemDatesAnswer.answer),
             ("ListPurposeVectors", ListPurposeAnswer.answer),
+            ("ListMenuVectors", ListPurposeAnswer.menu),
             ("PlaceMatchVectors", PlaceMatchAnswer.answer),
             ("ItemDetailsVectors", ItemDetailsAnswer.answer),
             ("TextBlocksVectors", TextBlocksAnswer.answer),

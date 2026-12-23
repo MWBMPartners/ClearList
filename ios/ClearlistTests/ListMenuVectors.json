@@ -1,0 +1,25 @@
+{
+  "about": "What the menu says a list is for (A13): ListMenu.words on both phones. Made-up lists.",
+  "cases": [
+    {"name": "nothing is known", "input": {"name": "Teal box", "about": [], "items": [], "language": "en"}, "expected": {"words": []}},
+    {"name": "the person's purpose first, then the description, then what two things were kept under", "input": {"name": "Teal box", "about": ["outdoor toys"], "items": [{"title": "Halo reel", "belongs": ["flying", "line"], "chosen": true}, {"title": "Tail set", "belongs": ["flying"], "chosen": true}], "language": "en", "purpose": "Kites and wind"}, "expected": {"words": ["Kites and wind", "outdoor toys", "flying"]}},
+    {"name": "a purpose of several parts is taken apart", "input": {"name": "Teal box", "about": [], "items": [], "language": "en", "purpose": "Kites, wind days; beach trips."}, "expected": {"words": ["Kites", "wind days", "beach trips"]}},
+    {"name": "one thing alone says too little", "input": {"name": "Teal box", "about": [], "items": [{"title": "Halo reel", "belongs": ["flying"], "chosen": true}], "language": "en"}, "expected": {"words": []}},
+    {"name": "things the person only typed there don't count", "input": {"name": "Teal box", "about": [], "items": [{"title": "Halo reel", "belongs": ["flying"], "chosen": false}, {"title": "Tail set", "belongs": ["flying"], "chosen": false}], "language": "en"}, "expected": {"words": []}},
+    {"name": "what most were kept under comes first", "input": {"name": "Teal box", "about": [], "items": [{"title": "Halo reel", "belongs": ["flying", "wind sports"], "chosen": true}, {"title": "Tail set", "belongs": ["wind sports", "flying"], "chosen": true}, {"title": "Winder", "belongs": ["wind sports"], "chosen": true}], "language": "en"}, "expected": {"words": ["wind sports", "flying"]}},
+    {"name": "never a word of a thing on the list", "input": {"name": "Teal box", "about": [], "items": [{"title": "Halo reel", "belongs": ["reel storage", "wind sports"], "chosen": true}, {"title": "Tail set", "belongs": ["reel storage", "wind sports"], "chosen": true}], "language": "en"}, "expected": {"words": ["wind sports"]}},
+    {"name": "… in any of its forms", "input": {"name": "Teal box", "about": ["reels"], "items": [{"title": "Halo reel"}], "language": "en"}, "expected": {"words": []}},
+    {"name": "a word of the list's own name may stay", "input": {"name": "Kites", "about": ["kites"], "items": [{"title": "Kites from Bram"}], "language": "en"}, "expected": {"words": ["kites"]}},
+    {"name": "never a name inside a phrase", "input": {"name": "Teal box", "about": ["gifts for Hannah", "presents"], "items": [], "language": "en"}, "expected": {"words": ["presents"]}},
+    {"name": "nor one from the list's name", "input": {"name": "Jonah's kitchen", "about": ["Jonah meals", "cooking"], "items": [], "language": "en"}, "expected": {"words": ["cooking"]}},
+    {"name": "nor one the person wrote in a sentence", "input": {"name": "Teal box", "about": ["Marit school"], "items": [], "language": "en", "purpose": "things for Marit"}, "expected": {"words": []}},
+    {"name": "a language that writes nouns with a capital keeps them", "input": {"name": "Teal box", "about": ["Drachen und Wind"], "items": [], "language": "de"}, "expected": {"words": ["Drachen und Wind"]}},
+    {"name": "never a number, a link or a sign", "input": {"name": "Teal box", "about": ["10 kites", "kites@home", "www.kites", "flying"], "items": [], "language": "en"}, "expected": {"words": ["flying"]}},
+    {"name": "never a sensitive word", "input": {"name": "Teal box", "about": ["prescription", "medication", "errands"], "items": [], "language": "en"}, "expected": {"words": ["errands"]}},
+    {"name": "a list of a sensitive matter gives none", "input": {"name": "Teal box", "about": ["errands"], "items": [{"title": "NHS number"}, {"title": "Blood test results"}], "language": "en"}, "expected": {"words": []}},
+    {"name": "the same words once", "input": {"name": "Teal box", "about": ["flying kites", "Kites flying", "flying kite"], "items": [], "language": "en"}, "expected": {"words": ["flying kites"]}},
+    {"name": "at most six", "input": {"name": "Teal box", "about": ["one word", "kites", "wind", "sand", "outdoors", "picnics", "ferries"], "items": [], "language": "en"}, "expected": {"words": ["one word", "kites", "wind", "sand", "outdoors", "picnics"]}},
+    {"name": "nothing too long", "input": {"name": "Teal box", "about": ["a very long phrase that goes on and on for ever"], "items": [], "language": "en"}, "expected": {"words": []}},
+    {"name": "a phrase of small words only is left out", "input": {"name": "Teal box", "about": ["stuff", "things"], "items": [], "language": "en"}, "expected": {"words": []}}
+  ]
+}

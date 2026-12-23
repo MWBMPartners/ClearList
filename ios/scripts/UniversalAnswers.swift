@@ -187,9 +187,15 @@ enum ListPurposeAnswer {
         return out
     }
 
+    /// ListMenuVectors.json: `ListMenu.words`.
+    static func menu(_ input: [String: Any]) -> [String: Any] {
+        ["words": ListMenu.words(name: input["name"] as! String, purpose: input["purpose"] as? String, about: input["about"] as? [String] ?? [],
+                                 items: (input["items"] as? [[String: Any]] ?? []).map(item), language: input["language"] as! String)]
+    }
+
     private static func item(_ json: [String: Any]) -> PurposeItem {
         PurposeItem(title: json["title"] as? String ?? "", type: json["type"] as? String, concepts: json["concepts"] as? [String],
-                    chosen: json["chosen"] as? Bool, belongs: json["belongs"] as? [String])
+                    chosen: json["chosen"] as? Bool, belongs: json["belongs"] as? [String], since: json["since"] as? Int)
     }
 
     /// `many`: [{"count", …item}], for big lists. "#" in a title is the number.
@@ -240,7 +246,8 @@ enum ListPurposeAnswer {
             learning: decoded(input["learning"], DestinationLearningState.self), today: input["today"] as? String ?? "2027-03-01",
             capture: CaptureContext(meaning: meaning, startedIn: decoded(input["startedIn"], Destination.self),
                                     rules: decoded(input["rules"], [FilingRule].self), related: decoded(input["related"], Destination.self),
-                                    profiles: profiles, account: input["account"] as? String ?? "me", learned: learned))
+                                    profiles: profiles, account: input["account"] as? String ?? "me", learned: learned,
+                                    choice: decoded(input["choice"], ReadingChoice.self)))
     }
 }
 

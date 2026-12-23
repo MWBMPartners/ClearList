@@ -128,8 +128,7 @@ struct InboxChoiceModel {
     /// What each of those lists is about, from what is in it, the items the person placed themselves and what those would be
     /// kept under. An item counts for the list it is on now.
     static func profiles(_ places: InboxPlaces, ids: Set<String>, memory: FilingMemory) -> [ListProfile] {
-        // The newest choice is the last one.
-        let since = Dictionary(memory.chosen.reversed().enumerated().map { ($1, $0) }, uniquingKeysWith: min)
+        let since = Habit.since(memory.chosen)
         return places.lists.compactMap { list in
             let id = list.id.uuidString.lowercased()
             guard ids.contains(id) else { return nil }

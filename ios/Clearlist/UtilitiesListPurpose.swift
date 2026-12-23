@@ -32,7 +32,7 @@ nonisolated struct PurposeItem: Codable, Equatable, Sendable {
     /// What the reading said a person would keep it under, when they chose this list for it. Kept on this device only, with the
     /// list's profile: it is how a list with a name of its own ("Quacks") comes to be known for what goes in it.
     var belongs: [String]? = nil
-    /// `chosen`: how many things the person has placed since, in any list. 0 is their latest choice.
+    /// `chosen`: how many things the person has placed since, in any list (`Habit.since`). 0 is their latest choice.
     var since: Int? = nil
 }
 
@@ -520,6 +520,11 @@ nonisolated enum Habit {
         /// How many of their last choices about things like this were this list, one after another. 0 when the very last one that had
         /// any word of it wasn't.
         var run: Int
+    }
+
+    /// `PurposeItem.since` of each of the things the person placed themselves, given in the order they did, the oldest first.
+    static func since(_ chosen: [String]) -> [String: Int] {
+        Dictionary(chosen.reversed().enumerated().map { ($1, $0) }, uniquingKeysWith: min)
     }
 
     static func placed(_ items: ArraySlice<PurposeItem>) -> [ListProfile.Placed]? {

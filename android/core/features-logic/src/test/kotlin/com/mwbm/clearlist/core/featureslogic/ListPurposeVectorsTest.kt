@@ -100,6 +100,7 @@ class ListPurposeVectorsTest {
             strings(o["concepts"]).orEmpty(),
             o.flag("chosen") ?: false,
             strings(o["belongs"]).orEmpty(),
+            o["since"]?.jsonPrimitive?.intOrNull,
         )
 
     /** `many`: [{"count", …item}], for big lists. "#" in a title is the number. */
@@ -182,6 +183,10 @@ class ListPurposeVectorsTest {
                     profiles = profiles,
                     account = o.text("account") ?: "me",
                     learned = learned,
+                    choice =
+                        o.obj("choice")?.let {
+                            ReadingChoice(it.text("list"), strings(it["also"]).orEmpty(), it.text("fit")!!, strings(it["menu"])!!)
+                        },
                 ),
         )
     }

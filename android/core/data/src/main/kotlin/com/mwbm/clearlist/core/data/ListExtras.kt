@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.featureslogic.DestinationInput
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
+import com.mwbm.clearlist.core.featureslogic.Habit
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.KeptItem
 import com.mwbm.clearlist.core.featureslogic.ListDetailChoice
@@ -415,7 +416,7 @@ public class ListExtras(
         items: Map<ListKey, List<ListItem>>,
         memory: FilingMemory,
     ): List<ListProfile> {
-        val chosen = memory.chosen
+        val since = Habit.since(memory.chosen)
         val keptUnder = memory.keptUnder
         val about = memory.about
         return lists.map { list ->
@@ -426,7 +427,7 @@ public class ListExtras(
                 items[list.key].orEmpty().sortedByDescending { it.createdAt }.map { item ->
                     val facts = factsOf(item)
                     val id = item.id.toString()
-                    PurposeItem(item.name, facts?.type, facts?.concepts.orEmpty(), id in chosen, keptUnder[id].orEmpty())
+                    PurposeItem(item.name, facts?.type, facts?.concepts.orEmpty(), id in since, keptUnder[id].orEmpty(), since[id])
                 },
                 list.listType.everydayWords,
                 about?.words(list.id.toString(), list.name),

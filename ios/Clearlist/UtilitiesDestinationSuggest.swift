@@ -315,7 +315,8 @@ nonisolated enum DestinationSuggest {
             // Behind their own, in the last place there is.
             let ids = ([other.list].compactMap { $0 } + other.also!).filter { id in !out.contains { $0.id == id } }
             if let id = ids.first {
-                out = Array(out.prefix(maxSuggestions - 1))
+                if out.count == maxSuggestions { out.removeLast() }
+                seen = Set(out.map(\.destination))
                 fits(id, id == other.list ? other.fit : "loosely", "fits")
             }
         }

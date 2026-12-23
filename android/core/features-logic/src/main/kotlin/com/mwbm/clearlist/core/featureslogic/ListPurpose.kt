@@ -32,6 +32,8 @@ public data class PurposeItem(
      * list's profile: it is how a list with a name of its own ("Quacks") comes to be known for what goes in it.
      */
     val belongs: List<String> = emptyList(),
+    /** [chosen]: how many things the person has placed since, in any list ([Habit.since]). 0 is their latest choice. */
+    val since: Int? = null,
 )
 
 /** What one list is about. Bounded, and only for this device. */
@@ -49,7 +51,19 @@ public data class ListProfile(
     val terms: List<Term>,
     /** What a reading of the list itself said it is for, if the person let it be read ([ListAbout]). Absent: not read. */
     val about: List<String>? = null,
+    /** The last things the person placed here, the newest first. Absent: none, or it isn't known in what order. */
+    val placed: List<Placed>? = null,
 ) {
+    /** One thing the person placed here, as the words a new one is compared by. */
+    @Serializable
+    public data class Placed(
+        val type: List<String>,
+        val concepts: List<List<String>>,
+        val belongs: List<String>,
+        /** [PurposeItem.since]. */
+        val since: Int,
+    )
+
     @Serializable
     public data class Term(
         val word: String,
@@ -114,6 +128,20 @@ public data class FilingRule(
     val until: String? = null,
 )
 
+/**
+ * Which of the person's lists the reading said this fits, from the menu it was read with (A13). It only puts what is offered in
+ * order: it never chooses a list, and what the person did with this kind of thing goes before it.
+ */
+public data class ReadingChoice(
+    /** Null: none of them. */
+    val list: String?,
+    val also: List<String> = emptyList(),
+    /** well, loosely or none. */
+    val fit: String,
+    /** Every list in the menu the phone sent, without the ones that are private now. A choice of any other is dropped. */
+    val menu: List<String>,
+)
+
 /** Everything filing by meaning goes on, beside what [DestinationInput] has. */
 public data class CaptureContext(
     val meaning: CaptureMeaning,
@@ -125,6 +153,8 @@ public data class CaptureContext(
     val profiles: List<ListProfile> = emptyList(),
     val account: String? = null,
     val learned: MeaningLearningState? = null,
+    /** Absent: the lists weren't shown to the reading, and everything is as without it. */
+    val choice: ReadingChoice? = null,
 )
 
 /** Why the first suggestion may or may not be chosen for the person. Each is its own question. */
@@ -133,7 +163,7 @@ public data class DestinationCheck(
     val understanding: String,
     /** The meaning's `evidence`. */
     val evidence: String,
-    /** started, rule, related, learned, strong, close (another fits as well), weak or none. */
+    /** started, rule, related, learned, strong, close (another fits as well), fits (the reading says so), weak or none. */
     val match: String,
     /** none, shared (others would see it), or gone (where it was started, or a rule's own place, can't take it now). */
     val risk: String,
@@ -142,7 +172,7 @@ public data class DestinationCheck(
 public object ListPurpose {
     public const val MAX_TERMS: Int = 64
     public const val MAX_ITEMS: Int = 500
-    private const val MAX_BELONGS = 6
+    internal const val MAX_BELONGS: Int = 6
 
     /** [items] with the newest first: only [MAX_ITEMS] are read. */
     public fun profile(
@@ -182,6 +212,7 @@ public object ListPurpose {
             said = listOf(name, purpose).map(::whole),
             terms = terms.take(MAX_TERMS),
             about = about?.take(MAX_BELONGS),
+            placed = Habit.placed(items.take(MAX_ITEMS)),
         )
     }
 
@@ -196,7 +227,7 @@ public object ListPurpose {
         val strong: Boolean,
         /** Only for putting lists in order. */
         val score: Int,
-        /** What it rests on most: chosen, contents, purpose, name, kind or about. */
+        /** What it rests on most: chosen, contents, purpose, name, kind or about; fits when only the reading's choice brings it up. */
         val from: String,
         /** How many of the list's items share the word it rests on most. */
         val items: Int,
@@ -738,6 +769,238 @@ public object ListPurpose {
 
 // What the person usually does with things of a kind nobody listed
 
+/**
+ * The person's own choices, one by one: each thing they placed speaks for its list by how much a new one is like it, and less for
+ * every choice about something like it that they made since. So one choice counts at once, two settle a change of mind, one odd one
+ * doesn't, and a few things just like this one say more than many that only belong to the same part of life.
+ */
+public object Habit {
+    private const val MAX_PLACED = 60
+
+    /** The least likeness that counts, the likeness of the same kind of thing, and the most things that count. */
+    private const val LEAST = 4
+    private const val ALIKE = 32
+    private const val MOST = 100
+
+    internal data class Vote(
+        val id: String,
+        val score: Int,
+        /** How many things here are of the same kind, or like it. */
+        val alike: Int,
+        val like: Int,
+        /** The capture's own words they share, best first. */
+        val words: List<String>,
+        /**
+         * How many of their last choices about things like this were this list, one after another. 0 when the very last one that had
+         * any word of it wasn't.
+         */
+        val run: Int,
+    )
+
+    /** [PurposeItem.since] of each of the things the person placed themselves, given in the order they did, the oldest first. */
+    public fun since(chosen: Collection<String>): Map<String, Int> =
+        chosen.withIndex().associate { (index, id) -> id to chosen.size - 1 - index }
+
+    internal fun placed(items: List<PurposeItem>): List<ListProfile.Placed>? =
+        items
+            .filter { it.chosen && it.since != null }
+            .sortedBy { it.since }
+            .take(MAX_PLACED)
+            .map { item ->
+                ListProfile.Placed(
+                    telling(item.type),
+                    item.concepts
+                        .take(ItemFacts.MAX_CONCEPTS)
+                        .map(::telling)
+                        .filter { it.isNotEmpty() },
+                    item.belongs.take(ListPurpose.MAX_BELONGS).flatMap(::telling),
+                    item.since!!,
+                )
+            }.ifEmpty { null }
+
+    /** The forms of a phrase's words, without those people use of everything. */
+    private fun telling(text: String?): List<String> =
+        ListPurpose.words(text).filter { it !in ListPurpose.VAGUE && it !in ListPurpose.WIDE }.map(ListPurpose::form)
+
+    /** A thing as it is compared: its type's words, each concept's, all of those, and what it is to be kept under. */
+    private class Thing(
+        val type: Set<String>,
+        val concepts: Set<Set<String>>,
+        val belongs: Set<String>,
+    ) {
+        val all: Set<String> = type + concepts.flatten()
+
+        /** How far this is the same kind of thing as [other]: 0 to 5. */
+        fun kind(other: Thing): Int {
+            val isSame = type.isNotEmpty() && type == other.type
+            val same = concepts intersect other.concepts
+            val counted = same.flatten().toSet() + if (isSame) type else emptySet()
+            val byType = if (isSame) 4 else if (type.any { it in other.type }) 2 else 0
+            val rest = all.count { it in other.all && it !in counted }
+            return minOf(byType + minOf(same.size, 3) * 2 + minOf(rest, 3), 5)
+        }
+
+        /** The same with what it is kept under, which says much less: the same part of life, not the same kind of thing. */
+        fun likeness(other: Thing): Int {
+            val kind = kind(other)
+            val under = minOf(belongs.count { it in other.belongs }, 3)
+            return kind * kind * 2 + under * under
+        }
+    }
+
+    private class Found(
+        val id: String,
+        val since: Int,
+        val thing: Thing,
+        var points: Int,
+    )
+
+    /** The lists where things like this were put, best first. [corrected]: the list they last moved such a thing to. */
+    internal fun votes(
+        meaning: CaptureMeaning,
+        profiles: List<ListProfile>,
+        corrected: String? = null,
+    ): List<Vote> {
+        val used = profiles.filter { !it.placed.isNullOrEmpty() }
+
+        /** How many lists hold something with each of those words: one that most of them have says nothing. */
+        val spread = mutableMapOf<String, Int>()
+        for (profile in used) {
+            profile.placed
+                .orEmpty()
+                .flatMap { it.belongs }
+                .toSet()
+                .forEach { spread[it] = (spread[it] ?: 0) + 1 }
+        }
+
+        fun thing(
+            type: List<String>,
+            concepts: List<List<String>>,
+            belongs: List<String>,
+        ) = Thing(
+            type.toSet(),
+            concepts.map { it.toSet() }.filter { it.isNotEmpty() }.toSet(),
+            belongs.filter { word -> (spread[word] ?: 0).let { it < 3 || it * 3 <= used.size } }.toSet(),
+        )
+        val own =
+            thing(
+                telling(meaning.type),
+                meaning.concepts.map(::telling),
+                meaning.belongs
+                    .orEmpty()
+                    .take(ListPurpose.MAX_BELONGS)
+                    .flatMap(::telling),
+            )
+        val touched =
+            used
+                .flatMap { profile ->
+                    profile.placed.orEmpty().map {
+                        val thing = thing(it.type, it.concepts, it.belongs)
+                        Found(profile.id, it.since, thing, own.likeness(thing))
+                    }
+                }.filter { it.points > 0 }
+                .sortedBy { it.since }
+        val found = touched.filter { it.points >= LEAST }.take(MOST)
+        if (found.isEmpty()) return emptyList()
+        follow(found)
+        // Their last choice about anything with a word of this: when that went elsewhere, nothing is sure.
+        val run = found.takeWhile { it.id == found[0].id }.size
+        val isSure = touched[0].id == found[0].id
+        val scores = LinkedHashMap<String, Int>()
+        found.forEachIndexed { index, one ->
+            // What they did since with things like it counts for more.
+            val later = (0 until index).count { found[it].points * 3 >= one.points }
+            var weight = 1000 * one.points
+            repeat(minOf(later, 24)) { weight = weight * 70 / 100 }
+            if (index == 0) {
+                // Moving a thing to a list says more than putting it there; and one that goes where the two before it didn't may be
+                // an odd one.
+                if (one.id == corrected) {
+                    weight *= 3
+                } else if (run == 1 && found.size > 2 && found[1].id == found[2].id) {
+                    weight = weight * 80 / 100
+                }
+            }
+            scores[one.id] = (scores[one.id] ?: 0) + weight / 100
+        }
+        val byId = profiles.associateBy { it.id }
+        return scores
+            .map { (id, score) ->
+                val here = found.filter { it.id == id }
+                Vote(
+                    id,
+                    score,
+                    here.count { it.points >= ALIKE },
+                    here.size,
+                    shared(meaning, byId.getValue(id)),
+                    if (id == found[0].id && isSure) run else 0,
+                )
+            }.sortedWith(compareByDescending<Vote> { it.score }.thenBy(codePointOrder) { it.id })
+    }
+
+    /** They used to put other things too where things like the new one went, and now put two of them here: the new one follows. */
+    private fun follow(found: List<Found>) {
+        val best = found.groupBy { it.id }.mapValues { (_, all) -> all.maxOf { it.points } }
+        val gone = mutableMapOf<String, MutableList<Pair<Found, Int>>>()
+        found.forEachIndexed { index, one ->
+            val left = found.drop(index + 1).filter { it.id != one.id && one.thing.kind(it.thing) >= 4 }
+            left.maxOfOrNull { best.getValue(it.id) }?.let { gone.getOrPut(one.id) { mutableListOf() } += one to it }
+        }
+        for (moved in gone.values) if (moved.size >= 2) for ((one, points) in moved) one.points = maxOf(one.points, points)
+    }
+
+    private fun shared(
+        meaning: CaptureMeaning,
+        profile: ListProfile,
+    ): List<String> {
+        val all = profile.placed.orEmpty().flatMap { it.type + it.concepts.flatten() + it.belongs }.toSet()
+        val phrases = meaning.belongs.orEmpty().take(ListPurpose.MAX_BELONGS) + meaning.concepts + listOfNotNull(meaning.type)
+        return phrases.filter { phrase -> telling(phrase).any { it in all } }.distinctBy { ItemFacts.plain(it) }.take(3)
+    }
+
+    /**
+     * [ranked] with what the person did and what the reading chose taken in: their own choices count for most, then the reading's,
+     * then what the lists are called and hold besides. Empty when there is neither. [choice]: with only lists that may come first by it.
+     */
+    internal fun lead(
+        votes: List<Vote>,
+        ranked: List<ListPurpose.Match>,
+        meaning: CaptureMeaning,
+        profiles: List<ListProfile>,
+        choice: ReadingChoice? = null,
+    ): List<ListPurpose.Match> {
+        if (votes.isEmpty() && choice == null) return emptyList()
+        val given = ListPurpose.rank(meaning, profiles.map(::besides))
+        val top = maxOf(1, given.firstOrNull()?.score ?: 1)
+        val said = given.associate { it.id to it.score }
+        val did = votes.associate { it.id to it.score }
+        // Once they put a thing of this very kind somewhere, the reading only settles what is even.
+        val isShown = votes.any { it.alike > 0 }
+
+        fun chosen(id: String): Int =
+            when {
+                choice == null -> 0
+                choice.list == id -> if (choice.fit == "well" && !isShown) 300 else 60
+                id in choice.also -> 40
+                else -> 0
+            }
+        val brought =
+            ranked + given +
+                votes.filter { it.score >= 90 }.map { ListPurpose.Match(it.id, false, 0, "chosen", it.like, it.words) } +
+                (listOfNotNull(choice?.list) + choice?.also.orEmpty()).map { ListPurpose.Match(it, false, 0, FITS, 0, emptyList()) }
+        return brought
+            .distinctBy { it.id }
+            .map { it.copy(score = (said[it.id] ?: 0) * 80 / top + (did[it.id] ?: 0) + chosen(it.id)) }
+            .sortedWith(compareByDescending<ListPurpose.Match> { it.score }.thenBy(codePointOrder) { it.id })
+    }
+
+    internal const val FITS = "fits"
+
+    /** The list without what the person placed there themselves. */
+    private fun besides(profile: ListProfile): ListProfile =
+        profile.copy(terms = profile.terms.filter { it.items > it.chosen }.map { ListProfile.Term(it.word, it.items - it.chosen, 0) })
+}
+
 /** [DestinationLearningState] for one account. Another account's is never read. */
 public data class MeaningLearningState(
     val account: String,
@@ -806,52 +1069,20 @@ public object MeaningLearning {
             .filter { rule -> rule.by == "what" || found.count { it.choice == rule.choice } >= 2 }
     }
 
-    /**
-     * Where the person has put things like this lately, [DestinationLearning.THRESHOLD] days running and nowhere else since: what the
-     * lists are called and hold can't say that they changed their mind, or that this one kind of thing has a place of its own.
-     * [before]: where such things went before that.
-     */
-    internal data class Latest(
-        val id: String,
-        val before: Set<String>,
-    )
-
-    /**
-     * [alike]: things of the same type, or with the same concept; else those that share a word with it. Words people use of
-     * everything don't count.
-     */
-    internal fun latest(
+    /** Where the person's last choice about such a thing went, if it came after they took one back or moved it from elsewhere. */
+    internal fun corrected(
         state: MeaningLearningState?,
         account: String?,
         meaning: CaptureMeaning,
-        alike: Boolean,
         today: Int,
-    ): Latest? {
+    ): String? {
         if (account == null) return null
-
-        fun telling(key: String): Set<String> =
-            ListPurpose
-                .words(key.substringAfter(':'))
-                .filter { it !in ListPurpose.WIDE && it !in ListPurpose.VAGUE }
-                .map(ListPurpose::form)
-                .toSet()
-        val same = keys(meaning).toSet()
-        val words = same.flatMap(::telling).toSet()
-        val days = sortedMapOf<Int, MutableSet<Destination>>(reverseOrder())
-        for (entry in own(state, account).entries) {
-            val shares = telling(entry.key).any { it in words }
-            if (!shares || alike && entry.key !in same) continue
-            for (event in entry.events) {
-                val choice = event.choice ?: continue
-                if (event.day >= today - DestinationLearning.WINDOW_DAYS) days.getOrPut(event.day) { mutableSetOf() } += choice
-            }
+        val entries = own(state, account).entries.associateBy { it.key }
+        return keys(meaning).firstNotNullOfOrNull { key ->
+            val events = entries[key]?.events.orEmpty().takeLast(2)
+            val last = events.lastOrNull()?.takeIf { events.size == 2 && events[0].choice == null }
+            last?.takeIf { it.day >= today - DestinationLearning.WINDOW_DAYS }?.choice?.id
         }
-        val latest = days.values.toList()
-        val choice = latest.firstOrNull()?.first() ?: return null
-        val id = choice.id ?: return null
-        val run = latest.takeWhile { it == setOf(choice) }.size
-        if (run < DestinationLearning.THRESHOLD) return null
-        return Latest(id, latest.drop(run).flatMap { day -> day.mapNotNull { it.id } }.toSet() - id)
     }
 
     private fun own(

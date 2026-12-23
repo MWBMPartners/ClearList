@@ -120,7 +120,7 @@ nonisolated enum FilingLearningRunner {
                                      shared: $0.spec.shared, lastUsed: nil, lastDay: nil)
             }
             let ids = Set(DestinationSuggest.eligible(containers).filter { $0.kind != "group" }.map(\.id))
-            let since = Dictionary(memory.chosen.reversed().enumerated().map { ($1, $0) }, uniquingKeysWith: min)
+            let since = Habit.since(memory.chosen)
             let profiles = lists.filter { ids.contains($0.spec.id) }.map { list in
                 ListPurpose.profile(id: list.spec.id, name: list.spec.name, purpose: list.spec.purpose,
                                     kindWords: (ListType(rawValue: list.spec.type ?? "") ?? .general).everydayWords,

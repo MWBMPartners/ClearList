@@ -81,7 +81,7 @@ struct Filing {
                 DestinationContainer(id: l.key, name: l.name, kind: l.kind ?? "list", groupId: l.in.flatMap { groups.contains($0) ? $0 : nil }, editable: l.role != "viewer", archived: l.archived ?? false,
                                      shared: l.by != nil || !(l.shared ?? []).isEmpty, lastUsed: nil, lastDay: l.ends.map { String($0.prefix(10)) })
             }
-            let ids = Set(DestinationSuggest.eligible(containers).filter { $0.kind != "group" }.map(\.id)), since = Dictionary(memory.chosen.reversed().enumerated().map { ($1, $0) }, uniquingKeysWith: min)
+            let ids = Set(DestinationSuggest.eligible(containers).filter { $0.kind != "group" }.map(\.id)), since = Habit.since(memory.chosen)
             let profiles = lists.filter { ids.contains($0.key) }.map { l in
                 ListPurpose.profile(id: l.key, name: l.name, purpose: l.purpose, kindWords: (ListType(rawValue: l.type ?? "") ?? .general).everydayWords,
                                     items: items[l.key]!.prefix(ListPurpose.maxItems).map { item in
