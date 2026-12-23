@@ -199,7 +199,8 @@ function documentIn(text: string, lines: Lines, from: number, to: number): Ident
   const early = (d: Dated) => latest - d.year >= 14 && latest - d.year <= 125;
   const dateIn = (f: Field) => dates.find((d) => d.start >= f.start && d.start - f.start <= 14 && d.end <= f.end);
   const by = (mark: string) => fields.filter((f) => f.mark === mark);
-  const bornIn = (mark: string) => by(mark).some((f) => { const d = dateIn(f); return d !== undefined && early(d); });
+  // After a birth date stands nothing, or a place: never a sentence ("3. 04.07.1988 new cover").
+  const bornIn = (mark: string) => by(mark).some((f) => { const d = dateIn(f); return d !== undefined && early(d) && !/^[\s,;:–-]*\p{Ll}/u.test(text.slice(d.end, f.end)); });
 
   // ---- does the page show it is one?
   const title = rows.some((r) => r.title);
@@ -214,7 +215,7 @@ function documentIn(text: string, lines: Lines, from: number, to: number): Ident
   const old = dates.some(early);
   // With its name on the page three signs are enough; without it, only a layout nothing else has.
   const isOne = title
-    ? shown >= 3 || (labelled + shown >= 2 && old && (kinds.has("birth") || born)) || (labelled === 3 && kinds.has("birth"))
+    ? shown >= 3 || (labelled >= 2 && old && (kinds.has("birth") || born)) || (labelled === 3 && kinds.has("birth"))
     : (shown >= 5 && bornIn("3")) || (named && bornIn("4") && ["7", "9"].every((m) => by(m).some(dateIn))) ||
       (labelled === 3 && ["name", "birth", "expiry"].every((l) => kinds.has(l as Label)) && old);
   if (!isOne) return [];
@@ -353,6 +354,7 @@ function documentIn(text: string, lines: Lines, from: number, to: number): Ident
       if (dates.some((d) => d.start < end && d.end > start) || out.some((f) => f.start < end && f.end > start)) continue;
       // Words before the number are no part of it.
       const lead = /^(?:[A-Z]{2,}[ -](?=.*\d{4}))*/.exec(m[0])![0].length;
+      if (/^(?:[A-Z]{1,3}[ ])?\d{1,7}(?:[.,]\d{3})*[.,]\d{2}$/.test(m[0].slice(lead))) continue;
       add(numberLike(m[0].slice(lead), 7) ? start + lead : start, end, "id");
     }
   }

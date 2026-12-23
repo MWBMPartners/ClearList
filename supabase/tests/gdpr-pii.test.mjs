@@ -903,8 +903,13 @@ test("a numbered list is no identity document: recipes, agendas, receipts, what 
     "Your driving licence\nRenew it by 18.01.2027\n1. Take a photo\n2. Pay 14.00\n3. Post the old card",
     "RECEIPT\n1. Passport photos 9.99\n2. Laminating 2.50\n3. Envelope 0.85\nTotal 13.34\n12/12/2026 11:08",
     "Timeline\n1. 14.03.1921 First hall\n2. 02.06.1954 East wing\n4a. 05.05.2019 Shop\n4b. 01.02.2027 Garden\n5. Open daily",
+    "Passport\n1. First book 01.02.1915\n2. New format\n3. 04.07.1988 burgundy cover\n4. Blue cover 10.03.2020\n5. Exhibition 12.01.2027",
     "TEAM SHEET\n1. LANTERN\n2. KETTLE\n3. FINCH\n4. MARLOW\n5. TILE\nKick-off 15:00, 09.01.2027",
   ]) assert.deepEqual(detect(text), [], text);
+  // A flight with a passport's details in it: the person's are masked, the journey and its price stay.
+  const flight = "BOOKING CONFIRMED\nFlight MX4471 14 FEB 2027 07:45\nPassenger\nEDRIC HOLLOWAY\nPASSPORT\nNationality\nBRITISH\nDate of birth\n19 JUL 1983\nExpiry date\n01 MAY 2031\nSeat 14A\nTotal EUR 214.00";
+  hides(flight, "EDRIC HOLLOWAY", "19 JUL 1983");
+  keeps(flight, "MX4471 14 FEB 2027 07:45", "01 MAY 2031", "14A", "EUR 214.00");
 });
 
 test("a name ends at a full stop: a business before one is no person, and a person is still found", () => {
