@@ -25,9 +25,22 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
+import kotlin.math.sign
 
 /** What a list is for, what is remembered about where things go, and what never reminds or is offered twice. Made-up data. */
 class ListExtrasTest {
+    @Test
+    fun `purpose words are ordered by their UTF-8 bytes, unsigned`() {
+        // In order: a prefix sorts first; é (C3 A9) and the higher bytes sort after ASCII, though negative as signed bytes;
+        // U+FFFD (EF BF BD) sorts before 🍎 (F0 9F 8D 8E), though after it as UTF-16.
+        val ordered = listOf("", "Z", "a", "ab", "abc", "b", "z", "\u007F", "\u0080", "é", "éa", "ê", "\uFFFD", "🍎")
+        for ((i, a) in ordered.withIndex()) {
+            for ((j, b) in ordered.withIndex()) {
+                assertEquals(i.compareTo(j).sign, compareUtf8(a, b).sign, "$a against $b")
+            }
+        }
+    }
+
     @Test
     fun `the purpose suggestion cases shared with iPhone`() {
         val cases =

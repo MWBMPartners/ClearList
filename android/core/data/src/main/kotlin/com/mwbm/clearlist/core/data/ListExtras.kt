@@ -10,8 +10,8 @@ import com.mwbm.clearlist.core.featureslogic.CivilDate
 import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.featureslogic.DestinationInput
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
-import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.Habit
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.KeptItem
 import com.mwbm.clearlist.core.featureslogic.ListDetailChoice
@@ -57,8 +57,24 @@ internal fun purposeFrom(concepts: List<List<String>>): String? =
         .take(MAX_PURPOSE)
         .ifEmpty { null }
 
-private val byBytes =
-    Comparator<String> { a, b -> java.util.Arrays.compareUnsigned(a.toByteArray(), b.toByteArray()) }
+private val byBytes = Comparator<String> { a, b -> compareUtf8(a, b) }
+
+/**
+ * Unsigned lexicographic order of the two strings' UTF-8 bytes. Written out: `java.util.Arrays.compareUnsigned` needs
+ * API 33.
+ */
+internal fun compareUtf8(
+    a: String,
+    b: String,
+): Int {
+    val x = a.toByteArray()
+    val y = b.toByteArray()
+    for (i in 0 until minOf(x.size, y.size)) {
+        val by = (x[i].toInt() and 0xFF) - (y[i].toInt() and 0xFF)
+        if (by != 0) return by
+    }
+    return x.size - y.size
+}
 
 private const val MAX_PURPOSE = 280
 
