@@ -3789,6 +3789,7 @@ On each **import**:
 | `missing` | At most 6 short labels (40 characters) of details that are plainly not there. Labels only, for Add Detail to offer |
 | `contradictions` | At most 4 lines of 160 characters: where the content disagrees with itself |
 | `belongs` | Absent, or 1 to 6 short names (40 characters), the likeliest first, of what a person would keep this under: a kind of list, a hobby, an errand, a part of life. In the language of the person's phone (the capture's `locale`), whatever language the content is in. Only for choosing a list on the phone: it isn't a detail, is never in `facts`, and is never synced or sent anywhere. When the person chooses a list for the thing, the phone may keep these words on the device with that list's profile (`PurposeItem.belongs`), so a list with a name of its own is found the next time; they go when the item or the list goes. An app that doesn't know it ignores it |
+| `choice` | Absent, or which of the person's own lists it fits (§20.6) |
 | dates and prices | A date with `basis` `guessed` gets no reminder until the person has confirmed it. Nor does a date with `ask` `true`: show it as read, make no reminder for it by itself, and treat it like any other once the person has confirmed or changed it (drop `ask` then) or has turned reminders on for that item themselves. Offer reminders for an item only when the shared rule (`ItemDates.reminders`, with reminders on) gives any: it gives none by itself for an `expires` date with no day, or more than 366 days off, and the person can still ask for one |
 | `actions` | `remind` is there only when a date has a day. From `save`, `remind`, `calendar`, `to_do`, `new_list`, `ask`. Suggestions to show; ignore one you don't know. They do nothing by themselves |
 
@@ -3874,3 +3875,132 @@ The ingest envelope takes one more optional key, `origin`: `{"kind": "list"|"gro
 - A `queued` import whose `last_error` is `ai_paused` waits because reading is stopped for everyone (the breaker, the provider's account, the `ai` flag or a product-wide cap). It is kept and read when reading starts again; the person has nothing to do. Both phones show "Waiting: Reading Is Paused" for it (OWNER REVIEW) and "Queued" otherwise.
 - The code means nothing on any other status, and a client that doesn't know it shows "Queued" as before.
 - After the provider turned the account away, one capture every 20 minutes is let through as a probe; its answer starts reading again with no step by anyone (20270104100000). No client sees or sends anything for it.
+
+## 20. Lists the AI may see (V2, off)
+
+The design is `docs/clearlist-v2/AI_LISTS.md` (A13). Edge function `assistant`, migration `20270108100000_ai_lists`; NOT deployed, NOT applied. One switch and a lock on each list. It adds to §17.9 (the ops `lists_status`, `lists_consent`, `lists`) and to §19.4 (a subject's `choice`). Every answer has `v: 1`; every refusal is `{ error, code }` as in §17.6, and `error` is not for display. Unknown keys in a request are refused. Ids are UUIDs, answered in lower case.
+
+### 20.1 Ops
+
+| `op` | Other keys | Answer (200) |
+|---|---|---|
+| `lists_status` | none | `available`, `consent`, `consent_version`, and new: `agreed`, `menu`, `private` |
+| `lists_consent` | `version`: `2`, or `null` to withdraw | as `lists_status` |
+| `lists_private` | `set`: 0 to 200 of `{ id, state }`, each id once | `private`: the whole set after the change |
+| `lists_menu` | `lists`: 0 to 60 of `{ id, name, kind, words, shared }`, each id once | `kept`, `left_out` |
+| `lists` | as §17.9 | as §17.9, with one more `skipped`: `private` |
+
+### 20.2 `lists_status` and `lists_consent`
+
+```json
+{ "v": 1, "available": true, "consent": true, "consent_version": 2, "agreed": 2, "menu": true,
+  "private": [{ "id": "<uuid>", "state": "private" }, { "id": "<uuid>", "state": "open" }] }
+```
+
+| Key | Meaning |
+|---|---|
+| `available` | the server offers the switch. False, a 404, an error or no network: hide the switch and the locks |
+| `consent_version` | the version of the notice to show and to agree to. `2` is the one for this section. Anything else: hide the switch |
+| `consent` | an agreement is live, of any version that still counts |
+| `agreed` | the version of that agreement, or null. **The new switch is on only when `agreed` is 2 or more.** `1` is somebody who turned on the older setting: `lists` works for them as in §17.9, no menu is kept or sent, and the new switch shows as off until they turn it on and see the notice |
+| `menu` | the server reads captures with the menu for this person when they have agreed. False: don't call `lists_menu`; everything else here works |
+| `private` | every list whose lock the person has set, on any device, in no order. A list that isn't in it is `auto` (20.3) |
+
+An older server answers without `agreed`, `menu` and `private` and with `consent_version` 1: treat it as `available: false` for this section.
+
+- `lists_consent` with a version that isn't `consent_version` is `invalid_request`. With `available` false it is `ask_unavailable`. Withdrawing (`null`) always works.
+- **Withdrawing deletes the menu on the server at once and keeps the locks.** The next reading, one already waiting included, is made without it. Agreeing again starts with no menu: send it.
+
+### 20.3 `lists_private`
+
+```json
+{ "op": "lists_private", "set": [{ "id": "<uuid>", "state": "private" }, { "id": "<uuid>", "state": "auto" }] }
+```
+
+| `state` | Meaning |
+|---|---|
+| `private` | locked by the person: never in a menu, never read by `lists` |
+| `open` | unlocked by the person: may be used although it is shared or looks sensitive |
+| `auto` | the person has said nothing (forgets the state). Never in an answer. **Locked when the list is shared or looks sensitive, otherwise not**: the phone shows that, and the server applies it by itself |
+
+- **Works without an agreement, and while the feature is off**: a lock is never refused for either. Only the ids named change; `set: []` reads the set.
+- **Show a lock as on only once the server has answered.** The change and the removal of the list from the menu are one step.
+- `private` and `auto` take the list out of the kept menu. After `open` or `auto`, send `lists_menu` again.
+- An id need not be a list the server knows. It is kept for this account only. At most 2,000 are kept; over it, nothing is changed and the answer is `too_large`.
+- A list kept only on the phone has no lock to open: don't offer it, and never send it.
+
+### 20.4 `lists_menu`
+
+```json
+{ "op": "lists_menu", "lists": [{ "id": "<uuid>", "name": "Narrowboat", "kind": "general", "words": ["boat", "repairs"], "shared": false }] }
+```
+
+| Key | Rules |
+|---|---|
+| `id` | the list |
+| `name` | at most 120 UTF-16 units |
+| `kind` | `grocery`, `todo`, `packing`, `gift` or `general` |
+| `words` | 0 to 6, each 1 to 40 characters (code points). The general words for what the list is for: read, corrected or learned. Never an item's name |
+| `shared` | whether anybody else can reach the list |
+
+Send **the whole menu every time**, the list most likely to be wanted first; it replaces the one the server has. `lists: []` clears it. Leave out: private lists, lists kept only on the phone, "Kept for later", archived lists, templates, groups and a trip's stops. Send it after agreeing, after the lists, their names, words, sharing or locks change (wait a few seconds, so that several changes are one call), and once every 30 days: **a menu not sent for 90 days is deleted.** Two phones: the last one to send wins.
+
+```json
+{ "v": 1, "kept": 12, "left_out": [{ "id": "<uuid>", "why": "sensitive" }] }
+```
+
+| `why` | Meaning |
+|---|---|
+| `private` | locked by the person |
+| `shared` | others can reach it, by the phone's word or the server's own records, and the person hasn't opened it |
+| `sensitive` | its name or words are of a health, identity, bank or legal matter, and the person hasn't opened it |
+| `not_found` | the server has no such live list for this person: never backed up, not theirs, deleted or archived |
+| `empty` | the name says nothing |
+
+The first that applies, in that order after `not_found` and `empty`. The checks are made again at each reading: a list shared, deleted or locked since is left out then too. A list left out is no error; show its lock as locked for `shared` and `sensitive`.
+
+| Refusal | When |
+|---|---|
+| 403 `ask_unavailable` | `available` or `menu` is false |
+| 403 `consent_required`, with `consent_version` | no live agreement to version 2. Turn the switch off on this phone |
+| 422 `invalid_request` | a rule above is broken: nothing was changed |
+| 429 `rate_limited`, with `retryAfter` (seconds) | more than 60 in an hour. Send the latest one later |
+| 403 `account_unavailable` | the account is being deleted |
+
+`lists: []` is never refused for the first two or for being too many.
+
+### 20.5 `lists` (§17.9) from now on
+
+- A list with the state `private` is answered `{ id, "skipped": "private" }` and nothing of it is sent, whatever version was agreed to.
+- With `agreed` 2, so is a shared list that isn't `open`. With `agreed` 1, shared lists are read as in §17.9.
+- `sensitive` stays a refusal here even for an `open` list: this op also sends item names, and opening a list lets only its name and words go with a reading.
+- A new agreement is to version 2 only, so `lists` needs that from anybody who hasn't agreed before. `consent_required` as before.
+
+### 20.6 A reading's `choice`
+
+A subject of `understanding` (§19.4) may have `choice`, beside `belongs`:
+
+```json
+{ "title": "Diesel filter", "belongs": ["boat parts"], "choice": { "list": "<uuid>", "also": ["<uuid>"], "fit": "well" } }
+```
+
+| Key | Rules |
+|---|---|
+| `list` | the id of the list it fits best, or null |
+| `also` | 0 to 2 other ids that fit about as well: offer them beside `list` and choose none. Never `list` itself, none twice |
+| `fit` | `well`, `loosely` or `none`. `none` always has `list` null and `also` empty, and is a normal answer |
+
+- **Absent** when the reading was made without a menu (the switch or the flag is off, no menu, too long for the reading's budget, started from an item, read by plain rules) and on every reading made before this. Use the words as before.
+- Only ids from the menu the person's own phone sent are ever in it. Before using one, check on the phone that the list is still there, can be added to and isn't private, and that the switch is on. Otherwise drop that id; when `list` is dropped, ignore the choice.
+- **A suggestion, never a decision.** It comes after where the capture was started, a rule and a habit, and it never files anything. It isn't a detail: never in `facts`, never synced.
+
+### 20.7 What an older app sees
+
+- An app that doesn't know this section gets the three new keys of `lists_status` and a subject's `choice`, and ignores them. Its `lists_consent` with version 1 is `invalid_request` once the migration is applied; an agreement to version 1 made before that keeps working for `lists`. Its withdrawal (`null`) withdraws version 2 as well.
+- An older server refuses `lists_private` and `lists_menu` with `invalid_request`. Don't call either until `lists_status` has `menu` in its answer.
+
+### 20.8 Where it is kept
+
+- Server: the locks and the menu (id, name, kind, words, shared), readable by the server only. Both are in §12's export (`ai_list_locks`, `ai_list_menu`) and go with the account. The menu also goes when the agreement is withdrawn, after 90 days, and with "Delete Smart Inbox Data" (`inbox_delete_my_data`), which keeps the locks; send the menu again after it if the switch is still on.
+- To the AI provider, inside the one general reading: codes with each list's name, kind and words. Never an id. Say that they may be shared; never promise that names or details are removed first.
+- `lists_private` and `lists_menu` make no AI call and use none of the person's readings.
