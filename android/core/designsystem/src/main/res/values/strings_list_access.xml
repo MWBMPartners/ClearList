@@ -39,6 +39,18 @@
     <string name="list_private_you">You made this private.</string>
     <!-- ServicesListAbout.swift:736 -->
     <string name="list_open_plain">The AI can see this list\'s name and what it is for.</string>
+    <!-- ServicesListAbout.swift -->
+    <string name="list_private_renamed">Someone renamed this list, so it\'s private again.</string>
+    <!-- ServicesListAbout.swift -->
+    <string name="lists_review_heading">Choose What Stays Private</string>
+    <!-- ServicesListAbout.swift -->
+    <string name="lists_review_body">Lists marked Private are left out. The names of your other lists are shared when you tap Done.</string>
+    <!-- ServicesListAbout.swift -->
+    <string name="lists_review_done">Done</string>
+    <!-- ServicesListAbout.swift -->
+    <string name="lists_private_title">Private Lists</string>
+    <!-- ServicesListAbout.swift -->
+    <string name="lists_review_waiting">On. Nothing is shared until you tap Done.</string>
     <!-- ServicesListAbout.swift:737 -->
     <string name="list_open_allowed">You let the AI see this one.</string>
     <!-- ServicesListAbout.swift:713 -->

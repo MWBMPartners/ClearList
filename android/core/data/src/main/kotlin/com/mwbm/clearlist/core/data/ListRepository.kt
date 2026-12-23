@@ -70,6 +70,8 @@ public class ListRepository(
     private val purchased: suspend (ClearList, ListItem) -> Unit = { _, _ -> },
     /** Another row has taken over from a deleted item: what this phone keeps under its id goes with it. */
     private val handedOver: (old: UUID, new: UUID) -> Unit = { _, _ -> },
+    /** The person gave a list another name on this phone (A13: an unlock goes with the name it was given under). */
+    private val renamedHere: (ClearList, old: String) -> Unit = { _, _ -> },
 ) {
     /** Whether [list] is "Kept for later", which is private. */
     public fun isKept(list: ClearList): Boolean = isKeptPrivate(list, auth.accountScope)
@@ -429,8 +431,10 @@ public class ListRepository(
     ): ClearList? =
         engine.localEdit {
             if (!isMine(list)) return@localEdit null
+            var old: String? = null
             val written =
                 store.edit(list.key) { current ->
+                    old = current.name
                     if (editable && current.isSharedViewer) return@edit null
                     val changed = change(current) ?: return@edit null
                     // The copy stays the same copy; every save marks it updated (iOS `markAsUpdated`).
@@ -439,6 +443,7 @@ public class ListRepository(
                         .asStored()
                         .also { saveList(it) }
                 } ?: return@localEdit null
+            old?.takeIf { it != written.name }?.let { renamedHere(written, it) }
             engine.listEdited(written)
             written
         }

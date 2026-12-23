@@ -60,8 +60,6 @@
     <string name="lists_about_on">On. %1$s %2$s</string>
     <!-- ServicesListAbout.swift:763 -->
     <string name="lists_about_reading">Reading your lists…</string>
-    <!-- ServicesListAbout.swift:712 -->
-    <string name="lists_private_title">Private Lists</string>
     <!-- ServicesListAbout.swift:743 -->
     <string name="lists_about_own_words">Say It in Your Words</string>
     <!-- ViewsListAbout.swift:283 -->

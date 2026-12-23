@@ -237,10 +237,18 @@ public class InboxViewModel
                 }
 
                 override fun letTheAiSeeLists() {
-                    listAbout.launch {
-                        turnOn()
-                        run()
-                    }
+                    listAbout.launch { turnOn() }
+                }
+
+                override fun setListPrivate(
+                    list: String,
+                    locked: Boolean,
+                ) {
+                    listAbout.launch { setPrivate(list, locked) }
+                }
+
+                override fun finishListReview() {
+                    listAbout.launch { finishReview() }
                 }
 
                 override suspend fun choiceModel(action: InboxActionRow) = store.choiceModel(action)

@@ -4,7 +4,7 @@ package com.mwbm.clearlist.core.featureslogic
 // private and why, and what a list's entry in the menu says. Pure: no I/O, no clock.
 
 /** Why a list is private. */
-public enum class ListLockReason { PERSON, SHARED, SENSITIVE, ONLY_HERE }
+public enum class ListLockReason { PERSON, SHARED, SENSITIVE, ONLY_HERE, RENAMED }
 
 /** A list's lock, as the person sees it. */
 public data class ListLock(
@@ -25,13 +25,17 @@ public data class ListLock(
         public const val OPEN: String = "open"
         public const val AUTO: String = "auto"
 
-        /** [saved]: what the server has, "private" or "open"; null: automatic. [pending]: still to be saved, "auto" too. */
+        /**
+         * [saved]: what the server has, "private" or "open"; null: automatic. [pending]: still to be saved, "auto" too.
+         * [renamed]: a shared list no longer has the name it was unlocked under, so "open" doesn't count.
+         */
         public fun of(
             onlyHere: Boolean,
             shared: Boolean,
             sensitive: Boolean,
             saved: String?,
             pending: String?,
+            renamed: Boolean = false,
         ): ListLock {
             if (onlyHere) return ListLock(true, ListLockReason.ONLY_HERE)
             val automatic =
@@ -40,8 +44,14 @@ public data class ListLock(
                     sensitive -> ListLockReason.SENSITIVE
                     else -> null
                 }
-            val isOn = saved == PRIVATE || saved != OPEN && automatic != null
-            val reason = if (saved == PRIVATE) ListLockReason.PERSON else automatic
+            val isRenamed = renamed && shared
+            val isOn = saved == PRIVATE || (saved != OPEN || isRenamed) && automatic != null
+            val reason =
+                when {
+                    saved == PRIVATE -> ListLockReason.PERSON
+                    isRenamed -> ListLockReason.RENAMED
+                    else -> automatic
+                }
             return ListLock(isOn, reason, pending != null, isOn || pending == PRIVATE)
         }
 

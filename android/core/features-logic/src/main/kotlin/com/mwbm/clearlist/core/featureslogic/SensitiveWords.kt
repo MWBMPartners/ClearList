@@ -29,7 +29,7 @@ public object SensitiveWords {
             listOf(
                 """\b(?:bank statement|statement period|opening balance|closing balance)\b""" to 2,
                 """\b(?:iban|bic|swift)\s*:?\s*[a-z]{2}\d{2}[a-z0-9 ]{10,30}""" to 2,
-                """\bsort code\s*:?\s*\d{2}-\d{2}-\d{2}\b""" to 2,
+                """\bsort code\s*:?\s*\d{2}(?: ?- ?\d{2}){2}\b""" to 2,
                 """\b(?:account number|overdraft|direct debits?|standing orders?)\b""" to 1,
             ),
             listOf(
@@ -51,7 +51,7 @@ public object SensitiveWords {
     private val dashes = UnicodeRegex.compile("""[\u2010-\u2015\u2212]""")
 
     /** `norm` in `_shared/inbox/prompts.ts`: no accents or capitals, plain quotes and dashes, single spaces. */
-    private fun fold(text: String): String {
+    internal fun fold(text: String): String {
         val plain =
             Normalizer
                 .normalize(text, Normalizer.Form.NFKD)

@@ -192,12 +192,14 @@ internal class InboxSettingsViewModel
             }
         }
 
-        /** After the notice: the agreement is recorded, then the lists are read, however long this page stays open. */
+        /** After the notice: the agreement is recorded. No list is sent until [finishAboutReview]. */
         fun turnOnAbout() {
-            reader.launch {
-                turnOn()
-                run()
-            }
+            reader.launch { turnOn() }
+        }
+
+        /** Done on the step after agreeing: the menu goes and the lists are read, however long this page stays open. */
+        fun finishAboutReview() {
+            reader.launch { finishReview() }
         }
 
         fun turnOffAbout() {
@@ -317,10 +319,31 @@ internal fun rememberInboxSettingsSection(
             readAgain = viewModel::readAgain,
             openPrivate = { showPrivate = true },
         )
-    if (showPrivate && about.isOn) PrivateListsSheet(about.lists, viewModel::setPrivate) { showPrivate = false }
+    // The step after agreeing opens by itself, once each time Settings is shown, and stays as a row until Done.
+    var reviewShown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(about.isReviewDue) {
+        if (about.isReviewDue && !reviewShown) {
+            reviewShown = true
+            showPrivate = true
+        }
+    }
+    if (showPrivate && about.isOn) {
+        PrivateListsSheet(
+            about.lists,
+            viewModel::setPrivate,
+            onDismiss = { showPrivate = false },
+            review = about.isReviewDue,
+            onDone = {
+                showPrivate = false
+                if (about.isReviewDue) viewModel.finishAboutReview()
+            },
+        )
+    }
     if (askAbout) {
         ListAccessNotice({ askAbout = false }) {
             askAbout = false
+            // The Private Lists page follows, as soon as the switch is on.
+            reviewShown = false
             viewModel.turnOnAbout()
         }
     }

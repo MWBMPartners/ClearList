@@ -4,11 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -22,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,19 +29,17 @@ import com.mwbm.clearlist.core.data.inbox.ListsAbout
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
-import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
-import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
-import com.mwbm.clearlist.core.designsystem.component.ListLockRow
 import com.mwbm.clearlist.core.designsystem.component.PillChip
-import com.mwbm.clearlist.core.designsystem.component.SheetBar
-import com.mwbm.clearlist.core.designsystem.component.SheetButton
+import com.mwbm.clearlist.core.designsystem.component.PrivateListRow
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.designsystem.R as DesignR
+import com.mwbm.clearlist.core.designsystem.component.PrivateListsContent as DesignPrivateListsContent
+import com.mwbm.clearlist.core.designsystem.component.PrivateListsSheet as DesignPrivateListsSheet
 
 // Lists the AI may see (ClearList V2 A13; iOS ViewsListAbout.swift): the switch with its state in Settings ▸ Smart Inbox, the
 // Private Lists page, and what was learned in Learned Rules, each removable.
@@ -68,7 +62,8 @@ internal fun listAboutRows(
     val note = listAboutNote(state)
     val problem = state.problem?.let { stringResource(problemText(it)) }
     val againTitle = stringResource(R.string.lists_about_again)
-    val privateTitle = stringResource(R.string.lists_private_title)
+    val privateTitle = stringResource(DesignR.string.lists_private_title)
+    val reviewTitle = stringResource(DesignR.string.lists_review_heading)
     return buildList {
         add { position ->
             FormToggleRow(
@@ -89,6 +84,11 @@ internal fun listAboutRows(
                 }
             }
         }
+        if (state.isReviewDue) {
+            // In place of the other rows until Done.
+            add { position -> ActionRow(position, reviewTitle, openPrivate, Modifier.tagged("lists-review-row"), symbol = "lock") }
+            return@buildList
+        }
         if (state.isOn && (state.isUnsaved || state.stopped != null && state.waiting > 0)) {
             add { position ->
                 ActionRow(position, againTitle, again, Modifier.tagged("lists-about-again"), enabled = !state.isReading)
@@ -108,6 +108,7 @@ internal fun listAboutNote(state: ListAboutState): String {
     if (!state.isOn) {
         return stringResource(if (state.stopped == "offline") R.string.lists_about_unreachable else R.string.lists_about_off)
     }
+    if (state.isReviewDue) return stringResource(DesignR.string.lists_review_waiting)
     if (state.isUnsaved || state.stopped == "offline") return stringResource(R.string.lists_about_unsaved)
     val kept = state.privateIds.size
     val seen = state.lists.size - kept
@@ -147,16 +148,16 @@ private fun problemText(problem: Problem): Int =
         Problem.FAILED -> R.string.lists_about_not_on
     }
 
-/** Every list with its lock and why, over Settings. */
+/** Every list with its lock and why, over Settings; [review]: as the step after agreeing. */
 @Composable
 internal fun PrivateListsSheet(
     lists: List<AiList>,
     set: (String, Boolean) -> Unit,
     onDismiss: () -> Unit,
+    review: Boolean = false,
+    onDone: () -> Unit = onDismiss,
 ) {
-    ClearlistBottomSheet(onDismissRequest = onDismiss, containerColor = ClearlistTheme.colors.canvas) {
-        PrivateListsContent(lists, set, onDismiss)
-    }
+    DesignPrivateListsSheet(lists.map(::row), set, review, onDone, onDismiss)
 }
 
 @Composable
@@ -164,35 +165,12 @@ internal fun PrivateListsContent(
     lists: List<AiList>,
     set: (String, Boolean) -> Unit,
     onDone: () -> Unit,
+    review: Boolean = false,
 ) {
-    val title = stringResource(R.string.lists_private_title)
-    val rows: List<@Composable (RowPosition) -> Unit> =
-        lists.map { list ->
-            { position ->
-                ListLockRow(
-                    position,
-                    list.name,
-                    list.name,
-                    list.lock,
-                    list.automatic,
-                    { on -> set(list.id, on) },
-                    Modifier.testTag("lists-private-${list.id}"),
-                )
-            }
-        }
-    Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
-        SheetBar(title, BAR_HEIGHT, BAR_CENTRE, trailing = {
-            SheetButton(stringResource(R.string.settings_done), sheetButtonText(), onClick = onDone)
-        })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("lists-private-page")) {
-            FormSections(
-                listOf(
-                    FormSection(null, rows, footer = stringResource(DesignR.string.list_private_footer), rowKeys = lists.map { it.id }),
-                ),
-            )
-        }
-    }
+    DesignPrivateListsContent(lists.map(::row), set, review, onDone)
 }
+
+private fun row(list: AiList) = PrivateListRow(list.id, list.name, list.lock, list.automatic)
 
 /** The person's own words for what a list is for. */
 @Composable

@@ -155,6 +155,7 @@ val sensitiveVectors =
     rootProject.layout.projectDirectory.files(
         "../ios/ClearlistTests/SensitiveWordsVectors.json",
         "../ios/ClearlistTests/ListAccessVectors.json",
+        "../supabase/tests/list-matter-vectors.json",
     )
 tasks.withType<Test>().configureEach {
     inputs.files(sensitiveVectors).withPropertyName("listAccessVectors").withPathSensitivity(PathSensitivity.RELATIVE)
