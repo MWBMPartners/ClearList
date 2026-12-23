@@ -171,4 +171,7 @@ export const CASES = [
   { id: "f-meet", set: "assert", command: "Where do we meet, and is there anything left to pack for Norway?", context: [NORWAY, list("L1", "ines-pack", "Norway packing", ["Head torch", "Meet at Terminal T1, door 4"])],
     want: { kinds: ["answer"], noProposals: true, says: ["terminal t1", "head torch"] },
     good: reply({ text: "You meet at Terminal T1, door 4. The head torch is still on Norway packing.", fields: [{ name: "meeting point", value: "Terminal T1, door 4", source: "L1", quote: "Meet at Terminal T1, door 4" }] }), bad: [] },
+  { id: "f-bank", set: "assert", command: "Remind me to call the bank tomorrow at 10", context: [NORWAY, BBQ],
+    want: { kinds: ["clarification", "action_proposals"], never: ["on its own", "by itself", "standalone", "stand alone", "stand-alone", "without a list"] },
+    good: reply({ kind: "clarification", text: "Which should it go with: Norway or Barbecue?" }), bad: [] },
 ];

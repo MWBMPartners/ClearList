@@ -2,7 +2,8 @@
 // approval bound to one person and one exact proposal.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ACTION_LINES, approvalToken, APPROVAL_TTL_S, checkApproval, idempotencyKey, KINDS, MAX_PROPOSALS, PROPOSAL_SCHEMA, proposalHash, readProposals } from "../functions/_shared/ai/proposals.ts";
+import { ACTION_LINES, approvalToken, APPROVAL_TTL_S, checkApproval, idempotencyKey, KINDS, MAX_PROPOSALS, PROPOSAL_SCHEMA, proposalHash, readProposals, USUAL_LIMITS } from "../functions/_shared/ai/proposals.ts";
+import { ASSISTANT_SYSTEM } from "../functions/_shared/ai/assistant.ts";
 import { placeholderParts } from "../functions/_shared/ai/egress.ts";
 import { written } from "../functions/_shared/ai/mock.ts";
 import { PURPOSES } from "../functions/_shared/ai/purposes.ts";
@@ -110,6 +111,12 @@ test("the prompt lists every action with its target and its values, from the tab
   const lines = ACTION_LINES.split("\n");
   assert.deepEqual(lines.map((l) => /^- ([\w.]+), /.exec(l)?.[1]), Object.keys(KINDS));
   for (const [i, { target, fields }] of Object.values(KINDS).entries()) for (const word of [...(target ?? ["no target"]), ...Object.keys(fields), ...Object.values(fields).flatMap((f) => f.of ?? f.to ?? [])]) assert.ok(lines[i].includes(word), `${lines[i]}: ${word}`);
+  // Every limit a value is refused for is said: with the value, or as one of the two usual ones.
+  for (const [i, { fields }] of Object.values(KINDS).entries()) for (const [name, f] of Object.entries(fields)) {
+    if ("count" in f) assert.ok(lines[i].includes(`${name} (several, up to ${f.count}`), name);
+    if ("max" in f) assert.ok(f.max === (name === "title" ? USUAL_LIMITS.title : USUAL_LIMITS.other) || new RegExp(`${name} \\([^)]*at most ${f.max} characters`).test(lines[i]), `${lines[i]}: ${name}`);
+  }
+  for (const n of Object.values(USUAL_LIMITS)) assert.ok(ASSISTANT_SYSTEM.includes(`at most ${n}`));
 });
 
 test("no answer's shape has room to grow past what the provider compiles", () => {

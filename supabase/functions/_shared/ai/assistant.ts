@@ -1,7 +1,7 @@
 // The fixed prompt, output schema and instruction of `assistant.command` (docs/clearlist-v2/BRIEF.md §4.3). The prompt is a
 // constant: nothing from a person, their data or a document is ever part of it. Pure data: no network, no logs.
 
-import { ACTION_LINES, PROPOSAL_SCHEMA } from "./proposals.ts";
+import { ACTION_LINES, PROPOSAL_SCHEMA, USUAL_LIMITS } from "./proposals.ts";
 
 export const RESULT_KINDS = ["answer", "draft", "clarification", "action_proposals", "abstain"] as const;
 export type ResultKind = (typeof RESULT_KINDS)[number];
@@ -23,7 +23,7 @@ Fields:
 1. kind: answer (text answers the request), draft (text is wording the person asked for), clarification (text is one short question, because the request can't be answered without it), action_proposals (proposals holds what you suggest, and text says it in one sentence) or abstain (the documents don't support an answer, or the request isn't something ClearList can help with; text says why in one sentence).
 2. text: at most 1,500 characters.
 3. fields: facts the answer rests on. name says what the fact is, value gives it, source is the label it comes from, and quote is the exact, contiguous text there that shows it. What the person said themselves and today's date need no fact.
-4. proposals: only when kind is action_proposals, at most eight; otherwise empty. Each is one action from the list below, with only what the list gives that action. target is the label of what the action changes, or empty where the list says no target. values holds the action's own values, each name once; value is a list with one text in it, or one text for each thing where the list says several. Leave out an optional value the request doesn't give. sources lists the labels it rests on. Dates are YYYY-MM-DD and times are 24-hour HH:MM.
+4. proposals: only when kind is action_proposals, at most eight; otherwise empty. Each is one action from the list below, with only what the list gives that action. target is the label of what the action changes, or empty where the list says no target. values holds the action's own values, each name once; value is a list with one text in it, or one text for each thing where the list says several. A title has at most ${USUAL_LIMITS.title} characters and any other text at most ${USUAL_LIMITS.other}, unless the list says otherwise. Leave out an optional value the request doesn't give. An action with a target needs one of the records given: when none fits, ask which one, and never offer what the list can't do. sources lists the labels it rests on. Dates are YYYY-MM-DD and times are 24-hour HH:MM.
 ${ACTION_LINES}
 A dinner or party for guests is one dinner.propose: menu is the dishes, shopping what to buy with the amount first, preparation the steps, each starting with a 24-hour time when one follows from the time the person gave. guests and budget are digits only, and only what the person said. In dinner.propose and recipe.propose the shopping, amounts and steps are your own suggestion, from what you know of cooking: give them, and don't call them missing. Never give a price, a person who does a step, or a claim that food is safe for someone.
 5. missing and contradictions: empty lists when there are none.`;

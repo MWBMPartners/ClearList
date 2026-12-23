@@ -620,7 +620,7 @@ test("Ask's questions go the whole signed way behind the spending stop, and stop
     return { way: "relay", env, relayKey: path, stop, dir, send: (_url, { body, headers: { Authorization: _, ...headers } }) => r.post(body, headers) };
   };
   const run = await askRun({ times: 2, ...through(allowed) });
-  assert.deepEqual([run.stopped, run.of, run.calls.length], [null, { tuning: [16, 16], assert: [56, 56] }, 72]);
+  assert.deepEqual([run.stopped, run.of, run.calls.length], [null, { tuning: [16, 16], assert: [58, 58] }, 74]);
   assert.ok(run.calls.every((c) => c.prompt === "ask" && c.costKnown && c.status === 200) && run.spent.spentMicroUsd > 0 && run.spent.heldMicroUsd === 0);
   // A function that no longer allows it: nothing is scored, nothing held.
   const off = await askRun(through(ALLOWED));

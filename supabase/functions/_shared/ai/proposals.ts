@@ -56,7 +56,7 @@ export const KINDS = {
   "assignment.propose": { target: ["item"], fields: { assignee: { is: "ref", to: ["person"] } } },
   /** A dinner for guests, to fill in Review Project on the device. `budget` and `guests` are as the person said them. */
   "dinner.propose": { target: null, fields: { title: TITLE, day: { is: "day", optional: true }, time: { is: "time", optional: true }, guests: { is: "text", max: 10, optional: true },
-    budget: { is: "text", max: 20, optional: true }, menu: { is: "lines", count: 12, max: 120 }, shopping: { is: "lines", count: 50, max: LINE, optional: true },
+    budget: { is: "text", max: 20, optional: true }, menu: { is: "lines", count: 12, max: LINE }, shopping: { is: "lines", count: 50, max: LINE, optional: true },
     preparation: { is: "lines", count: 30, max: LINE, optional: true } } },
   "filing.propose": { target: ["capture"], fields: { destination: { is: "ref", to: ["list", "project", "trip"] } } },
 } as const satisfies Readonly<Record<string, Kind>>;
@@ -77,9 +77,12 @@ export const PROPOSAL_SCHEMA: Schema = shape({
 
 const anyOf = (words: readonly string[]) => words.length < 2 ? words.join() : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
 const about = (f: Field): string => [
-  f.is === "lines" ? "several" : f.is === "choice" ? anyOf(f.of) : f.is === "ref" ? `label of a ${anyOf(f.to)}` : f.is === "day" ? "a date" : f.is === "time" ? "a time" : "",
-  "optional" in f && f.optional ? "optional" : "",
+  f.is === "lines" ? `several, up to ${f.count}` : f.is === "choice" ? anyOf(f.of) : f.is === "ref" ? `label of a ${anyOf(f.to)}` : f.is === "day" ? "a date" : f.is === "time" ? "a time" : "",
+  "max" in f && f.max !== TITLE.max && f.max !== LINE ? `at most ${f.max} characters` : "", "optional" in f && f.optional ? "optional" : "",
 ].filter(Boolean).join(", ");
+/** The two limits most texts have: the prompt says them once, and any other with its value. A model that isn't told a limit has a
+ *  whole plan refused for one long line. */
+export const USUAL_LIMITS = { title: TITLE.max, other: LINE } as const;
 /** The table as the prompt says it, a line for each action. */
 export const ACTION_LINES = ALL_KINDS.map(([action, { target, fields }]) => {
   const names = Object.entries(fields).map(([name, f]) => about(f) ? `${name} (${about(f)})` : name);
