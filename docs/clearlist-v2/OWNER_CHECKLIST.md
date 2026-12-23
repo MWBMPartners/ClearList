@@ -22,6 +22,9 @@ If you don't answer one, the last column is what happens.
 | The same setting: may a renamed list be read again (at most 3 times)? May a list that looks sensitive, once you unlock it yourself, have its name and words go with a reading (its items are still never read)? | A renamed list is read again; an unlocked sensitive list's name and words go |
 | Should a receipt be offered a choice of list, like other captures? Today a receipt keeps its own place | No change |
 | Should Android carry a small on-device model (about 6 MB) so it can match a capture to a list by meaning, as the iPhone does with Apple's own? | No. Android matches by words only |
+| A notice that prints the reference of a booking you saved: when two different bookings share that reference, should the one already known be suggested? It is only ever a suggestion to review. On a deliberately hostile set it was suggested in 47% of such pairs | Yes, as a suggestion to review, never by itself |
+| Two fixes add one more Haiku reading in rare cases: a cancellation of something not yet known, and the roughly 1% of captures the rules send straight to a specialist reader (so they get a type and extra details). Each is about 0.08p and counts towards the same limits | Both stay |
+| Should the town after a home address be hidden from the AI too? Today the street, number and postcode are hidden and the town and country stay, because bookings need them | No change: town and country stay |
 | Set the monthly and daily limits for Ask | They are 0, so Ask can't run |
 | Also remove card numbers, phones and emails written in rarer ways before V1's inbox sends text? (B14) | V1 stays as it is |
 

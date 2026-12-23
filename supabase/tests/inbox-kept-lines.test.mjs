@@ -209,7 +209,9 @@ test("the general reading: a capture started from an item offers its details, ne
   assert.deepEqual(acts.map((a) => [a.kind, a.payload.target.item]), [["item.set_details", "aaaaaaaa-0000-4000-8000-0000000000aa"]]);
 }));
 
-test("the general reading: a reader the rules chose is still one call, and its line is the same after a rerun", async () => {
+// Two calls since 23 December 2026: the reader's own, and the general reading beside it, which says what sort of thing it is
+// (router.ts `alsoDescribed`). Never more, and a rerun pays for neither again.
+test("the general reading: a reader the rules chose is its call and the reading's, and a rerun pays for neither again with the same line", async () => {
   const w = await workerFixture({ simulator: (body) => cannedMessage(body, { ...emptyReply(body.output_config.format.schema), ...(body.output_config.format.schema === SCHEMAS.receipt ? total : {}) }) });
   try {
     await w.enable("destinations"); await w.enable("universal");
@@ -217,13 +219,14 @@ test("the general reading: a reader the rules chose is still one call, and its l
     const real = w.store.complete.bind(w.store);
     w.store.complete = async () => { throw new Error("crash"); };
     await w.run();
-    const before = await w.actions(e.import_id);
+    const before = await w.actions(e.import_id), paid = w.model.sends.length;
+    assert.equal(paid, 2);
     w.store.complete = real;
     await w.ready(e.import_id);
     await w.run();
     const after = await w.actions(e.import_id);
     assert.deepEqual(after.map((a) => [a.kind, a.payload.items]), [["list.add_items", [{ name: "Receipt, £23.40" }]]]);
     assert.deepEqual(after.map((a) => [a.id, a.payload]), before.map((a) => [a.id, a.payload]));
-    assert.equal(w.model.sends.length, 1);
+    assert.equal(w.model.sends.length, paid, "the rerun made no call");
   } finally { await w.db.close(); }
 });

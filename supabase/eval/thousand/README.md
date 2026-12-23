@@ -15,6 +15,7 @@ One scenario is one made-up person, what they have filed so far, one picture the
 | `curve.mjs`, `Curve.swift` | The learning curve: the right list first after 0, 1, 2, 3 and 5 filings, from readings already paid for |
 | `combined.mjs` | The reading's own choice of a list put through the phone's rules with what the person taught it (MENU.md) |
 | `topics2.mjs`, `second.mjs`, `../images/pages.mjs` | The second set: its own topics, people, wording and page layouts |
+| `topics3.mjs`, `third.mjs`, `../images/pages3.mjs` | The third set, for the final proof: the same again, new against both |
 
 The right answer is decided where the scene is composed, never from what the app or an AI said. The seed (`thousand-1`) and the answers were frozen before any of them was run; two other seeds were used to get the generator right. `scenarios.jsonl` has the SHA-256 `c8ba76605c77f27791087f451f33b7509fd5f795930e90228e51cc013bcbcceb`.
 
@@ -54,6 +55,33 @@ node supabase/eval/thousand/score.mjs --from $N/leaning --runs $N/real-new --aga
 ```
 
 A fix is proved by reading the same pictures with the code before it and the code after it.
+
+Its pictures were read twice: `new-in` has the text the app's reader gave before unknown currency signs were checked, `new-in-reader2` the text of the reader after it (commit `91a1be649`). Everything else in the two folders is the same, but for the stand-in's own answers to four of them.
+
+```sh
+node supabase/eval/images/reader/read.mjs $N/sets/new --text read2.jsonl
+node supabase/eval/thousand/build.mjs --from $N --as new --only-cases --reading $N/sets/new/read2.jsonl --into new-in-reader2
+```
+
+## The third set, for the final proof
+
+Once the second set's mistakes had been looked at it was used up, so the last proof is on 300 more, from the seed `thousand-3`. Topics, people, places, brands, titles and page layouts are in neither earlier set; what is shared is how dates and weights are printed, one type ("place to visit") and the filler items on the many small lists some people have. It was written from the general causes below, never from a scenario that failed. Nothing may be tuned on it.
+
+- **`p0001` to `p0150`, the fair half**: the thousand's own mix, so its figures can be compared with the headline.
+- **`p0151` to `p0300`, the leaning half**: 35 bookings moved or cancelled in everyday words, 20 prices with the currency as a word, an abbreviation or a sign from abroad, 15 titles that are or aren't on the page, 13 dates broken over two lines, 13 habits that changed, 12 references with slashes or away from their label, 12 long pages with many things, 10 identity documents with numbered fields, 10 pairs of near-identical lists, and 10 lists whose name doesn't say what they are for. Each scenario's `aim` says which.
+
+`scenarios.jsonl` has the SHA-256 `480577fce6cd47c113fedb1fed40257016876e41b681b43a4dfcfe0717a01245`.
+
+```sh
+P=$T/third
+node supabase/eval/thousand/third.mjs --to $P
+node supabase/eval/thousand/build.mjs --from $P --as third --look pages3
+node supabase/eval/live/run.mjs --images $P/third-in --out $P/mock-third                  # free
+node supabase/eval/live/run.mjs --images $P/third-in --out $P/real-third --way relay --only "$(cat $P/fair/ids)"      # real Haiku: costs money
+node supabase/eval/live/run.mjs --images $P/third-in --out $P/real-third --way relay --only "$(cat $P/leaning/ids)"
+node supabase/eval/thousand/score.mjs --from $P/fair --runs $P/real-third --against $P/mock-third
+node supabase/eval/thousand/score.mjs --from $P/leaning --runs $P/real-third --against $P/mock-third
+```
 
 Making the pictures needs macOS, Chrome and Python with Pillow and NumPy, as the picture bank does. Allow half an hour for all of them.
 

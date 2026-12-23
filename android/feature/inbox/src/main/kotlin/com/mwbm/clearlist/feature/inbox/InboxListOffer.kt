@@ -23,6 +23,7 @@ import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.ListAccessNotice
 import com.mwbm.clearlist.core.designsystem.component.PillChip
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 
 /**
  * The one suggestion to let the AI see the lists (A13; iOS `ListAccessOfferSection`, ViewsListAbout.swift), marked as a
@@ -68,5 +69,25 @@ internal fun InboxListOffer(
             asks = false
             accept()
         }
+    }
+}
+
+/** Agreed here and not yet Done: the way back to the Private Lists page (iOS `ListReviewRow`). */
+@Composable
+internal fun InboxListReview(open: () -> Unit) {
+    val title = stringResource(DesignR.string.lists_review_heading)
+    Column {
+        FormSections(
+            listOf(
+                FormSection(
+                    null,
+                    listOf { position ->
+                        FormRow(position, vertical = 12.dp) {
+                            PillChip(title, open, Modifier.heightIn(min = MinTouch).testTag("lists-review-row"))
+                        }
+                    },
+                ),
+            ),
+        )
     }
 }

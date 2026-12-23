@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.data.InMemoryStore
 import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.featureslogic.DestinationContainer
 import com.mwbm.clearlist.core.featureslogic.DestinationLearningState
+import com.mwbm.clearlist.core.featureslogic.ListLockReason
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
@@ -170,9 +171,10 @@ class ListAboutReaderTest {
             name: String = list.name,
         ) = about?.words(list.id.toString(), name)
 
+        /** Agrees, and taps Done on the step that follows. */
         suspend fun on() {
             reader.turnOn()
-            reader.run()
+            reader.finishReview()
         }
     }
 
@@ -358,6 +360,79 @@ class ListAboutReaderTest {
         }
 
     @Test
+    fun `no list is sent between Continue and Done`() =
+        runTest {
+            val rig = Rig()
+            rig.list("Hide notes")
+            val second = rig.list("Second")
+            rig.reader.turnOn()
+            // Left there: the app coming forward, a change to the lists, Settings again.
+            rig.reader.run()
+            rig.reader.run(byHand = true)
+            rig.reader.comeForward()
+            assertTrue(rig.state.isOn && rig.state.isReviewDue)
+            assertEquals(setOf("lists_consent", "lists_status"), rig.server.ops.toSet())
+            // A lock set on the page reaches the server before the menu.
+            rig.reader.setPrivate(second.id.toString(), true)
+            assertEquals("lists_private", rig.server.ops.last())
+            rig.reader.finishReview()
+            assertFalse(rig.state.isReviewDue)
+            val ops = rig.server.ops
+            assertTrue(ops.indexOf("lists_private") < ops.indexOf("lists_menu"))
+            assertEquals(
+                1,
+                rig.server.menus
+                    .single()
+                    .size,
+            )
+            assertEquals(
+                1,
+                rig.server.asked
+                    .single()
+                    .size,
+            )
+        }
+
+    @Test
+    fun `a shared list renamed by somebody else is private again before the new name goes`() =
+        runTest {
+            val rig = Rig()
+            val theirs = rig.list("Shared", change = shared(ShareRole.EDITOR))
+            val id = theirs.id.toString()
+            rig.on()
+            rig.reader.setPrivate(id, false)
+            assertEquals(setOf(id), menuIds(rig.server))
+            // Renamed here by the person: it stays unlocked.
+            rig.memory.renamedHere(id, "Shared", "Ours")
+            rig.rename(theirs, "Ours")
+            rig.reader.run()
+            assertEquals(setOf(id), menuIds(rig.server))
+            val sent = rig.server.bodies.size
+            rig.rename(theirs, "Theirs now")
+            rig.reader.run()
+            val lock =
+                rig.state.lists
+                    .single()
+                    .lock
+            assertTrue(lock.isOn && lock.reason == ListLockReason.RENAMED)
+            assertFalse(id in rig.server.locks)
+            assertTrue(
+                rig.server.bodies
+                    .drop(sent)
+                    .none { "Theirs now" in it.toString() },
+            )
+            assertEquals(
+                "lists_private",
+                rig.server.bodies[sent]
+                    .getValue("op")
+                    .jsonPrimitive.content,
+            )
+            // Unlocked again, under the name it has now.
+            rig.reader.setPrivate(id, false)
+            assertEquals(setOf(id), menuIds(rig.server))
+        }
+
+    @Test
     fun `the earlier setting is dropped, and the switch starts off`() =
         runTest {
             val rig = Rig()
@@ -463,7 +538,7 @@ class ListAboutReaderTest {
             rig.list("Hide notes")
             rig.reader.turnOn()
             rig.server.offline = true
-            rig.reader.run()
+            rig.reader.finishReview()
             assertTrue(rig.state.stopped == "offline" && rig.about!!.lists.isEmpty())
             rig.server.offline = false
             rig.reader.run()
@@ -572,7 +647,7 @@ class ListAboutReaderTest {
 
             rig.reader.turnOn()
             rig.server.refusals += 403 to "consent_required"
-            rig.reader.run()
+            rig.reader.finishReview()
             assertTrue(!rig.state.isOn && rig.about == null)
         }
 

@@ -49,9 +49,20 @@ public data class AiListState(
     val hasMenu: Boolean? = null,
     /** Lists the server left out of the menu as shared or sensitive: they read as private here too. */
     val heldBack: Map<String, String> = emptyMap(),
+    /** By list id: the name each unlocked list was unlocked under. */
+    val openedAs: Map<String, String> = emptyMap(),
+    /** Shared lists whose name changed under an unlock: private until the person unlocks them again. */
+    val renamed: Set<String> = emptySet(),
+    /** The step after agreeing isn't finished: no list is sent until Done. */
+    val isReviewDue: Boolean = false,
     /** The one suggestion to turn it on: "due" to be shown, "done" never again. Null: nothing has called for it. */
     val offer: String? = null,
-)
+) {
+    public fun isRenamed(
+        id: String,
+        name: String,
+    ): Boolean = id in renamed || openedAs[id]?.let { it != name } == true
+}
 
 /**
  * What this phone remembers about where a person puts things of any kind (ARCHITECTURE A12, UNI-03; iOS `FilingMemory`,
@@ -109,6 +120,15 @@ public class FilingMemory(
     public val ai: AiListState? get() = load().ai
 
     public fun changeAi(body: (AiListState) -> AiListState): Unit = change { it.copy(ai = body(it.ai ?: AiListState())) }
+
+    /** The person renamed a list on this phone: it stays unlocked under its new name. */
+    public fun renamedHere(
+        list: String,
+        old: String,
+        name: String,
+    ) {
+        if (ai?.openedAs?.get(list) == old) changeAi { it.copy(openedAs = it.openedAs + (list to name)) }
+    }
 
     public fun removeAi(): Unit = change { it.copy(ai = null) }
 

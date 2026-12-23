@@ -29,6 +29,7 @@ import com.mwbm.clearlist.core.data.TripHubRepository
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.data.V2Switch
+import com.mwbm.clearlist.core.data.inbox.FilingMemory
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.data.isLinked
 import com.mwbm.clearlist.core.database.ClearlistDatabase
@@ -69,7 +70,10 @@ object ListsModule {
         adoption: RecipeAdoption,
         recorder: PurchaseHistoryRecorder,
         prefs: PreferenceStore,
-    ): ListRepository = ListRepository(store, engine, auth, clock::instant, adoption::run, recorder::record, DateReminderStore(prefs)::move)
+    ): ListRepository =
+        ListRepository(store, engine, auth, clock::instant, adoption::run, recorder::record, DateReminderStore(prefs)::move) { list, old ->
+            FilingMemory(prefs, auth.accountScope).renamedHere(list.id.toString(), old, list.name)
+        }
 
     /** V2's recipes stay off lists. */
     @Provides

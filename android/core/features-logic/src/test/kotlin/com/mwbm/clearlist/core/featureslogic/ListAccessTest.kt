@@ -39,7 +39,7 @@ class ListAccessTest {
 
     @Test
     fun `the iPhone's locks`() {
-        val reasons = mapOf("person" to ListLockReason.PERSON, "shared" to ListLockReason.SHARED, "sensitive" to ListLockReason.SENSITIVE)
+        val reasons = ListLockReason.entries.associateBy { it.name.lowercase().replace("_h", "H") }
         for (case in vectors.getValue("locks").jsonArray.map { it.jsonObject }) {
             val lock =
                 ListLock.of(
@@ -48,8 +48,9 @@ class ListAccessTest {
                     case.flag("sensitive"),
                     case["saved"].string(),
                     case["pending"].string(),
+                    case["renamed"]?.jsonPrimitive?.boolean == true,
                 )
-            val reason = case["reason"].string()?.let { reasons[it] ?: ListLockReason.ONLY_HERE }
+            val reason = case["reason"].string()?.let { reasons.getValue(it) }
             val name = case["name"].string()
             assertEquals(case.flag("isOn"), lock.isOn, name)
             assertEquals(reason, lock.reason, name)
@@ -63,6 +64,28 @@ class ListAccessTest {
             val words = ListMenu.words("", case["purpose"].string(), case["about"].strings() + case["learned"].strings(), emptyList(), "en")
             assertEquals(case["words"].strings(), words, case["name"].string())
         }
+    }
+
+    @Test
+    fun `a name starts locked by the server's rule`() {
+        val cases =
+            Json
+                .parseToJsonElement(IosSources.read("../supabase/tests/list-matter-vectors.json"))
+                .jsonObject
+                .getValue("cases")
+                .jsonArray
+                .map { it.jsonObject }
+        val differ =
+            cases.filter { case ->
+                val parts =
+                    case
+                        .getValue("text")
+                        .jsonPrimitive.content
+                        .split("\n")
+                ListMatter.isHeld(parts.first(), parts.drop(1)) != case.getValue("held").jsonPrimitive.boolean
+            }
+        println("list-matter: ${cases.size} cases, agreement ${"%.1f".format(100.0 * (cases.size - differ.size) / cases.size)}%")
+        assertEquals(emptyList<String>(), differ.map { it.getValue("text").jsonPrimitive.content })
     }
 
     @Test

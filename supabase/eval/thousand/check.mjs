@@ -8,8 +8,9 @@ import { sha256 } from "../lib/util.mjs";
 import { guardedFiles, ROOT, words } from "../open/guard.mjs";
 import { TOPICS as FIRST } from "./topics.mjs";
 import { TOPICS as SECOND } from "./topics2.mjs";
+import { TOPICS as THIRD } from "./topics3.mjs";
 
-const TOPICS = [...FIRST, ...SECOND];
+const TOPICS = [...FIRST, ...SECOND, ...THIRD];
 
 /** What gives each away. */
 const STEMS = {
@@ -18,6 +19,7 @@ const STEMS = {
   solar: "\\binverter|solar panel", quilts: "quilt|patchwork", rockets: "model rocket|rocketry", litter: "litter ?pick", clocks: "horolog|clock repair|mainspring", aquarium: "aquarium|fish tank|\\btetras?\\b", archery: "archery|recurve", signing: "sign language|fingerspell", baskets: "basket weav|basketry|osier", hives: "beekeep|\\bhives?\\b|apiary",
   pottery: "pottery|ceramics class|throwing wheel", choir: "\\bchoir|choral", railway: "model railway|model train", darkroom: "darkroom|photographic paper|film photography", foraging: "forag", fencing: "fencing club|fencing lesson|\\bsabre\\b", typewriters: "typewriter(?!\")", turning: "woodturn|\\blathe", chickens: "chicken coop|\\bhens\\b|poultry", glass: "stained glass|leaded window",
   falconry: "falconr|birds of prey", rollers: "roller ?skat|roller derby", curling: "\\bcurling\\b(?! tongs)", puppets: "puppet|marionette",
+  mosaic: "\\bmosaics?\\b|tesserae", lace: "bobbin lace|lacemak", detecting: "metal detect", geocache: "geocach", calligraphy: "calligraph|copperplate", soap: "soap ?mak|homemade soap", juggling: "juggl|unicycl|circus skill", cacti: "\\bcactus\\b|\\bcacti\\b|succulent", gliding: "gliding|\\bglider\\b", croquet: "croquet",
 };
 const SKIP = /\/(node_modules|holdout|content|thousand|accounts|out)(\/|$)|truth\.jsonl|read\.jsonl|manifest\.json|reading\.json|photos\.json/;
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => { const p = join(dir, e.name); return SKIP.test(p) ? [] : e.isDirectory() ? walk(p) : /\.(mjs|json|jsonl|txt|ts)$/.test(p) ? [p] : []; });

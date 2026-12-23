@@ -52,6 +52,18 @@ class PrivateListsStylesScreenshotTest(
         compose.captureRoot("src/test/screenshots/private-lists/${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
+    @Test
+    fun review() {
+        compose.setContentForCapture {
+            ClearlistTheme(style = style, darkMode = dark) {
+                Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) {
+                    PrivateListsContent(lists, { _, _ -> }, {}, review = true)
+                }
+            }
+        }
+        compose.captureRoot("src/test/screenshots/private-lists-review/${style.raw}-${if (dark) "dark" else "light"}.png")
+    }
+
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-{1}")

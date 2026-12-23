@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data.inbox
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.ListLock
 import com.mwbm.clearlist.core.featureslogic.ListLockReason
+import com.mwbm.clearlist.core.featureslogic.ListMatter
 import com.mwbm.clearlist.core.featureslogic.ListMenu
 import com.mwbm.clearlist.core.featureslogic.PurposeItem
 import com.mwbm.clearlist.core.featureslogic.ReadingChoice
@@ -69,6 +70,8 @@ public data class ListAboutState(
     val isUnsaved: Boolean = false,
     /** The one suggestion to turn it on is waiting to be shown. */
     val isOfferDue: Boolean = false,
+    /** Agreed, and the step that chooses what stays private isn't done: no list has been sent. */
+    val isReviewDue: Boolean = false,
 ) {
     /** The lists shown as private; none while the switch is off. */
     public val privateIds: Set<String> get() = lists.filter { it.lock.isOn }.mapTo(HashSet()) { it.id }
@@ -201,7 +204,14 @@ public class ListAboutReader(
                     if (scope() != account) return@quietly
                     val memory = memory(account)
                     memory.changeAi {
-                        it.copy(isOn = true, sent = null, offer = DONE, hasMenu = status.menu, saved = status.locks ?: it.saved)
+                        it.copy(
+                            isOn = true,
+                            sent = null,
+                            offer = DONE,
+                            isReviewDue = true,
+                            hasMenu = status.menu,
+                            saved = status.locks ?: it.saved,
+                        )
                     }
                     memory.setAbout(on = true)
                 } catch (failure: AskFailure) {
@@ -219,6 +229,15 @@ public class ListAboutReader(
             doneChanging()
         }
         refresh()
+    }
+
+    /** Done on the step after agreeing: the menu goes, and the lists are read. */
+    public suspend fun finishReview() {
+        val memory = memory(scope())
+        if (memory.ai?.isOn != true) return
+        memory.changeAi { it.copy(isReviewDue = false) }
+        refresh()
+        run()
     }
 
     /** Every word goes at once; then the server hears that the agreement is withdrawn, now or when it can be reached. */
@@ -247,11 +266,12 @@ public class ListAboutReader(
     /** The lists nothing of which goes by itself (Ask ClearList). None while the switch is off. */
     public suspend fun leftOutIds(): Set<String> {
         val account = scope()
-        val access = memory(account).ai?.takeIf { it.isOn } ?: return emptySet()
+        val known = Known(memory(account))
+        if (!known.access.isOn) return emptySet()
         val places = places(account)
         val items = items(account)
         return places.lists
-            .filter { lockOf(it, places, items, access).isLeftOut }
+            .filter { lockOf(it, places, items, known).isLeftOut }
             .mapTo(HashSet()) { it.id.toString() }
     }
 
@@ -266,9 +286,15 @@ public class ListAboutReader(
         val places = places(account)
         val list = readable(places).firstOrNull { it.first == id }?.second ?: return
         if (!list.isSharedRemotely && !list.isEligibleForBackup(places.scope)) return
-        val why = automatic(list, items(account), access)
+        val why = automatic(list, items(account), Known(memory))
         val change = ListLock.state(locked, why == ListLockReason.SHARED, why == ListLockReason.SENSITIVE)
-        memory.changeAi { it.copy(pending = it.pending + (id to change)) }
+        memory.changeAi {
+            it.copy(
+                pending = it.pending + (id to change),
+                renamed = it.renamed - id,
+                openedAs = if (change == ListLock.OPEN) it.openedAs + (id to list.name) else it.openedAs - id,
+            )
+        }
         refresh()
         sync()
     }
@@ -290,9 +316,30 @@ public class ListAboutReader(
         refresh()
     }
 
+    /**
+     * An unlocked shared list whose name is no longer the one it was unlocked under goes back to automatic, and the server
+     * is told as of any other change. One unlocked on another device is taken under the name it has when first seen here.
+     */
+    private suspend fun checkNames(account: String) {
+        val memory = memory(account)
+        val access = memory.ai?.takeIf { it.isOn && account != ClearList.GUEST_SCOPE } ?: return
+        val lists = readable(places(account)).filter { (id, _) -> (access.pending[id] ?: access.saved[id]) == ListLock.OPEN }
+        for ((id, list) in lists) {
+            memory.changeAi {
+                when {
+                    list.isSharedRemotely && it.isRenamed(id, list.name) ->
+                        it.copy(renamed = it.renamed + id, openedAs = it.openedAs - id, pending = it.pending + (id to ListLock.AUTO))
+                    id !in it.openedAs && id !in it.renamed -> it.copy(openedAs = it.openedAs + (id to list.name))
+                    else -> it
+                }
+            }
+        }
+    }
+
     /** False: nothing more is to be tried now. */
     private suspend fun syncOnce(): Boolean {
         val account = scope()
+        checkNames(account)
         val memory = memory(account)
         val access = memory.ai?.takeIf { it.isOn } ?: return false
         if (account == ClearList.GUEST_SCOPE || !isAllowed()) return false
@@ -310,6 +357,12 @@ public class ListAboutReader(
                     memory.changeAi {
                         it.copy(saved = locks, pending = it.pending.filterNot { (id, state) -> access.pending[id] == state })
                     }
+                }
+                // Until Done, only the locks: nothing of any list.
+                if (memory.ai?.isReviewDue == true) {
+                    mutable.update { it.copy(isUnsaved = false) }
+                    saved = true
+                    return@quietly
                 }
                 val menu = menu(places(account), items(account), memory)
                 // Which lists and what of them, whatever their order: using a list isn't a reason to send it again.
@@ -403,12 +456,12 @@ public class ListAboutReader(
         byHand: Boolean,
     ) {
         val memory = memory(account)
-        if (reading.get() || memory.ai?.isOn != true) return
+        if (reading.get() || memory.ai?.isOn != true || memory.ai?.isReviewDue == true) return
         val about = memory.about ?: return
         val day = today()
         if (!isAllowed() || !byHand && about.stopped?.day == day) return
         val client = client() ?: return
-        val pending = toRead(places(account), items(account), about, memory.ai ?: return, if (byHand) ANY_DAY else day)
+        val pending = toRead(places(account), items(account), Known(memory), if (byHand) ANY_DAY else day)
         if (pending.isEmpty()) {
             if (about.stopped != null) memory.changeAbout { it.copy(stopped = null) }
             return refresh()
@@ -495,6 +548,7 @@ public class ListAboutReader(
     /** What is on this phone, as it is now. Nothing is sent. */
     public suspend fun refresh() {
         val account = scope()
+        checkNames(account)
         val memory = memory(account)
         val about = memory.about
         val access = memory.ai?.takeIf { it.isOn && account != ClearList.GUEST_SCOPE }
@@ -509,23 +563,26 @@ public class ListAboutReader(
                     lists = emptyList(),
                     isUnsaved = false,
                     isOfferDue = isOfferDue,
+                    isReviewDue = false,
                 )
             }
         }
         val places = places(account)
         val items = items(account)
-        val waiting = about?.let { toRead(places, items, it, access, ANY_DAY).size } ?: 0
+        val known = Known(memory)
+        // Nothing is waiting to be read while the person is still choosing.
+        val waiting = if (access.isReviewDue) 0 else toRead(places, items, known, ANY_DAY).size
         mutable.update { current ->
             val lists =
                 readable(places)
                     .map { (id, list) ->
-                        val lock = lockOf(list, places, items, access)
+                        val lock = lockOf(list, places, items, known)
                         // Not while it is on its way: only once it didn't get there.
                         AiList(
                             id,
                             list.name,
                             lock.copy(isUnsaved = lock.isUnsaved && current.isUnsaved),
-                            automatic(list, items, access),
+                            automatic(list, items, known),
                         )
                     }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
             current.copy(
@@ -535,6 +592,7 @@ public class ListAboutReader(
                 waiting = waiting,
                 lists = lists,
                 isOfferDue = false,
+                isReviewDue = access.isReviewDue,
             )
         }
     }
@@ -582,40 +640,67 @@ public class ListAboutReader(
             }
         }
 
+        /** What this phone keeps that a list's lock and its menu entry are worked out from, read once. */
+        internal class Known(
+            memory: FilingMemory,
+        ) {
+            val access = memory.ai ?: AiListState()
+            val about = memory.about
+            val keptUnder = memory.keptUnder
+        }
+
+        /** What filing has taught of a list: what the things chosen for it were to be kept under. */
+        private fun learnedWords(
+            list: ClearList,
+            items: Map<ListKey, List<ListItem>>,
+            known: Known,
+        ): List<String> =
+            items[list.key]
+                .orEmpty()
+                .flatMap { item -> listOfNotNull(item.id, item.sameItemId).flatMap { known.keptUnder[it.toString()].orEmpty() } }
+                .sorted()
+
         /** Why a list is private by itself: by this phone's look, or because the server left it out of the menu. */
         private fun automatic(
             list: ClearList,
             items: Map<ListKey, List<ListItem>>,
-            access: AiListState,
+            known: Known,
         ): ListLockReason? {
-            val held = access.heldBack[list.id.toString()]
+            val held = known.access.heldBack[list.id.toString()]
             return when {
                 list.isSharedRemotely || held == "shared" -> ListLockReason.SHARED
-                held == "sensitive" || looksSensitive(list, items[list.key].orEmpty()) -> ListLockReason.SENSITIVE
+                held == "sensitive" || looksSensitive(list, items, known) -> ListLockReason.SENSITIVE
                 else -> null
             }
         }
 
-        /** The inbox's own check, over the name, what the person said it is for and what is on it. */
+        /** By its name, read with its words, as the server reads it; and by the captures' own check over what is on it. */
         private fun looksSensitive(
             list: ClearList,
-            items: List<ListItem>,
-        ): Boolean = SensitiveWords.isHeld((listOf(list.name, list.purpose.orEmpty()) + items.map { it.name }).joinToString("\n"))
+            items: Map<ListKey, List<ListItem>>,
+            known: Known,
+        ): Boolean {
+            val said = known.about?.words(list.id.toString(), list.name).orEmpty()
+            val words = (listOf(list.purpose.orEmpty()) + said + learnedWords(list, items, known)).filter { it.isNotEmpty() }
+            val written = listOf(list.name, list.purpose.orEmpty()) + items[list.key].orEmpty().map { it.name }
+            return ListMatter.isHeld(list.name, words) || SensitiveWords.isHeld(written.joinToString("\n"))
+        }
 
         internal fun lockOf(
             list: ClearList,
             places: InboxPlaces,
             items: Map<ListKey, List<ListItem>>,
-            access: AiListState,
+            known: Known,
         ): ListLock {
-            val why = automatic(list, items, access)
+            val why = automatic(list, items, known)
             val id = list.id.toString()
             return ListLock.of(
                 onlyHere = !list.isSharedRemotely && !list.isEligibleForBackup(places.scope),
                 shared = why == ListLockReason.SHARED,
                 sensitive = why == ListLockReason.SENSITIVE,
-                saved = access.saved[id],
-                pending = access.pending[id],
+                saved = known.access.saved[id],
+                pending = known.access.pending[id],
+                renamed = known.access.isRenamed(id, list.name),
             )
         }
 
@@ -623,21 +708,22 @@ public class ListAboutReader(
         internal fun toRead(
             places: InboxPlaces,
             items: Map<ListKey, List<ListItem>>,
-            about: ListsAbout,
-            access: AiListState,
+            known: Known,
             today: Int,
-        ): List<ListToRead> =
-            readable(places).mapNotNull { (id, list) ->
+        ): List<ListToRead> {
+            val about = known.about ?: return emptyList()
+            return readable(places).mapNotNull { (id, list) ->
                 val written = items[list.key].orEmpty()
                 val isAsked =
                     written.size >= DESCRIBE_AT &&
                         about.wants(id, list.name, today) &&
-                        !lockOf(list, places, items, access).isLeftOut
+                        !lockOf(list, places, items, known).isLeftOut
                 if (!isAsked) return@mapNotNull null
                 if (list.isSharedRemotely) return@mapNotNull ListToRead(id, list.name)
                 val names = written.sortedByDescending { it.createdAt }.take(ListToRead.MAX_ITEMS).map { it.name }
                 ListToRead(id, list.name, ListToRead.Own(list.listType.raw, names))
             }
+        }
 
         /**
          * Which list a reading said its subject fits, as filing may use it (API_CONTRACT §20.6): null with the switch off, and only
@@ -649,11 +735,12 @@ public class ListAboutReader(
             items: Map<ListKey, List<ListItem>>,
             memory: FilingMemory,
         ): ReadingChoice? {
-            val access = memory.ai?.takeIf { it.isOn } ?: return null
+            val known = Known(memory)
+            if (!known.access.isOn) return null
 
             fun text(json: JsonElement?) = (json as? JsonPrimitive)?.takeIf { it.isString }?.content?.lowercase()
             val fit = text((said as? JsonObject)?.get("fit")) ?: return null
-            val open = readable(places).filterNot { (_, list) -> lockOf(list, places, items, access).isLeftOut }.map { it.first }
+            val open = readable(places).filterNot { (_, list) -> lockOf(list, places, items, known).isLeftOut }.map { it.first }
             return ReadingChoice(text(said["list"]), (said["also"] as? JsonArray).orEmpty().mapNotNull(::text), fit, open)
         }
 
@@ -663,24 +750,23 @@ public class ListAboutReader(
             items: Map<ListKey, List<ListItem>>,
             memory: FilingMemory,
         ): List<MenuList> {
-            val access = memory.ai ?: AiListState()
-            val about = memory.about
-            val keptUnder = memory.keptUnder
+            val known = Known(memory)
             return readable(places)
-                .filterNot { (_, list) -> lockOf(list, places, items, access).isLeftOut }
+                .filterNot { (_, list) -> lockOf(list, places, items, known).isLeftOut }
                 .sortedByDescending { it.second.updatedAt }
                 .take(MenuList.MAX_LISTS)
                 .map { (id, list) ->
                     val placed =
                         items[list.key].orEmpty().sortedByDescending { it.createdAt }.map { item ->
-                            val under = listOfNotNull(item.id, item.sameItemId).firstNotNullOfOrNull { keptUnder[it.toString()] }
+                            val under = listOfNotNull(item.id, item.sameItemId).firstNotNullOfOrNull { known.keptUnder[it.toString()] }
                             PurposeItem(item.name, chosen = under != null, belongs = under.orEmpty())
                         }
+                    val said = known.about?.words(id, list.name).orEmpty()
                     MenuList(
                         id,
                         list.name,
                         list.listType.raw.takeIf { it in MenuList.KINDS } ?: "general",
-                        ListMenu.words(list.name, list.purpose, about?.words(id, list.name).orEmpty(), placed, Locale.getDefault().language),
+                        ListMenu.words(list.name, list.purpose, said, placed, Locale.getDefault().language),
                         list.isSharedRemotely,
                     )
                 }

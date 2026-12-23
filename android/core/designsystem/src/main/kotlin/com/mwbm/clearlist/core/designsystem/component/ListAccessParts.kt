@@ -45,6 +45,7 @@ public fun listLockReason(lock: ListLock): String =
             !lock.isOn -> R.string.list_open_allowed
             lock.reason == ListLockReason.SHARED -> R.string.list_private_shared
             lock.reason == ListLockReason.SENSITIVE -> R.string.list_private_sensitive
+            lock.reason == ListLockReason.RENAMED -> R.string.list_private_renamed
             lock.reason == ListLockReason.ONLY_HERE -> R.string.list_private_phone_only
             else -> R.string.list_private_you
         },
