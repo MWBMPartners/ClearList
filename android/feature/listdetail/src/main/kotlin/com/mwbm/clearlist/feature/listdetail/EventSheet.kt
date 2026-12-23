@@ -403,11 +403,14 @@ private fun whereRows(
  * otherwise it reads as disabled.
  */
 @Composable
-private fun PickedPlaceRow(
+public fun PickedPlaceRow(
     position: FormRowPosition,
     place: Place,
     enabled: Boolean,
     onOpen: () -> Unit,
+    tag: String = "event-place",
+    /** Stop Details' row still offers TalkBack its click while disabled, instead of saying it is. */
+    clickableWhenDisabled: Boolean = false,
 ) {
     val colors = ClearlistTheme.colors
     val label = listOfNotNull(place.name, place.address).filter { it.isNotEmpty() }.joinToString(", ")
@@ -415,13 +418,13 @@ private fun PickedPlaceRow(
     FormRow(
         position,
         Modifier
-            .testTag("event-place")
+            .testTag(tag)
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = hint, onClick = onOpen)
             .clearAndSetSemantics {
                 contentDescription = label
                 role = Role.Button
-                if (enabled) {
+                if (enabled || clickableWhenDisabled) {
                     onClick(hint) {
                         onOpen()
                         true
