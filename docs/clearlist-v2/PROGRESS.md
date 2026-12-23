@@ -2,6 +2,21 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 11:35: the third security review merged; a renamed shared list locks itself again; the unseen sixth set read
+
+- **Merged:** `v2/security-3` (`8bf4fdcd1`): nothing critical or high; two medium, one low to medium, six low. The server's five fixes came with it.
+- **The sixth is fixed on the server alone** (`ee5fd7bd1`, migration `20270110100000_ai_list_renamed`, not applied): when somebody else renames a shared list, everybody
+  else's "open to the AI" goes back to nothing said. Its test fails without the file. Lists, groups, trips, projects, queue, ledger, erasure, export and undo tests: 100% (160).
+  `deno check` of every function is clean.
+- **The phones' three (F6, F7, F9), and private lists left out of Apple's on-device model:** being written on `v2/private-fixes` in `~/ClearList-inbox-ios`.
+- **iPhone screen tests, first pass on `ea529d0ab`:** five of ten groups done, 98% (119 of 122). Bills and balances is running. Five failures so far, none shown to be the
+  app's: two cooking tests and the empty inbox (corrected in `aefb9523f`), a bill tapped while its screen was still coming in (corrected), and a balances test that
+  XCTest itself held up for four minutes. Each is proven only when it passes in the second pass. The free simulator has started the second pass's groups 5, 7, 9 and 10.
+- **The sixth set (120 scenarios nobody has seen, real Haiku once): 55% tied to their booking with the rules merged today, 0% to a wrong one**, the same as on the fifth. The next
+  rules (`v2/b3-server`) are scored on it once they are finished. Whoever writes them must not see these figures by kind.
+- AI testing spend: £7.47 of £20. 13 GB free. Nothing is deployed.
+- Next: merge the phone fixes and the matching rules; score the sixth set; the second pass; six pictures through the iPhone app; delete the relay; the final pass.
+
 ## 23 December 2026, 11:04: will V1 keep working? V1's own server tests run against V2's server
 
 - **Asked by the owner.** The 19 V2 migrations edit no older one; the 8 functions they replace keep their arguments and answers. The tests that play a released app
