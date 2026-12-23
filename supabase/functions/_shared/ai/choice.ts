@@ -1,0 +1,54 @@
+// The menu of a person's lists that goes with a capture's general reading (docs/clearlist-v2/AI_LISTS.md, A13; API_CONTRACT §20).
+// Which lists may be on it is the database's to say, just before each reading (inbox_worker_list_menu); this writes them for the
+// model and puts them in the request. A list goes as a code, so no id is ever sent. Pure TypeScript: no network, no logs.
+
+import type { MessagesBody } from "./anthropic.ts";
+import { suspectLine } from "../inbox/prompts.ts";
+import { withoutCoordinates } from "../inbox/understand.ts";
+import { PLACEHOLDER } from "../pii/tokenise.ts";
+import { plain } from "../../trip-ai/sanitize.ts";
+import { placeholderParts } from "./egress.ts";
+import { LIST_KINDS, MENU_CONTEXT, MENU_SCHEMA, MENU_SYSTEM, MENU_TITLE } from "./menu.ts";
+
+/** `lists` and `words` are what a phone may send (API_CONTRACT §20.4). `chars`: the most of a menu one reading carries; the
+ *  lists after that, the least likely, are left out. */
+export const MENU_LIMITS = { lists: 60, words: 6, word: 40, name: 60, chars: 6_000 } as const;
+export type MenuList = { id: string; name: string; kind: string; words: readonly string[] };
+/** The document's text, and the list behind each code in order. */
+export type ListMenu = { text: string; ids: string[] };
+
+/** A name or a word as it may be sent: one plain line, "…" for each personal value in it. A placeholder would be mistaken for
+ *  one of the content's. Null when nothing is left. */
+function tidy(raw: string, max: number, knownNames?: readonly string[]): string | null {
+  const line = plain(raw, max);
+  if (line === null) return null;
+  const text = placeholderParts([withoutCoordinates(line)], { knownNames }).texts[0].replace(PLACEHOLDER, "…").trim();
+  return /[\p{L}\p{N}\p{S}]/u.test(text) ? text : null;
+}
+
+/** The menu of `lists`, the likeliest first, or null when there is none to send. One that reads like an instruction is left out. */
+export function menuOf(lists: readonly MenuList[], knownNames?: readonly string[]): ListMenu | null {
+  const ids: string[] = [], lines: string[] = [];
+  let chars = 0;
+  for (const l of lists) {
+    if (ids.length === MENU_LIMITS.lists) break;
+    const name = tidy(l.name, MENU_LIMITS.name, knownNames);
+    if (name === null || !(LIST_KINDS as readonly string[]).includes(l.kind) || [l.name, name, ...l.words].some(suspectLine)) continue;
+    const words = [...new Set(l.words.map((w) => tidy(w, MENU_LIMITS.word, knownNames)).filter((w) => w !== null))].slice(0, MENU_LIMITS.words);
+    const line = `L${ids.length + 1} (${l.kind}) ${JSON.stringify(name)}${words.length ? `: ${words.join(", ")}` : ""}`;
+    if ((chars += line.length + 1) > MENU_LIMITS.chars) break;
+    ids.push(l.id);
+    lines.push(line);
+  }
+  return ids.length ? { text: lines.join("\n"), ids } : null;
+}
+
+/** `body`, a request of the general reading, with `menu` before its content. */
+export function withMenu(body: MessagesBody, menu: ListMenu): MessagesBody {
+  const [turn] = body.messages;
+  const block = { type: "document", source: { type: "text", media_type: "text/plain", data: menu.text }, title: MENU_TITLE, context: MENU_CONTEXT };
+  return {
+    ...body, system: MENU_SYSTEM, output_config: { ...body.output_config, format: { type: "json_schema", schema: MENU_SCHEMA } },
+    messages: [{ ...turn, content: [block, ...turn.content] }],
+  };
+}

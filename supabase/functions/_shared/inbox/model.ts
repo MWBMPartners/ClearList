@@ -10,6 +10,7 @@
 import { anthropicClient, type LiveOptions, type MessagesBody, type ModelClient, type ModelMode, refusal } from "../ai/anthropic.ts";
 import type { EgressReason } from "../ai/egress.ts";
 import { mockClient, type MockOptions } from "../ai/mock.ts";
+import { MENU_SYSTEM } from "../ai/menu.ts";
 import type { Purpose } from "../ai/purposes.ts";
 import { isObject } from "../json.ts";
 import { SLICE_DOMAINS } from "./adapter.ts";
@@ -24,7 +25,8 @@ export const modelModeFrom = (value: unknown): ModelMode => value === "live" || 
 
 /** The purpose an inbox request is sent for: sorting an item, describing it, or reading it. */
 export const inboxPurpose = (body: MessagesBody): Purpose =>
-  body.system === SYSTEM_PROMPTS.classify ? "inbox.classify" : body.system === SYSTEM_PROMPTS.understand ? "inbox.understand" : "inbox.extract";
+  body.system === SYSTEM_PROMPTS.classify ? "inbox.classify" : body.system === SYSTEM_PROMPTS.understand ? "inbox.understand"
+    : body.system === MENU_SYSTEM ? "inbox.understand_menu" : "inbox.extract";
 
 /** Why the boundary would refuse an inbox request, or null: the overnight lane asks before it holds money for one, so
  *  one refused request never costs the others their batch. */

@@ -2,6 +2,8 @@
  *  is on, what it needs from the database, and the proposals it leads to: an `item.save` for each thing recognised, or an
  *  `item.set_details` for a capture that was started from an item. The same for every kind of thing. Nothing here logs. */
 
+import { menuOf } from "../_shared/ai/choice.ts";
+import { MENU_VERSION } from "../_shared/ai/menu.ts";
 import { POLICY_VERSION } from "../_shared/ai/purposes.ts";
 import type { InboxActionPayload } from "../_shared/inbox/contract.ts";
 import { validateActionPayload } from "../_shared/inbox/contract.ts";
@@ -31,29 +33,45 @@ export function keptOf(carry: Carry | Kept | null): Kept | null {
   return s && (s.u || s.nothing) ? { v: 1, general: { ...s, u: storedUnderstanding(s.u) } } : null;
 }
 
-/** The general reading for one job, or null when it is off (then nothing here is asked of the database). */
-export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore): Promise<General | null> {
+/** The general reading for one job, or null when it is off (then nothing here is asked of the database). `knownNames`: as the
+ *  detector reads them; one in a list's name is never sent. */
+export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore, knownNames: readonly string[] = []): Promise<General | null> {
   if (!generalOn(loaded)) return null;
-  const key = { model: loaded.ops.model_extract, prompt: UNDERSTAND_PROMPT_VERSION, schema: UNDERSTAND_SCHEMA_VERSION, policy: POLICY_VERSION };
+  const plainKey: UnderstandKey = { model: loaded.ops.model_extract, prompt: UNDERSTAND_PROMPT_VERSION, schema: UNDERSTAND_SCHEMA_VERSION, policy: POLICY_VERSION };
+  const keyOf = (menu: boolean): UnderstandKey => menu ? { ...plainKey, prompt: `${plainKey.prompt}-${MENU_VERSION}`, schema: `${plainKey.schema}-${MENU_VERSION}` } : plainKey;
   const found = await store.originItem(job);
   // An item the person can't change, or with details from a newer version, gets no proposal: the capture is saved as its own.
   const item = found && (found.state === "unknown" || (found.state === "ok" && (found.facts === null || found.facts.v === 1))) ? found : null;
   let stored: ReturnType<GeneralReading["stored"]> | undefined;
+  // A13. The lists only help to choose, so the reading is made without them when they can't be asked for.
+  const lists = async () => await store.listMenu(job).catch((e) => { if (e instanceof StoreError && e.stale) throw e; return null; });
+  const menu = loaded.flags.lists_menu === true && item === null ? async () => { const l = await lists(); return l && menuOf(l, knownNames); } : null;
+  /** The stored answer for the reading that would be made now. Failing that, this capture's own of the other sort: it is paid for. */
+  const find = async () => {
+    const read = async (withMenu: boolean) => {
+      const r = await store.understood(job, keyOf(withMenu)), u = storedUnderstanding(r?.understanding);
+      return u && { u, read: r!.own };
+    };
+    if (!menu) return read(false);
+    const now = await menu() !== null, first = await read(now), other = first ? null : await read(!now);
+    return first ?? (other?.read ? other : null);
+  };
   // A database without the function yet (20270106100000) only means nothing is joined: the capture is saved as its own.
   // Any other failure is the job's, like every other read.
   const saved = item ? [] : await store.saved(job).then((rows) => Array.isArray(rows) ? rows : [],
     (e) => { if (e instanceof StoreError && (e.code === "PGRST202" || e.code === "42883")) return []; throw e; });
-  return {
-    key, item, saved,
+  const general: General = {
+    key: plainKey, item, saved,
     reading: {
       before: keptOf(loaded.job.carry)?.general ?? null,
       // On `loaded` too: finishing the job clears it.
       keep: async (general: GeneralSoFar) => { await store.setCarry(job, loaded.job.carry = { v: 1, general }); },
-      stored: () => stored ??= store.understood(job, key).then((r) => {
-        const u = storedUnderstanding(r?.understanding);
-        return u && { u, read: r!.own };
-      }),
-      save: async (u) => { await store.understand(job, key, u); stored = Promise.resolve({ u, read: true }); },
+      stored: () => stored ??= find(),
+      save: async (u, withMenu) => {
+        await store.understand(job, general.key = keyOf(withMenu), u);
+        stored = Promise.resolve({ u, read: true });
+      },
+      ...(menu ? { menu } : {}),
       forItem: item !== null,
       // Not known when it can't be asked: the description stands, as it would without this.
       booked: (references) => bookedBefore(job.owner_id, references, (refs) => store.reconcileLookup(job.owner_id, job.import_id, refs)).catch((e) => {
@@ -62,6 +80,7 @@ export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore): 
       }),
     },
   };
+  return general;
 }
 
 /** The most proposals one capture may carry (inbox_actions.ordinal is 0 to 19). */

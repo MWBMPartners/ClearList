@@ -5,6 +5,7 @@
 // of a page that fails is dropped and never corrected, and nothing about a person is kept. There is no code here for any
 // one kind of thing, and there must never be. Pure TypeScript: no logs.
 
+import { choiceSaid, type Fit } from "../ai/menu.ts";
 import { isObject } from "../json.ts";
 import { decimalToMinor, exponent, validCurrency } from "../money.ts";
 import { cleanText } from "../notice-text.ts";
@@ -17,7 +18,9 @@ import { norm } from "./prompts.ts";
 import { amountAt, clockIn, currencyIn, dayIn, monthOrYearIn, namesMonth, otherWeekday, plainDigits, printsDate, type Setting, signFits, yearByWeekday } from "./printed.ts";
 import { amountInQuote, ianaZone, SUBJECT_ACTIONS } from "./schemas.ts";
 
-export type Subject = { title: string | null; facts: ItemFacts; missing: string[]; contradictions: string[]; actions: (typeof SUBJECT_ACTIONS)[number][]; belongs?: string[] };
+export type Subject = { title: string | null; facts: ItemFacts; missing: string[]; contradictions: string[]; actions: (typeof SUBJECT_ACTIONS)[number][]; belongs?: string[]; choice?: Choice };
+/** Which of the person's own lists a subject fits, by id (API_CONTRACT §20.6). "none" has no list. */
+export type Choice = { list: string | null; also: string[]; fit: Fit };
 /** What `inbox_understandings` keeps and the apps read (API_CONTRACT §19.4). No subjects: nothing was recognised. */
 export type Understanding = { helper: ExtractDomain | null; subjects: Subject[] };
 
@@ -66,6 +69,8 @@ export type ReadContext = {
   knownNames?: readonly string[];
   /** The link that was shared, already checked by the contract. */
   url: string | null;
+  /** The list behind each code of the menu the reading was made with, null for one it may no longer name. Absent without a menu. */
+  menu?: readonly (string | null)[];
   /** When it was captured (ISO). What a day with no year is counted from, when a weekday settles the year. */
   capturedAt?: string;
 };
@@ -347,6 +352,14 @@ function phrases(r: Reader, raw: unknown, count: number, max: number): string[] 
   return [...out.values()];
 }
 
+/** A choice as the phone may use it: a code that isn't on the menu, or is there twice, counts for nothing; without its list it is no choice. */
+function choiceOf(raw: Record<string, unknown>, menu: readonly (string | null)[]): Choice {
+  const said = choiceSaid(raw), id = (code: string) => { const m = /^L([1-9]\d?)$/.exec(code.trim()); return m ? menu[Number(m[1]) - 1] ?? null : null; };
+  const list = id(said.list);
+  return said.fit === "none" || list === null ? { list: null, also: [], fit: "none" }
+    : { list, also: [...new Set(said.also.map(id))].filter((l) => l !== null && l !== list).slice(0, 2) as string[], fit: said.fit };
+}
+
 const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
 
 function readSubject(raw: Record<string, unknown>, ctx: ReadContext): Subject | null {
@@ -384,7 +397,7 @@ function readSubject(raw: Record<string, unknown>, ctx: ReadContext): Subject | 
     title, facts,
     missing: phrases(r, raw.missing, BOUNDS.missing, BOUNDS.label), contradictions: phrases(r, raw.contradictions, BOUNDS.contradictions, BOUNDS.contradiction),
     actions: SUBJECT_ACTIONS.filter((a) => strings(raw.actions).includes(a) && (a !== "calendar" || coming) && (a !== "remind" || day)),
-    ...(belongs.length ? { belongs } : {}),
+    ...(belongs.length ? { belongs } : {}), ...(ctx.menu ? { choice: choiceOf(raw, ctx.menu) } : {}),
   };
 }
 
@@ -395,7 +408,7 @@ function countryOf(raw: unknown, haystack: string | null, map: PiiMap): string |
   return said !== "" && (haystack === null || haystack.includes(said)) ? raw.code : null;
 }
 
-/** What of a reply is kept. `raw` conforms to UNDERSTAND_SCHEMA and still holds its placeholders. A sensitive one keeps nothing. */
+/** What of a reply is kept. `raw` conforms to UNDERSTAND_SCHEMA (with `menu`, to MENU_SCHEMA) and still holds its placeholders. A sensitive one keeps nothing. */
 export function readUnderstanding(raw: unknown, given: Omit<ReadContext, "setting"> & { locale: string }): { sensitive: SensitiveClass | null; understanding: Understanding } {
   const reply = raw as { sensitive: string; helper: string; country?: unknown; subjects: Record<string, unknown>[] };
   const sensitive = SENSITIVE_CLASSES.find((c) => c === reply.sensitive) ?? null;
