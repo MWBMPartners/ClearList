@@ -1520,7 +1520,7 @@ How a case is matched: **same name** (case, spaces and punctuation ignored: a ba
 | `smartFilingOffSavesNothing` | ported | same name, other class | InboxAppCaptureTest › smart filing off saves nothing |
 | `theCaptureStaysBusyWhileThePickersFilesAreCopied` | ported | same name, other class | InboxCaptureModelTest › the capture stays busy while the pickers files are copied |
 | `theLaunchSweepRemovesLeftoverCapturesAndOnlyThose` | ported | same name, other class | InboxAppCaptureTest › the launch sweep removes leftover captures and only those |
-| `theRefreshComesSoonWhileAFileWaits` | n/a | not applicable | iOS BGAppRefresh interval for the inbox (15 minutes while a file is held, 4 hours otherwise): Android has no held file and pulls through WorkManager and its push (InboxNotifyRouteTest). |
+| `theRefreshComesSoonWhileAFileWaits` | n/a | not applicable | iOS BGAppRefresh interval for the inbox (15 minutes while a file is held, 4 hours otherwise): Android has no held file, so it pulls every 4 hours only, through unique periodic WorkManager work (InboxRefreshWorkTest; the pull's guards, InboxNotifyRouteTest). |
 | `theTimeBudgetAndAnEmptyReadingHold` | n/a | not applicable | iOS share extension's memory and time limits (InboxReadPolicy, the hold flag): the extension may not have room to run Vision, so it holds the file and the app attaches the text later. Android's share activity runs inside the app, reads within its time budget, and a read with no room or no result saves the file without text (InboxSidecarTest, with too little time left a capture saves the file and reads no text). |
 
 ### InboxOriginalTests

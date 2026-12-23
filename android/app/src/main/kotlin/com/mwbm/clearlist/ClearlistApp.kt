@@ -31,6 +31,8 @@ import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
+import com.mwbm.clearlist.core.platform.InboxRefreshRuntime
+import com.mwbm.clearlist.core.platform.InboxRefreshScheduler
 import com.mwbm.clearlist.core.platform.InboxUploadRuntime
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.di.ApplicationScope
@@ -44,12 +46,15 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
 
 /** The application (iOS `ClearlistApp`). Hilt's component graph starts here. */
 @HiltAndroidApp
@@ -122,6 +127,8 @@ class ClearlistApp : Application() {
         InboxUploadRuntime.onDrained { inboxStore.get().afterUpload() }
         // Signed in: this device's capture key is registered (and again after a 401); an account that leaves takes its outbox and key.
         inboxAccounts.follow()
+        // And the inbox is read about every four hours while the app is closed, while there is smart filing and an account.
+        followInboxRefresh()
         // A Smart Inbox export left in the cache when the app was closed with the share sheet open (it holds the person's data).
         scope.launch(Dispatchers.IO) {
             removeStaleInboxExports(this@ClearlistApp)
@@ -177,6 +184,34 @@ class ClearlistApp : Application() {
         launcherShortcuts.follow(scope, widgetLists.scoped)
         // A paired watch gets the widget's lists as they change (iOS sends the Watch its App Group snapshot).
         watchCompanion.follow(widgetLists.scoped, scope, WatchLooks.flow(settings, nowNextFeed.data), cookingSurface.glance)
+    }
+
+    /** The background pull of inbox state (iOS `InboxBackgroundRefresh`): what it does, and when it is scheduled. */
+    private fun followInboxRefresh() {
+        InboxRefreshRuntime.install(
+            enabled = { InboxSmartFiling.isEnabled(settings) },
+            scope = { auth.accountScope.takeIf { auth.isAuthenticated } },
+        ) { account ->
+            // In the app's own scope, on the main thread as the foreground's: a stopped worker never cuts off an apply, or a
+            // refresh the app in front has joined.
+            scope
+                .async {
+                    // Waiting captures go first; a send that fails never holds up the read.
+                    try {
+                        withContext(Dispatchers.IO) { inboxUploader.get().drain(account) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Still saved on the device, for the upload worker.
+                    }
+                    inboxStore.get().refresh()
+                }.await()
+        }
+        InboxRefreshScheduler.follow(
+            this,
+            combine(InboxSmartFiling.flow(settings), auth.account) { on, account -> on && account.isAuthenticated },
+            scope,
+        )
     }
 
     /**
