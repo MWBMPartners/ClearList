@@ -191,6 +191,7 @@ private final class Rig {
     let phone: InboxPhone
     let server = ChoiceServer()
     var v2 = true
+    let calendar = FakePhoneCalendar()
     let cache = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-cache-\(UUID().uuidString)")
     private(set) var store: InboxStore!
 
@@ -205,7 +206,7 @@ private final class Rig {
         let applier = InboxApplier(api: InboxAPI(transport: server), scope: { phone.account }, deviceID: { phone.device },
                                    context: { phone.context }, defaults: phone.defaults)
         store = InboxStore(api: InboxAPI(transport: server), scope: { phone.account }, applier: applier, cacheDirectory: cache,
-                           drain: { _ in }, waitForUploads: {}, destinations: { [unowned self] in v2 })
+                           drain: { _ in }, waitForUploads: {}, destinations: { [unowned self] in v2 }, phoneCalendar: calendar)
     }
 
     func action(_ id: UUID) -> InboxActionRow {
@@ -439,6 +440,108 @@ private struct Concert {
         #expect(drafts.count == 1 && rig.items.count == 1 && rig.server.body("inbox_ack_choice")?["p_calendar"] == nil)
         await rig.store.calendarFinished(id, saved: false)
         #expect(rig.server.rows[id]?.state == "applied" && rig.server.rows[id]?.outcome == "cancelled" && rig.items.count == 1)
+    }
+
+    // MARK: The phone's calendar (A9)
+
+    /// Chooses the calendar alone, and saves as the editor would, with the event `e`.
+    private func addedToCalendar(_ rig: Rig) async throws -> UUID {
+        rig.calendar.state = .full
+        let id = Concert().add(to: rig.server)
+        await rig.store.refresh()
+        _ = await rig.store.choose(rig.action(id), Destination(calendar: true))
+        rig.calendar.put("e")
+        await rig.store.calendarAdded("e", for: id)
+        await rig.store.calendarFinished(id, saved: true)
+        return id
+    }
+
+    @Test func choosingAndRefreshingNeverAskForTheCalendar() async throws {
+        let rig = try Rig()
+        rig.calendar.state = .notAsked
+        let id = Concert().add(to: rig.server)
+        await rig.store.refresh()
+        #expect(await rig.store.calendarNotices(for: rig.action(id)).isEmpty)
+        let outcome = await rig.store.choose(rig.action(id), Destination(calendar: true))
+        #expect(!rig.store.holdsCalendarEvent(id) && rig.calendar.requests == 0 && rig.calendar.reads == 0)
+        // Only the tap asks.
+        guard case .done(let drafts) = outcome, let draft = drafts.first else { Issue.record("no entry"); return }
+        rig.store.calendarTapped()
+        #expect(await rig.store.prepareCalendar(draft) == nil)
+        #expect(rig.calendar.requests == 1)
+    }
+
+    @Test func aClashNotSeenIsAskedAboutAndOneSeenIsNot() async throws {
+        let rig = try Rig()
+        rig.calendar.state = .full
+        rig.calendar.clashEvents = [CalendarClashEvent(id: "s", title: "Swimming", start: 1_804_878_000, end: 1_804_881_600,
+                                                       allDay: false, busy: true, declined: false, cancelled: false)]
+        let id = Concert().add(to: rig.server)
+        await rig.store.refresh()
+        let draft = try #require(rig.store.calendarDrafts(for: rig.action(id)).first)
+        rig.store.calendarTapped()
+        #expect(await rig.store.prepareCalendar(draft)?.result.clashes.map(\.id) == ["s"])
+        let notices = await rig.store.calendarNotices(for: rig.action(id))
+        notices.forEach(rig.store.calendarNoticeShown)
+        rig.store.calendarTapped()
+        #expect(await rig.store.prepareCalendar(draft) == nil)
+    }
+
+    @Test func withClearListV2OffTheCalendarIsNeitherAskedForNorRead() async throws {
+        let rig = try Rig()
+        let id = Concert().add(to: rig.server)
+        await rig.store.refresh()
+        let draft = try #require(rig.store.calendarDrafts(for: rig.action(id)).first)
+        rig.v2 = false
+        rig.calendar.state = .notAsked
+        rig.store.calendarTapped()
+        #expect(await rig.store.prepareCalendar(draft) == nil)
+        #expect(await rig.store.calendarNotices(for: rig.action(id)).isEmpty)
+        #expect(rig.calendar.requests == 0 && rig.calendar.reads == 0)
+    }
+
+    @Test func undoAlsoRemovesTheEntryAndSaysSo() async throws {
+        let rig = try Rig()
+        let id = try await addedToCalendar(rig)
+        #expect(rig.store.holdsCalendarEvent(id))
+        _ = await rig.store.undo(rig.action(id))
+        #expect(rig.calendar.removed == ["e"] && rig.store.calendarNotes[id] == "Removed from your calendar.")
+        #expect(rig.store.filed?.note == "Undone. Removed from your calendar.")
+        #expect(rig.store.calendarAsk == nil && !rig.store.holdsCalendarEvent(id))
+    }
+
+    @Test func undoAsksAboutAChangedEntryAndKeepLeavesIt() async throws {
+        let rig = try Rig()
+        let id = try await addedToCalendar(rig)
+        rig.calendar.put("e", "Renamed")
+        _ = await rig.store.undo(rig.action(id))
+        let ask = try #require(rig.store.calendarAsk)
+        #expect(rig.calendar.removed.isEmpty && ask.events.map(\.id) == ["e"])
+        await rig.store.answerCalendarAsk(ask, remove: false)
+        #expect(rig.calendar.saved["e"] != nil && rig.store.calendarNotes[id] == "Left in your calendar.")
+        #expect(rig.store.calendarAsk == nil)
+    }
+
+    @Test func undoRemovesAChangedEntryWhenTheAnswerIsRemove() async throws {
+        let rig = try Rig()
+        let id = try await addedToCalendar(rig)
+        rig.calendar.put("e", "Renamed")
+        _ = await rig.store.undo(rig.action(id))
+        await rig.store.answerCalendarAsk(try #require(rig.store.calendarAsk), remove: true)
+        #expect(rig.calendar.removed == ["e"] && rig.store.calendarNotes[id] == "Removed from your calendar.")
+    }
+
+    @Test func signingOutAndWithdrawingConsentForgetTheAddedEntry() async throws {
+        let rig = try Rig()
+        let id = try await addedToCalendar(rig)
+        rig.store.forgetKeptCalendar()
+        #expect(!rig.store.holdsCalendarEvent(id))
+        rig.calendar.put("f")
+        await rig.store.calendarAdded("f", for: id)
+        #expect(rig.store.holdsCalendarEvent(id))
+        rig.store.forget(scope: rig.phone.account)
+        #expect(InboxCalendarKept(defaults: rig.phone.defaults, scope: rig.phone.account).events(id).isEmpty)
+        #expect(rig.calendar.removed.isEmpty, "the calendar itself is the person's")
     }
 
     @Test func aBookingWithNoPrintedTimeIsAllDay() async throws {

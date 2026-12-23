@@ -123,11 +123,21 @@ final class InboxStore {
     private(set) var filed: InboxFiledNotice?
     /// The inbox sheet covers the app, so it shows the notice itself and the app's copy waits.
     var isSheetOpen = false
+    /// What Undo did with a calendar entry ClearList added (A9), by action id.
+    var calendarNotes: [UUID: String] = [:]
+    /// An entry changed since it was added: Undo asks before removing it.
+    var calendarAsk: InboxCalendarAsk?
+    /// Moves when what the calendar lines rest on may have changed.
+    var calendarRevision = 0
 
     // MARK: Dependencies
 
     @ObservationIgnored let api: InboxAPI
     @ObservationIgnored let applier: InboxApplier
+    @ObservationIgnored let phoneCalendar: InboxCalendarKeeper
+    /// The calendar lines that have been on screen, and as they were at the last tap on Add to Calendar.
+    @ObservationIgnored var calendarSeen: [InboxCalendarNotice] = []
+    @ObservationIgnored var calendarSeenAtTap: [InboxCalendarNotice] = []
     @ObservationIgnored private let outbox: () -> InboxOutbox?
     @ObservationIgnored private let scopeProvider: () -> String
     @ObservationIgnored private let cacheDirectory: URL
@@ -136,7 +146,7 @@ final class InboxStore {
     @ObservationIgnored private let waitForUploads: () async -> Void
     @ObservationIgnored private let cancelUploads: (String) async -> Void
     @ObservationIgnored private let pageSize: Int
-    @ObservationIgnored private let destinationsOn: () -> Bool
+    @ObservationIgnored let destinationsOn: () -> Bool
     /// The server has no `inbox_state_v2`: the older calls until the account changes or the app is next launched.
     @ObservationIgnored private var v2Missing = false
     /// The call the cached rows and cursor came from: 1 or 2.
@@ -162,7 +172,7 @@ final class InboxStore {
         if UITestInboxSeed.isActive {
             if UITestInboxSeed.choosing { UITestInboxSeed.seedPlaces(ClearlistApp.sharedModelContainer.mainContext) }
             self.init(api: InboxAPI(transport: UITestInboxSeed.server), scope: { UITestInboxSeed.scope },
-                      cacheDirectory: UITestInboxSeed.cacheDirectory)
+                      cacheDirectory: UITestInboxSeed.cacheDirectory, phoneCalendar: UITestInboxSeed.calendar)
             return
         }
         #endif
@@ -178,7 +188,7 @@ final class InboxStore {
          drain: @escaping (String) async -> Void = { scope in _ = await InboxUploader.app?.drain(scope: scope) },
          waitForUploads: @escaping () async -> Void = { await InboxUploader.app?.waitUntilIdle() },
          cancelUploads: @escaping (String) async -> Void = { scope in await InboxUploader.app?.cancelAll(scope: scope) },
-         destinations: @escaping () -> Bool = { V2Flags.shell() }) {
+         destinations: @escaping () -> Bool = { V2Flags.shell() }, phoneCalendar: (any InboxPhoneCalendar)? = nil) {
         self.destinationsOn = destinations
         self.api = api
         self.cancelUploads = cancelUploads
@@ -191,6 +201,7 @@ final class InboxStore {
         self.drainOutbox = drain
         self.waitForUploads = waitForUploads
         self.pageSize = pageSize
+        self.phoneCalendar = InboxCalendarKeeper(calendar: phoneCalendar ?? SystemPhoneCalendar(), defaults: self.applier.defaults)
         self.applier.bookingStamp = { [weak self] id in self?.bookingStamp(planID: id) }
         self.applier.keepsSameReference = { [weak self] action in self?.isNarrowed(action) ?? false }
     }
@@ -261,6 +272,7 @@ final class InboxStore {
         if offOnPhone { filing.change { $0.offOnPhone = true } }
         InboxBookingAnswers.removeAll(scope: scope, defaults: applier.defaults)
         InboxDetailJournal.removeAll(scope: scope, defaults: applier.defaults)
+        InboxCalendarKept.removeAll(scope: scope, defaults: applier.defaults)
         CaptureLocationStore.forget(scope: scope, defaults: applier.defaults)
         try? outbox()?.removeAccountData(scope: scope)
         if let keys {
@@ -295,6 +307,10 @@ final class InboxStore {
         actions = [:]
         serverUnresolved = 0
         keptByUndo = [:]
+        calendarNotes = [:]
+        calendarAsk = nil
+        calendarSeen = []
+        calendarSeenAtTap = []
         suggestionsByAction = [:]
         lastError = nil
         canChoose = false
@@ -516,6 +532,7 @@ final class InboxStore {
         saveCache()
         reconcileOutbox(scope: account)
         rebuild()
+        await removeFromCalendar(action.id, scope: account)
         return .done(actions[action.id] ?? result.action)
     }
 
@@ -865,6 +882,8 @@ final class InboxStore {
 
     /// The row an action came with.
     func importRow(_ id: UUID) -> InboxImportRow? { imports[id] }
+    /// The signed-in account, as the store was given it.
+    var currentAccount: String { scopeProvider() }
 
     /// Says where an item went, once its records are here. Only with ClearList V2 on.
 
@@ -893,6 +912,13 @@ final class InboxStore {
 
     func dismissFiled() { filed = nil }
 
+    /// An undone row leaves the sheet, so what Undo did with the calendar is said where the notice shows.
+    func sayUndone(_ id: UUID) {
+        guard let line = calendarNotes[id] else { return }
+        filed = InboxFiledNotice(action: id, place: "", serial: (filed?.serial ?? 0) + 1,
+                                 note: "Undone. \(line)")
+    }
+
     func undoFiled() async {
         guard var notice = filed, let action = actions[notice.action] else { return }
         let outcome = await undo(action)
@@ -900,6 +926,10 @@ final class InboxStore {
         if let message = InboxSheetModel.message(for: outcome) { notice.note = message }
         else if let kept = keptByUndo[action.id], !kept.isEmpty { notice.note = InboxSheetModel.keptNote(count: kept.count) }
         else { notice.note = "Undone" }
+        if let calendar = calendarNotes[action.id] {
+            let said = notice.note ?? ""
+            notice.note = said == "Undone" ? "Undone. \(calendar)" : "\(said) \(calendar)"
+        }
         filed = notice
     }
 

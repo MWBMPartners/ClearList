@@ -246,6 +246,9 @@ final class InboxLiveUITests: XCTestCase {
     /// A choice that includes the phone's calendar opens the system's own editor: the event is added, as the person asked.
     @MainActor
     private func finishCalendar(_ app: XCUIApplication) {
+        // The first time, the system asks for calendar access (ARCHITECTURE A9); this run goes on without it.
+        let refuse = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Don\u{2019}t Allow"].firstMatch
+        if refuse.waitForExistence(timeout: 3) { refuse.tap() }
         guard app.navigationBars["New Event"].waitForExistence(timeout: 5) else { return }
         let add = app.navigationBars["New Event"].buttons["Add"].firstMatch
         if add.exists, add.isEnabled { add.tap() } else { app.buttons["Cancel"].firstMatch.tap() }

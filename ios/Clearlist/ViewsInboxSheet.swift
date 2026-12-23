@@ -61,6 +61,12 @@ struct InboxCalendarRequest: Identifiable {
     var id: String { "\(action.uuidString)-\(index)" }
 }
 
+/// The one question after the tap: Add Anyway or Don't Add.
+struct InboxCalendarQuestion {
+    var request: InboxCalendarRequest
+    var notice: InboxCalendarNotice
+}
+
 struct InboxSheet: View {
     let store: InboxStore
     /// Opens a list or trip on Home; the sheet has closed by then.
@@ -77,6 +83,9 @@ struct InboxSheet: View {
     @State private var headsUp: [InboxFinding] = []
     @State private var capture = InboxCaptureModel()
     @State private var calendar: InboxCalendarRequest?
+    /// Something is at that time, and the line saying so wasn't seen: asked before the editor opens.
+    @State private var calendarQuestion: InboxCalendarQuestion?
+    @State private var preparingCalendar = false
     /// ClearList V2: places learned since the card was last dismissed.
     @State private var learned: [DestinationRule] = []
 
@@ -91,6 +100,7 @@ struct InboxSheet: View {
             }
             .safeAreaInset(edge: .top, spacing: 0) { InboxCaptureStatus(model: capture) }
             .inboxCapturePresentations(capture, launchScanner: $launchScanner)
+            .inboxCalendarAsk(store, active: true)
             .navigationTitle("Inbox")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
@@ -115,16 +125,22 @@ struct InboxSheet: View {
             recomputeLearned()
             await store.refresh()
         }
-        .overlay(alignment: .bottom) { InboxFiledNoticeView(store: store, inSheet: true, covered: calendar != nil).padding(.bottom, 8) }
+        .overlay(alignment: .bottom) { InboxFiledNoticeView(store: store, inSheet: true, covered: calendar != nil || calendarQuestion != nil).padding(.bottom, 8) }
+        .alert(InboxCalendarText.askTitle,
+               isPresented: Binding(get: { calendarQuestion != nil }, set: { if !$0 { calendarQuestion = nil } }),
+               presenting: calendarQuestion) { question in
+            Button(InboxCalendarText.addAnyway) { calendar = question.request }
+            Button(InboxCalendarText.dontAdd, role: .cancel) { calendarClosed(question.request, saved: false) }
+        } message: { question in
+            Text(question.notice.message)
+        }
         .onAppear { store.isSheetOpen = true }
         .onDisappear { store.isSheetOpen = false }
         #if canImport(EventKitUI) && canImport(UIKit)
         .sheet(item: $calendar) { request in
-            CalendarEventEditor(draft: request.drafts[request.index]) { outcome in
-                calendarClosed(request, saved: outcome == .saved)
-            }
-            .ignoresSafeArea()
-            .interactiveDismissDisabled()
+            editor(request)
+                .ignoresSafeArea()
+                .interactiveDismissDisabled()
         }
         #endif
         .onChange(of: store.rows) {
@@ -160,7 +176,7 @@ struct InboxSheet: View {
                             dismiss()
                             openList(id)
                         }, openReceipt: { receipt = $0 }, openRecipe: { recipe = $0 }, showCalendar: { action, drafts in
-                            calendar = InboxCalendarRequest(action: action, drafts: drafts)
+                            offerCalendar(InboxCalendarRequest(action: action, drafts: drafts))
                         })
                     }
                 } header: {
@@ -177,16 +193,53 @@ struct InboxSheet: View {
         .refreshable { await store.refresh() }
     }
 
+    #if canImport(EventKitUI) && canImport(UIKit)
+    @ViewBuilder
+    private func editor(_ request: InboxCalendarRequest) -> some View {
+        let draft = request.drafts[request.index]
+        let done = { (outcome: CalendarEventEditor.Outcome, eventID: String?) in
+            calendarClosed(request, saved: outcome == .saved, eventID: eventID)
+        }
+        #if DEBUG
+        // A UI test's seeded calendar has its own stand-in, so nothing is written to the simulator's.
+        if let fake = UITestInboxSeed.seededCalendar {
+            UITestCalendarEditor(calendar: fake, draft: draft, onFinish: done)
+        } else {
+            CalendarEventEditor(draft: draft, onFinish: done)
+        }
+        #else
+        CalendarEventEditor(draft: draft, onFinish: done)
+        #endif
+    }
+    #endif
+
+    /// Before each entry's editor: access the first time (A9), and the one question when something is at that time.
+    private func offerCalendar(_ request: InboxCalendarRequest) {
+        guard !preparingCalendar else { return }
+        preparingCalendar = true
+        Task {
+            defer { preparingCalendar = false }
+            if let notice = await store.prepareCalendar(request.drafts[request.index]) {
+                calendarQuestion = InboxCalendarQuestion(request: request, notice: notice)
+            } else {
+                calendar = request
+            }
+        }
+    }
+
     /// One entry at a time, each in the system's editor. What the person saved is told as soon as they have.
-    private func calendarClosed(_ request: InboxCalendarRequest, saved: Bool) {
+    private func calendarClosed(_ request: InboxCalendarRequest, saved: Bool, eventID: String? = nil) {
         var next = request
         next.saved = request.saved || saved
         next.index += 1
         let more = next.index < next.drafts.count
-        calendar = more ? next : nil
-        if saved || (!more && !next.saved) {
-            Task { await store.calendarFinished(request.action, saved: saved) }
+        calendar = nil
+        Task {
+            // Kept before the choice reads as saved, so its Undo can take the entry back.
+            if saved, let eventID { await store.calendarAdded(eventID, for: request.action) }
+            if saved || (!more && !next.saved) { await store.calendarFinished(request.action, saved: saved) }
         }
+        if more { offerCalendar(next) }
     }
 
     /// What was filed without asking in the last week, from what the inbox already holds. Each can be undone below.

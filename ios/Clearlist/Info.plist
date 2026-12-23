@@ -22,9 +22,9 @@
 		<string>fetch</string>
 	</array>
 	<key>NSCalendarsUsageDescription</key>
-	<string>ClearList scans your calendar for upcoming trips to suggest smart packing lists.</string>
+	<string>ClearList checks your calendar for clashes when you add something, removes what it added if you tap Undo and, if you turn on Calendar Scanning, looks for upcoming trips.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>ClearList scans your calendar for upcoming trips to suggest smart packing lists.</string>
+	<string>ClearList checks your calendar for clashes when you add something, removes what it added if you tap Undo and, if you turn on Calendar Scanning, looks for upcoming trips.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>ClearList uses the camera to scan barcodes, receipts, handwritten lists and recipes.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

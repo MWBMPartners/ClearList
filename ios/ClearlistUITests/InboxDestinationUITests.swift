@@ -10,12 +10,13 @@ final class InboxDestinationUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     @MainActor
-    private func launch(style: String = "native", text: String? = nil) -> XCUIApplication {
+    private func launch(style: String = "native", text: String? = nil, calendar: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-ClearlistStyle", style,
                                "-clearlist.v2.shell", "YES", "-clearlist.uiTestSeedInbox", "YES",
                                "-clearlist.uiTestSeedDestinations", "YES"]
         if let text { app.launchArguments += ["-UIPreferredContentSizeCategoryName", text] }
+        if calendar { app.launchArguments += ["-clearlist.uiTestSeedCalendar", "YES"] }
         app.launch()
         return app
     }
@@ -40,7 +41,10 @@ final class InboxDestinationUITests: XCTestCase {
         let button = element(app, "inbox-button")
         XCTAssertTrue(button.waitForExistence(timeout: 40))
         button.tap()
-        XCTAssertTrue(element(app, "inbox-suggestion-\(concert)").waitForExistence(timeout: 30))
+        // What else is on the device can push the concert below a half-height sheet.
+        XCTAssertTrue(element(app, "inbox-done").waitForExistence(timeout: 30))
+        let card = element(app, "inbox-suggestion-\(concert)")
+        XCTAssertTrue(card.waitForExistence(timeout: 10) || app.swipeUpUntil(card))
     }
 
     @MainActor
@@ -100,6 +104,42 @@ final class InboxDestinationUITests: XCTestCase {
         keep(app, "asked-again")
     }
 
+    /// ARCHITECTURE A9, on a fake calendar that holds "Swimming" at the concert's time: the tap asks, the line shows,
+    /// the entry is added and Undo removes it.
+    @MainActor
+    func testAClashIsShownTheEntryAddedAndUndone() {
+        let app = launch(calendar: true)
+        openSheet(app)
+        let save = element(app, "inbox-save-to-\(concert)")
+        reveal(save, in: app)
+        save.tap()
+        let question = app.alerts["Add to your calendar?"]
+        XCTAssertTrue(question.waitForExistence(timeout: 30), "The clash wasn't on screen before the tap")
+        XCTAssertTrue(question.staticTexts.containing(NSPredicate(format: "label CONTAINS 'At the same time: Swimming'")).firstMatch.exists)
+        keep(app, "clash-question")
+        question.buttons["Don\u{2019}t Add"].tap()
+        let card = element(app, "inbox-suggestion-\(concert)")
+        XCTAssertTrue(card.waitForExistence(timeout: 30) || app.swipeUpUntil(card))
+        XCTAssertTrue(card.wait(for: NSPredicate(format: "label CONTAINS 'At the same time: Swimming'")), card.label)
+        reveal(save, in: app)
+        keep(app, "clash-line")
+        save.tap()
+        // Seen now, so no question.
+        let add = element(app, "uitest-calendar-add")
+        XCTAssertTrue(add.waitForExistence(timeout: 30))
+        add.tap()
+        let undo = element(app, "inbox-undo-\(concert)")
+        XCTAssertTrue(undo.waitForExistence(timeout: 30) || app.swipeUpUntil(undo))
+        // Filed now, so its row is further down, under Organised.
+        for _ in 0..<6 where !app.canTap(undo) { app.swipeUp() }
+        reveal(undo, in: app)
+        keep(app, "added")
+        undo.tap()
+        // The row leaves with the Undo; the notice says what became of the entry.
+        XCTAssertTrue(app.staticTexts["Undone. Removed from your calendar."].firstMatch.waitForExistence(timeout: 30))
+        keep(app, "undone")
+    }
+
     @MainActor
     func testAStayOfTwoNightsSuggestsANewTripAtTheLargestText() {
         let app = launch(style: "ledger", text: "UICTContentSizeCategoryAccessibilityXXXL")
@@ -111,6 +151,12 @@ final class InboxDestinationUITests: XCTestCase {
         XCTAssertTrue(save.exists && save.isHittable)
         XCTAssertTrue(save.label.hasPrefix("Make new trip"), save.label)
         keep(app, "largest-text")
+    }
+}
+
+private extension XCUIElement {
+    func wait(for predicate: NSPredicate) -> Bool {
+        XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: self)], timeout: 20) == .completed
     }
 }
 
