@@ -492,6 +492,10 @@ test("a change's new start is read beside the old one and without a year; a day 
   // The booking reader found the booking and left out its day: the general reading has it.
   const late = await notice(text, { starts: [{ start: "--04-02", time: "18:30", exact: "dayNoYear" }], bookings: [read("Lantern supper", { start: { date: null, time: "18:30", place: null, time_zone: null } })] });
   assert.deepEqual([late.outcome, late.policy, to(late)], ["update", "review", "2027-04-02T18:30:00+01:00"]);
+  // The same confirmation twice, neither time with a day from the booking reader: a repeat, not a change that adds the day.
+  const undated = { leg: { starts_at: null }, starts: [{ start: "--03-20", time: "19:00", exact: "dayNoYear" }], bookings: [read("Lantern supper", { start: { date: null, time: "19:00", place: null, time_zone: null } })] };
+  assert.equal((await notice("Lantern supper\nWeir House\nYour booking is confirmed\nSat 20 March, 19:00\nRef LK-440917", undated)).outcome, "duplicate");
+  assert.equal(to(await notice(text, undated)), "2027-03-20T19:00:00+00:00");
   // Two new starts, one that is doubted, one the person must be asked about, a day no year has: nothing is proposed.
   for (const starts of [["2027-04-02T18:30", "2027-04-09T18:30"], [{ start: "2027-04-02T18:30", basis: "guessed" }], [{ start: "2027-04-02T18:30", ask: true }], [{ start: "2027-03-04", or: { start: "2027-04-03" } }],
     [{ start: "--02-29", time: "18:30", exact: "dayNoYear" }]]) {

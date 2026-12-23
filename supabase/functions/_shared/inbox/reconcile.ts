@@ -925,8 +925,10 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
   const kindsNew = new Set(items.map((b) => b.kind as string)), kindsOld = new Set(snap.legs.map((l) => l.kind));
   if (![...kindsNew].some((x) => kindsOld.has(x))) return flag(["kind_conflict"]);
   const [leg, ...others] = snap.legs.filter((l) => !l.cancelled);
-  if (leg && !others.length && plans.length === 1 && !day(plans[0])) {
-    // The booking reader leaves out a day printed with no year; the general reading has it.
+  const page = pageOf(input, route), changes = cues.includes("amendment") || happened(route.understanding).changed;
+  if (leg && !others.length && plans.length === 1 && !day(plans[0]) && (changes || day(leg))) {
+    // The booking reader leaves out a day printed with no year; the general reading has it. The same message again, about a booking
+    // that was kept without its day for the same reason, changes nothing.
     const start = printedStart(route, input.input, leg), at = start && planAt(leg, start, input.input);
     if (at) plans = [{ ...plans[0], ...(at.starts_at ? { starts_at: at.starts_at } : { start_date: at.start_date }) }];
   }
@@ -936,7 +938,6 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
   // booked together, so more has to agree. Of a notice that says it changes a booking: it names this one or prints its place, or this
   // one has only the name of its place. Of any other: the same start, with this one's whole name, or to the minute with its place or its
   // price, and nothing that says otherwise.
-  const page = pageOf(input, route), changes = cues.includes("amendment") || happened(route.understanding).changed;
   const retitled = provider.length > 0 && snap.provider.length > 0 && !providerShared && byNumber === 0;
   const named = retitled && placeWords([...page].join(" ")).some((w) => snap.provider.includes(w));
   const again = () => pairs.length === items.length && !otherPrice(snap.price, origin.price) && pairs.every(([i, j]) => {
