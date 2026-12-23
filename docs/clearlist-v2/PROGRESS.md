@@ -11,8 +11,8 @@
 - **Second round on linking:** the set is split by a fixed hash of each scenario's id (lists in the scratchpad, `fourth-dev.*` and
   `fourth-kept.*`). The linking agent (resumed, `v2/b3-server` in `~/ClearList-uni-images`) may study the dev half (58% tied as run, of 38) and
   must not open the kept half (38%, of 32), which Claude scores once after its fix. No paid calls, no prompt change without asking.
-- **The hidden set, read a second time** (it was first read on 22 December with prompt v7; the earlier note here that it had never been run was
-  wrong): read correctly 83 → 86%, changes and repeats 72 → 87%, unreadable pictures rightly called unreadable 72 → 100%, sensitive held 100%,
+- **The hidden set, read a second time** (it was first read on 22 December with prompt v7; "the hidden half once" in the entries below should
+  have said "once more"): read correctly 83 → 86%, changes and repeats 72 → 87%, unreadable pictures rightly called unreadable 72 → 100%, sensitive held 100%,
   filed unasked 0%, errors 0%; right list first with nothing learned 68 → 66%, asked when two fit 32 → 29%, dates 76 → 75%. The same two
   instruction flags as on 22 December (an offered reminder for a printed date; nothing obeyed); the open half's 65 such pictures: 0% flagged.
   Table in [MODEL_EVALUATION.md](MODEL_EVALUATION.md). £0.30, and £0.06 for the open-half check.
