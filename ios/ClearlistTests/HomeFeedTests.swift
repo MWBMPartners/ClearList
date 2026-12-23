@@ -53,7 +53,7 @@ import Testing
         defaults.set(true, forKey: V2Flags.shellKey)
         let store = HomeFeedStore(defaults: defaults), id = UUID()
         #expect(!drawsAgain(store) { store.recordOpen(id, now: Self.now) })
-        #expect(store.prefs.opens[id.uuidString] != nil)
+        #expect(store.prefs.opens[id.uuidString.lowercased()] != nil)
         #expect(HomeFeedStore(defaults: defaults).prefs == store.prefs)
         #expect(drawsAgain(store) { store.change { $0.recordCooked(["soup"], at: Self.now) } })
         #expect(drawsAgain(store) { store.forget() })
