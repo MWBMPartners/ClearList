@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Turns scenarios into folders the live bench takes as they are: pictures, the app's own reader's text, people and answers.
 //   node supabase/eval/thousand/build.mjs --from <folder of make.mjs> --batch 0|1|2… [--first 60] [--rest 2] [--only-cases]
-//   node supabase/eval/thousand/build.mjs --from <folder of second.mjs> --as new      all of a small set as one batch, on the other pages
-//                                                                                    (images/pages.mjs), and each half's own folder for score.mjs
+//   node supabase/eval/thousand/build.mjs --from <folder of second.mjs> --as new      all of a small set as one batch, on the pages of --look
+//                                                                                    (pages, or pages3), and each half's own folder for score.mjs
+//     … --only-cases --reading <read.jsonl> --into <folder>                          the same pictures with another reading's text, in a folder
+//                                                                                    of their own beside <set>-in; nothing else is touched
 //   node supabase/eval/thousand/build.mjs --from <folder of make.mjs> --again 100    a fair hundred of the batches already built, in
 //                                                                                    <from>/again-in, to be read more than once
 // Batch 0 is the first look (--first scenarios), the rest are dealt evenly into --rest more. Every batch has its fair share of
@@ -76,8 +78,8 @@ function again(all, out, count) {
   console.log(`${cases.length} items of ${wanted.size} scenarios in ${to}`);
 }
 
-function cases(chosen, out, set) {
-  const dir = join(out, "sets", set), to = join(out, `${set}-in`), truth = new Map(lines(join(dir, "truth.jsonl")).map((c) => [c.id, c])), read = new Map(lines(join(dir, "read.jsonl")).map((l) => [l.file, l])), spoiled = new Map(JSON.parse(readFileSync(join(dir, "spoiled.json"))).map((x) => [x.id, x]));
+function cases(chosen, out, set, reading = join(out, "sets", set, "read.jsonl"), to = join(out, `${set}-in`)) {
+  const dir = join(out, "sets", set), truth = new Map(lines(join(dir, "truth.jsonl")).map((c) => [c.id, c])), read = new Map(lines(reading).map((l) => [l.file, l])), spoiled = new Map(JSON.parse(readFileSync(join(dir, "spoiled.json"))).map((x) => [x.id, x]));
   const accounts = { v: 1, people: [{ key: "pal", name: "Pia", email: "pal@example.org" }, ...chosen.map((s) => ({ ...s.person, lists: listsNow(s) }))] };
   const made = chosen.flatMap((s) => [...(s.earlier ? [`${s.id}a`] : []), s.id].map((id) => {
     const t = truth.get(id), main = id === s.id, items = (main ? s.items : [s.earlier]).filter((_, p) => spoiled.get(id).lines.some((l) => l.l.startsWith(`${p}:`) && !l.l.startsWith(`${p}:x`) && l.state !== "gone"));
@@ -102,14 +104,18 @@ if (process.argv[1]?.endsWith("thousand/build.mjs")) {
   const argv = process.argv.slice(2), out = resolve(flag(argv, "from")), n = Number(flag(argv, "batch", 0)), all = lines(join(out, "scenarios.jsonl"));
   if (flag(argv, "again")) again(all, out, Number(flag(argv, "again")));
   else if (flag(argv, "as")) {
-    const set = flag(argv, "as");
-    if (!argv.includes("--only-cases")) pictures(all, out, set, ["--look", "pages"]);
+    const set = flag(argv, "as"), other = flag(argv, "reading");
+    if (other && !flag(argv, "into")) { console.error("--reading goes with --into <a new folder>"); process.exit(2); }
+    if (other) { cases(all, out, set, resolve(other), join(out, flag(argv, "into"))); process.exit(0); }
+    if (!argv.includes("--only-cases")) pictures(all, out, set, ["--look", flag(argv, "look", "pages")]);
     cases(all, out, set);
     // score.mjs marks the scenarios of its own folder: one for each half marks them apart with nothing changed in it.
     for (const [half, some] of Object.entries(Object.groupBy(all, (s) => s.half))) {
       const to = join(out, half);
       mkdirSync(to, { recursive: true });
       writeFileSync(join(to, "scenarios.jsonl"), some.map((s) => JSON.stringify(s)).join("\n") + "\n");
+      // For run.mjs --only "$(cat <half>/ids)", which reads one half.
+      writeFileSync(join(to, "ids"), some.flatMap((s) => [...(s.earlier ? [`${s.id}a`] : []), s.id]).join(","));
       rmSync(join(to, `${set}-in`), { force: true });
       symlinkSync(`../${set}-in`, join(to, `${set}-in`));
     }

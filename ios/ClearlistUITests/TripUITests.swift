@@ -326,7 +326,7 @@ final class TripUITests: XCTestCase {
         field.typeText("UI Trip \(UUID().uuidString.prefix(4))")
         XCTAssertTrue(kind.isSelected)
         capture("New list, Trip kind", app: app)
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         XCTAssertTrue(element(app, "trip-empty").waitForExistence(timeout: 10), "A new trip asks where and when")
         XCTAssertFalse(app.textFields["add-item"].exists, "A trip has plans, not items")
         XCTAssertTrue(app.buttons["trip-add-details"].exists)
@@ -343,7 +343,7 @@ final class TripUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("UI Plain \(UUID().uuidString.prefix(4))")
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
         app.buttons["More options"].firstMatch.tap()
         let make = app.buttons["list-make-trip"]

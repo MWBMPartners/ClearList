@@ -198,7 +198,7 @@ final class StylesAndKindsUITests: XCTestCase {
         nameField.typeText(" party")
         XCTAssertTrue(app.buttons["kind-funeral"].isSelected, "A picked kind isn't replaced by the name")
 
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
     }
 
@@ -410,7 +410,7 @@ final class StylesAndKindsUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText(name)
-        app.buttons["create-list"].tap()
+        app.buttons["create-list"].tapWhenStill()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
     }
 
