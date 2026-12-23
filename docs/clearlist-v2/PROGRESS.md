@@ -2,6 +2,20 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 13:15: opening a list was slow to settle: the hidden screens were drawn again and again
+
+- **Reported by the owner (12:33) with a recording:** the crash is gone, but after a tap the list appears and the top bar stays half-way for about a second.
+- **Cause, from logging one tap with 40 lists of 25 items:** while the list slid in, the app drew the Lists screen behind it 5 times, Home 4 times, Groups twice and the
+  list itself 7 times. Each time, Lists read every item of every list for "N open" and "N yours". What set it off: the app's outer screen made its tabs anew on every small
+  change; one setting was read through a new store each time, which SwiftUI takes for a change; counting a list as "opened" told Home to draw itself.
+- **Fix:** the tabs and the open list are compared and left alone when nothing of theirs changed; the counts are in small views that are worked out again only when a list or an
+  item changes; the setting has one shared store; opening a list tells nobody to draw. Home reads the count when it's next shown.
+- **The same tap after it:** Lists twice, Home and Groups not at all, the list 3 times. The app is busy for 0.3 to 0.8 s (five taps) instead of 1.1 to 1.4 s (two taps), in the simulator.
+- Android counts in its view model when the data changes, not when a screen is drawn: it doesn't have this fault.
+- Not shown: the time on the owner's phone. What is left is mostly first-time work of an unoptimised (Debug) build, the only kind that offers V2.
+- **Merged since 12:15:** a failed save puts the screen back on iOS 26 too (`994126028`); the third round of tying notices to bookings (`c2812817f`; 59% on scenarios
+  nobody had studied, none to a wrong booking, see [THOUSAND_SCENARIOS.md](THOUSAND_SCENARIOS.md)).
+
 ## 23 December 2026, 12:15: the app crashed on the owner's iPhone when a list opened: found, reproduced and fixed
 
 - **Reported by the owner (11:41):** the app keeps crashing on their phone when they open a list, with V2 on, and "the app as a whole". Built from `clearlist-v2` on
