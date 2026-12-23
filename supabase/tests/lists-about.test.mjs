@@ -81,7 +81,7 @@ const refusal = ([status, body]) => [status, body.code];
 test("off as it comes: no flag, no limit or no consent, and nothing is read, reserved or sent", async () => {
   assert.deepEqual((await f.db.query("SELECT monthly_tasks, daily_cap_pence, consent_version FROM clearlist_ai_feature_limits WHERE feature = 'lists'")).rows.length, 1);
   const w = world();
-  assert.deepEqual(await w.post(O, { op: "lists_status" }), [200, { v: 1, available: true, consent: true, consent_version: 1 }]);
+  assert.deepEqual(await w.post(O, { op: "lists_status" }), [200, { v: 1, available: true, consent: true, consent_version: 1, agreed: 1, menu: false, private: [] }]);
   await flag("off");
   assert.equal((await w.post(O, { op: "lists_status" }))[1].available, false);
   assert.deepEqual(refusal(await w.read(O, [LOFT])), [403, "ask_unavailable"]);

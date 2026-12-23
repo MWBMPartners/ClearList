@@ -81,6 +81,15 @@ Text columns left empty of canaries although Ava has a row (all in `UNSEEDED_OTH
 
 **Tables with no foreign key to her, where her id or name sits in a column anyway:** `list_items.last_modified_by`, `grocery_lists.last_modified_by` (ids, no foreign key); `list_items.added_by`, `checked_by`, `crossed_out_by`, `assignee_name`, `list_activity.user_name`, `target_name`, `list_shares.display_name`, `bill_participants.name` (name copies). The bill tables' `last_modified_by` are cleared by `clearlist_release_bills`; the list tables' are not.
 
+**Added since (V2, `20270108100000_ai_lists`, not applied anywhere):**
+
+| Table | Holds | Goes with |
+| --- | --- | --- |
+| `clearlist_ai_list_menu` | list id, name, kind, up to 6 words, shared, sensitive, when sent | the account; the agreement; "Delete Smart Inbox Data"; 90 days after it was last sent |
+| `clearlist_ai_list_locks` | list id, private or open | the account only: "Delete Smart Inbox Data" keeps it, because it only ever keeps something back |
+
+Both are service role only and in the account export (`ai_list_menu`, `ai_list_locks`).
+
 ## 3. What survives, per operation
 
 ### 3.1 Account deletion
