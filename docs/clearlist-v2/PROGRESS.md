@@ -8,8 +8,11 @@
   check, the menu wording `understand-menu-v1`, the guard that drops list names addressing the model), the iPhone half (`2b6020651`), the Android
   half (`3631b0f74`), the phone fixes from the scenarios (`cef6e5714`: sort codes, doubtful currency signs, a changed habit goes first), the
   scenario report (`d152f5184`), the menu bench (`b585322f2`), the website's draft privacy paragraphs (`043672bfd`) and the owner's decisions
-  (`6bdd2a964`). `deno check` clean; web 64 of 64 and build. **The merged iPhone app is compiling for the first time with all unit tests (`a13-0405`);
-  the full server suite, Android `check`, screenshot goldens and every screen test are still to run on the merged code.**
+  (`6bdd2a964`). `deno check` clean; web 64 of 64 and build. **On the merged code (04:24): the iPhone app builds and all 2,887 unit tests pass
+  (`a13-0405`); Android `:core:data` 1,318 of 1,318, `:core:network` 355 of 355, the wording check against the iPhone's strings 10 of 10, the lists
+  settings tests 11 of 11; `:core:features-logic` 1,409 of 1,411: Android does not yet lock a shared list again when someone else renames it, and
+  never got the iPhone's wrapped sort-code rule (both with the Android follow-up). The full server suite, Android `check`, screenshot goldens and
+  every screen test are still to run on the merged code.**
 - **Fresh second set (350 pictures never seen, real Haiku), fair half, v8 on old code → v8 through fixed code → v9:** right list first 87 → 87 → 92%
   (nothing learned 71 → 71 → 83%); dates 94 → 94 → 90%; every detail 71 → 70 → 69%; said what it is 92 → 91 → 92%; fitting title 88%; said
   something not on the page 9 → 9 → 11%; repeats, changes and cancellations 33 → 47 → 40%; chose a wrong list by itself 9 → 9 → 3%; private held
