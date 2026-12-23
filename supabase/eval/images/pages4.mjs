@@ -12,10 +12,11 @@ export const WORDS = {
   CLUTTER: w("You're up to date|Tap to reveal|Automatic updates are on|Try dark mode|Sync finished|Backup complete|Your storage is nearly full|New sign-in on this device|Two photos added to the shared album|Rain expected this afternoon|You walked further than usual|Update ready to install|Printer is out of paper|Low battery on your earphones|A new voice note|Someone liked your photo"),
   BANTER: ["have you fed the fish", "I can't find the good scissors", "the kettle's making that noise again", "who left the ladder out", "it's perishing out here", "I saw your cousin at the baths", "bring a brolly", "my knee knew it would rain", "that programme was rubbish", "did you ever finish the jigsaw", "I'm by the big tree", "the bus went without me"],
 };
-const TINTS = ["#f1ece2", "#e9f0ee", "#eee9f3", "#f5eae6", "#e8eef6"], bars = (r, n, height, colour) => `<div style="display:flex;gap:2px;height:${height}px">${Array.from({ length: n }, () => `<span style="width:${r.pick([2, 2, 3, 5])}px;background:${r.chance(0.72) ? colour : "transparent"}"></span>`).join("")}</div>`;
+const TINTS = ["#f1ece2", "#e9f0ee", "#eee9f3", "#f5eae6", "#e8eef6"];
+export const bars = (r, n, height, colour) => `<div style="display:flex;gap:2px;height:${height}px">${Array.from({ length: n }, () => `<span style="width:${r.pick([2, 2, 3, 5])}px;background:${r.chance(0.72) ? colour : "transparent"}"></span>`).join("")}</div>`;
 
 /** The lines as paragraphs of one text. `big`: how much larger a heading is. */
-const text = (h, size, { gap = 9, big = 1.45, only = h.all, strong = "" } = {}) => only.map((i) => h.L(i, "div", `white-space:pre-line;overflow-wrap:break-word;margin:0 0 ${gap}px;${h.kind(i) === "h" ? `font-size:${Math.round(size * big)}px;line-height:1.18;font-weight:700;${strong}` : `font-size:${size}px`}`)).join("");
+export const text = (h, size, { gap = 9, big = 1.45, only = h.all, strong = "" } = {}) => only.map((i) => h.L(i, "div", `white-space:pre-line;overflow-wrap:break-word;margin:0 0 ${gap}px;${h.kind(i) === "h" ? `font-size:${Math.round(size * big)}px;line-height:1.18;font-weight:700;${strong}` : `font-size:${size}px`}`)).join("");
 
 export const ROOM = { chat: 60, email: 60, web: 60, ticket: 40 };
 

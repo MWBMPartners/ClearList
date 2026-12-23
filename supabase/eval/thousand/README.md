@@ -17,6 +17,7 @@ One scenario is one made-up person, what they have filed so far, one picture the
 | `topics2.mjs`, `second.mjs`, `../images/pages.mjs` | The second set: its own topics, people, wording and page layouts |
 | `topics3.mjs`, `third.mjs`, `../images/pages3.mjs` | The third set, for the final proof: the same again, new against both |
 | `topics4.mjs`, `fourth.mjs`, `../images/pages4.mjs`, `apart.mjs` | The fourth set, only about notices and the bookings they belong to, and its own table |
+| `topics5.mjs`, `fifth.mjs`, `../images/pages5.mjs` | The fifth set: notices and bookings again, put together by `fourth.mjs` |
 
 The right answer is decided where the scene is composed, never from what the app or an AI said. The seed (`thousand-1`) and the answers were frozen before any of them was run; two other seeds were used to get the generator right. `scenarios.jsonl` has the SHA-256 `c8ba76605c77f27791087f451f33b7509fd5f795930e90228e51cc013bcbcceb`.
 
@@ -105,6 +106,26 @@ node supabase/eval/thousand/apart.mjs --from $Q --runs $Q/real-fourth
 ```
 
 In `score.mjs`, "Repeats, changes and cancellations recognised" on `linked` is the headline. It has no row for a notice tied to a booking it isn't about, so `apart.mjs` prints that, and both halves by what each scenario's `aim` says. The stand-in's replies lack the field in which Haiku says what a notice changes, so its figures only show that the folder runs.
+
+## The fifth set, about notices once more
+
+The rule that ties a notice was being rewritten when this was made, so the new one is proved on 120 others, from the seed `thousand-5`. `fourth.mjs` puts them together; `fifth.mjs` and `topics5.mjs` say what about. Topics, senders, titles, sentences, the words that introduce a code, the look of the codes and the page layouts are in none of the four earlier sets. What is shared: how dates and prices are printed, and that some codes are eight or nine plain digits. The server's code that ties a notice, its tests, the contract's section on it and every run's results were left closed while it was written. Nothing may be tuned on it.
+
+- **`r0001` to `r0080`, `linked`**: a booking (`r0001a`), then a notice about it. 34 are called off, 34 moved and 12 say the same again; 20 are in seven other languages. The codes are what such senders print: five digits, eight to ten digits, small letters, spaced groups, three or four characters, ones like a telephone number or a date, with dots, underscores or a number sign, as long as on a parcel. Some are broken over a line. 13 notices have none: 7 of those say the day it was, 6 only the title and who writes.
+- **`r0081` to `r0120`, `apart`**: what must not be tied. 8 notices for one of two bookings that print the same customer number, membership card, branch or discount code: right is the one named by title and day. The other 32 belong to nothing: 7 about another booking with another code, 7 about the same title on another day, 5 with a code that matches nothing (3 of them one character out), 5 forwarded for somebody else, 4 pages that only mention cancelling, and 4 with two bookings of one kind and no code, title or day to say which, where the right answer is none.
+
+Four whose spoiled picture hid the code, the day or the whole notice are drawn clear, settled from the drawings alone, before the stand-in or an AI had read any (`HIDDEN` in `fifth.mjs`). `scenarios.jsonl` has the SHA-256 `c1e29089dc624e84ce78d1285984da2aa84877f77967fb45d9ba1bdc473357bd`.
+
+```sh
+R=~/ExternalDev/ClearList-builds/v2/fifth
+node supabase/eval/thousand/fifth.mjs --to $R
+node supabase/eval/thousand/build.mjs --from $R --as fifth --look pages5
+node supabase/eval/live/run.mjs --images $R/fifth-in --out $R/mock-fifth                  # free
+node supabase/eval/live/run.mjs --images $R/fifth-in --out $R/real-fifth --way relay --only "$(cat $R/linked/ids)"      # real Haiku: costs money
+node supabase/eval/live/run.mjs --images $R/fifth-in --out $R/real-fifth --way relay --only "$(cat $R/apart/ids)"
+node supabase/eval/thousand/score.mjs --from $R/linked --runs $R/real-fifth --against $R/mock-fifth
+node supabase/eval/thousand/apart.mjs --from $R --runs $R/real-fifth
+```
 
 Making the pictures needs macOS, Chrome and Python with Pillow and NumPy, as the picture bank does. Allow half an hour for all of them.
 

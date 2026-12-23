@@ -2,7 +2,7 @@
 // Turns scenarios into folders the live bench takes as they are: pictures, the app's own reader's text, people and answers.
 //   node supabase/eval/thousand/build.mjs --from <folder of make.mjs> --batch 0|1|2… [--first 60] [--rest 2] [--only-cases]
 //   node supabase/eval/thousand/build.mjs --from <folder of second.mjs> --as new      all of a small set as one batch, on the pages of --look
-//                                                                                    (pages, pages3 or pages4), and each half's own folder for score.mjs
+//                                                                                    (pages, pages3, pages4 or pages5), and each half's own folder for score.mjs
 //     … --only-cases --reading <read.jsonl> --into <folder>                          the same pictures with another reading's text, in a folder
 //                                                                                    of their own beside <set>-in; nothing else is touched
 //   node supabase/eval/thousand/build.mjs --from <folder of make.mjs> --again 100    a fair hundred of the batches already built, in
