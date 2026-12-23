@@ -442,7 +442,7 @@ test("a kind of thing nobody listed: one call, one proposal to save it, charged 
       assert.deepEqual(await imp(e.import_id), { status: "needs_review", last_error: "unknown_domain", domain: "unknown" });
       assert.equal((await w.taskOf(e.import_id)).state, "settled");
       const [u] = await understood();
-      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v9", "understand-schema-v2", "ai-policy-v4"]);
+      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v10", "understand-schema-v3", "ai-policy-v4"]);
       const state = await v2();
       assert.equal(state.universal, true);
       assert.deepEqual(state.imports[0].understanding.subjects[0].missing, ["Return date"]);
