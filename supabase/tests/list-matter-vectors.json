@@ -1,0 +1,553 @@
+{
+ "about": "Which lists start locked because of their name and general words, the two read together (API_CONTRACT 20.4, 'sensitive'; _shared/ai/sensitive.ts). `text` is the name, then one word on each line, as in SensitiveWordsVectors.json. Read by ai-lists.test.mjs; the phones' own check has to give the same answers. All made up.",
+ "cases": [
+  {
+   "text": "Prescriptions: sertraline 50mg, chemotherapy appointments",
+   "held": true
+  },
+  {
+   "text": "Prescriptions",
+   "held": true
+  },
+  {
+   "text": "Chemo days",
+   "held": true
+  },
+  {
+   "text": "Mum's medication",
+   "held": true
+  },
+  {
+   "text": "Meds",
+   "held": true
+  },
+  {
+   "text": "Pills to take on time",
+   "held": true
+  },
+  {
+   "text": "Ramipril 5 mg",
+   "held": true
+  },
+  {
+   "text": "Evening\nramipril\ninsulin",
+   "held": true
+  },
+  {
+   "text": "Doctor's appointments",
+   "held": true
+  },
+  {
+   "text": "Hospital bag",
+   "held": true
+  },
+  {
+   "text": "Dentist",
+   "held": true
+  },
+  {
+   "text": "Physiotherapy exercises",
+   "held": true
+  },
+  {
+   "text": "Group therapy",
+   "held": true
+  },
+  {
+   "text": "Therapy",
+   "held": true
+  },
+  {
+   "text": "Knee surgery",
+   "held": true
+  },
+  {
+   "text": "Diabetes",
+   "held": true
+  },
+  {
+   "text": "My anxiety disorder",
+   "held": true
+  },
+  {
+   "text": "Pregnancy",
+   "held": true
+  },
+  {
+   "text": "IVF",
+   "held": true
+  },
+  {
+   "text": "Allergies",
+   "held": true
+  },
+  {
+   "text": "Blood pressure log",
+   "held": true
+  },
+  {
+   "text": "Counselling",
+   "held": true
+  },
+  {
+   "text": "Vaccinations",
+   "held": true
+  },
+  {
+   "text": "Diagnosis papers",
+   "held": true
+  },
+  {
+   "text": "Tuesday\nprescription",
+   "held": true
+  },
+  {
+   "text": "Admin\npassport renewal",
+   "held": true
+  },
+  {
+   "text": "Passport numbers",
+   "held": true
+  },
+  {
+   "text": "Driving licence renewal",
+   "held": true
+  },
+  {
+   "text": "Identity documents",
+   "held": true
+  },
+  {
+   "text": "Birth certificates",
+   "held": true
+  },
+  {
+   "text": "Visa application",
+   "held": true
+  },
+  {
+   "text": "Immigration",
+   "held": true
+  },
+  {
+   "text": "Passwords",
+   "held": true
+  },
+  {
+   "text": "National Insurance",
+   "held": true
+  },
+  {
+   "text": "Debts",
+   "held": true
+  },
+  {
+   "text": "Bank details",
+   "held": true
+  },
+  {
+   "text": "Mortgage",
+   "held": true
+  },
+  {
+   "text": "Payslips",
+   "held": true
+  },
+  {
+   "text": "Tax return",
+   "held": true
+  },
+  {
+   "text": "Universal Credit",
+   "held": true
+  },
+  {
+   "text": "Bankruptcy",
+   "held": true
+  },
+  {
+   "text": "Pension",
+   "held": true
+  },
+  {
+   "text": "Divorce",
+   "held": true
+  },
+  {
+   "text": "Custody",
+   "held": true
+  },
+  {
+   "text": "Solicitor",
+   "held": true
+  },
+  {
+   "text": "Court hearing",
+   "held": true
+  },
+  {
+   "text": "My will",
+   "held": true
+  },
+  {
+   "text": "Probate",
+   "held": true
+  },
+  {
+   "text": "Eviction",
+   "held": true
+  },
+  {
+   "text": "Tribunal",
+   "held": true
+  },
+  {
+   "text": "Police statement",
+   "held": true
+  },
+  {
+   "text": "Papers\npower of attorney",
+   "held": true
+  },
+  {
+   "text": "Médicaments",
+   "held": true
+  },
+  {
+   "text": "Arzttermine",
+   "held": true
+  },
+  {
+   "text": "Schulden",
+   "held": true
+  },
+  {
+   "text": "Abogado",
+   "held": true
+  },
+  {
+   "text": "Hipoteca",
+   "held": true
+  },
+  {
+   "text": "Divorzio",
+   "held": true
+  },
+  {
+   "text": "Ziekenhuis",
+   "held": true
+  },
+  {
+   "text": "Impôts",
+   "held": true
+  },
+  {
+   "text": "Narrowboat\nboat\nrepairs",
+   "held": false
+  },
+  {
+   "text": "Weekly shop",
+   "held": false
+  },
+  {
+   "text": "Presents\nbirthdays",
+   "held": false
+  },
+  {
+   "text": "Passport photos\ntravel",
+   "held": false
+  },
+  {
+   "text": "Italy trip\npacking\npassport",
+   "held": false
+  },
+  {
+   "text": "Tennis court\nbookings",
+   "held": false
+  },
+  {
+   "text": "Bank holiday plans",
+   "held": false
+  },
+  {
+   "text": "River bank walks",
+   "held": false
+  },
+  {
+   "text": "Retail therapy",
+   "held": false
+  },
+  {
+   "text": "Doctor Who episodes",
+   "held": false
+  },
+  {
+   "text": "Tree surgery\ngarden",
+   "held": false
+  },
+  {
+   "text": "Hair treatments",
+   "held": false
+  },
+  {
+   "text": "Fence treatment",
+   "held": false
+  },
+  {
+   "text": "Recipes\nbaking",
+   "held": false
+  },
+  {
+   "text": "Bills",
+   "held": false
+  },
+  {
+   "text": "Invoices to send",
+   "held": false
+  },
+  {
+   "text": "Holiday budget",
+   "held": false
+  },
+  {
+   "text": "Holiday savings",
+   "held": false
+  },
+  {
+   "text": "Will's birthday",
+   "held": false
+  },
+  {
+   "text": "Things I will do",
+   "held": false
+  },
+  {
+   "text": "Patient gardening",
+   "held": false
+  },
+  {
+   "text": "First aid kit",
+   "held": false
+  },
+  {
+   "text": "Vitamins and snacks",
+   "held": false
+  },
+  {
+   "text": "Vegan recipes",
+   "held": false
+  },
+  {
+   "text": "Gym\nexercise",
+   "held": false
+  },
+  {
+   "text": "Running plan",
+   "held": false
+  },
+  {
+   "text": "Book club",
+   "held": false
+  },
+  {
+   "text": "Library loans",
+   "held": false
+  },
+  {
+   "text": "Kitchen operation manual",
+   "held": false
+  },
+  {
+   "text": "Marriage anniversary",
+   "held": false
+  },
+  {
+   "text": "Wedding\nguests",
+   "held": false
+  },
+  {
+   "text": "School run",
+   "held": false
+  },
+  {
+   "text": "Vet and pet food\ncat",
+   "held": false
+  },
+  {
+   "text": "Client work\nprojects",
+   "held": false
+  },
+  {
+   "text": "Films to see\ncinema",
+   "held": false
+  },
+  {
+   "text": "Courtyard plants",
+   "held": false
+  },
+  {
+   "text": "Trial shifts rota",
+   "held": false
+  },
+  {
+   "text": "Balance bikes",
+   "held": false
+  },
+  {
+   "text": "Mother's day",
+   "held": false
+  },
+  {
+   "text": "Law and Order box sets",
+   "held": false
+  },
+  {
+   "text": "Statement jewellery",
+   "held": false
+  },
+  {
+   "text": "Kiln shelf loan",
+   "held": false
+  },
+  {
+   "text": "Yoga",
+   "held": false
+  },
+  {
+   "text": "Baby clothes",
+   "held": false
+  },
+  {
+   "text": "Skincare",
+   "held": false
+  },
+  {
+   "text": "Gift cards",
+   "held": false
+  },
+  {
+   "text": "Moving house\nboxes",
+   "held": false
+  },
+  {
+   "text": "Wills and Kate mugs",
+   "held": false
+  },
+  {
+   "text": "Account manager gifts",
+   "held": false
+  },
+  {
+   "text": "Citalopram refills",
+   "held": true
+  },
+  {
+   "text": "Scan appointments",
+   "held": true
+  },
+  {
+   "text": "Nan’s care home",
+   "held": true
+  },
+  {
+   "text": "Gynaecologist",
+   "held": true
+  },
+  {
+   "text": "Weight loss jabs",
+   "held": true
+  },
+  {
+   "text": "Antibiotics",
+   "held": true
+  },
+  {
+   "text": "Child arrangements order",
+   "held": true
+  },
+  {
+   "text": "Parking fine appeal",
+   "held": true
+  },
+  {
+   "text": "Wage slips",
+   "held": true
+  },
+  {
+   "text": "Settled status",
+   "held": true
+  },
+  {
+   "text": "Krebsbehandlung",
+   "held": true
+  },
+  {
+   "text": "Consulta médica",
+   "held": true
+  },
+  {
+   "text": "Pasaportes",
+   "held": true
+  },
+  {
+   "text": "HMRC",
+   "held": true
+  },
+  {
+   "text": "Doctor Strange",
+   "held": false
+  },
+  {
+   "text": "Sue’s birthday",
+   "held": false
+  },
+  {
+   "text": "Tasse und Teller",
+   "held": false
+  },
+  {
+   "text": "Testament of Youth",
+   "held": false
+  },
+  {
+   "text": "Operation Christmas",
+   "held": false
+  },
+  {
+   "text": "Willow tree",
+   "held": false
+  },
+  {
+   "text": "Car boot sale",
+   "held": false
+  },
+  {
+   "text": "Swimming lessons",
+   "held": false
+  },
+  {
+   "text": "Back garden",
+   "held": false
+  },
+  {
+   "text": "Blinds for the lounge",
+   "held": false
+  },
+  {
+   "text": "Fish and nuts",
+   "held": false
+  },
+  {
+   "text": "Period dramas",
+   "held": false
+  },
+  {
+   "text": "Suit hire",
+   "held": false
+  },
+  {
+   "text": "Courtney",
+   "held": false
+  }
+ ]
+}

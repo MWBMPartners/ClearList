@@ -23,6 +23,8 @@ import {
   type InboxDomain, type SensitiveClass, SLICE_DOMAINS, type Validated, type Validation,
 } from "./adapter.ts";
 import { type Classification, classifyByRules, readClassification, ruleGuess, scanSensitive, sensitiveGate } from "./classify.ts";
+import { type ListMenu, withMenu } from "../ai/choice.ts";
+import { MENU_SCHEMA } from "../ai/menu.ts";
 import { changeDoubtsOf, doubtsOf } from "./confidence.ts";
 import {
   type CallMode, callCostMicroUsd, type CostPolicy, estimateInputTokens, guardCall, type InboxModelConfig, type Lane,
@@ -99,8 +101,11 @@ export type GeneralReading = {
   /** The same person's answer about the same content from the same model, prompt, schema and policy, or null. Asked only
    *  when the reading is due. */
   stored: () => Promise<Read | null>;
-  /** Keeps a new answer before anything is built on it, so a second attempt never pays for it again. */
-  save: (u: Understanding) => Promise<void>;
+  /** Keeps a new answer before anything is built on it, so a second attempt never pays for it again. `menu`: it was made with one. */
+  save: (u: Understanding, menu: boolean) => Promise<void>;
+  /** The person's lists for the reading to choose from (A13), as they may be sent now, or null. Asked just before each request, so
+   *  a list locked or an agreement withdrawn a moment ago counts. Absent: today's requests. */
+  menu?: () => Promise<ListMenu | null>;
   /** The capture is about an item that exists: only its details matter, so no reader is run (A12, "Add from Photo or File"). */
   forItem: boolean;
   /** Whether a booking the same person saved from an earlier capture has one of these references (same.ts `printedNumbers`). */
@@ -218,7 +223,10 @@ function deterministic(run: Run): RouteResult | null {
  *  text; `combined_<domain>` for a text whose domain the rules guessed, S2-09). */
 export type ExtractTask = ExtractDomain | "combined" | GuidedTask;
 const onePassTask = (task: PromptTask): task is "combined" | GuidedTask => task.startsWith("combined");
-type Planned = { body: MessagesBody; task: PromptTask; role: ModelRole; mode: CallMode; worst: number; trimmed: boolean };
+type Planned = { body: MessagesBody; task: PromptTask; role: ModelRole; mode: CallMode; worst: number; trimmed: boolean;
+  /** The list behind each code of the menu it carries. */
+  menu?: string[];
+};
 
 /** What the model reads for an extraction: the cleaned text when there is any, else the file when the API reads its
  *  type, else nothing (the item can't be read without a model it can't have). */
@@ -244,17 +252,21 @@ const cutText = (text: string, chars: number) => { const cut = text.slice(0, Mat
  * added only when its second attempt fits too. A second reading has what the first one left of the ceiling: it may ask for a
  * little less output (thinking included) before any text is cut.
  */
-async function plan(run: Run, task: PromptTask, role: ModelRole, model: string, mode: CallMode, content: PromptContent): Promise<Planned | null> {
+async function plan(run: Run, task: PromptTask, role: ModelRole, model: string, mode: CallMode, content: PromptContent, menu: ListMenu | null = null): Promise<Planned | null> {
   const { policy, client } = run.deps;
   let maxTokens = MAX_OUTPUT_TOKENS[task];
   const leastTokens = role === "escalate" ? Math.ceil(maxTokens * ESCALATION_MIN_OUTPUT) : maxTokens;
   const hint = { pdfPages: run.input.file?.pages ?? null };
   const ctx = { capturedAt: run.input.capturedAt, timeZone: run.input.timeZone, locale: run.input.locale };
-  const build = (c: PromptContent, fallback: boolean) => messagesBody(buildPrompt(task, c, ctx), SCHEMAS[task], model, maxTokens, fallback);
+  const build = (c: PromptContent, fallback: boolean) => {
+    const body = messagesBody(buildPrompt(task, c, ctx), SCHEMAS[task], model, maxTokens, fallback);
+    return menu ? withMenu(body, menu) : body;
+  };
   const fits = (inputTokens: number, fallback = false) => guardCall(policy, run.lane, run.spent, { model, mode, inputTokens, maxTokens, fallback });
 
-  // A one-pass read is never cut: what doesn't fit whole is classified first, then read by the domain's smaller prompt.
-  const cuttable = content.kind === "text" && task !== "classify" && !onePassTask(task);
+  // A one-pass read is never cut: what doesn't fit whole is classified first, then read by the domain's smaller prompt. Nor is
+  // one with a menu: it is made without the menu instead (`planGeneral`).
+  const cuttable = content.kind === "text" && task !== "classify" && !onePassTask(task) && !menu;
   let body = build(content, false);
   if (!guardCall(policy, run.lane, run.spent, { model, mode, maxTokens: leastTokens, fallback: false, inputTokens: estimateInputTokens(cuttable ? build({ kind: "text", text: "" }, false) : body, "lower", hint) }).ok) return null;
   let count = await client.countTokens(body, hint);
@@ -280,7 +292,7 @@ async function plan(run: Run, task: PromptTask, role: ModelRole, model: string, 
   const withFallback = mode === "standard" && fits(count, true).ok;
   if (withFallback) body = build(content, true);
   const guard = fits(count, withFallback);
-  return guard.ok ? { body, task, role, mode, worst: guard.worstCaseMicroUsd, trimmed } : null;
+  return guard.ok ? { body, task, role, mode, worst: guard.worstCaseMicroUsd, trimmed, ...(menu ? { menu: menu.ids } : {}) } : null;
 }
 
 /** Records a finished call's spend: the reply's billed attempts, or the reserved worst case when a timeout may have
@@ -530,6 +542,8 @@ export type OvernightState = {
   pii?: string;
   /** V2 UNI: on the general reading's path. */
   general?: GeneralSoFar;
+  /** A13: the list behind each code of the menu the request carried. Ids only. */
+  menu?: string[];
 };
 
 /** `calls` on a batch step are the calls this invocation made before it (a model classification), for the ledger. */
@@ -572,7 +586,7 @@ async function batchStep(run: Run, task: ExtractTask, content: PromptContent, ro
 function batchOf(run: Run, p: Planned, task: OvernightState["task"], role: "extract" | "escalate", previous: OvernightState["previous"]): OvernightStep {
   return {
     kind: "batch", body: p.body, calls: run.calls,
-    state: { v: 1, task, domain: run.domain, bookingKind: run.bookingKind, role, spentMicroUsd: run.spent, flags: [...run.flags], worstMicroUsd: p.worst, trimmed: p.trimmed, previous, pii: digest(run.pii.text) },
+    state: { v: 1, task, domain: run.domain, bookingKind: run.bookingKind, role, spentMicroUsd: run.spent, flags: [...run.flags], worstMicroUsd: p.worst, trimmed: p.trimmed, previous, pii: digest(run.pii.text), ...(p.menu ? { menu: p.menu } : {}) },
   };
 }
 
@@ -605,7 +619,9 @@ export async function resumeOvernight(input: ExtractionInput, state: OvernightSt
   if (state.task === "understand") {
     // The switch was turned off while the batch ran: what was read is recorded as spent, and a person decides.
     if (!deps.understand) { record(run, p, result, result.ok ? "ok" : "failed"); return { kind: "done", result: done(run, "review", "unknown_domain") }; }
-    const read = await interpretGeneral(run, deps.understand, p, result);
+    // What the night's answer may name is what may be named now: a list locked since, or an agreement withdrawn, is out.
+    const now = state.menu ? await deps.understand.menu?.() ?? null : null;
+    const read = await interpretGeneral(run, deps.understand, state.menu ? { ...p, menu: state.menu } : p, result, now?.ids ?? null);
     return "status" in read ? { kind: "done", result: read } : generalNext(run, deps.understand, { ...read, nothing: state.general?.nothing ?? null }, content);
   }
   const attempt = interpret(run, state.task, p, result);
@@ -655,20 +671,30 @@ async function readerOf(run: Run, g: GeneralReading, u: Understanding): Promise<
   return numbers.length && await g.booked!(numbers) ? "booking" : null;
 }
 
-/** Reads the general reply as untrusted data, and keeps the answer; or the result that ends the run. */
-async function interpretGeneral(run: Run, g: GeneralReading, p: Planned, r: ModelResult): Promise<Read | RouteResult> {
+/** The general reading's request, with the person's lists when there are any and they fit whole; without them otherwise: the
+ *  capture's own text is never cut to make room for a menu. A capture about an item that exists needs no list. */
+async function planGeneral(run: Run, g: GeneralReading, mode: CallMode, content: PromptContent): Promise<Planned | null> {
+  const menu = g.forItem ? null : await g.menu?.() ?? null;
+  const p = menu && await plan(run, "understand", "extract", run.models.extract, mode, content, menu);
+  return p || plan(run, "understand", "extract", run.models.extract, mode, content);
+}
+
+/** Reads the general reply as untrusted data, and keeps the answer; or the result that ends the run. `may`: the lists it may name,
+ *  those of its menu unless some have gone since; null when none may be named any more. */
+async function interpretGeneral(run: Run, g: GeneralReading, p: Planned, r: ModelResult, may: readonly string[] | null = p.menu ?? null): Promise<Read | RouteResult> {
   if (!r.ok) { record(run, p, r, "failed"); return done(run, "failed", "model_error", { failure: r }); }
   const reply = r.reply;
   if (reply.stopReason === "refusal") { record(run, p, r, "refused"); return done(run, "review", "model_refused"); }
-  const parsed = !reply.toolUse && reply.stopReason === "end_turn" ? parseReply("understand", reply.text) : null;
+  const parsed = !reply.toolUse && reply.stopReason === "end_turn" ? parseReply("understand", reply.text, p.menu ? MENU_SCHEMA : undefined) : null;
   if (!parsed?.ok) { record(run, p, r, reply.stopReason === "max_tokens" ? "truncated" : "invalid"); return done(run, "review", "validation_failed"); }
   record(run, p, r, "ok");
   if (p.trimmed) run.flags.add("truncated");
   const { sensitive, understanding } = readUnderstanding(parsed.raw, {
     haystack: run.source.hasText ? run.source.evidence : null, locale: run.input.locale, map: run.pii.map, knownNames: run.input.knownNames, url: run.input.url, capturedAt: run.input.capturedAt,
+    ...(p.menu && may ? { menu: p.menu.map((l) => may.includes(l) ? l : null) } : {}),
   });
   if (sensitive) { run.sensitive = sensitive; return done(run, "review", "sensitive"); }
-  await g.save(understanding);
+  await g.save(understanding, p.menu !== undefined);
   return { u: understanding, read: true };
 }
 
@@ -676,7 +702,7 @@ async function interpretGeneral(run: Run, g: GeneralReading, p: Planned, r: Mode
 async function readGeneral(run: Run, g: GeneralReading, content: PromptContent, nothing: RouteReason | null): Promise<Read | RouteResult> {
   const held = await inHand(g, g.before);
   if (held) return held;
-  const p = await plan(run, "understand", "extract", run.models.extract, "standard", content);
+  const p = await planGeneral(run, g, "standard", content);
   if (!p) return done(run, "review", "over_ceiling");
   if (nothing && !g.before?.nothing) await g.keep({ ...NOTHING_YET, nothing });
   return interpretGeneral(run, g, p, await run.deps.client.send(p.body));
@@ -727,18 +753,18 @@ async function generalOvernight(run: Run, g: GeneralReading): Promise<OvernightS
   const start = generalStart(run, g);
   if ("result" in start) return { kind: "done", result: start.result };
   const nothing = g.before?.nothing ?? null;
-  if (start.reader && !nothing) return generalBatch(run, start.reader, start.content, NOTHING_YET, null);
+  if (start.reader && !nothing) return generalBatch(run, g, start.reader, start.content, NOTHING_YET, null);
   const held = await inHand(g, g.before);
   return held ? generalNext(run, g, { ...held, nothing }, start.content)
-    : generalBatch(run, "understand", start.content, { ...NOTHING_YET, nothing }, nothing ? done(run, "review", nothing) : null);
+    : generalBatch(run, g, "understand", start.content, { ...NOTHING_YET, nothing }, nothing ? done(run, "review", nothing) : null);
 }
 
 /** One batch request on the general path. `otherwise`: what is known already, which stands when this request doesn't fit, can't
  *  be paid for, or asks a paused reader; null for the first one, which then waits or goes to review like any other. */
-async function generalBatch(run: Run, task: ExtractDomain | "understand", content: PromptContent, general: GeneralSoFar, otherwise: RouteResult | null): Promise<OvernightStep> {
+async function generalBatch(run: Run, g: GeneralReading, task: ExtractDomain | "understand", content: PromptContent, general: GeneralSoFar, otherwise: RouteResult | null): Promise<OvernightStep> {
   if (task !== "understand") run.domain = task;
   let p: Planned | null;
-  try { p = await plan(run, task, "extract", run.models.extract, "batch", content); } catch (e) { if (!otherwise || (!heldBack(e) && !paused(e))) throw e; p = null; }
+  try { p = task === "understand" ? await planGeneral(run, g, "batch", content) : await plan(run, task, "extract", run.models.extract, "batch", content); } catch (e) { if (!otherwise || (!heldBack(e) && !paused(e))) throw e; p = null; }
   if (!p) return { kind: "done", result: otherwise ?? done(run, "review", "over_ceiling") };
   const step = batchOf(run, p, task, "extract", null);
   return step.kind === "batch" ? { ...step, state: { ...step.state, general }, ...(otherwise ? { otherwise } : {}) } : step;
@@ -747,7 +773,7 @@ async function generalBatch(run: Run, task: ExtractDomain | "understand", conten
 /** After the general reading: the reader it names, unless one has run, else what it says. */
 async function generalNext(run: Run, g: GeneralReading, { nothing, ...read }: Read & { nothing: RouteReason | null }, content: PromptContent): Promise<OvernightStep> {
   const domain = nothing ? null : await readerOf(run, g, read.u);
-  if (domain) { run.domain = domain; return generalBatch(run, domain, content, { ...read, nothing: null }, described(done(run, "review", "over_ceiling"), read)); }
+  if (domain) { run.domain = domain; return generalBatch(run, g, domain, content, { ...read, nothing: null }, described(done(run, "review", "over_ceiling"), read)); }
   if (!nothing) { run.domain = "unknown"; run.bookingKind = null; }
   return { kind: "done", result: described(done(run, "review", nothing ?? "unknown_domain"), read) };
 }
@@ -757,7 +783,7 @@ async function generalAfterReader(run: Run, g: GeneralReading, result: RouteResu
   if (result.status === "failed" || result.sensitive) return { kind: "done", result };
   const held = await inHand(g, soFar);
   if (held) return { kind: "done", result: described(result, held) };
-  return result.status === "extracted" ? { kind: "done", result } : generalBatch(run, "understand", content, { ...NOTHING_YET, nothing: result.reason }, result);
+  return result.status === "extracted" ? { kind: "done", result } : generalBatch(run, g, "understand", content, { ...NOTHING_YET, nothing: result.reason }, result);
 }
 
 // ---------------------------------------------------------------- change notices (S2-03)

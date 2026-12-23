@@ -10,6 +10,7 @@
 | `clearlist.v2.startScreen` | On the device | `lists` | Which tab opens at launch in V2 |
 | `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the assistant reserve AI spending |
 | `purpose:lists` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the setting "Learn what my lists are for" be offered and reserve AI spending |
+| `lists_menu` | Server, `clearlist_inbox_flags` | Off | Lets the general reading be made with the person's menu of lists, so it can say which one fits. Works only while `purpose:lists` and `universal` are on too |
 | `destinations` | Server, `clearlist_inbox_flags` | Off | Lets people choose where a captured item is saved, stores each item's type, and stops a booking making a trip without asking |
 | `universal` | Server, `clearlist_inbox_flags` | Off | Reads any capture in general terms, so it can be saved even when it is none of the six kinds. Works only while `destinations` is on too. How to apply, turn on and undo it: `supabase/ROLLOUT.md`, "Universal items" |
 
@@ -75,6 +76,21 @@ SELECT public.inbox_set_flag('purpose:lists', 'beta', 'operator', 'lists_beta');
 ```
 
 `MONTHLY` times 1p may not exceed `SPEND`. `PER_MINUTE` should be at least 5, so that somebody with 50 lists is read in one go. It spends from the same daily and monthly caps as the inbox. **Turn it off** with `'off'`: the phones keep the words they have and ask for no more. The daily cost report counts it; `clearlist_ai_report` doesn't show it as a purpose of its own yet.
+
+## The menu of lists
+Migration `20270108100000_ai_lists.sql`, the `assistant` function and `inbox-worker`; how to apply and undo it: `supabase/ROLLOUT.md`, "Lists the AI may see". For somebody who agreed to version 2 of the notice, the one general reading also gets a short menu of the lists they left open, and says which one fits. No extra call is made.
+
+**Before turning it on:** the wording (`understand-menu-v1`, in `supabase/functions/_shared/ai/menu.ts`) has to have passed its paid test (`supabase/eval/thousand/MENU.md`), and the notice and the privacy paragraph have to be approved. A change of wording needs a new `MENU_VERSION` and a new test. `purpose:lists` must be on, with its limits set (above).
+
+```sql
+SELECT public.inbox_set_flag('lists_menu', 'beta', 'operator', 'menu_beta');
+```
+
+**What it costs:** all the lists of a menu go, at most 60. By estimate (3.5 characters a token, not measured), 60 ordinary lists with their words are about 1,200 input tokens, 0.012 US cents at Haiku's $0.10 a million; the most a menu can be, 15,000 characters, is about 4,300 tokens, 0.043 US cents. The longer prompt adds about 600 tokens, and the answer a few dozen for each subject. The test measured menus of up to 40 lists; more than 40 is not measured. It counts in that reading's task, ceiling and caps. When the menu doesn't fit the ceiling the reading is made without it; the capture's own text is never cut for it.
+
+**Turn it off** with `'off'`: the next reading has no menu and is the same request as before. Menus stay stored until the person turns their switch off, or 90 days after they were last sent (`clearlist-ai-list-menu-purge`, daily). To delete them all at once: `DELETE FROM public.clearlist_ai_list_menu;`. Never delete `clearlist_ai_list_locks`: those are what people asked to keep private.
+
+**New consent wording for lists:** raise `consent_version` for `lists` and set `oldest_consent_version` to null in the same statement, or older agreements go on counting. Raise the 2 in `clearlist_ai_set_list_menu` and `inbox_worker_list_menu` as well when the menu needs the new wording.
 
 ## Smart Inbox destinations
 Migration `20261225100000_inbox_destinations.sql`. How to apply, check and undo it: `supabase/ROLLOUT.md`, "Smart Inbox destinations".

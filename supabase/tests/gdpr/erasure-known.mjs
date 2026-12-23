@@ -44,6 +44,8 @@ const accountSalted = Object.fromEntries([
 
 const INBOX_KAI = { "public.inbox_extractions.draft#kai": a(KAI_OWN + " (Kai's own inbox)") };
 const RULES = Object.fromEntries(["inbox_rule_evidence", "inbox_rules"].flatMap(t => ["fields", "label", "value_key"].map(c => [`public.${t}.${c}#ava`, a(OWN_CLOCK + " The label and key are a merchant or host.")])));
+const MENU = Object.fromEntries(["name", "words"].map(c => [`public.clearlist_ai_list_menu.${c}#ava`, a("Her own lists' names, not a capture's content: the menu has its own clock (90 days after "
+  + "it was last sent) and goes with the agreement and with Delete Smart Inbox Data (20270108100000).")]));
 const DERIVED_ROWS = {
   "public.inbox_actions.payload#ava": a(`${READ_LATER} undo. The action is applied, and undo has no time limit: both apps parse the whole payload with strict parsers `
     + "that require its free text (iOS ServicesInboxApplier.swift:1212-1297, Android InboxApplier.kt:1389-1529), and the filed import's card shows it. "
@@ -79,11 +81,11 @@ export const KNOWN = {
   // Gone since 20261218150100 (DB-05, DB-06): evidence (verified flags only), validation, question, match (codes), applied_ids (ids and fingerprints),
   // typed drafts, the job's carry, and event details (a trigger keeps ids, codes and counts on every write).
   retention_0: {
-    ...INBOX_KAI, ...COMMON_INBOX_KEPT, ...LIVE, ...RULES, ...DERIVED_ROWS,
+    ...INBOX_KAI, ...COMMON_INBOX_KEPT, ...LIVE, ...RULES, ...MENU, ...DERIVED_ROWS,
     "public.inbox_imports.text_body#kai": a("Kai's own import: his retention_days is the default 30, so one hour on, it has not ended its clock."),
   },
   // With 30 days at +31, Kai's own import has ended its clock too: his draft is minimised as hers is (a link's draft keeps nothing).
-  retention_30: { ...COMMON_INBOX_KEPT, ...LIVE, ...RULES, ...DERIVED_ROWS },
+  retention_30: { ...COMMON_INBOX_KEPT, ...LIVE, ...RULES, ...MENU, ...DERIVED_ROWS },
 };
 
 /** Tables that hold no personal text of anyone, so no canary can reach them: operator switches, counters, config and ledgers of hashes. */
@@ -147,6 +149,8 @@ export const EXPORT_KNOWN = {
   "public.bill_settlements": "yes",
   "public.bills": "yes",
   "public.clearlist_ai_consents": "yes",
+  "public.clearlist_ai_list_locks": "yes",
+  "public.clearlist_ai_list_menu": "yes",
   "public.clearlist_ai_spend": "yes",
   "public.clearlist_ai_tasks": "yes",
   "public.clearlist_api_usage": "yes",

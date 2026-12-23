@@ -12,15 +12,18 @@ import { modelJson } from "../json.ts";
 import { cleanText } from "../notice-text.ts";
 import { plain, unsafe } from "../../trip-ai/sanitize.ts";
 import { LISTS_SCHEMA, LISTS_SYSTEM, listsInstruction } from "./about.ts";
+import { LIST_KINDS } from "./menu.ts";
+import { addressesReader, MENU_LIMITS } from "./choice.ts";
 import { placeholderParts } from "./egress.ts";
 import { costOf, type GatewayDeps, type GatewayError, refusedBy } from "./gateway.ts";
 import { PROVIDER_STOP } from "./ledger.ts";
+import { listMatter } from "./sensitive.ts";
+import { only } from "./proposals.ts";
 import { accountFault, type ModelCall } from "./provider.ts";
 import { PURPOSES } from "./purposes.ts";
 
 export const LIST_LIMITS = { lists: 10, items: 12, name: 120, words: 6, word: 40, reply: 8_000 } as const;
-/** The built-in kinds (iOS and Android `ListType`): the only word about a list that isn't the person's own. */
-export const LIST_KINDS = ["grocery", "todo", "packing", "gift", "general"] as const;
+export { LIST_KINDS };
 export type ListToRead = { name: string; kind: string; items: readonly string[] };
 export type ListsOutcome = { ok: true; words: string[][] } | { ok: false; error: GatewayError; retryAfterS: number | null };
 
@@ -34,10 +37,31 @@ function written(list: ListToRead): string | null {
 }
 
 /** Whether `list` may be read at all: false when its words, as written or with personal values hidden, are of a health,
- *  identity, bank or legal matter (the inbox's own check). */
+ *  identity, bank or legal matter (the inbox's own check), or its name says it is one. */
 export function mayRead(list: ListToRead, knownNames: readonly string[] = []): boolean {
   const text = [list.name, ...list.items].join("\n");
-  return scanSensitive(text) === null && sensitiveGate(text, placeholderParts([text], { knownNames }).texts[0]) === null;
+  return !listMatter(list.name, [], knownNames) && scanSensitive(text) === null && sensitiveGate(text, placeholderParts([text], { knownNames }).texts[0]) === null;
+}
+
+/** A general word for what a list is for: plain letters, no link, markup, placeholder or number. */
+const plainWord = (word: string): boolean => Array.from(word).length <= LIST_LIMITS.word && /^\p{L}[\p{L}\p{M}\s'’&/-]*$/u.test(word) && !unsafe(word);
+
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+/** What a phone asks to have on the menu (API_CONTRACT §20.4), cleaned, with this server's own check of a sensitive matter; null
+ *  when any of it isn't as the contract says. A word that isn't a plain one is left out. An empty `name` names no list: it says nothing, or it
+ *  speaks to the reader (`addressesReader`), and the database leaves it off the menu as `empty`. */
+export type MenuEntry = { id: string; name: string; kind: string; words: string[]; shared: boolean; sensitive: boolean };
+export function readMenu(v: unknown): MenuEntry[] | null {
+  if (!Array.isArray(v) || v.length > MENU_LIMITS.lists) return null;
+  const out = v.map((l): MenuEntry | null => {
+    if (!only(l, ["id", "name", "kind", "words", "shared"]) || typeof l.id !== "string" || !UUID.test(l.id) || typeof l.name !== "string" || l.name.length > LIST_LIMITS.name) return null;
+    if (typeof l.shared !== "boolean" || !(LIST_KINDS as readonly unknown[]).includes(l.kind) || !Array.isArray(l.words) || l.words.length > MENU_LIMITS.words) return null;
+    if (!l.words.every((w) => typeof w === "string" && w.length > 0 && Array.from(w).length <= MENU_LIMITS.word)) return null;
+    const words = l.words as string[];
+    // The check reads the name and the words together, as they were sent, before anything is left out of it.
+    return { id: l.id.toLowerCase(), name: addressesReader(l.name, words) ? "" : line(l.name) ?? "", kind: l.kind as string, words: [...new Set(words.map(cleanText).filter(plainWord))], shared: l.shared, sensitive: listMatter(l.name, words) };
+  });
+  return out.includes(null) || new Set(out.map((l) => l!.id)).size !== out.length ? null : out as MenuEntry[];
 }
 
 /** The model's words for each of `count` lists, in order, or null when the reply can't be trusted. A word that isn't plain
@@ -52,7 +76,7 @@ export function readWords(raw: string | null, count: number): string[][] | null 
     if (at < 0 || at >= count || out[at] !== null) return null;
     const words: string[] = [];
     for (const word of belongs.map(cleanText)) {
-      if (Array.from(word).length > LIST_LIMITS.word || !/^\p{L}[\p{L}\p{M}\s'’&/-]*$/u.test(word) || unsafe(word)) continue;
+      if (!plainWord(word)) continue;
       if (words.length < LIST_LIMITS.words && !words.some((w) => norm(w) === norm(word))) words.push(word);
     }
     out[at] = words;

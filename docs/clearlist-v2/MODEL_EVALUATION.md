@@ -241,7 +241,7 @@ Not counted: receipts and V1's trip AI (B19), maps, storage and tax outside the 
 
 ## Prompt v9, not yet tried on the real reader (23 December 2026)
 
-One principle changed, in the title line: the title is the printed words that say which thing it is, never who it is from, the site or app, or a word for the page, unless the shop, place or event is itself the subject. In the 1,000-scenario run 9.4% of items had the shop's or the page's name. The general reading's stored rows are read again only for new captures, as with any version. A small check after the reply (`understand.ts` `titled`) does the same when the reading's own seller field holds the title and one other detail is what its summary is about. A replay can't measure the prompt; it needs a live run on newly made pictures.
+One principle changed, in the title line: the title is the printed words that say which thing it is, never who it is from, the site or app, or a word for the page, unless the shop, place or event is itself the subject. In the 1,000-scenario run 9.4% of items had the shop's or the page's name. The general reading's stored rows are read again only for new captures, as with any version. A check after the reply (`titled`) did the same from the reading's own seller field; it was taken out the same day: it changed 0.2% of titles on the development batches with no gain, and on the held-out batch made one title worse and none better. A replay can't measure the prompt; it needs a live run on newly made pictures.
 
 ## Prompt v8, a small trial (22 December 2026)
 

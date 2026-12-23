@@ -510,6 +510,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20270105100000_inbox_paused_reason
 #   20270106100000_inbox_worker_saved
 #   20270107100000_list_about
+#   20270108100000_ai_lists
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2791,6 +2792,9 @@ out before the gateway ledger:
 DO $undo$
 DECLARE d text := pg_get_functiondef('public.clearlist_ai_reserve(uuid, text, text, text)'::regprocedure);
 BEGIN
+  IF to_regclass('public.clearlist_ai_list_menu') IS NOT NULL THEN
+    RAISE EXCEPTION 'Undo the lists the AI may see first';
+  END IF;
   IF EXISTS (SELECT 1 FROM public.clearlist_ai_consents WHERE feature = 'lists') OR EXISTS (SELECT 1 FROM public.clearlist_ai_tasks WHERE feature = 'lists')
      OR EXISTS (SELECT 1 FROM public.clearlist_ai_spend WHERE feature = 'lists') THEN
     RAISE EXCEPTION 'Somebody has used it: turn it off instead';
@@ -2814,6 +2818,69 @@ END $undo$;
 ```
 
 Then `supabase migration repair --status reverted 20270107100000 --linked`. Evidence: `supabase/tests/lists-about.test.mjs`.
+
+## Lists the AI may see (`20270108100000_ai_lists`)
+
+**Not applied to any database.** Design: `docs/clearlist-v2/AI_LISTS.md` (A13); contract: `android/docs/API_CONTRACT.md` §20. Two
+tables (a person's menu of lists, and the lists they locked or opened), one column, `clearlist_ai_feature_limits.oldest_consent_version`,
+the flag `lists_menu` (off), a daily job that deletes a menu 90 days after it was last sent, and service-role functions.
+"Delete Smart Inbox Data" also deletes the menu, and the account export gains both. It needs `20270107100000_list_about`.
+
+Nothing is sent by applying it: a menu needs `purpose:lists` and `lists_menu` on and the person's agreement to version 2 of the
+notice. `lists_consent` accepts version 2 only from then on; an agreement to version 1 still counts for what it was given for.
+
+1. Apply the file, after the ones it needs.
+2. **Only then** deploy `assistant` and `inbox-worker` of the same commit: the new `assistant` calls the new functions, so
+   without the file its `lists` ops fail.
+3. Turn it on as `docs/clearlist-v2/OPERATIONS.md` says ("The menu of lists"), once the notice is approved and the wording has passed its test.
+
+Turn it off: `select public.inbox_set_flag('lists_menu', 'off', 'operator', 'menu_off');`. The next reading has no menu; the locks stay.
+Undo, only while nobody has used it (`supabase/tests/v2-rollback.test.mjs` runs it as written; no save is needed). Deploy the
+older functions first. It comes out before `20270107100000_list_about`:
+
+```sql
+-- undo: ai lists
+DO $undo$
+DECLARE
+  d text := pg_get_functiondef('public.inbox_delete_my_data()'::regprocedure);
+  e text := pg_get_functiondef('public.clearlist_account_export(text, integer)'::regprocedure);
+  a text := $a$  DELETE FROM public.clearlist_ai_list_menu WHERE user_id = v_uid;$a$ || E'\n';
+  b text := E'\n' || $a$    ['ai_list_locks', 'public.clearlist_ai_list_locks x', 'x.list_id::text', 'to_jsonb(x)', 'x.user_id = $1'],$a$
+    || E'\n' || $a$    ['ai_list_menu', 'public.clearlist_ai_list_menu x', 'x.list_id::text', 'to_jsonb(x)', 'x.user_id = $1'],$a$;
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.clearlist_ai_list_locks) OR EXISTS (SELECT 1 FROM public.clearlist_ai_list_menu)
+     OR EXISTS (SELECT 1 FROM public.clearlist_ai_consents WHERE feature = 'lists' AND version > 1) THEN
+    RAISE EXCEPTION 'Somebody has used it: turn it off instead';
+  END IF;
+  IF position(a IN d) = 0 OR position(b IN e) = 0 THEN
+    RAISE EXCEPTION 'A function it edited has changed: undo it by hand';
+  END IF;
+  EXECUTE replace(d, a, '');
+  EXECUTE replace(e, b, '');
+  IF to_regclass('cron.job') IS NOT NULL THEN
+    EXECUTE $c$SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'clearlist-ai-list-menu-purge'$c$;
+  END IF;
+  DROP TRIGGER clearlist_ai_consents_menu_withdrawn ON public.clearlist_ai_consents;
+  DROP TRIGGER clearlist_ai_consents_menu_deleted ON public.clearlist_ai_consents;
+  DROP FUNCTION public.clearlist_ai_list_menu_withdrawn(), public.clearlist_ai_list_menu_purge(), public.inbox_worker_list_menu(uuid, uuid),
+    public.clearlist_ai_set_list_menu(uuid, jsonb), public.clearlist_ai_set_list_locks(uuid, jsonb), public.clearlist_ai_lists_state(uuid),
+    public.clearlist_ai_list_held(uuid, uuid, text, boolean, boolean), public.clearlist_ai_list_reach(uuid, uuid), public.clearlist_ai_lists_agreed(uuid);
+  DROP TABLE public.clearlist_ai_list_menu, public.clearlist_ai_list_locks;
+  DELETE FROM public.clearlist_inbox_flags WHERE key = 'lists_menu';
+END $undo$;
+CREATE OR REPLACE FUNCTION public.clearlist_ai_feature_consent_ok(p_user uuid, p_feature text)
+RETURNS boolean
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.clearlist_ai_consents c JOIN public.clearlist_ai_feature_limits l ON l.feature = c.feature AND l.consent_version = c.version
+    WHERE c.user_id = p_user AND c.feature = p_feature AND c.revoked_at IS NULL);
+$$;
+ALTER TABLE public.clearlist_ai_feature_limits DROP COLUMN oldest_consent_version;
+UPDATE public.clearlist_ai_feature_limits SET consent_version = 1 WHERE feature = 'lists';
+```
+
+Then `supabase migration repair --status reverted 20270108100000 --linked`. Evidence: `supabase/tests/ai-lists.test.mjs`,
+`v2-rollback.test.mjs` and the GDPR erasure and export tests.
 
 ## Smart Inbox task-based lanes (`20261221100000_inbox_smart_lanes`)
 
