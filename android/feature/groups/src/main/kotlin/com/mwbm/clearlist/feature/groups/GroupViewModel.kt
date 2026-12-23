@@ -14,8 +14,6 @@ import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.RulesPreset
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
-import com.mwbm.clearlist.core.network.GroupError
-import com.mwbm.clearlist.core.network.GroupText
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -47,7 +45,6 @@ public data class GroupScreenState(
     val eligible: List<AddListChoice>,
     val people: List<GroupPerson>,
     val rules: ListRulesState,
-    val message: String? = null,
 )
 
 /**
@@ -113,6 +110,7 @@ public class GroupViewModel
                                 group.rules.preset.name
                                     .lowercase()
                                     .replaceFirstChar { it.uppercase() },
+                            problem = extra.message,
                         ),
                     eligible =
                         GroupLogic.eligibleToAdd(all, group.isSharedRemotely).filterNot { lists.isKept(it) }.map {
@@ -128,7 +126,6 @@ public class GroupViewModel
                             saving = extra.saving,
                             error = extra.rulesError,
                         ),
-                    message = extra.message,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -160,9 +157,10 @@ public class GroupViewModel
             holdsChannel = false
         }
 
-        /** Puts the chosen lists in the group; the first refusal's words are said, the rest still go. */
+        /** Puts the chosen lists in the group; a refusal's words are said, the rest still go. */
         public fun addLists(ids: Set<UUID>) {
             val group = state.value?.group ?: return
+            say(null)
             viewModelScope.launch {
                 for (id in ids) {
                     val list = visible(id) ?: continue
@@ -173,6 +171,7 @@ public class GroupViewModel
 
         /** Takes a list out of the group (§5.3 4). */
         public fun removeList(id: UUID) {
+            say(null)
             viewModelScope.launch {
                 val list = visible(id) ?: return@launch
                 groups.removeList(list)?.let { say(it) }
@@ -189,10 +188,8 @@ public class GroupViewModel
                     transient.update { it.copy(saving = false) }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: GroupError) {
-                    transient.update { it.copy(saving = false, rulesError = true, message = e.text()) }
                 } catch (_: Exception) {
-                    transient.update { it.copy(saving = false, rulesError = true, message = GroupText.OFFLINE) }
+                    transient.update { it.copy(saving = false, rulesError = true) }
                 }
             }
         }
@@ -204,7 +201,7 @@ public class GroupViewModel
         /** The copy of list [id] this account sees (its own shared copy, else the personal list). */
         private suspend fun visible(id: UUID): ClearList? = store.copies(id).firstOrNull { it.isVisible(scope) }
 
-        private fun say(text: String) {
+        private fun say(text: String?) {
             transient.update { it.copy(message = text) }
         }
     }

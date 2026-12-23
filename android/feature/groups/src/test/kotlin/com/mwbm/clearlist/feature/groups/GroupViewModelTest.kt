@@ -18,6 +18,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.GroupText
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.ListActivityRow
@@ -36,6 +37,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
@@ -128,6 +130,25 @@ class GroupViewModelTest {
             )
         }
 
+    /** Holiday, shared by its owner, as the server has it too. */
+    private fun sharedHoliday(): ClearList {
+        val shared =
+            holiday.copy(isSharedRemotely = true, sharedAccountScope = account, shareRole = ShareRole.OWNER, shareOwnerId = account)
+        backend.members = listOf(ListShareMember("m-1", holiday.id.toString(), account, "owner", "Sam"))
+        backend.remoteLists[holiday.id] =
+            RemoteList(
+                holiday.id.toString(),
+                account,
+                holiday.name,
+                holiday.emoji,
+                holiday.listType.raw,
+                holiday.accentColorHex,
+                updatedAt = "2026-10-28T09:00:00+00:00",
+                layout = holiday.layout,
+            )
+        return shared
+    }
+
     private fun row(
         id: String,
         name: String,
@@ -136,20 +157,7 @@ class GroupViewModelTest {
     @Test
     fun `a shared group's feed is read as the page opens, and again when refreshed`() =
         runTest {
-            val shared =
-                holiday.copy(isSharedRemotely = true, sharedAccountScope = account, shareRole = ShareRole.OWNER, shareOwnerId = account)
-            backend.members = listOf(ListShareMember("m-1", holiday.id.toString(), account, "owner", "Sam"))
-            backend.remoteLists[holiday.id] =
-                RemoteList(
-                    holiday.id.toString(),
-                    account,
-                    holiday.name,
-                    holiday.emoji,
-                    holiday.listType.raw,
-                    holiday.accentColorHex,
-                    updatedAt = "2026-10-28T09:00:00+00:00",
-                    layout = holiday.layout,
-                )
+            val shared = sharedHoliday()
             backend.activityRows = listOf(row("a-1", "Sunscreen"))
             val page = page(shared)
             assertEquals(1, page.vm.activity.value.size)
@@ -162,6 +170,24 @@ class GroupViewModelTest {
                 page.vm.activity.value,
                 backend.activityRows.mapNotNull { ActivityEntry.from(it) },
             )
+        }
+
+    @Test
+    fun `a refused change says why until the next one`() =
+        runTest {
+            val group = sharedHoliday()
+            val page = page(group, mapOf(packing.copy(sharedAccountScope = account) to emptyList()))
+
+            fun state() = checkNotNull(page.vm.state.value).page
+            assertNull(state().problem)
+            // The stand-in server takes no group calls.
+            page.vm.removeList(packing.id)
+            runCurrent()
+            assertEquals(GroupText.OFFLINE, state().problem)
+            assertEquals(listOf(packing.id), state().lists.map { it.id })
+            page.vm.addLists(emptySet())
+            runCurrent()
+            assertNull(state().problem)
         }
 
     @Test
