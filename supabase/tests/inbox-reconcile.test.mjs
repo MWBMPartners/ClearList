@@ -397,6 +397,89 @@ test("P1-L1: an update names only plans the origin action allocated: an entity w
   assert.equal(d.status, "needs_review");
 });
 
+// ---------------------------------------------------------------- a notice that says little about its booking
+
+/** One known booking (reference LK-440917) and the reading of `text`, with no database: what reconcile decides. */
+async function notice(text, { leg = {}, provider = ["lantern", "supper"], more = [], bookings = null, starts = [], known = "LK440917", entity = {} } = {}) {
+  const plan = randomUUID(), of = (id) => ({ id, kind: "booking", state: "active", version: 1, latest_version: 1, origin_import: randomUUID(), origin_action: randomUUID(), origin_state: "applied",
+    origin_ids: { plans: [plan], receipt: null }, linked: null, snapshot: { v: 1, kind: "booking", provider, price: null,
+      legs: [{ plan, kind: "event", number: null, title: "Lantern supper", starts_at: "2027-03-20T19:00:00+00:00", place: "Weir House", ...leg }, ...more] }, ...entity });
+  const e = of(randomUUID()), hash = await keyedHash(owner, "ref", known);
+  const deps = { newUuid: randomUUID, lookup: async (refs) => refs.some((r) => r.hash === hash) ? [{ ...e, matches: [{ kind: "ref", hash, import: e.origin_import }] }] : [] };
+  const input = { kind: "text", text, url: null, title: null, file: null, capturedAt: "2027-01-10T09:00:00Z", timeZone: "Europe/London", locale: "en_GB", structured: null };
+  const base = { owner, importId: randomUUID(), input, gates: OPEN };
+  const pre = await reconcile(base, deps);
+  if (pre.next !== "extract") return pre;
+  const understanding = { helper: "booking", subjects: [{ title: null, missing: [], contradictions: [], actions: [], facts: { v: 1, dates: starts.map((start, i) => ({ id: `d${i}`, role: "starts", basis: "printed", exact: "minute", start })) } }] };
+  const route = { status: bookings ? "extracted" : "review", reason: "extracted", domain: "booking", bookingKind: "event", sensitive: null, mustReview: false, flags: [], calls: [], costMicroUsd: 0,
+    charge: true, retryable: false, retryAfterS: null, understanding, extraction: { kind: "model", model: "m", promptVersion: "p", schemaVersion: "s", domain: "booking", draft: bookings && { bookings },
+      evidence: Object.fromEntries((bookings ?? []).map((_, i) => [`bookings[${i}].reference`, { quote: "", verified: true }])), validation: { level: "verified", abstained: [], issues: [], checks: {}, flags: [] } } };
+  return reconcile({ ...base, extractionVersion: 1, route }, deps);
+}
+const read = (title, over = {}) => ({ kind: "event", title, reference: "LK-440917", number: null, price: null, end: null, start: { date: "2027-04-02", time: "18:30", place: null, time_zone: null }, ...over });
+
+test("a booking's reference is read however it is printed; a person's own number, a date and a word are none", () => {
+  for (const text of ["Ref LK-440917", "Ref: LK-440917", "REF. LK-440917", "Your reference is LK-440917", "Reference number LK-440917", "(ref LK-440917)", "Booking ref LK 440917", "Your booking number is LK-440917",
+    "Confirmation code LK-440917", "Booking reference\nLK-440917", "Booking reference:\nLK-440917", "Ref LK-\n440917", "Buchungsnummer: LK-440917", "Numéro de réservation LK-440917", "Localizador LK-440917",
+    "Codice prenotazione: LK-440917", "予約番号：LK-440917", "Reserveringsnummer LK-440917"]) {
+    assert.deepEqual(printedReferences(text), ["LK440917"], text);
+  }
+  for (const text of ["Customer ref LK-440917", "Membership reference: LK-440917", "Payment reference LK-440917", "Policy ref LK-440917", "Ref overleaf", "REF OVERLEAF", "Reference: see below", "Booking 2027-02-14",
+    "Ref 14-02-2027", "Prefer LK-440917", "LK-440917", "Please quote your reference in all letters", "Ref 12", "Order ref\n2 x cola"]) {
+    assert.deepEqual(printedReferences(text), [], text);
+  }
+});
+
+test("a change notice with no booking in it is linked by its reference: the printed start is suggested, always for review", async () => {
+  const text = "Lantern supper\nYour booking has been moved\nNew time: 2 April 2027, 18:30\nRef LK-440917";
+  const d = await notice(text, { starts: ["2027-04-02T18:30"] });
+  assert.deepEqual([d.outcome, d.policy, d.status, d.action.kind], ["update", "review", "needs_review", "trip.update_plans"]);
+  assert.deepEqual(d.action.payload.plans[0].changes, [{ field: "starts_at", from: "2027-03-20T19:00:00+00:00", to: "2027-04-02T18:30:00+01:00" }]);
+  // Nothing of the booking but its reference: only a doubt, and the booking known doesn't move.
+  const bare = await notice(text.replace("Lantern supper\n", ""), { starts: ["2027-04-02T18:30"] });
+  assert.deepEqual([bare.outcome, bare.policy, bare.record.relation, bare.reasons.includes("uncorroborated")], ["uncertain", "review", "uncertain", true]);
+  // No start, or two: it is shown with its booking and nothing is proposed.
+  for (const starts of [[], ["2027-04-02T18:30", "2027-04-09T18:30"], ["--04-02T18:30"]]) {
+    const none = await notice(text, { starts });
+    assert.deepEqual([none.outcome, none.action, none.entity !== null, none.reasons], ["uncertain", null, true, ["nothing_to_apply"]]);
+  }
+  // An end the new start has passed, several legs, a cancelled booking, a plan that isn't the booking's: no change is proposed.
+  const other = { plan: randomUUID(), kind: "event", number: null, title: "Weir walk", starts_at: "2027-03-21T10:00:00+00:00" };
+  for (const over of [{ leg: { ends_at: "2027-03-20T22:00:00+00:00" } }, { more: [other] }, { entity: { state: "cancelled" } }, { entity: { origin_state: "dismissed" } }, { entity: { origin_ids: { plans: [randomUUID()], receipt: null } } }]) {
+    assert.equal((await notice(text, { starts: ["2027-04-02T18:30"], ...over })).action, null, JSON.stringify(over));
+  }
+});
+
+test("near misses are not linked: another reference, no notice, a customer's number, a reference that only looks alike", async () => {
+  const said = "Lantern supper\nYour booking has been moved\nNew time: 2 April 2027, 18:30\n";
+  for (const text of [`${said}Ref LK-440918`, `${said}Ref LK-44091`, `${said}Customer ref LK-440917`, `${said}LK-440917`, said, "Lantern supper\n2 April 2027, 18:30\nRef LK-440917"]) {
+    const d = await notice(text, { starts: ["2027-04-02T18:30"] });
+    assert.deepEqual([d.entity, d.action], [null, null], text);
+  }
+  // A cancellation of a booking nobody knows, by a loose label, is read like any other item first.
+  const gone = await notice("Weir walk\nYour booking has been cancelled\nRef LK-440918");
+  assert.deepEqual([gone.outcome, gone.entity, gone.action], ["uncertain", null, null]);
+  const known = await notice("Lantern supper\nYour booking has been cancelled\nRef LK-440917");
+  assert.deepEqual([known.outcome, known.action.kind, known.policy], ["cancellation", "trip.cancel_plans", "review"]);
+});
+
+test("one reference with two titles is one booking only when the notice says it changes one and names this one, or this one has just its place's name", async () => {
+  const moved = "Your booking has been moved\nNew time: 2 April 2027, 18:30\nRef LK-440917";
+  const named = await notice(`Weir House\nLantern supper\n${moved}`, { bookings: [read("Weir House")] });
+  assert.deepEqual([named.outcome, named.action.kind, named.policy], ["update", "trip.update_plans", "review"]);
+  assert.ok(!named.changed.includes("title"), "the booking keeps its own title");
+  const byPlace = await notice(`Glazing for beginners\n${moved}`, { provider: ["weir", "house"], leg: { title: "Weir House" }, bookings: [read("Glazing for beginners")] });
+  assert.deepEqual([byPlace.outcome, byPlace.policy, byPlace.record.relation], ["uncertain", "review", "uncertain"]);
+  // Two things booked together under one reference stay apart: nothing says a change, or it is the other one that changed.
+  for (const text of ["Weir walk\n2 April 2027, 18:30\nRef LK-440917", "Lantern supper and Weir walk\nRef LK-440917", `Weir walk\n${moved}`]) {
+    const d = await notice(text, { bookings: [read("Weir walk")] });
+    assert.deepEqual([d.outcome, d.action, d.reasons], ["uncertain", null, ["provider_conflict"]], text);
+  }
+  // A change whose new day wasn't read is no repeat.
+  const unread = await notice(`Lantern supper\n${moved}`, { bookings: [read("Lantern supper", { start: null })] });
+  assert.deepEqual([unread.outcome, unread.action], ["uncertain", null]);
+});
+
 // ---------------------------------------------------------------- cancellations
 
 test("a cancellation of a known booking is read by rules, with no paid call, and always goes to review", () => withFixture(async (f) => {
