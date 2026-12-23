@@ -5,7 +5,7 @@ Everything below needs you: a decision, a password, a device or an approval. Not
 ## 1. Try it
 - [ ] Look around V2 in the simulators on this Mac, on iPhone and Android.
 - [ ] Try it on a real iPhone, Apple Watch and Android phone. The share sheet, Siri, notifications, timers and the camera can't be proved in a simulator (B5).
-- [ ] Read the new wording. New words are marked `OWNER REVIEW` in the iPhone code; Android uses the same words.
+- [ ] Read the new wording in [WORDING.md](WORDING.md). It starts with the few places where the app may name one thing two ways; the full list, about 1,750 lines, follows by screen. Android uses the same words.
 
 ## 2. Decide
 
