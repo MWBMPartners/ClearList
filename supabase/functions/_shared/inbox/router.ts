@@ -40,7 +40,8 @@ import {
   type ChangeDraft, parseReply, rejected, SCHEMA_VERSION, SCHEMAS, validateChange, validateDraft, type ValidationContext,
 } from "./schemas.ts";
 import { printedNumbers } from "./same.ts";
-import { readUnderstanding, type Understanding, withoutCoordinates } from "./understand.ts";
+import { pageOf } from "./printed.ts";
+import { finishedSubjects, readUnderstanding, type Understanding, withoutCoordinates } from "./understand.ts";
 
 export type CallRecord = {
   role: ModelRole; task: PromptTask; model: string; mode: CallMode;
@@ -190,7 +191,8 @@ function done(run: Run, status: RouteResult["status"], reason: RouteReason, extr
 }
 
 function validationContext(run: Run, haystack: string | null, flags: Iterable<Flag> = run.flags): ValidationContext {
-  return { haystack, locale: run.input.locale, capturedDay: localDay(run.input.capturedAt, run.input.timeZone), url: run.input.url, flags: [...flags] };
+  const page = run.deps.understand && haystack !== null && haystack === run.source.evidence ? { page: pageOf(run.source.text, haystack, run.input.locale) } : {};
+  return { haystack, locale: run.input.locale, capturedDay: localDay(run.input.capturedAt, run.input.timeZone), url: run.input.url, flags: [...flags], ...page };
 }
 
 // ---------------------------------------------------------------- deterministic first
@@ -685,15 +687,18 @@ async function interpretGeneral(run: Run, g: GeneralReading, p: Planned, r: Mode
   if (!r.ok) { record(run, p, r, "failed"); return done(run, "failed", "model_error", { failure: r }); }
   const reply = r.reply;
   if (reply.stopReason === "refusal") { record(run, p, r, "refused"); return done(run, "review", "model_refused"); }
-  const parsed = !reply.toolUse && reply.stopReason === "end_turn" ? parseReply("understand", reply.text, p.menu ? MENU_SCHEMA : undefined) : null;
-  if (!parsed?.ok) { record(run, p, r, reply.stopReason === "max_tokens" ? "truncated" : "invalid"); return done(run, "review", "validation_failed"); }
-  record(run, p, r, "ok");
-  if (p.trimmed) run.flags.add("truncated");
+  // One that ran out of room keeps the subjects it had finished.
+  const cut = reply.stopReason === "max_tokens", text = cut && reply.text !== null ? finishedSubjects(reply.text) : reply.text;
+  const parsed = !reply.toolUse && text !== null && (cut || reply.stopReason === "end_turn") ? parseReply("understand", text, p.menu ? MENU_SCHEMA : undefined) : null;
+  record(run, p, r, cut ? "truncated" : parsed?.ok ? "ok" : "invalid");
+  if (!parsed?.ok) return done(run, "review", "validation_failed");
+  if (p.trimmed || cut) run.flags.add("truncated");
   const { sensitive, understanding } = readUnderstanding(parsed.raw, {
-    haystack: run.source.hasText ? run.source.evidence : null, locale: run.input.locale, map: run.pii.map, knownNames: run.input.knownNames, url: run.input.url, capturedAt: run.input.capturedAt,
+    haystack: run.source.hasText ? run.source.evidence : null, text: run.source.text, locale: run.input.locale, map: run.pii.map, knownNames: run.input.knownNames, url: run.input.url, capturedAt: run.input.capturedAt,
     ...(p.menu && may ? { menu: p.menu.map((l) => may.includes(l) ? l : null) } : {}),
   });
   if (sensitive) { run.sensitive = sensitive; return done(run, "review", "sensitive"); }
+  if (cut) understanding.more = true;
   await g.save(understanding, p.menu !== undefined);
   return { u: understanding, read: true };
 }
@@ -728,7 +733,8 @@ async function generalImport(run: Run, g: GeneralReading): Promise<RouteResult> 
   };
   if (start.reader && !nothing) {
     nothing = await reader(start.reader);
-    if (nothing.status !== "review" || nothing.sensitive || run.calls.length >= GENERAL_CALLS) return nothing;
+    if (nothing.status === "failed" || nothing.sensitive || run.calls.length >= GENERAL_CALLS) return nothing;
+    if (nothing.status === "extracted") return alsoDescribed(run, g, content, nothing);
   }
   let read: Read | RouteResult;
   const made = run.calls.length;
@@ -743,6 +749,15 @@ async function generalImport(run: Run, g: GeneralReading): Promise<RouteResult> 
     if (!heldBack(e) && !paused(e)) throw e;
     return described(done(run, "review", "over_ceiling"), read);
   }
+}
+
+/** The draft of a reader that rules chose, with what the capture is: a reader fills in its own form, which has no place for what
+ *  sort of thing it is or for its other details. The draft stands by itself when the reading can't be made or gives nothing. */
+async function alsoDescribed(run: Run, g: GeneralReading, content: PromptContent, drafted: RouteResult): Promise<RouteResult> {
+  let read: Read | RouteResult;
+  try { read = await readGeneral(run, g, content, null); } catch (e) { if (!heldBack(e) && !paused(e)) throw e; return again(run, drafted); }
+  if ("status" in read) return read.sensitive ? read : again(run, drafted);
+  return described(again(run, drafted), read);
 }
 
 /** `result` again, with every call made since. */

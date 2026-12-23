@@ -7,7 +7,7 @@
 
 import { choiceSaid, type Fit } from "../ai/menu.ts";
 import { isObject } from "../json.ts";
-import { decimalToMinor, exponent, validCurrency } from "../money.ts";
+import { decimalToMinor, exponent } from "../money.ts";
 import { cleanText } from "../notice-text.ts";
 import { detect, type PiiKind } from "../pii/detect.ts";
 import { PLACEHOLDER, type PiiMap, restore } from "../pii/tokenise.ts";
@@ -15,14 +15,15 @@ import { incoming } from "../../trip-ai/sanitize.ts";
 import { EXTRACT_DOMAINS, type ExtractDomain, SENSITIVE_CLASSES, type SensitiveClass } from "./adapter.ts";
 import { type Basis, DATE_ROLES, EXACT, type FactDate, type FactField, type FactLink, type FactPlace, type FactsSource, type ItemFacts, LOOKS, REPEAT_UNITS, type When } from "./facts.ts";
 import { norm } from "./prompts.ts";
-import { amountAt, clockIn, currencyIn, dayIn, monthOrYearIn, namesMonth, otherWeekday, plainDigits, printsDate, type Setting, signFits, yearByWeekday } from "./printed.ts";
+import { amountAt, amountsIn, clockIn, currencyIn, dayIn, isoCurrency, monthOrYearIn, namesMonth, otherWeekday, plainDigits, printsDate, type Setting, signFits, signIn, yearByWeekday } from "./printed.ts";
+import { blocksOf, prints, wider } from "./quotes.ts";
 import { amountInQuote, ianaZone, SUBJECT_ACTIONS } from "./schemas.ts";
 
 export type Subject = { title: string | null; facts: ItemFacts; missing: string[]; contradictions: string[]; actions: (typeof SUBJECT_ACTIONS)[number][]; belongs?: string[]; choice?: Choice };
 /** Which of the person's own lists a subject fits, by id (API_CONTRACT §20.6). "none" has no list. */
 export type Choice = { list: string | null; also: string[]; fit: Fit };
 /** What `inbox_understandings` keeps and the apps read (API_CONTRACT §19.4). No subjects: nothing was recognised. */
-export type Understanding = { helper: ExtractDomain | null; subjects: Subject[] };
+export type Understanding = { helper: ExtractDomain | null; subjects: Subject[]; /** The reply was cut off: the page may hold more than this. */ more?: true };
 
 /** API_CONTRACT §19.1 and §19.4. */
 export const BOUNDS = {
@@ -63,6 +64,8 @@ const KEPT_LABELS: ReadonlySet<string> = new Set(["ADDRESS", "POSTCODE", "REF", 
 export type ReadContext = {
   /** The source as evidence (prompts.ts `PreparedSource.evidence`), or null for a picture or a PDF with no text of its own. */
   haystack: string | null;
+  /** Its lines as they follow each other (quotes.ts), to look on from a quote that stops where its line does. */
+  blocks: readonly string[][];
   /** What settles a date or a sign that can be read two ways (printed.ts). */
   setting: Setting;
   map: PiiMap;
@@ -74,6 +77,9 @@ export type ReadContext = {
   /** When it was captured (ISO). What a day with no year is counted from, when a weekday settles the year. */
   capturedAt?: string;
 };
+
+/** A quote: what a value is held to, and what of it is kept. */
+type Quote = { check: string; keep?: string };
 
 /** One subject's reader: what the model said, as it may be kept. */
 class Reader {
@@ -106,8 +112,7 @@ class Reader {
   }
   /** Whether the content prints `text`. */
   printed(text: string): boolean {
-    const n = norm(text);
-    return n !== "" && (this.ctx.haystack?.includes(n) ?? false);
+    return this.ctx.haystack !== null && prints(this.ctx.haystack, text);
   }
   /** Whether `text` uses a word of the content's own, of four letters or more: said from what was read, not made up for it. */
   echoes(text: string | null): boolean {
@@ -116,12 +121,31 @@ class Reader {
   }
   /** The quote behind a printed value: `check` to hold the value to (it may name a person), `keep` to store. Null when the
    *  content has text and the quote isn't in it. A picture's quote can't be checked, so its value is `seen`. */
-  quote(raw: unknown): { check: string; keep?: string } | null {
+  quote(raw: unknown): Quote | null {
     if (typeof raw !== "string") return null;
     const check = cleanText(restore(raw, this.ctx.map).replace(/\s+/gu, " "));
     if (check === "" || Array.from(check).length > BOUNDS.said || (this.ctx.haystack !== null && !this.printed(check))) return null;
     const keep = this.restored(raw);
     return { check, ...(keep !== null && !this.personal(check) ? { keep: check } : {}) };
+  }
+  /** `q`, or the words round it on the page when only those print the whole value: a line that ran out of room goes on in the
+   *  next. `has` says how much of the value a text has, 0 for none of it; the shortest text that has the most is taken. */
+  whole(q: Quote, most: number, has: (text: string) => number): Quote {
+    let best = q, much = has(q.check);
+    if (much >= most) return q;
+    for (const check of wider(this.ctx.blocks, q.check, BOUNDS.said).slice(1)) {
+      const n = has(check);
+      if (n <= much) continue;
+      // What stands beside a quote may be about a person: then the quote is kept as it was given.
+      best = { check, ...(this.personal(check) || this.replaced(check) ? (q.keep ? { keep: q.keep } : {}) : { keep: check }) };
+      if ((much = n) >= most) break;
+    }
+    return best;
+  }
+  /** `whole` for a date: its start, printed as exactly as it is given, counts for more than its end. */
+  private wholeDate(q: Quote, start: unknown, end: unknown): Quote {
+    const { setting } = this.ctx, until = !blank(end);
+    return this.whole(q, until ? 4 : 3, (t) => (moment(start, t, setting) ? 3 : asPrinted(start, t, setting) ? 1 : 0) + (until && moment(end, t, setting) ? 1 : 0));
   }
   /** What an amount is counted in: `raw` if `quote` prints it, else the short form printed after the amount ("p/h" for an
    *  hour, "mins" for minutes), else nothing: the amount is right without it. */
@@ -192,7 +216,8 @@ class Reader {
   field(raw: Record<string, unknown>, id: string): FactField | null {
     const label = this.words(raw.label, BOUNDS.label);
     if (label === null) return null;
-    const q = this.quote(raw.said), kind = raw.kind;
+    const kind = raw.kind;
+    let q = this.quote(raw.said);
     if (kind === "text" || kind === "place") {
       const text = this.words(raw.value, BOUNDS.text, label);
       if (text === null) return null;
@@ -215,6 +240,7 @@ class Reader {
     // Everything below is a value to act on: it is printed, or it isn't there.
     if (!q || raw.basis === "guessed") return null;
     if (kind === "date") {
+      q = this.wholeDate(q, raw.value, "");
       const when = this.when(raw.value, "", "", "", q.check);
       return when ? { id, label, kind, ...when, ...this.dated(when, q) } : this.unread(raw.said, label, id);
     }
@@ -222,22 +248,23 @@ class Reader {
     const digits = /^(-?)(\d{1,12})(?:\.(\d{1,6}))?$/.exec(value);
     if (!digits || this.personal(value, label)) return null;
     const places = digits[3]?.length ?? 0;
-    /** Where the quote prints the amount. */
-    const amounts = (size: string, places: number) => [...q.check.matchAll(/\p{Nd}(?:[\p{Nd}.,٫٬'’ ]*\p{Nd})?/gu)].filter((t) => amountInQuote(decimalToMinor(size, places), places, plainDigits(t[0])));
     if (kind === "number") {
-      if (digits[1] && !/-\s?\d/.test(norm(q.check))) return null;
-      const size = value.replace("-", ""), shown = amounts(size, places);
+      const size = value.replace("-", "");
+      q = this.whole(q, 1, (t) => amountsIn(size, t).length || amountInQuote(decimalToMinor(size, places), places, plainDigits(t)) ? 1 : 0);
+      const shown = amountsIn(size, q.check);
       if (!shown.length && !amountInQuote(decimalToMinor(size, places), places, plainDigits(q.check))) return null;
+      if (digits[1] && !/-\s?\d/.test(norm(q.check))) return null;
       const unit = this.counted(raw.unit, q.check, shown);
       return { id, label, kind, number: value, ...(unit ? { unit } : {}), ...this.known(q) };
     }
     if (kind === "money") {
       if (digits[1]) return null;
-      const at = amounts(value, places), shown = at.map((t) => amountAt(t, q.check)), per = this.counted(raw.per, q.check, at);
-      const printed = shown.find((a) => a.sign !== null) ?? shown[0], said = validCurrency(raw.unit);
+      q = this.whole(q, 1, (t) => amountsIn(value, t).length ? 1 : 0);
+      const { check } = q, at = amountsIn(value, check), per = this.counted(raw.per, check, at), said = isoCurrency(raw.unit), shown = at.map((t) => amountAt(t, check, said));
+      const printed = shown.find((a) => a.sign !== null) ?? shown[0];
       // The sign of another currency than the one it says, or no such amount.
       if (!printed || (said && !signFits(said, printed.sign))) return null;
-      const currency = currencyIn(said, printed.sign, this.ctx.setting);
+      const currency = currencyIn(said, printed.sign ?? (said ? null : signIn(raw.unit, this.ctx.setting)), this.ctx.setting);
       // Nothing settles whose money it is: the amount as printed, for the person to say.
       if (!currency) return { id, label, kind: "text", text: per ? `${printed.text} / ${per}` : printed.text, amount: value, ...this.known(q) };
       const e = exponent(currency);
@@ -256,8 +283,9 @@ class Reader {
   }
 
   date(raw: Record<string, unknown>, id: string): FactDate | null {
-    const q = this.quote(raw.said);
+    let q = this.quote(raw.said);
     if (!q || raw.basis === "guessed") return null;
+    q = this.wholeDate(q, raw.start, raw.end);
     const when = this.when(raw.start, raw.end, raw.zone, raw.repeats, q.check);
     return when && { id, role: raw.role as (typeof DATE_ROLES)[number], ...this.inYear(when, q.check), ...this.dated(when, q) };
   }
@@ -405,16 +433,36 @@ function readSubject(raw: Record<string, unknown>, ctx: ReadContext): Subject | 
 function countryOf(raw: unknown, haystack: string | null, map: PiiMap): string | null {
   if (!isObject(raw) || typeof raw.code !== "string" || typeof raw.said !== "string" || !/^[A-Z]{2}$/.test(raw.code)) return null;
   const said = norm(restore(raw.said, map));
-  return said !== "" && (haystack === null || haystack.includes(said)) ? raw.code : null;
+  return said !== "" && (haystack === null || prints(haystack, said)) ? raw.code : null;
+}
+
+/** A reply that ran out of room, as if it had ended after the last subject it finished: what it was in the middle of is left
+ *  out whole. Null when it finished none. */
+export function finishedSubjects(text: string): string | null {
+  const open: string[] = [];
+  let quoted = false, end = -1;
+  for (let i = text.indexOf("{"); i >= 0 && i < text.length; i++) {
+    const c = text[i];
+    if (quoted) { if (c === "\\") i++; else if (c === '"') quoted = false; continue; }
+    if (c === '"') quoted = true;
+    else if (c === "{" || c === "[") open.push(c);
+    else if (c === "}" || c === "]") { open.pop(); if (open.join("") === "{[" && c === "}") end = i + 1; if (!open.length) return text.slice(0, i + 1); }
+  }
+  if (end < 0) return null;
+  try {
+    // The country comes after the subjects, so it is one of the things it never got to.
+    const reply = JSON.parse(`${text.slice(text.indexOf("{"), end)}]}`);
+    return JSON.stringify({ ...reply, country: reply.country ?? { code: "", said: "" } });
+  } catch { return null; }
 }
 
 /** What of a reply is kept. `raw` conforms to UNDERSTAND_SCHEMA (with `menu`, to MENU_SCHEMA) and still holds its placeholders. A sensitive one keeps nothing. */
-export function readUnderstanding(raw: unknown, given: Omit<ReadContext, "setting"> & { locale: string }): { sensitive: SensitiveClass | null; understanding: Understanding } {
+export function readUnderstanding(raw: unknown, given: Omit<ReadContext, "setting" | "blocks"> & { locale: string; /** The source with its lines, when it has text. */ text?: string }): { sensitive: SensitiveClass | null; understanding: Understanding } {
   const reply = raw as { sensitive: string; helper: string; country?: unknown; subjects: Record<string, unknown>[] };
   const sensitive = SENSITIVE_CLASSES.find((c) => c === reply.sensitive) ?? null;
   if (sensitive) return { sensitive, understanding: { helper: null, subjects: [] } };
   const said = () => reply.subjects.flatMap((s) => [s.fields, s.dates, s.places].flatMap(strings)).map((e) => isObject(e) && typeof e.said === "string" ? e.said : "").join("\n");
-  const ctx: ReadContext = { ...given, setting: { text: given.haystack ?? restore(said(), given.map), country: countryOf(reply.country, given.haystack, given.map), locale: given.locale } };
+  const ctx: ReadContext = { ...given, blocks: given.haystack !== null && given.text ? blocksOf(given.text) : [], setting: { text: given.haystack ?? restore(said(), given.map), country: countryOf(reply.country, given.haystack, given.map), locale: given.locale } };
   const subjects: Subject[] = [];
   for (const s of reply.subjects) { if (subjects.length === BOUNDS.subjects) break; const kept = readSubject(s, ctx); if (kept) subjects.push(kept); }
   // A thing the reply names in words of its own and says nothing about, beside one it describes, is what stands behind or

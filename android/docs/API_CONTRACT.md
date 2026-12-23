@@ -3771,7 +3771,7 @@ On each **import**:
 | Field | Meaning |
 | --- | --- |
 | `origin` | null, or `{kind, id}` (19.8): the list or item the capture was started from, exactly as the device said it. **It is not checked.** Use it to put that list first, after checking on the phone that the person can still add to it. It never gives access |
-| `understanding` | null when the item wasn't read this way (its own markup or plain rules settled it, it is sensitive, the reading is off) or its text has been deleted |
+| `understanding` | null when the item wasn't read this way (its own markup or plain rules settled it, it is sensitive, the reading is off) or its text has been deleted. Since 23 December 2026 a capture that plain rules sent straight to a reader has one beside the reader's proposal too, on the instant lane, when it could be made |
 
 ```json
 {"helper": null,
@@ -3784,6 +3784,7 @@ On each **import**:
 | --- | --- |
 | `helper` | null, or `booking`, `receipt`, `recipe`, `shopping_list`, `invoice`, `link`: which specialist reader fits. Read an unknown one as null. Still null when the server ran the booking reader because the capture prints the reference of a booking the person saved from an earlier capture: that is then a `trip.update_plans` or `trip.add_plans` like any other |
 | `subjects` | At most 5. Empty means nothing was recognised: say "Not sure what this is" |
+| `more` | Absent, or `true`: the page was too long to read in one go, and `subjects` holds the ones read whole. Say that there may be more on it. An app that doesn't know the key shows what was read, as before |
 | `title` | null or at most 200 characters |
 | `facts` | 19.1 without `source`, `status` or a `taken` place. `basis` is only `printed`, `seen` or `guessed` here |
 | `missing` | At most 6 short labels (40 characters) of details that are plainly not there. Labels only, for Add Detail to offer |
