@@ -196,8 +196,8 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
     if (!asked || !isUuid(body.unit) || typeof body.locale !== "string" || !/^[A-Za-z]{2,3}(?:[_-][A-Za-z0-9]{2,8}){0,3}$/.test(body.locale)) return invalid();
     const held = await person("clearlist_lists_to_read", { p_lists: asked.map((l) => l.id) });
     if (!Array.isArray(held) || held.length !== asked.length) throw new Error("Invalid lists");
-    const names = [...user.names, ...await service("clearlist_assistant_names", { p_user: user.userId }) as string[]];
-    const { agreed, private: locks } = await listsState(user.userId), lock = new Map(locks.map((l) => [l.id, l.state]));
+    const [known, { agreed, private: locks }] = await Promise.all([service("clearlist_assistant_names", { p_user: user.userId }), listsState(user.userId)]);
+    const names = [...user.names, ...known as string[]], lock = new Map(locks.map((l) => [l.id, l.state]));
     const read: { id: string; list: ListToRead }[] = [], skipped = new Map<string, string>();
     asked.forEach(({ id, own }, i) => {
       const h = held[i] as { personal: boolean; name: string; type: string; items: string[]; unknown: boolean } | null;
