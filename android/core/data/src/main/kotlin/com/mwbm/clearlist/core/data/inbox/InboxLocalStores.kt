@@ -71,11 +71,6 @@ public class InboxPendingAcks(
 
     public companion object {
         private fun key(scope: String) = "clearlist.inbox.pendingAcks.$scope"
-
-        public fun removeAll(
-            scope: String,
-            prefs: PreferenceStore,
-        ): Unit = prefs.remove(key(scope))
     }
 }
 
@@ -102,11 +97,6 @@ public class InboxAppliedLedger(
 
     public companion object {
         private fun key(scope: String) = "clearlist.inbox.appliedLedger.$scope"
-
-        public fun removeAll(
-            scope: String,
-            prefs: PreferenceStore,
-        ): Unit = prefs.remove(key(scope))
     }
 }
 

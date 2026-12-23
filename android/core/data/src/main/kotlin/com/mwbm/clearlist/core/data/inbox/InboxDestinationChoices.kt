@@ -291,11 +291,6 @@ public class InboxChoiceJournal(
 
     public companion object {
         private fun key(scope: String) = "clearlist.inbox.choices.$scope"
-
-        public fun removeAll(
-            scope: String,
-            prefs: PreferenceStore,
-        ): Unit = prefs.remove(key(scope))
     }
 }
 
@@ -326,11 +321,6 @@ public class InboxBookingAnswers(
 
     public companion object {
         private fun key(scope: String) = "clearlist.inbox.bookingAnswers.$scope"
-
-        public fun removeAll(
-            scope: String,
-            prefs: PreferenceStore,
-        ): Unit = prefs.remove(key(scope))
     }
 }
 

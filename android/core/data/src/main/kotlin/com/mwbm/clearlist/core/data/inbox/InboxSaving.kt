@@ -228,15 +228,23 @@ public class InboxMeaningStore(
         set(value) = prefs.putString(key, value.state.encode())
 }
 
-/** What V2 keeps about an account's captures on this phone only, all of it gone with the account. */
+/** What the inbox keeps about an account on this phone only, all of it gone with the account. */
 internal fun removeAccountNotes(
     account: String,
     prefs: PreferenceStore,
 ) {
     CaptureLocationStore.forget(prefs, account)
     InboxCalendarAdditions.removeAll(account, prefs)
-    listOf("clearlist.inbox.missing.", "clearlist.inbox.meaning.", "clearlist.inbox.homes.", "clearlist.filing.")
-        .forEach { prefs.remove(it + account) }
+    listOf(
+        "clearlist.inbox.pendingAcks.",
+        "clearlist.inbox.appliedLedger.",
+        "clearlist.inbox.choices.",
+        "clearlist.inbox.bookingAnswers.",
+        "clearlist.inbox.missing.",
+        "clearlist.inbox.meaning.",
+        "clearlist.inbox.homes.",
+        "clearlist.filing.",
+    ).forEach { prefs.remove(it + account) }
 }
 
 /** A detail to put in a place the item has of its own, if that place still holds what the person saw. */

@@ -434,11 +434,7 @@ public class InboxStore(
             runCatching { cacheFile(scope).delete() }
             runCatching { outbox()?.removeAccountData(scope) }.onFailure { if (it !is IOException) throw it }
         }
-        InboxPendingAcks.removeAll(scope, prefs)
-        InboxAppliedLedger.removeAll(scope, prefs)
-        InboxChoiceJournal.removeAll(scope, prefs)
         InboxLearningStore.removeAll(scope, prefs)
-        InboxBookingAnswers.removeAll(scope, prefs)
         removeAccountNotes(scope, prefs)
         keys?.forget(scope)
         if (this.scope == scope) activate(ClearList.GUEST_SCOPE)
