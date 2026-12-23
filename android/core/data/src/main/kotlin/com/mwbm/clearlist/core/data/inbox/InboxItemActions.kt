@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.PlaceMatch
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -114,8 +115,6 @@ public object InboxItemPayloads {
     private fun hasTakenPlace(places: JsonElement?): Boolean =
         (places as? JsonArray).orEmpty().any { (it as? JsonObject)?.get("role").string() == "taken" }
 }
-
-private fun JsonElement?.string(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 /** The matching, writing and undoing of details, on an item's stored facts. */
 public object InboxDetailRules {

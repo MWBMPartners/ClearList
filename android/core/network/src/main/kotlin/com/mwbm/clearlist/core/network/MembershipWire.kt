@@ -2,7 +2,8 @@ package com.mwbm.clearlist.core.network
 
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.LocalizedError
-import com.mwbm.clearlist.core.sync.SyncJson
+import com.mwbm.clearlist.core.sync.jsonObjectOf
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
@@ -196,14 +197,9 @@ public class MembershipError(
             status: Int,
             body: String,
         ): MembershipError {
-            val obj =
-                try {
-                    SyncJson.parseToJsonElement(body) as? JsonObject
-                } catch (_: IllegalArgumentException) {
-                    null
-                } ?: JsonObject(emptyMap())
-            val code = (obj["code"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            val hint = (obj["hint"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val obj = jsonObjectOf(body) ?: JsonObject(emptyMap())
+            val code = obj.string("code")
+            val hint = obj.string("hint")
             val reason =
                 when {
                     code == "PGRST202" -> Reason.UNAVAILABLE
@@ -306,9 +302,9 @@ public object MembershipWire {
                 val userId = id(row["userId"]) ?: return@mapNotNull null
                 MembersStateMember(
                     userId = userId.toString(),
-                    role = text(row["role"]) ?: return@mapNotNull null,
-                    displayName = text(row["displayName"])?.takeIf { it.isNotEmpty() },
-                    joinedAt = text(row["joinedAt"]),
+                    role = row.string("role") ?: return@mapNotNull null,
+                    displayName = row.string("displayName")?.takeIf { it.isNotEmpty() },
+                    joinedAt = row.string("joinedAt"),
                     isAdmin = flag(row["isAdmin"]),
                 )
             }
@@ -317,7 +313,7 @@ public object MembershipWire {
             listId = listId,
             ownerId = ownerId,
             isTrip = flag(obj["isTrip"]),
-            myRole = text(obj["myRole"]) ?: "viewer",
+            myRole = obj.string("myRole") ?: "viewer",
             canManageMembers = flag(obj["canManageMembers"]),
             canManageAdmins = flag(obj["canManageAdmins"]),
             canTransfer = flag(obj["canTransfer"]),
@@ -334,18 +330,11 @@ public object MembershipWire {
         return LeaveReply(id(obj["listId"]) ?: bad("listId"), flag(obj["left"]), id(obj["newOwnerId"]))
     }
 
-    private fun objectOf(body: String): JsonObject =
-        try {
-            SyncJson.parseToJsonElement(body) as? JsonObject
-        } catch (_: IllegalArgumentException) {
-            null
-        } ?: throw SupabaseError.DecodingFailed("membership reply")
+    private fun objectOf(body: String): JsonObject = jsonObjectOf(body) ?: throw SupabaseError.DecodingFailed("membership reply")
 
     private fun bad(key: String): Nothing = throw SupabaseError.DecodingFailed("membership reply: $key")
 
-    private fun text(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
-
-    private fun id(element: JsonElement?): UUID? = if (element == null || element is JsonNull) null else Ids.parse(text(element))
+    private fun id(element: JsonElement?): UUID? = if (element == null || element is JsonNull) null else Ids.parse(element.string())
 
     private fun flag(element: JsonElement?): Boolean = (element as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: false
 }

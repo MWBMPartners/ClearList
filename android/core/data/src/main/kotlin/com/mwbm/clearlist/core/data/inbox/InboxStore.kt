@@ -31,6 +31,7 @@ import com.mwbm.clearlist.core.network.inbox.InboxImportRow
 import com.mwbm.clearlist.core.network.inbox.InboxStateReply
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.sync.UniversalColumns
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,7 +48,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -891,7 +891,7 @@ public class InboxStore(
                             ?.takeIf { it.hint == InboxApiError.Hint.DESTINATION_UNAVAILABLE }
                             ?.detailsObject
                             ?.get("reason")
-                            .text()
+                            .string()
                     return refused(reason?.let(InboxChoiceProblem::AskedAgain) ?: problem(error))
                 }
             if (scopeProvider() != account) return refused(problem(InboxApiError.Cancelled))
@@ -1193,7 +1193,7 @@ public class InboxStore(
     private fun sender(action: InboxActionRow): String? {
         val row = imports[action.importId] ?: return null
         InboxDetails.of(row.details)?.provider?.let { return it }
-        val url = row.url ?: (row.source as? JsonObject)?.get("url").text() ?: return null
+        val url = row.url ?: (row.source as? JsonObject)?.get("url").string() ?: return null
         return runCatching { java.net.URI(url).host }.getOrNull()
     }
 
@@ -1340,7 +1340,7 @@ public class InboxStore(
         for (action in actions.values) {
             if (action.kind != "trip.add_plans") continue
             val ids = ((action.plansPayload as? JsonObject)?.get("new_ids") as? JsonObject)?.get("plans") as? JsonArray ?: continue
-            val index = ids.indexOfFirst { it.text()?.lowercase() == wanted }
+            val index = ids.indexOfFirst { it.string()?.lowercase() == wanted }
             if (index < 0) continue
             val details = InboxDetails.of(imports[action.importId]?.details) ?: continue
             val facts = details.facts.map { it.plan to it.facts }
@@ -1387,7 +1387,7 @@ public class InboxStore(
     private fun planIds(action: InboxActionRow): List<String> =
         (((action.plansPayload as? JsonObject)?.get("new_ids") as? JsonObject)?.get("plans") as? JsonArray)
             .orEmpty()
-            .mapNotNull { it.text()?.lowercase() }
+            .mapNotNull { it.string()?.lowercase() }
 
     /** The Booking Changes sheet for the next part still to answer; null when there is nothing to ask. */
     public suspend fun bookingRequest(action: InboxActionRow): InboxBookingRequest? = bookingReview(action)?.request
@@ -1418,10 +1418,10 @@ public class InboxStore(
         val plans = trips.flatMap { trip -> trip.lists.flatMap(trip::plans).map { trip to it } }
 
         val saidAt =
-            (booking?.get("sent_at").text() ?: booking?.get("captured_at").text())?.let(InboxPayloads::timestamp)?.epochSecond
+            (booking?.get("sent_at").string() ?: booking?.get("captured_at").string())?.let(InboxPayloads::timestamp)?.epochSecond
         var candidates =
             legs.mapNotNull { leg ->
-                val wanted = leg["plan"].text()?.lowercase() ?: return@mapNotNull null
+                val wanted = leg["plan"].string()?.lowercase() ?: return@mapNotNull null
                 val (trip, item) = plans.firstOrNull { it.second.id.toString() == wanted } ?: return@mapNotNull null
                 val facts = (leg["said"] as? JsonObject)?.let(InboxDetails::bookingFacts) ?: return@mapNotNull null
                 // What this device was last shown, when that is newer than what the server holds.
@@ -1637,16 +1637,16 @@ public class InboxStore(
                     serverStatus = row.status,
                     status = statusOf(row.status),
                     title =
-                        (row.source as? JsonObject)?.get("title").text() ?: item?.title
+                        (row.source as? JsonObject)?.get("title").string() ?: item?.title
                             ?: readTitle(row.understanding, live[row.id].orEmpty().map { it.payload }) ?: item?.fileName,
-                    url = row.url ?: (row.source as? JsonObject)?.get("url").text(),
+                    url = row.url ?: (row.source as? JsonObject)?.get("url").string(),
                     textPreview = row.textPreview,
                     capturedAt = row.capturedAt,
                     lastError = row.lastError,
                     original = row.original as? JsonObject,
                     actions = live[row.id].orEmpty(),
                     details = row.details,
-                    originId = (row.origin as? JsonObject)?.get("id").text()?.lowercase(),
+                    originId = (row.origin as? JsonObject)?.get("id").string()?.lowercase(),
                 )
         }
         val known = itemsByImport.values.mapTo(HashSet()) { it.id }
@@ -1675,8 +1675,6 @@ public class InboxStore(
         val sorted = built.sortedByDescending { it.first }.map { it.second }
         mutable.update { it.copy(rows = sorted, unresolvedCount = serverUnresolved + localUnresolved) }
     }
-
-    private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     // MARK: Cache
 

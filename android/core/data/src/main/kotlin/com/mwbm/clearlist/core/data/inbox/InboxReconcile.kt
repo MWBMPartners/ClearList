@@ -15,6 +15,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
@@ -203,8 +204,6 @@ public object InboxReconcilePayloads {
     private fun fail(reason: String): Nothing = throw InboxPayloadException(InboxPayloadError(reason))
 
     private fun length(value: String): Int = value.codePointCount(0, value.length)
-
-    private fun JsonElement?.string(): String? = (this as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
 
     /** A plan field's value in a change: null for `null`, else what `trip.add_plans` takes for that field. */
     private fun planValue(

@@ -4,7 +4,8 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.LocalizedError
 import com.mwbm.clearlist.core.model.ProjectLayout
 import com.mwbm.clearlist.core.model.ProjectRole
-import kotlinx.serialization.json.Json
+import com.mwbm.clearlist.core.sync.jsonObjectOf
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -68,22 +69,22 @@ public object ProjectWire {
     )
 
     /** The link's id in [ADD_PATH]'s reply (the one already there, for a repeat). */
-    public fun addedLink(body: String): UUID? = parse(body)?.let { Ids.parse(it.text("linkId")) }
+    public fun addedLink(body: String): UUID? = jsonObjectOf(body)?.let { Ids.parse(it.string("linkId")) }
 
     public fun links(body: String): Links? {
-        val reply = parse(body) ?: return null
+        val reply = jsonObjectOf(body) ?: return null
         val rows = reply["links"] as? JsonArray ?: return null
         val links =
             rows.mapNotNull { element ->
                 val row = element as? JsonObject ?: return@mapNotNull null
-                val id = Ids.parse(row.text("id")) ?: return@mapNotNull null
+                val id = Ids.parse(row.string("id")) ?: return@mapNotNull null
                 // An unknown state reads as private, and a private link carries nothing but its id and role.
-                val state = Link.State.entries.firstOrNull { it.raw == row.text("state") } ?: Link.State.PRIVATE
-                val role = ProjectRole.fromWire(row.text("role"))
+                val state = Link.State.entries.firstOrNull { it.raw == row.string("state") } ?: Link.State.PRIVATE
+                val role = ProjectRole.fromWire(row.string("role"))
                 if (state == Link.State.PRIVATE) {
                     Link(id, role, state)
                 } else {
-                    Link(id, role, state, row.text("kind"), Ids.parse(row.text("targetId")), row.text("name"), row.text("emoji"))
+                    Link(id, role, state, row.string("kind"), Ids.parse(row.string("targetId")), row.string("name"), row.string("emoji"))
                 }
             }
         return Links((reply["canEdit"] as? JsonPrimitive)?.booleanOrNull ?: false, links)
@@ -118,9 +119,9 @@ public object ProjectWire {
         status: Int,
         body: String,
     ): Refusal {
-        val reply = parse(body)
-        val code = reply?.text("code")
-        val hint = reply?.text("hint")
+        val reply = jsonObjectOf(body)
+        val code = reply?.string("code")
+        val hint = reply?.string("hint")
         return when {
             status == 404 && code == "PGRST202" -> Refusal.Unavailable
             code == "42501" && hint == "account_unavailable" -> Refusal.AccountUnavailable
@@ -147,15 +148,6 @@ public object ProjectWire {
             Refusal.AccountUnavailable, Refusal.InvalidRequest, Refusal.NotAProject, is Refusal.Other ->
                 "That didn't go through. Try again."
         }
-
-    private fun parse(body: String): JsonObject? =
-        try {
-            Json.parseToJsonElement(body) as? JsonObject
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-
-    private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 }
 
 /** A link call refused. */

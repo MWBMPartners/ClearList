@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.network
 
 import com.mwbm.clearlist.core.common.LocalizedError
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray

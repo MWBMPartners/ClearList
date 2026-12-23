@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -195,7 +196,7 @@ public data class InboxChoiceModel(
             val plans = ((action.plansPayload as? JsonObject)?.get("plans") as? JsonArray).orEmpty()
             val first = plans.firstOrNull() as? JsonObject
             val payload = action.payload as? JsonObject
-            val newTripName = (payload?.get("new_trip") as? JsonObject).text("title") ?: first.text("title")
+            val newTripName = (payload?.get("new_trip") as? JsonObject).string("title") ?: first.string("title")
             // The app's own engine with all the person's trips; the server's answer only if it can't run.
             val shape =
                 if (!dated) {
@@ -207,10 +208,10 @@ public data class InboxChoiceModel(
                 DestinationSuggest.suggest(
                     DestinationInput(
                         type = type,
-                        title = first.text("title") ?: payload.text("title"),
-                        place = first.text("place"),
+                        title = first.string("title") ?: payload.string("title"),
+                        place = first.string("place"),
                         sender = sender,
-                        startDate = (first.text("starts_at") ?: first.text("start_date"))?.take(10),
+                        startDate = (first.string("starts_at") ?: first.string("start_date"))?.take(10),
                         shape = shape,
                         containers = containers,
                         learning = learning,
@@ -220,7 +221,7 @@ public data class InboxChoiceModel(
             var found = result.suggestions
             var preselect = result.preselect
             // The server reuses an earlier import's trip for a related booking.
-            val trip = (payload?.get("new_ids") as? JsonObject).text("trip")?.lowercase(Locale.ROOT)
+            val trip = (payload?.get("new_ids") as? JsonObject).string("trip")?.lowercase(Locale.ROOT)
             if (dated && found.firstOrNull()?.reason != "learned" && trip != null) {
                 val container = DestinationSuggest.eligible(containers).firstOrNull { it.id == trip && it.kind == "trip" }
                 if (container != null) {
@@ -250,8 +251,6 @@ public data class InboxChoiceModel(
                 sender = sender,
             )
         }
-
-        private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
     }
 }
 

@@ -1,17 +1,17 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.model.Recipe
+import com.mwbm.clearlist.core.sync.jsonObjectOf
+import com.mwbm.clearlist.core.sync.string
 import com.mwbm.clearlist.core.wear.CookingGlance
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import java.time.Instant
 import java.util.UUID
@@ -455,42 +455,32 @@ public data class CookReply(
         public const val GONE: String = "gone-"
 
         public fun decode(body: String): CookReply? {
-            val root = parse(body) ?: return null
+            val root = jsonObjectOf(body) ?: return null
             val now = root.long("now") ?: return null
             val cooks =
-                root.objects("cooks")?.map { Cook(it.text("id"), (it["onProject"] as? JsonPrimitive)?.booleanOrNull ?: return null) }
+                root.objects("cooks")?.map { Cook(it.string("id"), (it["onProject"] as? JsonPrimitive)?.booleanOrNull ?: return null) }
             val events =
                 root.objects("events")?.map {
                     CookEvent(
-                        id = it.text("id")?.lowercase() ?: return null,
-                        kind = it.text("kind") ?: return null,
-                        step = it.text("step") ?: return null,
+                        id = it.string("id")?.lowercase() ?: return null,
+                        kind = it.string("kind") ?: return null,
+                        step = it.string("step") ?: return null,
                         at = it.long("at") ?: return null,
-                        by = it.text("by")?.lowercase(),
+                        by = it.string("by")?.lowercase(),
                         seq = it.long("seq")?.toInt() ?: 0,
                     )
                 }
             return CookReply(
-                root.text("sessionId"),
+                root.string("sessionId"),
                 now,
                 root.long("startedAt"),
                 root.long("expiresAt"),
                 root.long("endedAt"),
-                root.text("plan"),
+                root.string("plan"),
                 cooks.orEmpty(),
                 events.orEmpty(),
             )
         }
-
-        internal fun parse(body: String): JsonObject? =
-            try {
-                Json.parseToJsonElement(body) as? JsonObject
-            } catch (_: SerializationException) {
-                null
-            }
-
-        internal fun JsonObject.text(key: String): String? =
-            (get(key) as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.contentOrNull
 
         private fun JsonObject.long(key: String): Long? = (get(key) as? JsonPrimitive)?.longOrNull
 
@@ -523,11 +513,10 @@ public enum class CookRefusal {
             status: Int,
             body: String,
         ): CookRefusal {
-            val json = CookReply.parse(body)
+            val json = jsonObjectOf(body)
 
-            fun text(key: String): String? = (json?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-            if (status == 404 && text("code") == "PGRST202") return UNAVAILABLE
-            return when (text("hint")) {
+            if (status == 404 && json.string("code") == "PGRST202") return UNAVAILABLE
+            return when (json.string("hint")) {
                 "forbidden" -> FORBIDDEN
                 "read_only" -> READ_ONLY
                 "not_a_project" -> NOT_A_PROJECT

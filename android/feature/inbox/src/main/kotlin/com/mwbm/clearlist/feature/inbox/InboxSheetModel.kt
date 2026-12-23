@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.data.inbox.awaitsCalendar
 import com.mwbm.clearlist.core.data.inbox.filedByItself
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.core.network.inbox.InboxApiError
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -252,8 +253,8 @@ public object InboxSheetModel {
     /** A `which_trip` question the server asked: its prompt, and whether a new trip is an answer. */
     public fun question(action: InboxActionRow): Question? {
         val question = action.question as? JsonObject ?: return null
-        if (question.text("kind") != "which_trip") return null
-        val prompt = question.text("prompt")?.trim()
+        if (question.string("kind") != "which_trip") return null
+        val prompt = question.string("prompt")?.trim()
         var allowsNew = true
         (question["allow_new"] as? JsonPrimitive)?.takeIf { !it.isString && it.content in setOf("true", "false") }?.let {
             allowsNew =
@@ -285,13 +286,13 @@ public object InboxSheetModel {
             "trip.add_plans" -> {
                 val count = (payload["plans"] as? JsonArray)?.size ?: 0
                 val plans = if (count == 1) "1 plan" else "$count plans"
-                val title = (payload["new_trip"] as? JsonObject)?.text("title")
+                val title = (payload["new_trip"] as? JsonObject)?.string("title")
                 if (title != null) "New private trip “$title”, $plans" else "A trip you already have, $plans"
             }
             "receipt.create" -> "Receipts"
             "recipe.create" -> "Recipes"
             "list.add_link" -> {
-                val hint = payload.text("list_hint")
+                val hint = payload.string("list_hint")
                 if (!hint.isNullOrEmpty()) "The list “$hint”" else "A list"
             }
             "trip.update_plans" -> {
@@ -308,7 +309,7 @@ public object InboxSheetModel {
             "list.add_items" -> {
                 val count = (payload["items"] as? JsonArray)?.size ?: 0
                 val items = if (count == 1) "1 item" else "$count items"
-                val hint = payload.text("list_hint")
+                val hint = payload.string("list_hint")
                 if (!hint.isNullOrEmpty()) "$items for the list “$hint”" else "$items for a list you pick"
             }
             else -> "Held for review"
@@ -337,10 +338,6 @@ public object InboxSheetModel {
     }
 
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
-
-    private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-
-    private fun JsonElement?.string(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private fun JsonElement?.double(): Double? {
         val primitive = this as? JsonPrimitive ?: return null
@@ -387,35 +384,35 @@ public object InboxSheetModel {
         when (action.kind) {
             "trip.add_plans" -> {
                 val newTrip = payload["new_trip"].obj()
-                add("new_trip.title", "Trip", newTrip?.text("title"), editable = true)
-                add("new_trip.destination", "Destination", newTrip?.text("destination"))
-                val tripDays = listOfNotNull(newTrip?.text("start_date"), newTrip?.text("end_date"))
+                add("new_trip.title", "Trip", newTrip?.string("title"), editable = true)
+                add("new_trip.destination", "Destination", newTrip?.string("destination"))
+                val tripDays = listOfNotNull(newTrip?.string("start_date"), newTrip?.string("end_date"))
                 add("new_trip.dates", "Trip dates", if (tripDays.isEmpty()) null else tripDays.joinToString(" to "))
                 for ((index, element) in ((payload["plans"] as? JsonArray).orEmpty()).withIndex()) {
                     val plan = element.obj() ?: continue
-                    val label = planKindLabel(plan.text("kind"))
-                    add("plans.$index.title", label, plan.text("title"), editable = true)
-                    val whenText = plan.text("starts_at") ?: plan.text("start_date")
+                    val label = planKindLabel(plan.string("kind"))
+                    add("plans.$index.title", label, plan.string("title"), editable = true)
+                    val whenText = plan.string("starts_at") ?: plan.string("start_date")
                     add("plans.$index.when", "When", stamp(whenText))
                     if (plan["place"] != null || action.state == "proposed") {
-                        add("plans.$index.place", "Place", plan.text("place"), editable = plan["place"] != null)
+                        add("plans.$index.place", "Place", plan.string("place"), editable = plan["place"] != null)
                     }
-                    val until = plan.text("ends_at") ?: plan.text("end_date")
+                    val until = plan.string("ends_at") ?: plan.string("end_date")
                     add("plans.$index.until", "Until", stamp(until))
-                    add("plans.$index.reference", "Reference", plan.text("reference"))
+                    add("plans.$index.reference", "Reference", plan.string("reference"))
                 }
             }
             "receipt.create" -> {
-                add("merchant", "Shop", payload.text("merchant"), editable = true)
-                add("purchased_on", "Date", payload.text("purchased_on"), editable = true)
+                add("merchant", "Shop", payload.string("merchant"), editable = true)
+                add("purchased_on", "Date", payload.string("purchased_on"), editable = true)
                 val total = payload["total_minor"].int()
-                val currency = payload.text("currency")
+                val currency = payload.string("currency")
                 if (total != null && currency != null && currency.length == 3) add("total", "Total", money(total, currency, locale))
                 val rows = (payload["items"] as? JsonArray).orEmpty()
                 if (rows.isNotEmpty()) add("lines", "Items", rows.size.toString())
                 for ((index, line) in rows.withIndex()) {
                     val row = line.obj() ?: continue
-                    val name = row.text("name") ?: continue
+                    val name = row.string("name") ?: continue
                     var text = name
                     row["quantity"].double()?.let { text += " × ${whole(it)}" }
                     val minor = row["total_minor"].int()
@@ -424,11 +421,11 @@ public object InboxSheetModel {
                 }
             }
             "recipe.create" -> {
-                add("title", "Recipe", payload.text("title"), editable = true)
+                add("title", "Recipe", payload.string("title"), editable = true)
                 payload["servings"].int()?.let { add("servings", "Servings", it.toString(), editable = true) }
                 val ingredients = (payload["ingredients"] as? JsonArray).orEmpty()
                 if (ingredients.isNotEmpty()) add("ingredients", "Ingredients", ingredients.size.toString())
-                add("source_url", "Source", payload.text("source_url"))
+                add("source_url", "Source", payload.string("source_url"))
                 for ((index, text) in ingredients.withIndex()) add("ingredients.$index", "Ingredient", text.string())
                 for ((index, text) in ((payload["steps"] as? JsonArray).orEmpty()).withIndex()) {
                     add(
@@ -438,26 +435,26 @@ public object InboxSheetModel {
                     )
                 }
                 for ((index, row) in ((payload["suggested_items"] as? JsonArray).orEmpty()).withIndex()) {
-                    add("suggested.$index", "Suggested", row.obj()?.text("name"))
+                    add("suggested.$index", "Suggested", row.obj()?.string("name"))
                 }
             }
             "list.add_link" -> {
-                add("title", "Title", payload.text("title"), editable = true)
-                add("url", "Link", payload.text("url"))
-                add("list_hint", "List", payload.text("list_hint"))
+                add("title", "Title", payload.string("title"), editable = true)
+                add("url", "Link", payload.string("url"))
+                add("list_hint", "List", payload.string("list_hint"))
             }
             "trip.update_plans", "trip.cancel_plans", "receipt.refund" -> return InboxReconcileText.fields(action, names, locale)
             "expense.create" -> {
-                add("title", "Expense", payload.text("title"), editable = true)
-                add("spent_on", "Date", payload.text("spent_on"), editable = true)
+                add("title", "Expense", payload.string("title"), editable = true)
+                add("spent_on", "Date", payload.string("spent_on"), editable = true)
                 val minor = payload["amount_minor"].int()
-                val currency = payload.text("currency")
+                val currency = payload.string("currency")
                 if (minor != null && currency != null && currency.length == 3) add("amount", "Amount", money(minor, currency, locale))
             }
             "bill.draft_split" -> {
-                add("merchant", "Restaurant", payload.text("merchant"), editable = true)
-                add("billed_on", "Date", payload.text("billed_on"), editable = true)
-                val currency = payload.text("currency").orEmpty()
+                add("merchant", "Restaurant", payload.string("merchant"), editable = true)
+                add("billed_on", "Date", payload.string("billed_on"), editable = true)
+                val currency = payload.string("currency").orEmpty()
 
                 fun amount(
                     id: String,
@@ -469,7 +466,7 @@ public object InboxSheetModel {
                 }
                 for ((index, line) in ((payload["lines"] as? JsonArray).orEmpty()).withIndex()) {
                     val row = line.obj() ?: continue
-                    val name = row.text("name") ?: continue
+                    val name = row.string("name") ?: continue
                     var text = name
                     row["quantity"].int()?.let { if (it > 1) text += " × $it" }
                     val minor = row["total_minor"].int()
@@ -486,13 +483,13 @@ public object InboxSheetModel {
             "list.add_items" -> {
                 for ((index, element) in ((payload["items"] as? JsonArray).orEmpty()).withIndex()) {
                     val item = element.obj() ?: continue
-                    val name = item.text("name") ?: continue
+                    val name = item.string("name") ?: continue
                     var detail = ""
                     item["quantity"].double()?.let { detail += whole(it) }
-                    item.text("unit")?.let { detail += (if (detail.isEmpty()) "" else " ") + it }
+                    item.string("unit")?.let { detail += (if (detail.isEmpty()) "" else " ") + it }
                     add("items.$index.name", "Item ${index + 1}", if (detail.isEmpty()) name else "$name, $detail", editable = false)
                 }
-                add("list_hint", "List", payload.text("list_hint"))
+                add("list_hint", "List", payload.string("list_hint"))
             }
         }
         return out

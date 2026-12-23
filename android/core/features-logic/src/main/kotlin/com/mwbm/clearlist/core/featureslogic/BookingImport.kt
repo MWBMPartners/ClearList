@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.featureslogic
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.model.Place
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -174,9 +175,6 @@ public data class BookingEntry(
                 o.string("timeZone"),
             )
         }
-
-        private fun JsonObject.string(key: String): String? =
-            (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.content
 
         /** A whole JSON number; a string, a fraction or `null` is no cost. */
         private fun JsonObject.long(key: String): Long? {

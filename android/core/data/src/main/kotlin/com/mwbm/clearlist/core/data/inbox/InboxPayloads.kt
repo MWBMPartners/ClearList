@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data.inbox
 
 import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -262,8 +263,6 @@ public object InboxPayloads {
 
     internal fun JsonElement?.obj(): JsonObject? = this as? JsonObject
 
-    internal fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
-
     internal fun JsonElement?.number(): Double? {
         val primitive = this as? JsonPrimitive ?: return null
         if (primitive.isString || primitive is JsonNull) return null
@@ -273,7 +272,7 @@ public object InboxPayloads {
     /** A whole number `Number.isSafeInteger` accepts. */
     internal fun JsonElement?.safeInteger(): Long? = number()?.takeIf { it == floor(it) && abs(it) <= SAFE_INTEGER }?.roundToLong()
 
-    internal fun uuid(json: JsonElement?): UUID? = json.text()?.let(Ids::parse)
+    internal fun uuid(json: JsonElement?): UUID? = json.string()?.let(Ids::parse)
 
     /** [json] as a list of at most [max] distinct UUIDs, else null. */
     private fun uuids(
@@ -291,7 +290,7 @@ public object InboxPayloads {
         max: Int,
         min: Int = 1,
     ): String? {
-        val value = json.text() ?: return null
+        val value = json.string() ?: return null
         val length = value.codePointCount(0, value.length)
         return value.takeIf { length in min..max }
     }
@@ -311,7 +310,7 @@ public object InboxPayloads {
         key: String,
     ): String? {
         if (key !in object_) return null
-        val value = object_[key].text()
+        val value = object_[key].string()
         if (value == null || !isValidDay(value)) fail("a date must be YYYY-MM-DD")
         return value
     }
@@ -321,7 +320,7 @@ public object InboxPayloads {
         key: String,
     ): Triple<Instant, String, Int>? {
         if (key !in object_) return null
-        val value = object_[key].text()
+        val value = object_[key].string()
         val instant = value?.let(::payloadTimestamp) ?: fail("a time needs an offset")
         return Triple(instant, value.take(10), printedOffset(value))
     }
@@ -523,7 +522,7 @@ public object InboxPayloads {
             val plans =
                 planList.map { item ->
                     val plan = item as JsonObject
-                    val kind = plan["kind"].text()
+                    val kind = plan["kind"].string()
                     val title = text(plan["title"], 200)
                     if (kind == null || kind !in PLAN_KINDS || title == null) fail("a plan needs a kind and a title")
                     val starts = optionalStamp(plan, "starts_at")
@@ -560,8 +559,8 @@ public object InboxPayloads {
             val lineIds = uuids(ids["items"], 200)
             val rows = body["items"] as? JsonArray
             val merchant = text(body["merchant"], 200)
-            val day = body["purchased_on"].text()
-            val currency = body["currency"].text()
+            val day = body["purchased_on"].string()
+            val currency = body["currency"].string()
             val total = body["total_minor"].safeInteger()
             if (receiptId == null ||
                 lineIds == null ||
@@ -603,7 +602,7 @@ public object InboxPayloads {
             if (id == null || title == null) fail("recipe.create is not valid")
             var source: String? = null
             if ("source_url" in body) {
-                val url = body["source_url"].text()
+                val url = body["source_url"].string()
                 if (url == null || !validUrl(url)) fail("source_url must be http or https")
                 source = url
             }
@@ -626,7 +625,7 @@ public object InboxPayloads {
                 for (element in rows) {
                     val row = element.obj()
                     val name = text(row?.get("name"), 200)
-                    val status = row?.get("status").text()
+                    val status = row?.get("status").string()
                     if (name == null || (status != "on_list" && status != "not_on_list")) fail("suggested_items is not valid")
                     suggested += name
                 }
@@ -638,7 +637,7 @@ public object InboxPayloads {
         run {
             val body = checkShape(InboxActionKind.LIST_ADD_LINK, payload)
             val id = uuid((body["new_ids"] as JsonObject)["item"])
-            val url = body["url"].text()
+            val url = body["url"].string()
             if (id == null || url == null || !validUrl(url)) fail("list.add_link is not valid")
             InboxLinkPayload(id, url, optionalText(body, "title", 500), optionalText(body, "list_hint", 200))
         }
@@ -649,7 +648,7 @@ public object InboxPayloads {
     private const val MAX_BILL_MINOR: Long = 1_000_000_000
 
     private fun currencyCode(json: JsonElement?): String? {
-        val value = json.text() ?: return null
+        val value = json.string() ?: return null
         return value.takeIf { it.length == 3 && it.all { c -> c in 'A'..'Z' } }
     }
 
@@ -672,7 +671,7 @@ public object InboxPayloads {
             val line = uuid(ids["line"])
             if (bill == null || line == null || bill == line) fail("new_ids.bill and new_ids.line must be two different UUIDs")
             val title = text(body["title"], 200) ?: fail("title is required")
-            val day = body["spent_on"].text()
+            val day = body["spent_on"].string()
             if (day == null || !isValidDay(day)) fail("spent_on must be YYYY-MM-DD")
             val currency = currencyCode(body["currency"]) ?: fail("currency must be an ISO 4217 code")
             val amount = body["amount_minor"].safeInteger()

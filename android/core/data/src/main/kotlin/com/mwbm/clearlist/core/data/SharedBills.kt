@@ -39,6 +39,7 @@ import com.mwbm.clearlist.core.network.RealtimePostgresChange
 import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.network.SupabaseRpc
 import com.mwbm.clearlist.core.sync.SyncJson
+import com.mwbm.clearlist.core.sync.jsonObjectOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -889,20 +890,13 @@ public object BillWire {
     }
 
     /** PostgREST's SQLSTATE from an error body (`23514`, `42501`, `23505`, …; iOS `errorCode`, :453-456). */
-    public fun errorCode(body: String): String? = string(parseObject(body)?.get("code"))
+    public fun errorCode(body: String): String? = string(jsonObjectOf(body)?.get("code"))
 
     /** PostgREST's `message` from an error body: the guard's own text ("The line was removed", …; iOS `errorMessage`, :458-461). */
-    public fun errorMessage(body: String): String? = string(parseObject(body)?.get("message"))
+    public fun errorMessage(body: String): String? = string(jsonObjectOf(body)?.get("message"))
 
     /** PostgREST's `hint` ("This payment is waiting for you to confirm it" names its row; iOS `errorHint`). */
-    public fun errorHint(body: String): String? = string(parseObject(body)?.get("hint"))
-
-    internal fun parseObject(body: String): JsonObject? =
-        try {
-            SyncJson.parseToJsonElement(body) as? JsonObject
-        } catch (_: IllegalArgumentException) {
-            null
-        }
+    public fun errorHint(body: String): String? = string(jsonObjectOf(body)?.get("hint"))
 
     /** The rows a write asked back with `return=representation` (none for an ignored duplicate; iOS `rows`, :463-466). */
     internal fun parseRows(body: String): List<JsonObject> =
@@ -2575,7 +2569,7 @@ public class SharedBills(
             }
         val index = ops.indexOfFirst { it.id == op.id }
         if (reply.status != 429 || op.attempts > 1 || index < 0) return Sent.Accepted(emptyList())
-        val wait = (BillWire.int64(BillWire.parseObject(reply.body)?.get("retryAfter")) ?: 60).coerceIn(1, 120)
+        val wait = (BillWire.int64(jsonObjectOf(reply.body)?.get("retryAfter")) ?: 60).coerceIn(1, 120)
         ops[index] = ops[index].copy(notBefore = now().plusSeconds(wait))
         persistOutbox()
         return Sent.Rewritten
@@ -2591,7 +2585,7 @@ public class SharedBills(
         val name = if (confirm) "clearlist_confirm_settlement" else "clearlist_decline_settlement"
         val reply = rest.billRpc(name, buildJsonObject { put("p_settlement", op.rowId) })
         if (reply.status !in 200..299) return classify(reply)
-        val body = BillWire.parseObject(reply.body)
+        val body = jsonObjectOf(reply.body)
         return Sent.Answered(
             BillWire.string(body?.get("status")).orEmpty(),
             (body?.get("rows") as? JsonArray).orEmpty().mapNotNull {
@@ -3233,7 +3227,7 @@ public class SharedBills(
                                 if (reply.status == 404 && BillWire.errorCode(reply.body) == "PGRST202") recurringUnavailable = true
                                 return
                             }
-                            val answer = BillWire.parseObject(reply.body)
+                            val answer = jsonObjectOf(reply.body)
                             when (BillWire.string(answer?.get("status"))) {
                                 "created" -> {
                                     made += 1

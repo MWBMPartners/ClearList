@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.inbox
 
 import com.mwbm.clearlist.core.data.inbox.InboxReconcileReport
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -49,8 +50,6 @@ internal object InboxReconcileText {
         if (field == "starts_at" || field == "ends_at") return value.take(16).replace("T", " ")
         return value
     }
-
-    private fun JsonElement?.string(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private fun JsonElement?.int(): Long? {
         val primitive = this as? JsonPrimitive ?: return null

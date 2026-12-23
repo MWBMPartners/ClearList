@@ -8,7 +8,8 @@ import com.mwbm.clearlist.core.model.WeatherAttribution
 import com.mwbm.clearlist.core.model.WeatherDay
 import com.mwbm.clearlist.core.model.WeatherForecast
 import com.mwbm.clearlist.core.model.WeatherHour
-import com.mwbm.clearlist.core.sync.SyncJson
+import com.mwbm.clearlist.core.sync.jsonObjectOf
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -79,7 +80,7 @@ public object WeatherReply {
         status: Int,
         body: String,
     ): WeatherOutcome {
-        val json = parse(body)
+        val json = jsonObjectOf(body)
         gate(status, json)?.let { return it }
         if (status != 200 || json == null) return WeatherOutcome.Failed
         return forecast(json)?.let(WeatherOutcome::Forecast) ?: WeatherOutcome.Failed
@@ -92,7 +93,7 @@ public object WeatherReply {
         status: Int,
         body: String,
     ): WeatherOutcome {
-        val json = parse(body)
+        val json = jsonObjectOf(body)
         gate(status, json)?.let { return it }
         if (status != 200 || json == null) return WeatherOutcome.Failed
         val attribution = attribution(json["attribution"]) ?: return WeatherOutcome.Failed
@@ -268,15 +269,6 @@ public object WeatherReply {
         val legal = json.string("legalURL") ?: return null
         return validated(WeatherAttribution(json.string("serviceName") ?: WeatherAttribution.FALLBACK_SERVICE_NAME, light, dark, legal))
     }
-
-    internal fun parse(body: String): JsonObject? =
-        try {
-            SyncJson.parseToJsonElement(body) as? JsonObject
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-
-    internal fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     /** A finite JSON number (not a string, a boolean or null), as iOS reads an `NSNumber` that isn't a boolean. */
     internal fun number(element: JsonElement?): Double? {

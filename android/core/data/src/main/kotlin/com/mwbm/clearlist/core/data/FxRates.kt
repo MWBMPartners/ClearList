@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.featureslogic.FxTable
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.SupabaseRpc
+import com.mwbm.clearlist.core.sync.jsonObjectOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -110,7 +111,7 @@ public object FxReplies {
         body: String,
         now: Instant,
     ): FxOutcome {
-        val json = BillWire.parseObject(body)
+        val json = jsonObjectOf(body)
 
         fun seconds(
             range: LongRange,

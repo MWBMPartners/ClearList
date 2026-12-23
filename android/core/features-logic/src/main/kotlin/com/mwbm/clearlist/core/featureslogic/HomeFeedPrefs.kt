@@ -1,6 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
-import kotlinx.serialization.json.Json
+import com.mwbm.clearlist.core.sync.jsonObjectOf
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -171,12 +171,7 @@ public data class HomeFeedPrefs(
 
         /** What [encoded] made; anything else reads as nothing chosen, and a value it can't read is left out. */
         public fun decode(text: String): HomeFeedPrefs {
-            val root =
-                try {
-                    Json.parseToJsonElement(text) as? JsonObject
-                } catch (_: IllegalArgumentException) {
-                    null
-                } ?: return HomeFeedPrefs()
+            val root = jsonObjectOf(text) ?: return HomeFeedPrefs()
             return HomeFeedPrefs(
                 hiddenSections = root["hiddenSections"].texts().mapNotNull(HomeSection::fromRaw).toSet(),
                 mutedKinds = root["mutedKinds"].texts().mapNotNull(HomeCardKind::fromRaw).toSet(),

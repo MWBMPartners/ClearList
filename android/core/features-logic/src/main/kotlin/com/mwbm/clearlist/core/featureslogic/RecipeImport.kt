@@ -6,6 +6,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.Recipe
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -255,8 +256,6 @@ public object RecipeImport {
             else -> null
         }
     }
-
-    private fun JsonElement.string(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     /** Every element a string (Swift's `as? [String]`), else null. */
     private fun JsonArray.stringsOrNull(): List<String>? = map { it.string() ?: return null }

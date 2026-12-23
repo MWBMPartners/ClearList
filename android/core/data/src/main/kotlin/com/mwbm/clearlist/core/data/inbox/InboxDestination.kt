@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.featureslogic.ShapePlace
 import com.mwbm.clearlist.core.featureslogic.ShapeResult
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -164,8 +165,6 @@ public data class InboxAskedAgain(
     val destination: Destination,
     val reason: String,
 )
-
-private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 private fun JsonObject.flag(key: String): Boolean = (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
 

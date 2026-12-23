@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.network.inbox
 
 import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -234,8 +235,6 @@ public object InboxRulesText {
             else -> "Links from ${rule.label}"
         }
 
-    private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-
     private fun JsonElement?.flag(): Boolean? = (this as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
 
     private fun InboxActionRow.rule(): JsonObject? = ((match as? JsonObject)?.get("rule")) as? JsonObject
@@ -246,7 +245,7 @@ public object InboxRulesText {
      */
     public fun ruleNote(action: InboxActionRow): String? {
         val rule = action.rule() ?: return null
-        val text = rule["explanation"].text()?.takeIf { it.isNotEmpty() } ?: return null
+        val text = rule["explanation"].string()?.takeIf { it.isNotEmpty() } ?: return null
         if (rule["automated"].flag() == true && action.state != "proposed") return "Filed by your rule: $text"
         return text
     }
@@ -261,7 +260,7 @@ public object InboxRulesText {
     /** The link a confirmed action filed into, so a rule from it can remember the list. */
     public fun fieldsFor(action: InboxActionRow): JsonObject {
         if (action.kind == "list.add_link") {
-            val hint = ((action.payload as? JsonObject)?.get("list_hint")).text()
+            val hint = ((action.payload as? JsonObject)?.get("list_hint")).string()
             if (!hint.isNullOrEmpty()) return buildJsonObject { put("list_hint", hint) }
         }
         return JsonObject(emptyMap())

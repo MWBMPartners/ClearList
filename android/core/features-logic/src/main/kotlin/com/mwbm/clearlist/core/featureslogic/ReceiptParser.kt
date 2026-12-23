@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.catalog.UnicodeRegex
 import com.mwbm.clearlist.core.catalog.graphemeCount
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -435,8 +436,6 @@ public object AiReceipt {
     }
 
     private fun JsonObject.primitive(key: String): JsonPrimitive? = this[key] as? JsonPrimitive
-
-    private fun JsonObject.string(key: String): String? = primitive(key)?.takeIf { it.isString }?.content
 
     /** A JSON number (never a string, as Swift's `as? Double` on a decoded object). */
     private fun JsonObject.number(key: String): Double? = primitive(key)?.takeIf { !it.isString }?.doubleOrNull
