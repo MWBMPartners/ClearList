@@ -49,9 +49,9 @@ export function armsTable(rows, ways) {
 const SETTLED = /^(?:startedHere|rule|related|datesInTrip|learned)\b/;
 /** The phone's rule over today's answer (`filing`) and Haiku's choice (live/menu.mjs `choiceOf`). Haiku's word alone puts a list first and
  *  never chooses it: only where today's own matching chose the same one is it chosen. */
-export function phone(filing, { best, fit, also }) {
+export function phone(filing, { list, fit, also }) {
   if (SETTLED.test(filing.why?.[0] ?? "") || fit !== "well") return filing;
-  return { offered: [...new Set([best, ...also, ...filing.offered])].slice(0, 4), chosen: !also.length && filing.chosen === best ? best : null };
+  return { offered: [...new Set([list, ...also, ...filing.offered])].slice(0, 4), chosen: !also.length && filing.chosen === list ? list : null };
 }
 /** Haiku's choice for the thing the row is marked by: the first subject the server kept. */
 export function pickOf(row) {
@@ -59,6 +59,6 @@ export function pickOf(row) {
   if (!call?.menu) return none;
   try {
     const kept = JSON.parse(row.r.raw).subjects[0], all = JSON.parse(call.raw).subjects, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    return kept ? choiceOf((all.find((s) => s.title === kept.title) ?? all.find((s) => same(s.belongs, kept.belongs)) ?? all[0])?.list, call.menu) : none;
+    return kept ? choiceOf((all.find((s) => s.title === kept.title) ?? all.find((s) => same(s.belongs, kept.belongs)) ?? all[0])?.choice, call.menu) : none;
   } catch { return none; }
 }

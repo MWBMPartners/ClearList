@@ -101,13 +101,13 @@ async function signed(req: Request, publicKey: string): Promise<{ run: string; n
 export const fits = (parts: readonly OutgoingPart[]): boolean => parts.length === 1 && parts.every((p) =>
   p.kind === "text" ? new TextEncoder().encode(p.data).length <= LIMITS.textBytes : p.kind === "image" && IMAGES.includes(p.media) && p.data.length <= LIMITS.imageChars);
 
-/** A request of the menu test as today's general reading would be, for the checks below: its first part, the person's made-up
+/** A request of the menu test as today's general reading would be, for the checks below: its last part, the person's made-up
  *  lists, is checked here, and its own prompt and schema only by their hashes. Null when that part isn't as it should be. */
 function withoutMenu(body: MessagesBody, parts: readonly OutgoingPart[]): MessagesBody | null {
-  const { title, context } = CONTENT.own_lists, [menu] = parts;
+  const { title, context } = CONTENT.own_lists, [, menu] = parts;
   if (menu.kind !== "text" || menu.title !== title || menu.context !== context || menu.data.length > LIMITS.menuChars || detect(menu.data, { wide: true }).some((s) => MENU_REFUSES.has(s.kind))) return null;
   const [turn] = body.messages;
-  return { ...body, system: SYSTEM_PROMPTS.understand, output_config: { ...body.output_config, format: { type: "json_schema", schema: SCHEMAS.understand } }, messages: [{ ...turn, content: turn.content.slice(1) }] };
+  return { ...body, system: SYSTEM_PROMPTS.understand, output_config: { ...body.output_config, format: { type: "json_schema", schema: SCHEMAS.understand } }, messages: [{ ...turn, content: turn.content.toSpliced(1, 1) }] };
 }
 const MENU_REFUSES: ReadonlySet<string> = new Set(["email", "phone", "card", "iban", "bank", "id", "dob", "ip"]);
 
@@ -121,7 +121,7 @@ export async function permitted(text: string, allowed: Pick<Allowed, "prompts">)
   const prompt = allowed.prompts.find((p) => p.system === system && p.schema === schema);
   const own = out.parts.length === 2 && !Object.values(SYSTEM_PROMPTS).includes(out.system) ? withoutMenu(body, out.parts) : body;
   if (!prompt || !own || typeof out.maxTokens !== "number" || out.maxTokens > Math.min(prompt.maxTokens, LIMITS.outputTokens) || refusal(inboxPurpose(own), own) !== null) return null;
-  return fits(out.parts.slice(own === body ? 0 : 1)) ? body : null;
+  return fits(own === body ? out.parts : out.parts.slice(0, 1)) ? body : null;
 }
 
 export function createRelay(deps: RelayDeps): (req: Request) => Promise<Response> {
