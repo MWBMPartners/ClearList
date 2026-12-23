@@ -200,7 +200,10 @@ private struct CancelByZonePicker: View {
             .styledRow()
         }
         .styledList()
-        .searchable(text: $search, prompt: "Search")
+        .pageSearch(text: $search, prompt: "Search")
         .navigationTitle("Time Zone")
+        #if canImport(UIKit)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
 }

@@ -74,7 +74,7 @@ final class TripSetupUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         // Find a Place opens on the trip's typed name for its first place: clear it first.
-        let clear = search.buttons["Clear text"]
+        let clear = app.buttons["Clear text"]
         if clear.exists { clear.tap() }
         search.typeText(fragment)
         let first = app.buttons["place-result-0"]

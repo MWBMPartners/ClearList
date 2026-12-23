@@ -219,7 +219,7 @@ final class ScreenSmokeUITests: XCTestCase {
         search.tap()
         search.typeText("zzzz")
         XCTAssertTrue(app.staticTexts["No Results for “zzzz”"].waitForExistence(timeout: 5) || app.staticTexts["No Results"].exists)
-        search.buttons["Clear text"].tap()
+        app.buttons["Clear text"].tap()
         search.typeText("Swiss")
         let franc = app.buttons["Swiss Franc, CHF"]
         XCTAssertTrue(franc.waitForExistence(timeout: 5), "Search finds a currency by name")
