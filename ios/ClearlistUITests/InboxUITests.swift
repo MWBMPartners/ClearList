@@ -132,8 +132,9 @@ final class InboxUITests: XCTestCase {
         let empty = element(app, "inbox-empty"), error = element(app, "inbox-refresh-error")
         XCTAssertTrue(empty.waitForExistence(timeout: 10))
         func pull() {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
+            // From the page itself: the sheet may still be half the screen, and a drag above it does nothing.
+            empty.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
         }
         for _ in 0..<3 where !error.exists { pull(); _ = error.waitForExistence(timeout: 5) }
         XCTAssertTrue(error.exists, "The look that failed is said")

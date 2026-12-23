@@ -73,6 +73,8 @@ final class CookingUITests: XCTestCase {
         app.buttons["cooking-bar"].tap()
         app.buttons["cooking-more"].tap()
         app.buttons["cooking-end"].tap()
+        // The menu's button has the same words as the question's: once it has gone, only the question's is left.
+        XCTAssertTrue(app.buttons["cooking-end"].waitForNonExistence(timeout: 5))
         app.buttons["End Cooking"].firstMatch.tap()
         XCTAssertTrue(app.buttons["cooking-bar"].waitForNonExistence(timeout: 5))
     }
