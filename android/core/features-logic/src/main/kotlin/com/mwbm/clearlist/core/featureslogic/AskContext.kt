@@ -186,6 +186,7 @@ public object AskContext {
             if (near.isNotEmpty()) return Outcome.Which(Ask.UNSURE, options(near))
             if (words.any { it in THEIRS }) return Outcome.Which(Ask.NONE, emptyList())
         }
+
         // What is held back goes only when the person picks it. A stop is held as its trip is, and goes with a picked trip.
         fun waiting(held: (Place) -> Boolean) =
             chosen.filter { place ->

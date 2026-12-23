@@ -88,6 +88,8 @@ class IosSettingsSourcesTest {
             // InboxHomesStore (`clearlist.inbox.homes.<account>`), gone at sign-out and deletion.
             "clearlist.inbox.detailSeen." to "InboxHomesStore `InboxHome.held`, per account",
             "clearlist.inbox.detailUndo." to "InboxHomesStore `before`/`after`, per account",
+            // ServicesInboxCalendar.swift: the calendar events ClearList added, by action. On this phone only, gone with the inbox's data.
+            "clearlist.inbox.calendar." to "InboxCalendarAdditions (`addedKey`), per account",
             // UtilitiesListDetails.swift, ViewsListPurpose.swift: one list's view choice, and whether its purpose was a suggestion.
             // On this phone only, keyed by the list's id: they stay at sign-out, as the list does, and go with it
             // (ServicesListLocalData.swift, ListLocalData.kt).
@@ -271,6 +273,8 @@ class IosSettingsSourcesTest {
             "clearlist.inboxCaptureKeyRejected" to "notification name",
             "clearlist.uiTestSeedInbox" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedInboxNothingFound" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedInboxFailsOnceEmpty" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedCalendar" to "iOS UI-test launch flag",
             // ViewsAskEntry.swift:88 (G4): the Siri intent's words, left for the app to put in the Ask field. Android's launcher
             // shortcut opens `clearlist://ask`, so its request never leaves the process.
             "clearlist.ask.open" to "clearlist://ask (ShellViewModel request)",

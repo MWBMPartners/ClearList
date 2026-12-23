@@ -98,7 +98,7 @@ The contracts, transfer terms and the privacy notice are the owner's to check (B
 | 22 Dec | Every V2 branch, before its merge (coordinator) | Two account-switch faults in Ask on iPhone and a missing account check in cooking's chooser: fixed. One inbox item that can stay stuck: to fix (PROGRESS) |
 | 22 Dec | Both apps, by reading (separate agent) | Seven findings, then two left-over kinds of local data. Fixed, with tests |
 | 22 Dec | What the first pass left out: AI and Ask, sharing stores, links, watches (separate agent) | Nothing critical or high; two medium, one low to medium, three low. Fixed, with tests |
-| 23 Dec | What was added last: the lists the AI may see, tying notices to bookings, masking, Ask's month cap, the learning, the calendar and Ask on both phones (separate agent, `audit/security-review-3.md`) | Nothing critical or high; two medium, one low to medium, six low. The server's six are fixed, with tests. The phones' three (F6, F7, F9) are being fixed |
+| 23 Dec | What was added last: the lists the AI may see, tying notices to bookings, masking, Ask's month cap, the learning, the calendar and Ask on both phones (separate agent, `audit/security-review-3.md`) | Nothing critical or high; two medium, one low to medium, six low. All fixed, with tests: the server's six, and the phones' three (F6, F7, F9), whose tests passed on both phones on 23 December |
 | Open | The later servers together, and both apps | Phase 8 |
 
 Reviews were done by AI agents. No outside person has reviewed V2, and the brief's reviews by other companies' models are blocked by B3.
