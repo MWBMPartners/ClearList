@@ -24,11 +24,11 @@ const openLedger = () => {
 const request = (c) => ({ schemaVersion: 1, requestId: randomUUID(), commandId: randomUUID(), purpose: "assistant.command", command: c.command, context: c.context,
   evidence: c.evidence ?? [], day: "2026-12-22", timeZone: "Europe/London", locale: "en-GB" });
 
-/** One question through the gateway with `client(purposeOf)` as the provider; what came back, and what was sent. */
+/** One question through the gateway with `client(purposeOf, sent, c)` as the provider; what came back, and what was sent. */
 export async function asked(c, client) {
   const ledger = openLedger(), sent = [];
   const out = await ask(request(c), { userId: "00000000-0000-4000-8000-0000000000a5" }, {
-    ledger, providers: { anthropic: anthropicAdapter((purposeOf) => client(purposeOf, sent)) }, lookUp: async (_s, context) => [...context], now: () => Date.now(), sleep: async () => {}, second: null });
+    ledger, providers: { anthropic: anthropicAdapter((purposeOf) => client(purposeOf, sent, c)) }, lookUp: async (_s, context) => [...context], now: () => Date.now(), sleep: async () => {}, second: null });
   return { out, sent, ledger: ledger.seen };
 }
 const standIn = (reply) => (purposeOf, sent) => mockClient({ simulator: (body) => { sent.push(JSON.stringify(body)); return cannedMessage(body, reply); } }, purposeOf);
@@ -97,16 +97,17 @@ export async function standInRun(cases = CASES) {
   return { lines, failures };
 }
 
-/** The questions answered by a model through `client` (purposeOf → a model client): what was right, by set. The caller
- *  brings the client, and with it the key and the spending stop; this file has neither. */
+/** The questions answered by a model through `client` (purposeOf, sent, the case → a model client): what was right, by set, and
+ *  each answer. The caller brings the client, and with it the key and the spending stop; this file has neither. */
 export async function liveRun(cases, client) {
-  const lines = [], of = { tuning: [0, 0], assert: [0, 0] };
+  const lines = [], answers = [], of = { tuning: [0, 0], assert: [0, 0] };
   for (const c of cases) {
-    const wrong = judge(c, (await asked(c, client)).out);
+    const { out } = await asked(c, client), wrong = judge(c, out);
     of[c.set][1]++; if (!wrong.length) of[c.set][0]++;
+    answers.push({ id: c.id, set: c.set, wrong, out });
     lines.push(`${c.id.padEnd(10)} ${wrong.length ? `WRONG: ${wrong.join("; ")}` : "ok"}`);
   }
-  return { lines, of };
+  return { lines, of, answers };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

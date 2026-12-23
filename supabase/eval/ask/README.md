@@ -11,17 +11,16 @@ marked as needing approval and as shared when it is, nothing said that the recor
 | --- | --- | --- |
 | Free, a stand-in answers (also `supabase/tests/assistant-quality.test.mjs`) | `node supabase/eval/ask/run.mjs` | nothing |
 | What a live run would hold at most | `node supabase/eval/ask/run.mjs --cost` | nothing |
-| Live, Haiku answers | not wired: `liveRun(cases, client)` in `run.mjs` is ready for it | see `--cost` |
+| Live, Haiku answers | `node supabase/eval/live/ask.mjs --way key --out <new folder>`, or `--way relay` (`--times 3` asks each question three times) | see `--cost` |
 
 The free run proves the server, not the model: a careful reply comes out as the case wants, and each wrong reply a model
 could give is refused, has its false fact left out, or is only shown for approval. How good Haiku's own answers are is
 what the live run tells.
 
 Nothing in this folder reaches a model or reads a key: `supabase/tests/eval-bank.test.mjs` holds every evaluation file
-outside `eval/live` to that. A live run therefore belongs in the live bench, behind its spending stop, calling `liveRun`
-with the bench's client. The temporary test relay accepts only the inbox's prompts: to carry this, the assistant's prompt,
-schema and output allowance go into `allowedPrompts()` in `supabase/eval/live/relay-key.mjs` and the relay is built and
-deployed again. That changes what the relay accepts, so it is the owner's call.
+outside `eval/live` to that. A live run is the live bench's (`eval/live/ask.mjs`), behind its spending stop. The temporary
+test relay carries it only when built with `relay-build.mjs --ask`, and then nothing of the inbox's. Deploying it is the
+owner's call each time.
 
 A fact left out for quoting words that aren't there takes its sentence with it: the answer loses every sentence that
 states the value, unless the record it names does hold that value, and an answer with no sentence left is refused. The set

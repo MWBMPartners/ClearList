@@ -1,19 +1,20 @@
-/** ai-test-relay's handler: forwards one Smart Inbox reading to Anthropic's Messages API with the project's key, for the test
+/** ai-test-relay's handler: forwards one Smart Inbox reading, or one Ask question, to Anthropic's Messages API with the project's key, for the test
  *  bench only (supabase/eval/live). It is temporary and is never deployed with the other functions; README.md says how it is
  *  deployed, checked and deleted, and what a captured request could do.
  *
  *  Every request is signed on the bench's Mac over its exact bytes, a run, a call number and a time a few minutes ahead. The
  *  signature is checked before anything of the request is used: until then the relay has only read it, up to the size limit.
  *  Then, in order, and any "no" is the same plain 404 with no call made: the request's time, the build's end date, the call
- *  number, a body in the inbox's exact shape, the one model, a system prompt and schema whose hashes were on the list when it
- *  was built, the output limit, the inbox's own egress check, one photo or text within the limits, and a repeat this instance
- *  remembers.
+ *  number, a body in the inbox's (or Ask's) exact shape, the one model, a system prompt and schema whose hashes were on the list
+ *  when it was built, the output limit, that feature's own egress check, one photo or text within the limits (for Ask its own few
+ *  texts), and a repeat this instance remembers. A build's list is the inbox's or Ask's, never both.
  *
  *  What is spent is the bench's to hold (eval/live/spend.mjs): it alone can sign. The relay logs nothing at all, reaches no
  *  database and reads no secret but the key it forwards. */
 
 import { ANTHROPIC_VERSION, decodeBody, type MessagesBody, refusal } from "../_shared/ai/anthropic.ts";
-import type { OutgoingPart } from "../_shared/ai/egress.ts";
+import { ASSISTANT_SYSTEM } from "../_shared/ai/assistant.ts";
+import type { Outgoing, OutgoingPart } from "../_shared/ai/egress.ts";
 import { detect } from "../_shared/pii/detect.ts";
 import { CONTENT } from "../_shared/ai/purposes.ts";
 import { SMALL_MODEL } from "../_shared/inbox/cost.ts";
@@ -97,9 +98,11 @@ async function signed(req: Request, publicKey: string): Promise<{ run: string; n
   return { run: parts[1], number: Number(parts[2]), ends: Number(parts[3]) * 1000, body: new TextDecoder().decode(body) };
 }
 
-/** One picture or one text, within the limits. */
-export const fits = (parts: readonly OutgoingPart[]): boolean => parts.length === 1 && parts.every((p) =>
-  p.kind === "text" ? new TextEncoder().encode(p.data).length <= LIMITS.textBytes : p.kind === "image" && IMAGES.includes(p.media) && p.data.length <= LIMITS.imageChars);
+const textSize = (parts: readonly OutgoingPart[]): number => parts.reduce((n, p) => n + new TextEncoder().encode(p.data).length, 0);
+/** One picture or one text, within the limits. An Ask question is its own few texts (purposes.ts says which), together within the limit of one. */
+export const fits = ({ system, parts }: Pick<Outgoing, "system" | "parts">): boolean =>
+  (system === ASSISTANT_SYSTEM ? parts.length > 0 : parts.length === 1) && (parts.every((p) => p.kind === "text")
+    ? textSize(parts) <= LIMITS.textBytes : system !== ASSISTANT_SYSTEM && parts.every((p) => p.kind === "image" && IMAGES.includes(p.media) && p.data.length <= LIMITS.imageChars));
 
 /** A request of the menu test as today's general reading would be, for the checks below: its last part, the person's made-up
  *  lists, is checked here, and its own prompt and schema only by their hashes. Null when that part isn't as it should be. */
@@ -119,9 +122,10 @@ export async function permitted(text: string, allowed: Pick<Allowed, "prompts">)
   if (!out || out.model !== SMALL_MODEL || out.fallback) return null;
   const [system, schema] = await Promise.all([hexHash(out.system), hexHash(JSON.stringify(out.schema))]);
   const prompt = allowed.prompts.find((p) => p.system === system && p.schema === schema);
-  const own = out.parts.length === 2 && !Object.values(SYSTEM_PROMPTS).includes(out.system) ? withoutMenu(body, out.parts) : body;
-  if (!prompt || !own || typeof out.maxTokens !== "number" || out.maxTokens > Math.min(prompt.maxTokens, LIMITS.outputTokens) || refusal(inboxPurpose(own), own) !== null) return null;
-  return fits(own === body ? out.parts : out.parts.slice(0, 1)) ? body : null;
+  const asking = out.system === ASSISTANT_SYSTEM;
+  const own = !asking && out.parts.length === 2 && !Object.values(SYSTEM_PROMPTS).includes(out.system) ? withoutMenu(body, out.parts) : body;
+  if (!prompt || !own || typeof out.maxTokens !== "number" || out.maxTokens > Math.min(prompt.maxTokens, LIMITS.outputTokens) || refusal(asking ? "assistant.command" : inboxPurpose(own), own) !== null) return null;
+  return fits({ system: out.system, parts: own === body ? out.parts : out.parts.slice(0, 1) }) ? body : null;
 }
 
 export function createRelay(deps: RelayDeps): (req: Request) => Promise<Response> {

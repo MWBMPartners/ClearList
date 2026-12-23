@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { ANTHROPIC_VERSION, readEnvelope } from "../../functions/_shared/inbox/model.ts";
 import { fits } from "../../functions/ai-test-relay/handler.ts";
 import { decodeBody } from "../../functions/_shared/ai/anthropic.ts";
+import { ASSISTANT_SYSTEM } from "../../functions/_shared/ai/assistant.ts";
 import { abstainingSimulator, cannedMessage } from "../../functions/_shared/ai/mock.ts";
 import { callCostMicroUsd, estimateInputTokens, SMALL_MODEL, worstCaseMicroUsd } from "../../functions/_shared/inbox/cost.ts";
 import { SYSTEM_PROMPTS } from "../../functions/_shared/inbox/prompts.ts";
@@ -21,7 +22,7 @@ import { spendingStop } from "./spend.mjs";
 import { AT_ONCE } from "./world.mjs";
 
 export const WAYS = ["mock", "key", "relay"];
-const PROMPT_NAMES = new Map(Object.entries(SYSTEM_PROMPTS).map(([name, text]) => [text, name]));
+const PROMPT_NAMES = new Map([...Object.entries(SYSTEM_PROMPTS).map(([name, text]) => [text, name]), [ASSISTANT_SYSTEM, "ask"]]);
 const answer = (status, body = { error: "refused" }) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 function need(env, name) {
@@ -72,7 +73,7 @@ export function modelWay({ way = "mock", dir, stop, env = process.env, send = (.
     const asked = JSON.parse(init.body), other = dressing(ctx, asked), body = other?.body ?? asked;
     if (body.model !== SMALL_MODEL || body.fallbacks !== undefined) return answer(400);
     // What the relay would refuse for its size is this case's own error, not the end of the run.
-    if (way === "relay" && !fits(decodeBody(asked)?.parts ?? [])) return answer(413);
+    if (way === "relay" && !fits(decodeBody(asked) ?? { system: "", parts: [] })) return answer(413);
     await enter();
     try {
       if (over) return stopFor(ctx, over);

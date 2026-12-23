@@ -13,7 +13,7 @@ From the root of the checkout whose prompts are to be tested, because the list i
 
 1. `node supabase/eval/live/relay-build.mjs`
    Makes a new key pair and fills in `allowed.ts`: the public key, the end date (24 hours; `--hours` up to 72), 3,000 calls and
-   the prompts. **Don't commit `allowed.ts`.** Look at it: only the first line of the list is a key, and it is the public one.
+   the prompts. With `--ask` the list is Ask's one prompt and none of the inbox's. **Don't commit `allowed.ts`.** Look at it: only the first line of the list is a key, and it is the public one.
 2. `supabase functions deploy ai-test-relay --project-ref $REF --use-api`
    Always with the name: without it the CLI deploys every function.
 
@@ -35,6 +35,8 @@ Then one case. It costs well under a penny, and must be recorded without an erro
 node supabase/eval/live/run.mjs --images supabase/eval/live/sample --only s-letter --way relay --out <new folder>
 ```
 
+A build with `--ask` is tried with one question instead: `node supabase/eval/live/ask.mjs --only t-read --way relay --out <new folder>`.
+
 "The relay refused" means it was built from other prompts, its time is over, or the function is an older build.
 
 ## Delete, the same day
@@ -54,6 +56,10 @@ One signed POST: one standard Messages call to the one address in the code, for 
 schema on the list, no more output than that prompt's limit (4,000 tokens for the general reading, 1,500 or less for every
 other; 4,000 is also fixed in the code), no tools, and exactly one picture (JPEG or PNG, 5 MB) or one text (60 KB), which must
 also pass the inbox's own check for personal details.
+
+Built with `--ask`, it allows Ask's requests and none of the inbox's: Ask's own system prompt and schema, at most 2,000 tokens of
+output, and only the texts Ask sends (one request, one set of the app's records, at most four shared documents; 60 KB together, no
+picture), which must pass Ask's own, stricter check for personal details.
 
 The signature (Ed25519) covers the body's exact bytes, the run, the call's number and the time it ends at. It is checked first:
 until then the request has only been read, up to 7.2 MB. Then the time (at most 5 minutes ahead; the bench gives 3), the end
