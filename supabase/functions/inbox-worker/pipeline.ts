@@ -592,8 +592,12 @@ async function recordDecision(ctx: Context, deps: WorkerDeps, d: ReconcileDecisi
   if (!rec) return null;
   if (rec.extraction_version === null && extractionVersion !== null) rec.extraction_version = extractionVersion;
   try {
-    await deps.store.reconcileRecord(ctx.job.owner_id, ctx.job.import_id, rec);
-    return null;
+    // Two captures read at one moment may choose one key for a name both print: the later one chooses again, and only a reference
+    // that is truly the same sends the job back.
+    for (let left = rec.relation === "origin" && d.keep ? 3 : 0; ; left--) {
+      try { await deps.store.reconcileRecord(ctx.job.owner_id, ctx.job.import_id, rec); return null; }
+      catch (e) { if (left <= 0 || !(e instanceof StoreError && e.staleEntity)) throw e; rec.refs = await d.keep!(); }
+    }
   } catch (e) {
     if (!(e instanceof StoreError && e.staleEntity)) throw e;
     log(deps, { event: "reconcile_stale" });

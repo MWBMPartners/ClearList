@@ -600,3 +600,34 @@ test("an earlier item is found by a short or all-letter code only when it is the
   const locker = saved("Harbour lockers", { type: "locker", fields: [text("Code", "61 K 2208")] });
   assert.deepEqual(savedBefore("Your locker", facts({}), [locker], { told: ["61 K 2208"] }).map((x) => x.by), ["reference"], "a code in groups");
 });
+
+test("a short or all-letter code that only the page of a notice prints is held against those that a booking goes by", async () => {
+  for (const code of ["4471", "QVXWKT"]) {
+    const first = () => room(code, { change: { what: "none", said: "", reference: code } });
+    const about = async (name, words, dates = []) => (await story(first(), called(name, words, off("It is off"), dates))).about;
+    assert.equal(await about("Attic studio, mornings", `It is off\nSay ${code} at the desk`), 0, code);
+    assert.equal(await about("Pedal boats", `It is off\nSay ${code} at the desk`), null, `${code}, another name`);
+    const theirs = code === "4471" ? "5582" : "RWYXLV";
+    assert.equal(await about("Attic studio, mornings", `It is off, 11 May 2027\nSay ${theirs} at the desk`, [date("2027-05-11", "11 May 2027")]), null, `${theirs} is somebody else's`);
+  }
+});
+
+test("the day a message was sent is passed over for a booking known by another of its names", async () => {
+  const notice = (name) => called(name, "16 December\nIt is off\nBooking ID: RT-552K", off("It is off", "RT-552K"), [date("--12-16", "16 December")]);
+  assert.equal((await story(room("RT-552K"), notice("Attic studio, mornings"))).about, 0);
+  assert.equal((await story(room("RT-552K"), notice("Pedal boats"))).about, null);
+});
+
+test("two bookings with the same names read at the same moment are both saved at once, and each is found afterwards", async () => {
+  const pages = [room("RT-552K", { day: ["2027-05-11T10:00", "11 May 2027 at 10:00"] }), room("RT-880K", { day: ["2027-05-18T10:00", "18 May 2027 at 10:00"] })]
+    .map(([text, says, seats], i) => { const own = `Morning mail ${"one two".split(" ")[i]}\n${text}`; bookings[own] = seats; return [own, says]; });
+  const notice = "Evening mail\nAttic studio, mornings\nIt is off\n18 May 2027";
+  await withReaders(async ({ w, capture }) => {
+    const both = [];
+    for (const [text] of pages) both.push(await w.submitText(owner, text));
+    await w.run();
+    for (const e of both) assert.deepEqual([(await w.job(e.import_id)).state, (await w.job(e.import_id)).attempts], ["done", 1]);
+    const [, second] = await Promise.all(both.map((e) => w.actions(e.import_id)));
+    assert.equal((await capture(notice)).rows[0].payload.target?.action, second[0].id);
+  }, { ...Object.fromEntries(pages), [notice]: reading("Attic studio, mornings", "message", [date("2027-05-18", "18 May 2027")], { change: off("It is off") }) });
+});
