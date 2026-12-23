@@ -14,12 +14,18 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -338,6 +344,28 @@ public data class SheetsInPlace(
 
 /** Where [ClearlistBottomSheet]s draw: null (the app) in their own dialog window, else in place ([SheetsInPlace]). */
 public val LocalSheetsInPlace: ProvidableCompositionLocal<SheetsInPlace?> = staticCompositionLocalOf { null }
+
+/** A spacer at a sheet's foot, clear of the navigation bar ([SheetsInPlace.bottomInset] in place). */
+@Composable
+public fun SheetBottomSpacer(modifier: Modifier = Modifier) {
+    val inPlace = LocalSheetsInPlace.current
+    Spacer(
+        modifier.then(
+            if (inPlace != null) Modifier.height(inPlace.bottomInset) else Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars),
+        ),
+    )
+}
+
+/** Padding that keeps a sheet's content clear of the navigation bar, and with [ime] of the keyboard while it shows. */
+@Composable
+public fun Modifier.sheetBottomInset(ime: Boolean = false): Modifier {
+    val inPlace = LocalSheetsInPlace.current
+    return when {
+        inPlace != null -> padding(bottom = inPlace.bottomInset)
+        ime -> windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+        else -> windowInsetsPadding(WindowInsets.navigationBars)
+    }
+}
 
 /**
  * The dim and the sheet at [state]'s place, filling the space it's given: what [ClearlistBottomSheet] shows in its

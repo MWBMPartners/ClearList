@@ -9,18 +9,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -62,10 +59,10 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
+import com.mwbm.clearlist.core.designsystem.component.sheetBottomInset
 import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -135,15 +132,7 @@ public fun SignInSheet(
     val dismissed by rememberUpdatedState(onDismiss)
     val cancel = rememberSheetClose(sheetState::hide, dismissed)
     ClearlistBottomSheet(onDismissRequest = { dismissed() }, state = sheetState) {
-        val inPlace = LocalSheetsInPlace.current
-        val insets =
-            if (inPlace !=
-                null
-            ) {
-                Modifier.padding(bottom = inPlace.bottomInset)
-            } else {
-                Modifier.windowInsetsPadding(WindowInsets.navigationBars)
-            }
+        val insets = Modifier.sheetBottomInset()
         Column(Modifier.fillMaxSize().then(insets)) {
             CancelBar(enabled = !state.isSigningIn, onCancel = cancel)
             SignInContent(state, actions, Modifier.weight(1f))

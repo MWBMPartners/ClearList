@@ -17,19 +17,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -101,12 +97,12 @@ import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.ListColourSwatches
 import com.mwbm.clearlist.core.designsystem.component.ListKindPicker
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.RangeCalendar
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.listKindTag
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.sheetBottomInset
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -237,14 +233,8 @@ internal fun NewListContent(
     focusesName: Boolean = true,
 ) {
     val title = stringResource(R.string.new_list_title)
-    val inPlace = LocalSheetsInPlace.current
     // Clear of the navigation bar, and of the keyboard while it shows.
-    val insets =
-        if (inPlace != null) {
-            Modifier.padding(bottom = inPlace.bottomInset)
-        } else {
-            Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-        }
+    val insets = Modifier.sheetBottomInset(ime = true)
     val tint = ClearlistTheme.tokens.listBaseColor(state.form.colorHex)
     var searching by rememberSaveable { mutableStateOf(false) }
     // The place row Find a Place changes; null adds a place (F5 §1, iOS `tripPlaceIndex`).

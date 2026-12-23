@@ -5,13 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -42,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBottomSpacer
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.designsystem.component.glass
@@ -169,13 +165,8 @@ internal fun BillSymbol(
 
 /** The foot of a sheet, clear of the navigation bar (or, drawn in place, the home indicator it stands in for). */
 @Composable
-internal fun NavigationBarClearance(modifier: Modifier = Modifier) {
-    val inPlace = LocalSheetsInPlace.current
-    Box(
-        modifier.then(
-            if (inPlace != null) Modifier.height(inPlace.bottomInset) else Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars),
-        ),
-    )
+internal fun NavigationBarClearance() {
+    SheetBottomSpacer()
 }
 
 /** A sheet's bar: 66 tall, its title and buttons 37 below the top, as the Form sheets measured. */

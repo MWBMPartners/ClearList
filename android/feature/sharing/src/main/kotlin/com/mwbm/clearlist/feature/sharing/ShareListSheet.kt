@@ -12,17 +12,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -72,7 +69,6 @@ import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.ContextMenu
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
@@ -85,6 +81,7 @@ import com.mwbm.clearlist.core.designsystem.component.formCardColor
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetStoreOwner
+import com.mwbm.clearlist.core.designsystem.component.sheetBottomInset
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.featureslogic.MembershipRules
@@ -356,15 +353,7 @@ internal fun ShareListSheet(
     val background = if (state.isSignedIn) colors.canvas else glassColor(sheet.currentDetent, tokens.darkMode)
 
     LocalSheetWindow.current.Show(sheet, { finish(false) }, showsGrabber = true, containerColor = background) {
-        val inPlace = LocalSheetsInPlace.current
-        val insets =
-            if (inPlace !=
-                null
-            ) {
-                Modifier.padding(bottom = inPlace.bottomInset)
-            } else {
-                Modifier.windowInsetsPadding(WindowInsets.navigationBars)
-            }
+        val insets = Modifier.sheetBottomInset()
         Column(Modifier.fillMaxSize()) {
             SheetBar(
                 stringResource(

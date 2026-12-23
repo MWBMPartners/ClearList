@@ -12,16 +12,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -65,13 +61,14 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBottomSpacer
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.rememberShowing
+import com.mwbm.clearlist.core.designsystem.component.sheetBottomInset
 import com.mwbm.clearlist.core.designsystem.component.tactile
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.rememberMediumDate
@@ -160,7 +157,7 @@ internal fun ExportSheet(
                 DateRange(state, actions)
                 for (kind in SpendingExport.entries) OptionCard(kind) { actions.export(kind) }
                 Spacer(Modifier.height(20.dp))
-                BottomClearance()
+                SheetBottomSpacer()
             }
             // Over the whole sheet, the bar's background too; Done and the title stay above it, as iOS's toolbar does.
             if (state.isExporting) Preparing()
@@ -179,13 +176,6 @@ internal fun ExportSheet(
 
 private val SHEET_BAR_HEIGHT = 71.dp
 private val SHEET_BAR_CENTRE = 38.5.dp
-
-/** Clear of the navigation bar (or, drawn in place, the home indicator it stands in for). */
-@Composable
-private fun BottomClearance() {
-    val inPlace = LocalSheetsInPlace.current
-    Spacer(if (inPlace != null) Modifier.height(inPlace.bottomInset) else Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-}
 
 /**
  * The sheet's bar (iOS 26's inline title in a large sheet): 71 tall, Done on glass 16 in at the trailing edge
@@ -345,15 +335,7 @@ private fun Modifier.exportCard(
 @Composable
 private fun Preparing() {
     val text = stringResource(R.string.export_preparing)
-    val inPlace = LocalSheetsInPlace.current
-    val foot =
-        if (inPlace !=
-            null
-        ) {
-            Modifier.padding(bottom = inPlace.bottomInset)
-        } else {
-            Modifier.windowInsetsPadding(WindowInsets.navigationBars)
-        }
+    val foot = Modifier.sheetBottomInset()
     Box(
         Modifier
             .fillMaxSize()

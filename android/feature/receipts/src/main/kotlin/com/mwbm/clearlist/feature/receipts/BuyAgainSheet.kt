@@ -15,15 +15,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -66,8 +63,8 @@ import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetBottomSpacer
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
@@ -212,16 +209,7 @@ private fun glassColor(sheet: ClearlistSheetState): Color =
 /** Clear of the navigation bar (or, drawn in place, the home indicator it stands in for), on [color]. */
 @Composable
 private fun BottomClearance(color: Color) {
-    val inPlace = LocalSheetsInPlace.current
-    val clear =
-        if (inPlace !=
-            null
-        ) {
-            Modifier.height(inPlace.bottomInset)
-        } else {
-            Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)
-        }
-    Spacer(clear.fillMaxWidth().background(color))
+    SheetBottomSpacer(Modifier.fillMaxWidth().background(color))
 }
 
 /**
