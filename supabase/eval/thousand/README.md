@@ -12,6 +12,7 @@ One scenario is one made-up person, what they have filed so far, one picture the
 | `marking.mjs` | Answers found unfair after the freeze, put right for every scenario they touch when it is marked |
 | `Filing.swift`, `score.mjs` | Earlier filings through the apps' learning code and storage, then where the capture would go; the tables |
 | `AppFiling.swift`, `real.mjs` | The same, but as the app would really file it: a booking, a link or shopping by the app's booking code, a receipt nowhere |
+| `curve.mjs`, `Curve.swift` | The learning curve: the right list first after 0, 1, 2, 3 and 5 filings, from readings already paid for |
 
 The right answer is decided where the scene is composed, never from what the app or an AI said. The seed (`thousand-1`) and the answers were frozen before any of them was run; two other seeds were used to get the generator right. `scenarios.jsonl` has the SHA-256 `c8ba76605c77f27791087f451f33b7509fd5f795930e90228e51cc013bcbcceb`.
 
@@ -32,3 +33,11 @@ node supabase/eval/thousand/score.mjs --from $T --runs $T/real-b0 --against $T/m
 **Where it would really go.** `score.mjs` asks the plain item's rules about everything. `real.mjs --from $T --runs $T/real-b1,$T/real-b2` shows that figure beside plain items alone and what the app would do. The app's `InboxChoiceModel.make` can't be built outside the app (its lists are SwiftData models, which bring the whole app with them), so its few steps are repeated in `AppFiling.swift`; the booking shapes, the suggestions and the learning under them are the app's own files. It takes earlier things of the same kind to have come as bookings too when this one does, and also shows the figure if none had. Written before any real answer of batches 1 and 2 was opened.
 
 Making the pictures needs macOS, Chrome and Python with Pillow and NumPy, as the picture bank does. Allow half an hour for all of them.
+
+## The learning curve
+
+```sh
+node supabase/eval/thousand/curve.mjs --from $T --runs $T/real-b0,$T/real-b1 --topics tune --calibration
+```
+
+Every stored reading of one known thing is asked about as the next thing somebody keeps, after other readings were filed in an order made for the question: always in one place, in a new place after an old one, moved, once somewhere odd, one kind apart from the rest, in one of two near-identical lists. Free, and no picture is opened. The topics fall in two halves: change a rule on `--topics tune`, believe it on `--topics check`. `--misses <words of a row>` shows what went wrong. Where a kind has too few readings, the stand-in's fill in.
