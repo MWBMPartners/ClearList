@@ -3,12 +3,8 @@
 # ClearlistTests/TripCopyVectors.json, TripHubVectors.json, BookingChangeVectors.json, BookingPlanVectors.json and
 # StayDraftVectors.json. Android's TripToolsVectorsTest
 # reads the same JSON. CHECK_OUTPUT_DIR keeps the build products elsewhere.
-set -euo pipefail
-ios_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-output_dir="${CHECK_OUTPUT_DIR:-$(mktemp -d /tmp/clearlist-trips-check.XXXXXX)}"
-mkdir -p "$output_dir"
-xcrun swiftc -parse-as-library -swift-version 5 -default-isolation MainActor -O \
-  -module-cache-path "$output_dir/ModuleCache" \
+source "$(dirname "${BASH_SOURCE[0]}")/check-lib.sh"
+build_check trips-check trips-logic-check -swift-version 5 -default-isolation MainActor -O \
   "$ios_root/Clearlist/UtilitiesTripDays.swift" \
   "$ios_root/Clearlist/UtilitiesBookingShape.swift" \
   "$ios_root/Clearlist/UtilitiesBookingChange.swift" \
@@ -20,8 +16,7 @@ xcrun swiftc -parse-as-library -swift-version 5 -default-isolation MainActor -O 
   "$ios_root/Clearlist/UtilitiesStayDraft.swift" \
   "$ios_root/Clearlist/UtilitiesTripCopy.swift" \
   "$ios_root/Clearlist/UtilitiesTripHub.swift" \
-  "$ios_root/scripts/TripsLogicCheck.swift" \
-  -o "$output_dir/trips-logic-check"
-"$output_dir/trips-logic-check" "$ios_root/ClearlistTests/TripCopyVectors.json" \
+  "$ios_root/scripts/TripsLogicCheck.swift"
+"$check" "$ios_root/ClearlistTests/TripCopyVectors.json" \
   "$ios_root/ClearlistTests/TripHubVectors.json" "$ios_root/ClearlistTests/BookingChangeVectors.json" \
   "$ios_root/ClearlistTests/BookingPlanVectors.json" "$ios_root/ClearlistTests/StayDraftVectors.json"

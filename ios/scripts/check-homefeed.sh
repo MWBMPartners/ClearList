@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
 # Runs ClearlistTests/HomeFeedVectors.json (V2's Home feed, stock estimate and tab routing) on macOS with `swiftc`, with
 # no simulator. Android's HomeFeedVectorsTest reads the same JSON. CHECK_OUTPUT_DIR keeps the build products elsewhere.
-set -euo pipefail
-ios_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-output_dir="${CHECK_OUTPUT_DIR:-$(mktemp -d /tmp/clearlist-homefeed-check.XXXXXX)}"
-mkdir -p "$output_dir"
-xcrun swiftc -parse-as-library \
-  -module-cache-path "$output_dir/ModuleCache" \
+source "$(dirname "${BASH_SOURCE[0]}")/check-lib.sh"
+build_check homefeed-check homefeed-check \
   "$ios_root/Clearlist/ModelsItemRules.swift" \
   "$ios_root/Clearlist/UtilitiesWidgetModels.swift" \
   "$ios_root/Clearlist/UtilitiesAppGroup.swift" \
@@ -24,6 +20,5 @@ xcrun swiftc -parse-as-library \
   "$ios_root/Clearlist/UtilitiesProjectSummary.swift" \
   "$ios_root/Clearlist/UtilitiesHomeFeed.swift" \
   "$ios_root/ClearlistTests/HomeFeedVectorRunner.swift" \
-  "$ios_root/scripts/HomeFeedCheck.swift" \
-  -o "$output_dir/homefeed-check"
-"$output_dir/homefeed-check" "$ios_root/ClearlistTests/HomeFeedVectors.json"
+  "$ios_root/scripts/HomeFeedCheck.swift"
+"$check" "$ios_root/ClearlistTests/HomeFeedVectors.json"
