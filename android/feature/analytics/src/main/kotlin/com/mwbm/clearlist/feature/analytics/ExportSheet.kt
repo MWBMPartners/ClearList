@@ -2,7 +2,6 @@ package com.mwbm.clearlist.feature.analytics
 
 import android.content.ActivityNotFoundException
 import android.content.Context
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,7 +36,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -67,7 +65,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
@@ -76,6 +73,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberShowing
 import com.mwbm.clearlist.core.designsystem.component.tactile
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.rememberMediumDate
@@ -85,7 +83,6 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.util.UUID
 
 /** iOS has no identifiers on the sheet; these are the tags tests find its parts by. */
 internal object ExportTags {
@@ -102,13 +99,8 @@ internal object ExportTags {
  */
 @Composable
 public fun ExportSheet(onDismiss: () -> Unit) {
-    val showing = rememberSaveable { UUID.randomUUID().toString() }
-    val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Export needs a ViewModelStoreOwner" }
-    val stores = remember(parent) { SheetStores.of(parent) }
-    val owner = remember(stores, showing, parent) { stores.owner(showing, parent) }
-    val viewModel = hiltViewModel<ExportViewModel>(owner, key = "export")
-    val activity = LocalActivity.current
-    DisposableEffect(stores, showing) { onDispose { if (activity?.isChangingConfigurations != true) stores.clear(showing) } }
+    val showing = rememberShowing("Export needs a ViewModelStoreOwner")
+    val viewModel = hiltViewModel<ExportViewModel>(showing.owner, key = "export")
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // The file written: the share sheet opens with it, once.
@@ -123,7 +115,7 @@ public fun ExportSheet(onDismiss: () -> Unit) {
             ExportActions(viewModel::setStartDay, viewModel::setEndDay, viewModel::export, viewModel::dismissFailure)
         }
     ExportSheet(state, actions, onDismiss = {
-        stores.clear(showing)
+        showing.end()
         onDismiss()
     })
 }

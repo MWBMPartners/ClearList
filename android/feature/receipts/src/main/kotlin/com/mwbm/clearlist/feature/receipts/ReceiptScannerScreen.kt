@@ -78,6 +78,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberShowing
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.ParsedReceipt
@@ -141,19 +142,14 @@ public fun ReceiptScanner(
     purpose: ScanPurpose = ScanPurpose.GROCERIES,
     billReview: BillReview? = null,
 ) {
-    val showing = rememberSaveable { UUID.randomUUID().toString() }
-    val parent = checkNotNull(LocalViewModelStoreOwner.current) { "The receipt scanner needs a ViewModelStoreOwner" }
-    val stores = remember(parent) { ShowingStores.of(parent) }
-    val owner = remember(stores, showing, parent) { stores.owner(showing, parent) }
-    val viewModel = hiltViewModel<ReceiptScannerViewModel>(owner, key = "scanner")
     // Taken away without closing (the host's screens rebuilt for another account): the showing ends, its read with it.
     // A rotation keeps it.
-    val activity = LocalActivity.current
-    DisposableEffect(stores, showing) { onDispose { if (activity?.isChangingConfigurations != true) stores.clear(showing) } }
+    val showing = rememberShowing("The receipt scanner needs a ViewModelStoreOwner")
+    val viewModel = hiltViewModel<ReceiptScannerViewModel>(showing.owner, key = "scanner")
     // The review's view model is made in the same showing.
-    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+    CompositionLocalProvider(LocalViewModelStoreOwner provides showing.owner) {
         ReceiptScannerSheet(viewModel, targetListId, review, purpose, billReview) {
-            stores.clear(showing)
+            showing.end()
             onDismiss()
         }
     }

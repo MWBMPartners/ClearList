@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.analytics
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +33,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +56,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -74,6 +71,7 @@ import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberShowing
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.AnalyticsText
 import com.mwbm.clearlist.core.featureslogic.SelectedBasketItem
@@ -88,13 +86,8 @@ import java.util.UUID
  */
 @Composable
 public fun CreateBasketSheet(onDismiss: () -> Unit) {
-    val showing = rememberSaveable { UUID.randomUUID().toString() }
-    val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Create Basket needs a ViewModelStoreOwner" }
-    val stores = remember(parent) { SheetStores.of(parent) }
-    val owner = remember(stores, showing, parent) { stores.owner(showing, parent) }
-    val viewModel = hiltViewModel<CreateBasketViewModel>(owner, key = "create-basket")
-    val activity = LocalActivity.current
-    DisposableEffect(stores, showing) { onDispose { if (activity?.isChangingConfigurations != true) stores.clear(showing) } }
+    val showing = rememberShowing("Create Basket needs a ViewModelStoreOwner")
+    val viewModel = hiltViewModel<CreateBasketViewModel>(showing.owner, key = "create-basket")
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions =
         remember(viewModel) {
@@ -109,7 +102,7 @@ public fun CreateBasketSheet(onDismiss: () -> Unit) {
             )
         }
     CreateBasketSheet(state, actions, onDismiss = {
-        stores.clear(showing)
+        showing.end()
         onDismiss()
     })
 }

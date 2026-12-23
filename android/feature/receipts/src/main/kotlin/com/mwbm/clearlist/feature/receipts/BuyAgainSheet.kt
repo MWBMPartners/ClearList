@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.receipts
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -37,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -46,7 +44,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +62,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
@@ -79,6 +75,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberShowing
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
@@ -88,7 +85,6 @@ import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
 import kotlinx.coroutines.launch
 import java.time.ZoneId
-import java.util.UUID
 
 /** iOS has no identifiers on the sheet; these are the tags tests find its parts by. */
 internal object BuyAgainTags {
@@ -111,18 +107,13 @@ public fun BuyAgainSheet(
     request: BuyAgainRequest,
     onDismiss: () -> Unit,
 ) {
-    val showing = rememberSaveable { UUID.randomUUID().toString() }
-    val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Buy Again needs a ViewModelStoreOwner" }
-    val stores = remember(parent) { ShowingStores.of(parent) }
-    val owner = remember(stores, showing, parent) { stores.owner(showing, parent) }
-    val viewModel = hiltViewModel<BuyAgainViewModel, BuyAgainViewModel.Factory>(owner, key = "buy-again") { it.create(request) }
     // Taken away without closing (the host's screens rebuilt for another account): the showing ends. A rotation keeps it.
-    val activity = LocalActivity.current
-    DisposableEffect(stores, showing) { onDispose { if (activity?.isChangingConfigurations != true) stores.clear(showing) } }
+    val showing = rememberShowing("Buy Again needs a ViewModelStoreOwner")
+    val viewModel = hiltViewModel<BuyAgainViewModel, BuyAgainViewModel.Factory>(showing.owner, key = "buy-again") { it.create(request) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { BuyAgainActions(viewModel::choose, viewModel::toggle, viewModel::add) }
     BuyAgainSheet(state, actions, onDismiss = {
-        stores.clear(showing)
+        showing.end()
         onDismiss()
     })
 }

@@ -80,10 +80,10 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberShowing
 import com.mwbm.clearlist.core.designsystem.component.tactile
 import com.mwbm.clearlist.core.featureslogic.ScannedListItems
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 /** A line of Scan List's preview, by its place, for tests. */
 internal fun ocrLineTag(index: Int): String = "ocr-line-$index"
@@ -100,17 +100,12 @@ public fun OcrScanSheet(
     onAdd: (names: List<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val showing = rememberSaveable { UUID.randomUUID().toString() }
-    val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Scan List needs a ViewModelStoreOwner" }
-    val stores = remember(parent) { ShowingStores.of(parent) }
-    val owner = remember(stores, showing, parent) { stores.owner(showing, parent) }
-    val viewModel = hiltViewModel<OcrScanViewModel>(owner, key = "ocr")
     // Taken away without closing (the list's screen gone): the showing ends, its read with it. A rotation keeps it.
-    val activity = LocalActivity.current
-    DisposableEffect(stores, showing) { onDispose { if (activity?.isChangingConfigurations != true) stores.clear(showing) } }
-    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+    val showing = rememberShowing("Scan List needs a ViewModelStoreOwner")
+    val viewModel = hiltViewModel<OcrScanViewModel>(showing.owner, key = "ocr")
+    CompositionLocalProvider(LocalViewModelStoreOwner provides showing.owner) {
         OcrScanSheet(viewModel, accent, onAdd) {
-            stores.clear(showing)
+            showing.end()
             onDismiss()
         }
     }

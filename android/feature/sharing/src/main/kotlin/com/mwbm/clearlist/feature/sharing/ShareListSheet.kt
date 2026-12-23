@@ -33,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,12 +62,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.HasDefaultViewModelProviderFactory
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -86,6 +81,7 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formCardColor
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetStoreOwner
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.featureslogic.MembershipRules
@@ -119,23 +115,8 @@ import java.util.UUID
 @Composable
 public fun shareListViewModel(listId: UUID): ShareListViewModel {
     val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Share List needs a ViewModelStoreOwner" }
-    val owner = remember(parent) { SheetViewModelStoreOwner(parent) }
-    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    val owner = rememberSheetStoreOwner(parent)
     return hiltViewModel<ShareListViewModel, ShareListViewModel.Factory>(owner, key = "share/$listId") { it.create(listId) }
-}
-
-/** A sheet's own view model store, made with its screen's factory and extras (Hilt's, from the back stack entry). */
-private class SheetViewModelStoreOwner(
-    private val parent: ViewModelStoreOwner,
-) : ViewModelStoreOwner,
-    HasDefaultViewModelProviderFactory {
-    override val viewModelStore: ViewModelStore = ViewModelStore()
-
-    override val defaultViewModelProviderFactory: ViewModelProvider.Factory
-        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory ?: ViewModelProvider.NewInstanceFactory()
-
-    override val defaultViewModelCreationExtras: CreationExtras
-        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
 }
 
 /** What the sheet's controls do. */
