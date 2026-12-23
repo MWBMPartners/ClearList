@@ -1014,9 +1014,10 @@ struct ListDetailView: View {
         let sorted = V2Flags.shell() ? detailChoice.sort : nil
         // V2: what has passed or expired is folded away below. Only what is shown changes.
         let passed = V2Flags.shell() && !list.isTemplate ? ItemReminders.passed(list.items, in: modelContext) : []
+        let unchecked = uncheckedSections(filter)
         let passedItems = passed.isEmpty ? [] : ListDetails.filtered(
-            uncheckedSections(filter).flatMap(\.items).filter { passed.contains($0.id) }, narrowed)
-        let sections = uncheckedSections(filter).compactMap { group in
+            unchecked.flatMap(\.items).filter { passed.contains($0.id) }, narrowed)
+        let sections = unchecked.compactMap { group in
             let items = ListDetails.filtered(group.items, narrowed).filter { !passed.contains($0.id) }
             return items.isEmpty ? nil : (category: group.category, items: items)
         }
