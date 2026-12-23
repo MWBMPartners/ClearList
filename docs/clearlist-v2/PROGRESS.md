@@ -19,6 +19,11 @@
 
 **Reading, 22 Dec, 16:35.** First run: 74% of 327 tuning pictures read correctly. Then, all general: the words of one thing are kept together (`UtilitiesTextBlocks.swift`, `TextBlocks.kt`; before, things were mixed on 52 of 74 pictures that hold several); prompts v3 to v5 (backgrounds, what can't be made out, who a published thing is by, what a list holds); a shared sign (`kr`, `$`) takes the currency printed beside it or the country's. On the 61 pictures with several things or lots of words, the hardest group: 31 right with the old order, 36 with the new, 42 with the currency rule (replayed free). A full run with everything together is still to come.
 
+**00:12, 23 Dec (`710cf9171`):**
+- iPhone unit tests on the merge (`c322cd3d8`): 2,860 of 2,860.
+- **Screen tests `ui2`, part 2: 27 of 28.** The one failure came from tonight's own fix: Find a Place ended its search and closed at nearly the same moment, and iOS sometimes ignored the close, leaving an empty page. The place, currency and time zone pages now have a search field of their own (`ViewsComponentsPageSearch.swift`) in place of the navigation bar's search. **Not built or run yet.** To run when `ui2` ends: `TripSetupUITests`, `TripHubUITests/testChooseWhereToStay`, the event sheet's place test, `ScreenSmokeUITests/testCurrencyPickerSearchesChoosesAndPutsGBPBack`, and `testAConfirmedStopCanBeUndone` ten times; look at the field in the five styles.
+- Waiting for the iPhone tools: `v2/late-pull` (Android half committed), `v2/list-about` (on-device descriptions), `v2/journeys` (B).
+
 **23:29, 22 Dec (`c322cd3d8`):**
 - **The owner, about 23:15: where the iPhone supports it, Apple's on-device model describes a list once it has 3 items**, in general words, as a hint for sorting. Nothing leaves the phone. Older phones keep the option to do it with Haiku, off by default. Being built in `v2/list-about`. Its quality can't be measured until Apple Intelligence is on on this Mac.
 - **Merged: the Haiku setting (`v2/list-about`).** Off by default; no request while off. Free replay with descriptions written by hand: right list first 369 to 450 of 651, mostly before a person has filed much; what Haiku itself would gain is not known. A renamed list is read again, at most 3 times in all: the owner agreed to "once", so this needs their yes before it is turned on.
