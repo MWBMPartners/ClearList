@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.wear.compareOptional
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -367,18 +368,6 @@ public data class ChoresModel(
         ) {
             fun compareIndex(other: Ranked): Int = compareValuesBy(this, other, { it.listIndex }, { it.itemIndex })
         }
-
-        /** Earlier first, a missing date last, equal dates tied (0). */
-        private fun compareOptional(
-            a: Instant?,
-            b: Instant?,
-        ): Int =
-            when {
-                a != null && b != null -> a.compareTo(b)
-                a != null -> -1
-                b != null -> 1
-                else -> 0
-            }
     }
 }
 
