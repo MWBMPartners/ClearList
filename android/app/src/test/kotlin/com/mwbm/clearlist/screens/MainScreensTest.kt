@@ -56,6 +56,7 @@ import java.util.UUID
 import javax.inject.Inject
 import com.mwbm.clearlist.R as AppR
 import com.mwbm.clearlist.core.designsystem.R as DesignR
+import com.mwbm.clearlist.feature.analytics.R as AnalyticsR
 import com.mwbm.clearlist.feature.home.R as HomeR
 import com.mwbm.clearlist.feature.listdetail.R as ListR
 import com.mwbm.clearlist.feature.receipts.R as ReceiptsR
@@ -255,7 +256,8 @@ abstract class MainScreensTest {
                 compose.onNodeWithTag("home-settings").tap()
                 waitFor { tagged("settings-insights") }
                 compose.onNodeWithTag("settings-insights").performScrollTo().tap()
-                waitFor { tagged("analytics-section-categories") }
+                // The sections' names are there before the receipts are read.
+                waitFor { shows(hasText(word(AnalyticsR.string.overview_this_month))) }
             }
             Screen.ANALYTICS -> {
                 compose
