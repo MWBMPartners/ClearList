@@ -2,6 +2,17 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 15:40: Apple's `rollback()` can stop the app on iOS 27; every page's stack measured again
+
+- **The iOS 27.2 unit run stopped part-way** (15:22). `ModelContext.rollback()`, which the app calls after a failed save, ends in a failed cast inside SwiftData.
+- **When, by a bench of 20 orders of edits run 12 times each:** a field of the list changes while its items are unread since the last save, and items are then added and deleted. Every time in
+  that order, never otherwise; in one build adding alone was enough. Reading the items just before the first change always prevents it. Nothing done afterwards does. iOS 26.5 doesn't have it.
+- **In the app:** all 15 places that take back a failed save were read. All but the dinner plan's read the items first, to give a new item its place. The dinner plan now does too
+  (`23cb1cb50`), and the rule is written at `undoUnsaved`. The crash was only ever seen in the unit test, which used the bad order; it now uses the app's.
+- **Shown:** both tests 30 times over on iOS 27.2 and 26.5 without a crash. The app in the store calls the same `rollback()` in 7 places; they were not read for this.
+- **Also:** unit tests on iOS 26.5, 2,933 of 2,933 (on `2da115ffa`). Every page opened on a full stack: the most any needs is 512 KB (Insights), and a phone has 1 MB.
+- **Running:** the whole unit suite again on both versions, then every screen test, on `23cb1cb50`.
+
 ## 23 December 2026, 15:20: the last pictures through the app; Undo now says when a calendar entry stays
 
 - **The two pictures left over** (real Haiku, `sim-final2`): both added and read, one in the right list; Undo took both back on the phone. With this the 25 pictures are done.
@@ -14,7 +25,6 @@
 - **The temporary test function is deleted** (15:20), with its key; checked, see [OPERATIONS.md](OPERATIONS.md).
 - **Ask has never been answered by the real AI.** The test function took the inbox's prompts only. Ask's 17 made-up questions would cost at most 2p, and need it deployed once more with Ask's
   prompt on its list: the owner's call ([OWNER_CHECKLIST.md](OWNER_CHECKLIST.md)).
-- **Running:** the full iPhone pass on this code (`2da115ffa`): unit tests on both iOS versions, every page's stack, then every screen test twice with the versions swapped.
 - AI testing spend: £7.48 of £20.
 
 ## 23 December 2026, 15:05: the lag fix hid the Inbox button until the app was restarted
