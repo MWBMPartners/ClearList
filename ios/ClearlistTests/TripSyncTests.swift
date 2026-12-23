@@ -16,62 +16,18 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private let owner = "11111111-1111-1111-1111-111111111111"
 private let rome = Place(name: "Rome", address: "Lazio, Italy", latitude: 41.893, longitude: 12.483, timeZoneID: "Europe/Rome")
 private let colosseum = Place(name: "Colosseum", latitude: 41.890210, longitude: 12.492231, timeZoneID: "Europe/Rome")
 
 private func instant(_ iso: String) -> Date { SupabaseTimestamp.parse(iso)! }
 private func seconds(_ iso: String) -> Int { ServerBounds.epochSeconds(instant(iso))! }
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
-
-private func makeContext() throws -> (ModelContainer, ModelContext) {
-    let container = try inMemory(ClearList.self, ListItem.self)
-    return (container, ModelContext(container))
-}
-
-/// A `grocery_lists` row of a tree as PostgREST sends it.
-private func row(_ id: UUID, parent: UUID?, root: UUID?, deleted: Bool = false, name: String = "Stop",
-                 extra: [String: Any] = [:]) throws -> RemoteList {
-    var json: [String: Any] = ["id": lower(id), "user_id": owner, "name": name, "emoji": "🧭", "list_type": "general",
-                               "accent_color_hex": "#2DD4BF", "updated_at": "2026-11-12T10:00:00.123456+00:00",
-                               "layout": "itinerary"]
-    if let parent { json["parent_list_id"] = lower(parent) }
-    if let root { json["root_list_id"] = lower(root) }
-    if deleted { json["deleted_at"] = "2026-11-12T09:00:00+00:00" }
-    json.merge(extra) { _, new in new }
-    return try JSONDecoder().decode(RemoteList.self, from: JSONSerialization.data(withJSONObject: json))
-}
-
-@MainActor private func trip(_ name: String = "Italy", shared: Bool = false, role: String = "owner") -> ClearList {
-    let list = ClearList(name: name, emoji: "🧭", accentColorHex: "#2DD4BF")
-    list.layout = TripLayout.itinerary
-    list.backupAccountScope = "acct"
-    if shared {
-        list.isSharedRemotely = true
-        list.sharedAccountScope = "acct"
-        list.shareRole = role
-        list.shareOwnerId = owner
-    }
-    return list
-}
-
-@MainActor private func stop(_ name: String = "Stop", under parent: ClearList, order: Int? = nil) -> ClearList {
-    let list = ClearList(name: name, emoji: "🧭")
-    list.layout = TripLayout.itinerary
-    list.parentListID = parent.id
-    list.rootListID = parent.treeRootID
-    list.sortOrderInParent = order
-    list.fileUnderTrip()
-    TripTreeEdits.inheritSharing(list, from: parent)
-    return list
-}
 
 private let planKeys = ["start_at", "end_at", "duration_minutes", "day_date", "place_name", "place_address", "place_lat",
                         "place_lng", "place_maps_id", "place_tz", "booking_ref", "cost_minor", "currency", "travel_mode_to_next"]
 private let structureKeys: Set<String> = ["layout", "parent_list_id", "root_list_id", "sort_order_in_parent", "group_id"]
 
 @MainActor
-@Suite struct TripSyncTests {
+@Suite struct TripSyncTests: TripTreeFixtures {
 
     // MARK: Plan fields (§1.7)
 

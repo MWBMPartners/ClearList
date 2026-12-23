@@ -12,13 +12,7 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
 private func stamp(_ offset: TimeInterval) -> String { SupabaseTimestamp.string(from: Date().addingTimeInterval(offset)) }
-
-private func answer(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-    let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data("[]".utf8)
-    return (data, HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
-}
 
 private func link(_ id: String, _ list: UUID, made: TimeInterval, runsOut: TimeInterval, usedBy: String? = nil) -> [String: Any] {
     ["id": id, "list_id": lower(list), "created_at": stamp(made), "expires_at": stamp(runsOut),
@@ -47,7 +41,7 @@ private func link(_ id: String, _ list: UUID, made: TimeInterval, runsOut: TimeI
 
     private func serve(_ rows: [[String: Any]], status: Int = 200) {
         device.server.intercept = { request in
-            request.url?.path == "/rest/v1/share_invites" ? answer(status, status == 200 ? rows : ["message": "no"]) : nil
+            request.url?.path == "/rest/v1/share_invites" ? jsonReply(status, status == 200 ? rows : ["message": "no"]) : nil
         }
     }
 

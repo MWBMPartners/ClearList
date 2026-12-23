@@ -14,7 +14,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
 private let unit = BillMath.partsPerUnit
 private let samUser = "00000000-0000-4000-8000-00000000005a"
 

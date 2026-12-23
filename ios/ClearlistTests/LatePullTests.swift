@@ -13,8 +13,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
-
 @MainActor
 @Suite(.serialized) final class LatePullTests {
     private static let otherID = "00000000-0000-4000-8000-00000000005a"

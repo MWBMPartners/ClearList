@@ -57,8 +57,6 @@ final class ChoiceServer: InboxTransport {
         return try? JSONDecoder().decode(InboxJSON.self, from: data)
     }
 
-    private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
-
     private func action(_ r: Row) -> [String: Any] {
         ["id": lower(r.id), "import_id": lower(r.importID), "kind": r.kind, "payload": r.payload.foundation,
          "state": r.state, "version": r.version, "claim_device": r.claimDevice.map(lower) as Any? ?? NSNull(),

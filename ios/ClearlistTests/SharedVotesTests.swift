@@ -15,7 +15,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
 /// Sam and Vera, other members of the trip.
 private let samUser = "00000000-0000-4000-8000-00000000005a"
 private let veraUser = "00000000-0000-4000-8000-0000000000e1"
@@ -101,10 +100,10 @@ final class VoteServer {
         case ("GET", "/rest/v1/plan_votes"):
             switch hasVotes {
             case true?: break
-            case false?: return reply(404, ["code": "PGRST205", "message": "Could not find the table 'public.plan_votes'"])
-            case nil: return reply(503, ["message": "unavailable"])
+            case false?: return jsonReply(404, ["code": "PGRST205", "message": "Could not find the table 'public.plan_votes'"])
+            case nil: return jsonReply(503, ["message": "unavailable"])
             }
-            if params["select"] == "id", params["id"] == "eq.00000000-0000-0000-0000-000000000000" { return reply(200, [[String: Any]]()) }
+            if params["select"] == "id", params["id"] == "eq.00000000-0000-0000-0000-000000000000" { return jsonReply(200, [[String: Any]]()) }
             let filter = params["list_id"] ?? ""
             let lists: Set<String> = filter.hasPrefix("eq.")
                 ? [String(filter.dropFirst(3))]
@@ -114,35 +113,30 @@ final class VoteServer {
             if let after = params["id"], after.hasPrefix("gt.") {
                 matching = matching.filter { ($0["id"] as? String ?? "") > String(after.dropFirst(3)) }
             }
-            return reply(200, Array(matching.prefix(Int(params["limit"] ?? "") ?? matching.count)))
+            return jsonReply(200, Array(matching.prefix(Int(params["limit"] ?? "") ?? matching.count)))
         case ("POST", VoteWire.rpcPath):
             return vote(request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:])
         default:
-            return reply(404, ["code": "PGRST202", "message": "Not found"])
+            return jsonReply(404, ["code": "PGRST202", "message": "Not found"])
         }
     }
 
     /// `clearlist_set_plan_vote`: refuses a non-member before it reads the plan; returns the stored row.
     private func vote(_ body: [String: Any]) -> (Data, URLResponse) {
         guard let list = body["p_list"] as? String, memberLists?.contains(list) ?? true else {
-            return reply(403, ["code": "42501", "message": "Not a member of this list"])
+            return jsonReply(403, ["code": "42501", "message": "Not a member of this list"])
         }
         guard let item = body["p_item"] as? String, let voted = body["p_voted"] as? Bool else {
-            return reply(400, ["code": "22023", "message": "Invalid vote"])
+            return jsonReply(400, ["code": "22023", "message": "Invalid vote"])
         }
         let plan = plans[item] ?? (list: list, trip: true, deleted: false)
-        guard plan.list == list else { return reply(400, ["code": "P0002", "message": "No such plan on this list"]) }
-        if voted, !plan.trip { return reply(400, ["code": "23514", "message": "Votes are for trips"]) }
-        if voted, plan.deleted { return reply(400, ["code": "23514", "message": "The plan was deleted"]) }
+        guard plan.list == list else { return jsonReply(400, ["code": "P0002", "message": "No such plan on this list"]) }
+        if voted, !plan.trip { return jsonReply(400, ["code": "23514", "message": "Votes are for trips"]) }
+        if voted, plan.deleted { return jsonReply(400, ["code": "23514", "message": "The plan was deleted"]) }
         guard let itemID = UUID(uuidString: item), let listID = UUID(uuidString: list) else {
-            return reply(400, ["code": "22P02", "message": "invalid input syntax for type uuid"])
+            return jsonReply(400, ["code": "22P02", "message": "invalid input syntax for type uuid"])
         }
-        return reply(200, put(item: itemID, list: listID, user: userID, voted: voted))
-    }
-
-    func reply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-        let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data("[]".utf8)
-        return (data, HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+        return jsonReply(200, put(item: itemID, list: listID, user: userID, voted: voted))
     }
 }
 
@@ -773,7 +767,7 @@ private func json(_ url: URL) throws -> [String: Any] {
         for status in [400, 409] {
             server.intercept = { request in
                 guard request.url?.path == VoteWire.rpcPath else { return nil }
-                return server.reply(status, ["code": status == 400 ? "22023" : "23505", "message": "Invalid vote"])
+                return jsonReply(status, ["code": status == 400 ? "22023" : "23505", "message": "Invalid vote"])
             }
             server.clearLog()
             device.votes.setVote(true, itemID: kept, listID: stop)
@@ -812,7 +806,7 @@ private func json(_ url: URL) throws -> [String: Any] {
             guard request.url?.path == VoteWire.rpcPath, !failures.value.isEmpty else { return nil }
             let status = failures.value.removeFirst()
             if status == 0 { throw URLError(.notConnectedToInternet) }
-            return server.reply(status, ["message": "try later"])
+            return jsonReply(status, ["message": "try later"])
         }
         device.clock.retries = true
         device.votes.setVote(true, itemID: plan, listID: stop)

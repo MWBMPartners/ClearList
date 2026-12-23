@@ -15,8 +15,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
-
 @MainActor
 @Suite(.serialized) final class GroupsClientRegressionTests {
     private let device: TreeDevice

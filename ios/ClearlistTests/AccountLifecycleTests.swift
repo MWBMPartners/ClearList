@@ -186,7 +186,6 @@ import Testing
         // The same coordinator allows a later explicit retry after completion.
         try await flight.run { #expect(storedProof == "first-proof") }
     }
-
 }
 
 // MARK: - IOS-T19: refreshing the session (a manager with a scripted transport)
@@ -230,37 +229,24 @@ import Testing
         guard url.path == "/auth/v1/token" else {
             bearers.append(request.value(forHTTPHeaderField: "Authorization") ?? "")
             let rest = restReplies[url.path] ?? (200, [[String: Any]]())
-            return Self.reply(rest.status, rest.json)
+            return jsonReply(rest.status, rest.json)
         }
         let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
         refreshes.append(url.query == "grant_type=refresh_token" ? body?["refresh_token"] ?? "-" : "not a refresh")
         if holdsTokens { await withCheckedContinuation { held.append($0) } }
         switch tokenReplies.isEmpty ? .status(500) : tokenReplies.removeFirst() {
         case .session(let access, let refresh):
-            return Self.reply(200, ["access_token": access, "refresh_token": refresh, "expires_in": 3600,
+            return jsonReply(200, ["access_token": access, "refresh_token": refresh, "expires_in": 3600,
                                     "token_type": "bearer", "user": email.map { ["id": user, "email": $0] } ?? ["id": user]])
         case .status(let status):
-            return Self.reply(status, ["error": "invalid_grant", "error_description": "Invalid Refresh Token: Already Used"])
+            return jsonReply(status, ["error": "invalid_grant", "error_description": "Invalid Refresh Token: Already Used"])
         case .offline(let code):
             throw URLError(code)
         }
     }
-
-    private static func reply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-        ((try? JSONSerialization.data(withJSONObject: json)) ?? Data(),
-         HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
-    }
 }
 
 @MainActor private final class Counter { var value = 0 }
-
-/// The Keychain item a refresh or a sign-out writes (`supabaseSession`), put back as it was after the test.
-@MainActor private func keepingTheStoredSession(_ body: @MainActor () async throws -> Void) async rethrows {
-    let account = "supabaseSession"
-    let stored = KeychainService.get(account: account)
-    defer { KeychainService.set(stored, forAccount: account) }
-    try await body()
-}
 
 /// The auth state the manager stored in the Keychain.
 @MainActor private func storedAuthState() -> PersistedAuthState? {
@@ -524,8 +510,6 @@ import Testing
 }
 
 // MARK: - IOS-T22: deleting the account, across a relaunch (the app's launch over a scripted server)
-
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
 
 /// The Apple proof a deletion sends. Single use: the server binds every retry to it and to the bearer it came with.
 private enum Proof {

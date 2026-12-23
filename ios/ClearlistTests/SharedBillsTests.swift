@@ -15,7 +15,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
 private let unit = BillMath.partsPerUnit
 /// Sam, another member of the list.
 private let samUser = "00000000-0000-4000-8000-00000000005a"
@@ -124,9 +123,9 @@ final class BillServer {
         let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) }
         let representation = request.value(forHTTPHeaderField: "Prefer")?.contains("return=representation") == true
         if url.path == "/functions/v1/list-notify" {
-            guard !notifyReplies.isEmpty else { return reply(200, ["sent": 1]) }
+            guard !notifyReplies.isEmpty else { return jsonReply(200, ["sent": 1]) }
             let next = notifyReplies.removeFirst()
-            return reply(next.status, next.body)
+            return jsonReply(next.status, next.body)
         }
         if let answer = respondBalances(request) { return answer }
         let table = url.path.replacingOccurrences(of: "/rest/v1/", with: "")
@@ -136,15 +135,15 @@ final class BillServer {
         }, uniquingKeysWith: { first, _ in first })
         if method == "GET", let answer = listAnswer(table, params) { return answer }
         guard BillTables.names.contains(table) else {
-            if table == "clearlist_profiles" { return reply(200, [["display_name": "Me"]]) }
-            return reply(method == "GET" ? 200 : 201, [[String: Any]]())
+            if table == "clearlist_profiles" { return jsonReply(200, [["display_name": "Me"]]) }
+            return jsonReply(method == "GET" ? 200 : 201, [[String: Any]]())
         }
-        if method != "GET", failsWrites { return reply(503, ["message": "unavailable"]) }
+        if method != "GET", failsWrites { return jsonReply(503, ["message": "unavailable"]) }
         switch method {
         case "GET": return get(table, params)
         case "POST": return post(table, body, representation: representation)
         case "PATCH": return patch(table, params, body as? [String: Any] ?? [:], representation: representation)
-        default: return reply(405, [String: Any]())
+        default: return jsonReply(405, [String: Any]())
         }
     }
 
@@ -156,13 +155,13 @@ final class BillServer {
         let owner = role == "owner" ? userID : samUser
         switch table {
         case "grocery_lists" where params["id"] != nil:
-            return reply(200, [["id": String(id), "user_id": owner, "name": "Dinner", "emoji": "🍽️", "list_type": "general",
+            return jsonReply(200, [["id": String(id), "user_id": owner, "name": "Dinner", "emoji": "🍽️", "list_type": "general",
                                 "accent_color_hex": "#2DD4BF", "updated_at": "2026-11-12T10:00:00.123456+00:00",
                                 "last_modified_by": owner, "deleted_at": NSNull()] as [String: Any]])
         case "list_shares" where params["list_id"] != nil:
             var rows: [[String: Any]] = [["id": "m-me", "list_id": String(id), "user_id": userID, "role": role]]
             if role != "owner" { rows.append(["id": "m-owner", "list_id": String(id), "user_id": owner, "role": "owner"]) }
-            return reply(200, rows)
+            return jsonReply(200, rows)
         default: return nil
         }
     }
@@ -171,20 +170,20 @@ final class BillServer {
         if table == "bills", params["id"] == "eq.00000000-0000-0000-0000-000000000000", params["select"] == "id",
            params["limit"] == nil {
             switch hasBills {
-            case true?: return reply(200, [[String: Any]]())
-            case false?: return reply(404, ["code": "PGRST205", "message": "Could not find the table 'public.bills'"])
-            case nil: return reply(503, ["message": "unavailable"])
+            case true?: return jsonReply(200, [[String: Any]]())
+            case false?: return jsonReply(404, ["code": "PGRST205", "message": "Could not find the table 'public.bills'"])
+            case nil: return jsonReply(503, ["message": "unavailable"])
             }
         }
         if table == "bills", params["id"] == "eq.00000000-0000-0000-0000-000000000000", params["select"] == "receipt_id" {
             switch hasExtras {
-            case true?: return reply(200, [[String: Any]]())
-            case false?: return reply(400, ["code": "42703", "message": "column bills.receipt_id does not exist"])
-            case nil: return reply(503, ["message": "unavailable"])
+            case true?: return jsonReply(200, [[String: Any]]())
+            case false?: return jsonReply(400, ["code": "42703", "message": "column bills.receipt_id does not exist"])
+            case nil: return jsonReply(503, ["message": "unavailable"])
             }
         }
         if let bill = params["bill_id"]?.dropFirst(3) {
-            return reply(200, rows(table).filter { ($0["bill_id"] as? String) == String(bill) })
+            return jsonReply(200, rows(table).filter { ($0["bill_id"] as? String) == String(bill) })
         }
         let filter = params["list_id"] ?? ""
         let lists: Set<String> = filter.hasPrefix("eq.")
@@ -196,7 +195,7 @@ final class BillServer {
             if params["parts"] == "gt.0", ((row["parts"] as? NSNumber)?.int64Value ?? 0) <= 0 { return false }
             return true
         }
-        return reply(200, matching)
+        return jsonReply(200, matching)
     }
 
     private func post(_ table: String, _ body: Any?, representation: Bool) -> (Data, URLResponse) {
@@ -207,12 +206,12 @@ final class BillServer {
                 guard let user = row["user_id"] as? String, let bill = row["bill_id"] as? String else { continue }
                 if rows(table).contains(where: { $0["user_id"] as? String == user && $0["bill_id"] as? String == bill
                                                  && $0["id"] as? String != row["id"] as? String }) {
-                    return reply(409, ["code": "23505", "message": "duplicate key value violates unique constraint"])
+                    return jsonReply(409, ["code": "23505", "message": "duplicate key value violates unique constraint"])
                 }
             }
         }
         if table == "bills", hasExtras != true, incoming.contains(where: { $0["receipt_id"] != nil }) {
-            return reply(400, ["code": "PGRST204", "message": "Could not find the 'receipt_id' column of 'bills' in the schema cache"])
+            return jsonReply(400, ["code": "PGRST204", "message": "Could not find the 'receipt_id' column of 'bills' in the schema cache"])
         }
         var inserted: [[String: Any]] = []
         for var row in incoming {
@@ -222,7 +221,7 @@ final class BillServer {
             if table == "bills", let receipt = row["receipt_id"] as? String,
                rows("bills").contains(where: { $0["receipt_id"] as? String == receipt && $0["list_id"] as? String == row["list_id"] as? String
                                                && Self.isLive($0) }) {
-                return reply(409, ["code": "23505", "message": "duplicate key value violates unique constraint \"bills_one_per_receipt\"",
+                return jsonReply(409, ["code": "23505", "message": "duplicate key value violates unique constraint \"bills_one_per_receipt\"",
                                    "details": "Key (list_id, receipt_id)=(\(row["list_id"] ?? ""), \(receipt)) already exists."])
             }
             let now = stamp()
@@ -249,7 +248,7 @@ final class BillServer {
             tables[table, default: [:]][id] = row
             inserted.append(row)
         }
-        return reply(201, representation ? inserted : [])
+        return jsonReply(201, representation ? inserted : [])
     }
 
     private static func int(_ value: Any?, or fallback: Int64 = 0) -> Int64 { (value as? NSNumber)?.int64Value ?? fallback }
@@ -270,23 +269,23 @@ final class BillServer {
     /// "Only they can say they had none"; a write that leaves `had_none` out keeps what's stored.
     private func claim(_ body: [String: Any], representation: Bool) -> (Data, URLResponse) {
         if body["had_none"] != nil, hasExtras != true {
-            return reply(400, ["code": "PGRST204", "message": "Could not find the 'had_none' column of 'bill_claims' in the schema cache"])
+            return jsonReply(400, ["code": "PGRST204", "message": "Could not find the 'had_none' column of 'bill_claims' in the schema cache"])
         }
         guard let lineID = body["line_id"] as? String, let person = body["participant_id"] as? String,
               let line = row("bill_lines", lineID), let billID = line["bill_id"] as? String,
               let place = row("bill_participants", person), place["bill_id"] as? String == billID,
               let bill = row("bills", billID) else {
-            return reply(400, ["code": "23514", "message": "The claim is for another bill"])
+            return jsonReply(400, ["code": "23514", "message": "The claim is for another bill"])
         }
         guard bill["status"] as? String == "open", Self.isLive(bill), Self.isLive(place) else {
-            return reply(403, ["code": "42501", "message": "new row violates row-level security policy for table \"bill_claims\""])
+            return jsonReply(403, ["code": "42501", "message": "new row violates row-level security policy for table \"bill_claims\""])
         }
         let key = "\(lineID):\(person)"
         let parts = Self.int(body["parts"])
         if parts > 0, row("bill_claims", key).map({ parts > Self.int($0["parts"]) }) ?? true {
-            if !Self.isLive(line) { return reply(400, ["code": "23514", "message": "The line was removed"]) }
+            if !Self.isLive(line) { return jsonReply(400, ["code": "23514", "message": "The line was removed"]) }
             if others(on: lineID, besides: person) + parts > Self.int(line["quantity"], or: 1) * unit {
-                return reply(400, ["code": "23514", "message": "Someone already claimed the rest of this line"])
+                return jsonReply(400, ["code": "23514", "message": "Someone already claimed the rest of this line"])
             }
         }
         var claim = row("bill_claims", key) ?? ["line_id": lineID, "participant_id": person, "created_at": stamp()]
@@ -295,7 +294,7 @@ final class BillServer {
             var hadNone = body["had_none"] as? Bool ?? stored
             if parts > 0 { hadNone = false }   // a claim wins
             if hadNone, !stored, let owner = place["user_id"] as? String, owner != userID {
-                return reply(403, ["code": "42501", "message": "Only they can say they had none"])
+                return jsonReply(403, ["code": "42501", "message": "Only they can say they had none"])
             }
             claim["had_none"] = hadNone
         }
@@ -305,7 +304,7 @@ final class BillServer {
         claim["updated_at"] = stamp()
         claim["last_modified_by"] = userID
         tables["bill_claims", default: [:]][key] = claim
-        return reply(201, representation ? [claim] : [])
+        return jsonReply(201, representation ? [claim] : [])
     }
 
     /// `bills_guard`'s money and header columns: on a closed bill, a write that doesn't change its status
@@ -330,7 +329,7 @@ final class BillServer {
     /// same statement (its claims are stamped with the restore's time and the restorer's id).
     private func patch(_ table: String, _ params: [String: String], _ fields: [String: Any],
                        representation: Bool) -> (Data, URLResponse) {
-        let none = reply(200, [[String: Any]]())
+        let none = jsonReply(200, [[String: Any]]())
         guard let id = params["id"].map({ String($0.dropFirst(3)) }), var row = row(table, id) else { return none }
         let now = stamp()
         let bill = self.row("bills", table == "bills" ? id : row["bill_id"] as? String ?? "")
@@ -342,12 +341,12 @@ final class BillServer {
                 row["closed_by"] = status == "closed" ? userID : NSNull()
             } else if row["status"] as? String == "closed",
                       Self.billContent.contains(where: { key in fields.keys.contains(key) && !Self.same(fields[key], row[key]) }) {
-                return reply(400, ["code": "23514", "message": "Reopen the bill to change it"])
+                return jsonReply(400, ["code": "23514", "message": "Reopen the bill to change it"])
             }
             if let payer = fields["payer_participant_id"] as? String, payer != row["payer_participant_id"] as? String {
                 let place = self.row("bill_participants", payer)
                 guard place?["bill_id"] as? String == id, Self.isLive(place) else {
-                    return reply(400, ["code": "23514", "message": "The payer must be on the bill"])
+                    return jsonReply(400, ["code": "23514", "message": "The payer must be on the bill"])
                 }
             }
         case "bill_lines", "bill_participants":
@@ -359,7 +358,7 @@ final class BillServer {
                         && Self.isLive((claim["participant_id"] as? String).flatMap { self.row("bill_participants", $0) })
                 }.reduce(Int64(0)) { $0 + Self.int($1["parts"]) }
                 if claimed > Self.int(fields["quantity"] ?? row["quantity"], or: 1) * unit {
-                    return reply(400, ["code": "23514", "message": "More of this line is claimed than its quantity"])
+                    return jsonReply(400, ["code": "23514", "message": "More of this line is claimed than its quantity"])
                 }
             }
             if table == "bill_participants", !Self.isLive(row), staysLive {
@@ -383,13 +382,7 @@ final class BillServer {
         row["updated_at"] = now
         row["last_modified_by"] = userID
         tables[table]?[id] = row
-        return reply(200, representation ? [row] : [])
-    }
-
-    private func reply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-        let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data("[]".utf8)
-        return (data, HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil,
-                                      headerFields: nil)!)
+        return jsonReply(200, representation ? [row] : [])
     }
 }
 
@@ -486,12 +479,6 @@ private let serverOwned: Set<String> = ["created_by", "created_at", "updated_at"
                                         "notified_at", "kind", "version"]
 
 private func int(_ value: Any?) -> Int64? { (value as? NSNumber)?.int64Value }
-
-/// A reply a test's intercept gives instead of the server's.
-private func stubReply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-    ((try? JSONSerialization.data(withJSONObject: json)) ?? Data("[]".utf8),
-     HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
-}
 
 /// A value an intercept and its test share.
 @MainActor final class TestBox<Value> {
@@ -1456,7 +1443,7 @@ private func stubReply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
         device.server.put("bill_lines", row)
         device.server.intercept = { request in
             guard request.httpMethod == "POST", request.url?.path == "/rest/v1/bill_claims" else { return nil }
-            return stubReply(400, ["code": "23514"])
+            return jsonReply(400, ["code": "23514"])
         }
         try device.bills.setClaim(parts: unit, line: peroni.id, participant: me, bill: bill.id)
         await device.bills.settle()
@@ -1542,7 +1529,7 @@ private func stubReply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
         await device.start()
         device.server.intercept = { request in
             guard request.httpMethod == "POST", request.url?.path == "/rest/v1/bills" else { return nil }
-            return stubReply(403, ["code": "42501", "message": "new row violates row-level security policy for table \"bills\""])
+            return jsonReply(403, ["code": "42501", "message": "new row violates row-level security policy for table \"bills\""])
         }
         let bill = try await device.createBill(on: UUID())
         #expect(summary(device.server.writes) == ["POST bills"], "Nothing else of the bill was sent")
@@ -1770,7 +1757,7 @@ private func stubReply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
         device.server.intercept = { request in
             guard request.httpMethod == "POST", request.url?.path == "/rest/v1/bill_claims" else { return nil }
             bills.forget(listIDs: [list])
-            return stubReply(400, ["code": "23514", "message": "Someone already claimed the rest of this line"])
+            return jsonReply(400, ["code": "23514", "message": "Someone already claimed the rest of this line"])
         }
         device.server.clearLog()
         try device.bills.setClaim(parts: unit, line: bill.lines[0].id, participant: me, bill: bill.id)
@@ -1867,7 +1854,7 @@ private func stubReply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
         rows = rows.filter { key($0) > (line, person) }
     }
     let limit = Int(params["limit"] ?? "") ?? rows.count
-    return stubReply(200, Array(rows.prefix(limit)))
+    return jsonReply(200, Array(rows.prefix(limit)))
 }
 
 extension SharedBillsTests {

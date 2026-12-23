@@ -15,8 +15,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
-
 // MARK: - Fixtures
 
 private let tripID = UUID(uuidString: "00000000-0000-4000-a000-000000000001")!
