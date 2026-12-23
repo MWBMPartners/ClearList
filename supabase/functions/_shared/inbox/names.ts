@@ -16,10 +16,10 @@ export function nameOf(s: string | null | undefined): string | null {
   const words = [...new Set(wordsOf(s))].sort();
   return words.some((w) => /\p{L}/u.test(w)) ? words.join(" ") : null;
 }
-/** Whether a name says more than what kind of thing it is, in words enough to be one. */
+/** Whether a name says more than what kind of thing it is. One word may be only that ("Rota"), unless the kind is known and is another. */
 export function tellsApart(name: string, kind: string | null | undefined): boolean {
   const words = name.split(" "), kinds = new Set(wordsOf(kind));
-  return words.length > 1 && words.some((w) => !kinds.has(w));
+  return (words.length > 1 || kinds.size > 0) && words.some((w) => !kinds.has(w));
 }
 
 /** Everything a first capture may be calling its booking, the reading's own names first: titles, kind, short details, and the page's
