@@ -5,6 +5,7 @@ import android.icu.text.RelativeDateTimeFormatter
 import android.icu.util.Calendar
 import android.icu.util.ULocale
 import android.os.Build
+import com.mwbm.clearlist.core.designsystem.component.relativeUnit
 import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.featureslogic.RelativeNamed
 import java.time.DayOfWeek
@@ -57,39 +58,9 @@ internal fun namedRelativeText(
     return formatter.format(abs(named.value).toDouble(), direction, relativeUnit(named.unit))
 }
 
-/**
- * [age] in words, as iOS's `Date.relativeFormatted` (`RelativeDateTimeFormatter` with `.abbreviated` units) says it
- * ("2 min ago", "1 hr ago"): ICU's short style, the same CLDR data Apple's formatter reads (as Home's rows do).
- */
-internal fun abbreviatedRelativeText(
-    age: RelativeAge,
-    locale: Locale,
-): String {
-    val formatter =
-        RelativeDateTimeFormatter.getInstance(
-            ULocale.forLocale(locale),
-            null,
-            RelativeDateTimeFormatter.Style.SHORT,
-            DisplayContext.CAPITALIZATION_NONE,
-        )
-    val direction = if (age.isPast) RelativeDateTimeFormatter.Direction.LAST else RelativeDateTimeFormatter.Direction.NEXT
-    return formatter.format(abs(age.amount).toDouble(), direction, relativeUnit(age.unit))
-}
-
 /** The first day of [locale]'s week (iOS `Calendar.current.firstWeekday`), from ICU as Foundation reads it. */
 internal fun firstDayOfWeek(locale: Locale): DayOfWeek {
     // ICU numbers Sunday 1 to Saturday 7; java.time Monday 1 to Sunday 7.
     val icu = Calendar.getInstance(ULocale.forLocale(locale)).firstDayOfWeek
     return DayOfWeek.SUNDAY.plus((icu - 1).toLong())
 }
-
-private fun relativeUnit(unit: RelativeAge.Field): RelativeDateTimeFormatter.RelativeUnit =
-    when (unit) {
-        RelativeAge.Field.YEAR -> RelativeDateTimeFormatter.RelativeUnit.YEARS
-        RelativeAge.Field.MONTH -> RelativeDateTimeFormatter.RelativeUnit.MONTHS
-        RelativeAge.Field.WEEK -> RelativeDateTimeFormatter.RelativeUnit.WEEKS
-        RelativeAge.Field.DAY -> RelativeDateTimeFormatter.RelativeUnit.DAYS
-        RelativeAge.Field.HOUR -> RelativeDateTimeFormatter.RelativeUnit.HOURS
-        RelativeAge.Field.MINUTE -> RelativeDateTimeFormatter.RelativeUnit.MINUTES
-        RelativeAge.Field.SECOND -> RelativeDateTimeFormatter.RelativeUnit.SECONDS
-    }

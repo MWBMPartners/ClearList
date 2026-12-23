@@ -88,6 +88,7 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.ToastVisibility
 import com.mwbm.clearlist.core.designsystem.component.UndoBar
+import com.mwbm.clearlist.core.designsystem.component.abbreviatedRelativeText
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberHighContrastText
@@ -365,7 +366,7 @@ private fun ArchivedRow(
                         else ->
                             stringResource(
                                 R.string.archive_archived,
-                                relativeText(RelativeAge.of(list.updatedAt, state.now), currentLocale()),
+                                abbreviatedRelativeText(RelativeAge.of(list.updatedAt, state.now), currentLocale()),
                             )
                     },
                     style = appText(11f, colors.textSecondary),
