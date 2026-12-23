@@ -238,6 +238,30 @@ export function suspectLine(line: string): boolean {
   return SUSPECT.some((re) => re.test(folded));
 }
 
+/** A word no sentence ends on, so a line that ends on one goes on below, whatever the next begins with. */
+const UNFINISHED = /(?:^|\s)(?:has|have|had|been|is|was|are|were|be|being|will|not|now|we've|a|an|the|your|our|my|this|of|for|from|to|at|on|by|until|with|and|or)$/iu;
+const WRAP = { lines: 4, chars: 300 };
+
+/** The lines of `text` as they were written, before a narrow screen or bubble broke them: a line goes on to the next when that
+ *  begins in lower case, or when it ends on a word no sentence ends on, or on a comma before a number. Never across an empty
+ *  line, more than four, or past 300 characters. Lines that read as instructions to a model are left out, joined ones too. */
+export function unwrappedLines(text: string | null): string[] {
+  const out: string[] = [];
+  let line = "", parts = 0;
+  const put = () => { if (line && !suspectLine(line)) out.push(line); line = ""; parts = 0; };
+  for (const raw of (text ?? "").split(/\r\n|\r|\n|\f/u)) {
+    const next = raw.trim();
+    if (!next || suspectLine(next)) { put(); continue; }
+    const goesOn = line && parts < WRAP.lines && line.length + next.length < WRAP.chars
+      && (/^\p{Ll}/u.test(next) && !/[.!?:;]$/u.test(line) || UNFINISHED.test(line.slice(-12)) || (line.endsWith(",") && /^\d/.test(next)));
+    if (!goesOn) put();
+    line = line ? `${line} ${next}` : next;
+    parts++;
+  }
+  put();
+  return out;
+}
+
 /** The text a model reads and the evidence it is checked against, built from one item only. */
 export type PreparedSource = {
   /** What the model reads: cleaned lines (hidden, control and bidi characters removed), at most 10 pages. */

@@ -23,7 +23,7 @@ import {
 import { placeWords } from "./match.ts";
 import { localDay, norm, prepareSource, suspectLine } from "./prompts.ts";
 import type { RouteResult } from "./router.ts";
-import { type ChangeDraft, changeCues, type ChangeKind, dateInQuote, validateChange, type ValidationContext } from "./schemas.ts";
+import { type ChangeDraft, changeCues, type ChangeKind, dateInQuote, noticeLines, validateChange, type ValidationContext } from "./schemas.ts";
 import { looksLikeIcs, readIcs } from "../ics.ts";
 import { proposeBookings } from "./adapters/booking.ts";
 import { proposeReceipt } from "./adapters/receipt.ts";
@@ -323,7 +323,7 @@ export function readChange(input: ExtractionInput): DeterministicResult | null {
   const cues = changeCues(text);
   const kind: ChangeKind | undefined = cues.includes("cancellation") ? "cancellation" : cues.includes("refund") ? "refund" : undefined;
   if (!kind) return null;
-  const lines = text.split(/\r\n|\r|\n|\f/u).map((l) => l.trim()).filter((l) => l && !suspectLine(l));
+  const lines = noticeLines(text);
   const cueLine = (k: ChangeKind) => lines.find((l) => l.length <= 300 && CUE_TEST[k](l));
   const statement = cueLine(kind);
   const references = scanReferences(text);
@@ -333,7 +333,9 @@ export function readChange(input: ExtractionInput): DeterministicResult | null {
     ? uniq(lines.filter((l) => l.length <= 300 && CUE_TEST.cancellation(l)).flatMap((l) => [...l.matchAll(LEG_NUMBER)].map((m) => m[1]))).slice(0, 20) : [];
   let refund = { amount: null as number | null, currency: "", quote: "", date: { value: "", quote: "" } };
   const refundLines = lines.filter((l) => l.length <= 300 && CUE_TEST.refund(l));
-  const amounts = refundLines.map((l) => ({ l, r: refundIn(l, input.locale) })).filter((x) => x.r !== null);
+  // A line and the sentence it is part of are one: the sentence counts only when no line has the amount by itself.
+  const readable = refundLines.map((l) => ({ l, r: refundIn(l, input.locale) })).filter((x) => x.r !== null);
+  const amounts = readable.filter((x) => !readable.some((y) => y !== x && x.l.includes(y.l)));
   if (amounts.length === 1) refund = { amount: amounts[0].r!.amount, currency: amounts[0].r!.currency, quote: amounts[0].l, date: { value: "", quote: "" } };
   else if (kind === "refund") return null; // a refund whose amount the rules can't read is the model's (or a person's)
   return {

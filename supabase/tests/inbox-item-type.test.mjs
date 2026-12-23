@@ -84,6 +84,7 @@ test("a known provider's site or an appointment is read as a booking; a parcel a
 
 test("a cancel-by date is quoted only when the source states one day, with the zone it is in or that none was printed", () => {
   const by = (text, zone = null) => statedCancelBy({ text, timeZone: "Europe/London" }, zone);
+  assert.equal(by("Free cancellation until\n5 March 2027,\n18:00")?.text, by("Free cancellation until 5 March 2027, 18:00").text, "a sentence over several lines is one");
   assert.deepEqual(by("Free cancellation until 18:00 on 5 March 2027", "Europe/Lisbon"), { text: "2027-03-05 18:00 Europe/Lisbon", assumed: false });
   assert.deepEqual(by("Cancel for free by 5 March 2027, 6pm"), { text: "2027-03-05 18:00 Europe/London", assumed: true });
   assert.deepEqual(by("You can cancel this booking up to 5 March 2027"), { text: "2027-03-05 Europe/London", assumed: true });
