@@ -99,6 +99,23 @@ A fix must improve how ClearList handles things in general. It must never be a r
 
 The guard test fails if a distinctive word from the hidden set appears in a prompt or in routing code.
 
+## What the phones got wrong in the thousand scenarios (23 December 2026)
+
+Batches 0 and 1 are development data. "Fresh" is made with new seeds and was not looked at while the rule was written, but for fresh pages 1, which put right its first draft.
+
+| Question | Before | After |
+| --- | ---: | ---: |
+| An amount ten times too big (its sign read as a digit): batches 0 and 1 / fresh pages 1 / fresh pages 2 | 3.5% / 17.4% / 13.7% | 0.3% / 2.6% / 1.9% |
+| An amount in another currency: the same three | 3.5% / 8.0% / 4.8% | 0.3% / 3.7% / 2.5% |
+| Amount right, no currency claimed: the same three | 6.7% / 23.4% / 23.2% | 11.9% / 42.0% / 37.3% |
+| Right list first, learned habit (batches 0 and 1, real answers) | 88% | 92% |
+| Right list first, changed habit: the same / fresh scenarios, stand-in answers | 58% / 69% | 88% / 85% |
+
+- **The phone's words always win.** A picture the phone could read is never sent to the model, only its text (`adapter.ts`), so the model can't put a misread sign right. `AmountSigns` asks two more readers on the iPhone. The rest of the wrong currencies are signs all three take for a dollar.
+- Fresh pages use many signs Vision doesn't know (₹ ₺ ₪ ₫ ₦ ₱), far more often than people meet them: they show the rule, not how often it is needed.
+- **Not cured:** a picture shared through the share extension (two more readers take about 66 MB more), and Android, whose reader has one script; how that one reads these signs is not measured.
+- **Tried and left out:** calling two lists equal at a third or a quarter of the first one's score instead of half. It stopped 1 wrong choice in batches 0 and 1 and 8 to 11 right ones.
+
 ## The hidden set, read once (22 December 2026, 21:20)
 
 328 made-up pictures nobody tuned on or looked at before. Real Haiku, prompt v7, code at `33fde4e78`, 27.7p.

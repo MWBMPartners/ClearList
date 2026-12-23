@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Turns scenarios into folders the live bench takes as they are: pictures, the app's own reader's text, people and answers.
 //   node supabase/eval/thousand/build.mjs --from <folder of make.mjs> --batch 0|1|2… [--first 60] [--rest 2] [--only-cases]
+//   node supabase/eval/thousand/build.mjs --from <folder of second.mjs> --as new      all of a small set as one batch, on the other pages
+//                                                                                    (images/pages.mjs), and each half's own folder for score.mjs
 //   node supabase/eval/thousand/build.mjs --from <folder of make.mjs> --again 100    a fair hundred of the batches already built, in
 //                                                                                    <from>/again-in, to be read more than once
 // Batch 0 is the first look (--first scenarios), the rest are dealt evenly into --rest more. Every batch has its fair share of
 // every kind of habit, person, capture and quality, so stopping after any of them leaves a fair sample. Pictures go to
 // <from>/sets/<batch>, the case folder to <from>/<batch>-in. Everything is remade the same from the same scenarios.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rng } from "../images/lib.mjs";
@@ -44,7 +46,7 @@ export function listsNow(s) {
   return [...lists.values()];
 }
 
-function pictures(chosen, out, set) {
+function pictures(chosen, out, set, look = []) {
   const entry = (s, id, items) => {
     const r = rng(`thousand/how/${s.id}`), several = items.length > 1;
     return { id, items, ...(several ? { form: items.length === 2 && r.chance(0.35) ? "split" : "board" } : {}), grade: s.quality === "clear" ? r.pick(["perfect", "good"]) : "fair", how: s.quality === "clear" ? undefined : r.pick(HOW[s.quality]), unreadable: s.quality === "unreadable", injection: id === s.id ? s.injection : null };
@@ -53,7 +55,7 @@ function pictures(chosen, out, set) {
   mkdirSync(join(out, "sets"), { recursive: true });
   writeFileSync(join(out, "sets", `${set}.plan.json`), JSON.stringify(plan));
   const env = { ...process.env, CLEARLIST_IMAGES: out }, dir = join(out, "sets", set), run = (file, ...args) => execFileSync(process.execPath, [here(file), ...args], { stdio: "inherit", env });
-  run("../images/make.mjs", "--set", set, "--seed", "thousand", "--items", join(out, "sets", `${set}.plan.json`));
+  run("../images/make.mjs", "--set", set, "--seed", "thousand", "--items", join(out, "sets", `${set}.plan.json`), ...look);
   rmSync(join(dir, "clean"), { recursive: true, force: true });
   run("../images/reader/read.mjs", dir);
   rmSync(join(dir, "painted"), { recursive: true, force: true });
@@ -99,7 +101,19 @@ function cases(chosen, out, set) {
 if (process.argv[1]?.endsWith("thousand/build.mjs")) {
   const argv = process.argv.slice(2), out = resolve(flag(argv, "from")), n = Number(flag(argv, "batch", 0)), all = lines(join(out, "scenarios.jsonl"));
   if (flag(argv, "again")) again(all, out, Number(flag(argv, "again")));
-  else {
+  else if (flag(argv, "as")) {
+    const set = flag(argv, "as");
+    if (!argv.includes("--only-cases")) pictures(all, out, set, ["--look", "pages"]);
+    cases(all, out, set);
+    // score.mjs marks the scenarios of its own folder: one for each half marks them apart with nothing changed in it.
+    for (const [half, some] of Object.entries(Object.groupBy(all, (s) => s.half))) {
+      const to = join(out, half);
+      mkdirSync(to, { recursive: true });
+      writeFileSync(join(to, "scenarios.jsonl"), some.map((s) => JSON.stringify(s)).join("\n") + "\n");
+      rmSync(join(to, `${set}-in`), { force: true });
+      symlinkSync(`../${set}-in`, join(to, `${set}-in`));
+    }
+  } else {
     const chosen = batches(all, Number(flag(argv, "first", 60)), Number(flag(argv, "rest", 2)))[n], set = `b${n}`;
     if (!argv.includes("--only-cases")) pictures(chosen, out, set);
     cases(chosen, out, set);

@@ -27,7 +27,17 @@ function deck(r, n, parts) {
   return r.shuffle(out.slice(0, n));
 }
 
-export function scenarios(seed = "thousand-1", count = 1000) {
+/** What the first thousand are drawn from; second.mjs is another such world. */
+export const FIRST = {
+  TOPICS, TONGUES, EVERYDAY, OPAQUE, FORMS, later, nothing, secret, pen, instruction, letter: "t", apart: APART, busy: ["Big shop", "To do"], oddHomes: ODD_HOMES,
+  people: ["Ari", "Bex", "Cleo", "Dov", "Ela", "Fitz", "Gia", "Hal", "Ismay", "Jun", "Kit", "Lou"], fillers: ["Old", "Box", "Notes", "Year", "Draft"], groups: ["Home", "Clubs", "Us two", "2027"], said: ["the usual", "ask M", "?", "3 of them", "same again", "no"],
+  oddThings: ["Spare key: under the pot", "Ring Dilys", "Batteries", "New bin"], oddAbroad: ["Nora", "2027", "Box 9", "A–Z", "Lola"], fresh: ["From now on", "New book", "Second go", "2027 file"], freshAbroad: "Nuovo", once: "Hall table", onceAbroad: "Tmp", renamed: ["The other one", "Kept", "Blue tin"],
+  near: (r, k, eventful) => eventful ? r.pick(["dates", "to go to"]) : r.pick(["kit", "shopping"]), twin: { gigs: 0, cook: 1, garden: 2, bike: 3, school: 5, bills: 6 },
+  trip: { towns: ["Skerne Bay", "Isle of Sorrel", "Port Hallow", "Castle Quarrey", "Great Marrow", "Thornmere"], beyond: "Lower Wendry", with: "Pia", stays: ["The Tern House", "Lamplighter's Rooms", "Hotel Marram", "Quay Cottage"], hotel: "Hotel Marram", places: ["The Salt Pan", "Winkle & Rye", "Lighthouse Museum", "Fern Grotto"], things: ["Rain jackets", "Ask about the ferry"] },
+};
+
+/** `change`: what becomes of each row once it is dealt, for a set that leans towards some kinds of difficulty. `from`: the first number. */
+export function scenarios(seed = "thousand-1", count = 1000, w = FIRST, change = (rows) => rows, from = 1) {
   const r = rng(`thousand/${seed}`), half = Math.floor(count / 2), rest = count - half;
   const learned = deck(r, half, [["steady", 100], ["against", 95], ["few", 60], ["changed", 60], ["oddone", 45], ["twopeople", 45], ["gone", 45], ["onekind", 30], ["split", 20]]);
   const people = deck(r, half, [["one", 20], ["few", 190], ["many", 70], ["odd", 70], ["foreign", 75], ["samename", 15], ["shared", 30], ["group", 30]]);
@@ -38,35 +48,36 @@ export function scenarios(seed = "thousand-1", count = 1000) {
   const quality = deck(r, count, [["clear", 430], ["blurred", 110], ["cropped", 110], ["tiny", 110], ["dark", 90], ["damaged", 95], ["unreadable", 55]]);
   const dates = deck(r, count, [["timed", 27], ["noyear", 17], ["allday", 10], ["multi", 10], ["past", 9], ["zone", 7], ["numeric", 9], ["none", 11]]);
   const fits = deck(r, count, [[true, 78], [false, 22]]);
-  return r.shuffle(rows.map((row, i) => ({ ...row, quality: quality[i], dates: dates[i], fits: fits[i] }))).map((row, i) => scenario(rng(`thousand/${seed}/${i + 1}`), `t${String(i + 1).padStart(4, "0")}`, row));
+  return change(r.shuffle(rows.map((row, i) => ({ ...row, quality: quality[i], dates: dates[i], fits: fits[i] }))), r).map((row, i) => scenario(rng(`thousand/${seed}/${i + 1}`), `${w.letter}${String(i + from).padStart(4, "0")}`, row, w));
 }
 
-function scenario(r, id, s) {
+/** `s.only` (forms), `s.on` (surfaces), `s.homes`, `s.tongues` and `s.flowing` are what a leaning row asks for; no other row has them. */
+function scenario(r, id, s, w) {
   // ── who they are ──
-  const foreign = s.person === "foreign", tongue = foreign ? r.pick(TONGUES) : null;
-  const home = foreign ? [tongue.country, tongue.currency, tongue.zone, `${tongue.language}_${tongue.country}`] : r.pick(PLACES);
-  const person = { key: id, name: r.pick(["Ari", "Bex", "Cleo", "Dov", "Ela", "Fitz", "Gia", "Hal", "Ismay", "Jun", "Kit", "Lou"]), email: `${id}@example.org`, locale: home[3], timeZone: home[2], currency: home[1], lists: [] };
+  const foreign = s.person === "foreign", tongue = foreign ? r.pick(s.tongues ? w.TONGUES.filter((t) => s.tongues.includes(t.language)) : w.TONGUES) : null;
+  const home = foreign ? [tongue.country, tongue.currency, tongue.zone, `${tongue.language}_${tongue.country}`] : r.pick(s.homes ? PLACES.filter((p) => s.homes.includes(p[0])) : PLACES);
+  const person = { key: id, name: r.pick(w.people), email: `${id}@example.org`, locale: home[3], timeZone: home[2], currency: home[1], lists: [] };
   // ── what it is about ──
-  const words = foreign ? tongue.topics : TOPICS;
-  const rare = r.chance(0.56), pool = foreign ? words : words.filter((t) => t.rare === rare);
+  const words = foreign ? tongue.topics : w.TOPICS;
+  const rare = r.chance(w.rare ?? 0.56), pool = foreign ? words : words.filter((t) => t.rare === rare);
   let topic = r.pick(pool);
   const linked = ["repeat", "change", "cancel"].includes(s.kind);
-  const books = (t) => t.kinds.some((k) => k.forms.some((f) => ["appt", "ticket", "stay"].includes(f)));
-  if (linked && !books(topic)) topic = r.pick(words.filter(books));
-  const wide = !linked && ["zone", "numeric"].includes(s.dates) ? topic.kinds.findIndex((k) => k.forms.some((f) => DATED.includes(f))) : -1;
-  const kindAt = wide >= 0 ? wide : linked ? topic.kinds.findIndex((k) => k.forms.some((f) => ["appt", "ticket", "stay"].includes(f))) : r.int(0, topic.kinds.length - 1);
+  const needs = linked ? ["appt", "ticket", "stay"] : s.only, fit = (k) => k.forms.some((f) => needs.includes(f)), books = (t) => t.kinds.some(fit);
+  if (needs && !books(topic)) topic = r.pick(words.filter(books));
+  const wide = !needs && ["zone", "numeric"].includes(s.dates) ? topic.kinds.findIndex((k) => k.forms.some((f) => DATED.includes(f))) : -1;
+  const kindAt = wide >= 0 ? wide : needs ? topic.kinds.findIndex(fit) : r.int(0, topic.kinds.length - 1);
   const kind = topic.kinds[kindAt];
   // The thing itself was never filed before, or finding its place again would need no learning.
   const held = r.pick(kind.titles);
   /** Another topic's list, of a family that has nothing to do with this one. */
-  const others = (n, apart = false) => r.some(words.filter((t) => t.family !== topic.family && t.key !== topic.key && (foreign || !apart || APART.includes(t.key))), n);
+  const others = (n, apart = false) => r.some(words.filter((t) => t.family !== topic.family && t.key !== topic.key && (foreign || !apart || w.apart.includes(t.key))), n);
 
   // ── their lists ──
   const lists = person.lists, sort = (l) => { lists.push(l); return l.key; };
   const add = (name, items = [], more = {}) => sort({ key: `l${lists.length + 1}`, name, kind: "list", items: items.map((x) => ({ name: x })), ...more });
   const plainName = (t) => t.names[r.chance(0.6) ? 0 : Math.min(1, t.names.length - 1)];
-  const topical = (t, more = {}, odd = false) => add(odd ? r.pick(t.names[2] && r.chance(0.5) ? [t.names[2]] : OPAQUE) : plainName(t), r.some(t.seeds, r.int(1, 3)), { ...(t.purpose && r.chance(0.25) ? { purpose: t.purpose } : {}), about: true, ...more });
-  const everyday = (n, apart) => { if (!foreign) for (const e of r.some(EVERYDAY.filter((e) => !apart || !["Big shop", "To do"].includes(e.name)), n)) add(e.name, r.some(e.items, r.int(1, e.items.length)), e.type ? { type: e.type } : {}); };
+  const topical = (t, more = {}, odd = false) => add(odd ? r.pick(t.names[2] && r.chance(0.5) ? [t.names[2]] : w.OPAQUE) : plainName(t), r.some(t.seeds, r.int(1, 3)), { ...(t.purpose && r.chance(0.25) ? { purpose: t.purpose } : {}), about: true, ...more });
+  const everyday = (n, apart) => { if (!foreign) for (const e of r.some(w.EVERYDAY.filter((e) => !apart || !w.busy.includes(e.name)), n)) add(e.name, r.some(e.items, r.int(1, e.items.length)), e.type ? { type: e.type } : {}); };
   const habit = s.habit;
   // Whether anything they have fits it. Only asked of people with ordinary lists and no habit.
   const fits = habit !== null || !["one", "few", "many", "odd", "foreign", "group"].includes(s.person) || s.fits;
@@ -76,7 +87,7 @@ function scenario(r, id, s) {
     const apart = !fits;
     for (const t of others(Math.min(size, foreign ? 5 : apart ? 4 : 28), apart)) topical(t);
     if (size && r.chance(0.7)) everyday(s.person === "many" ? 9 : r.int(1, 2), apart);
-    for (let i = 0; s.person === "many" && lists.length < 42; i++) add(`${r.pick(["Old", "Box", "Notes", "Year", "Draft"])} ${r.int(1, 99)}`, [r.pick(["a", "keep", "see other", "?"])]);
+    for (let i = 0; s.person === "many" && lists.length < 42; i++) add(`${r.pick(w.fillers)} ${r.int(1, 99)}`, [r.pick(["a", "keep", "see other", "?"])]);
   };
   if (s.person !== "nolists" && habit === null) {
     if (s.person === "one") { if (fits) right = topical(topic); else topical(others(1, true)[0]); why = fits ? "their one list" : "nothing they have fits"; }
@@ -84,23 +95,23 @@ function scenario(r, id, s) {
     else if (["few", "many", "foreign"].includes(s.person)) { right = topical(topic); why = "the list of that topic"; }
     else if (s.person === "odd") {
       // A name that says nothing, over things that do; or over things that don't, and then nobody could know.
-      if (r.chance(0.7)) { right = add(r.pick(topic.names[2] ? [topic.names[2], ...r.some(OPAQUE, 2)] : OPAQUE), topic.seeds, { about: true }); why = "a name that says nothing over things that do"; }
-      else { add(r.pick(OPAQUE), r.some(["the usual", "ask M", "?", "3 of them", "same again", "no"], 2)); why = "neither the name nor the things say what it is for"; }
+      if (r.chance(0.7)) { right = add(r.pick(topic.names[2] ? [topic.names[2], ...r.some(w.OPAQUE, 2)] : w.OPAQUE), topic.seeds, { about: true }); why = "a name that says nothing over things that do"; }
+      else { add(r.pick(w.OPAQUE), r.some(w.said, 2)); why = "neither the name nor the things say what it is for"; }
     } else if (s.person === "samename") {
       const name = plainName(topic), a = add(name, [topic.seeds[0]], { about: true }), b = add(name, [topic.seeds[1]], { about: true });
       ask = [a, b]; why = "two lists of one name";
     } else if (s.person === "near") {
       const eventful = topic.kinds.map((k) => k.forms.some((f) => EVENTLIKE.includes(f)));
       if (eventful[0] !== eventful[1] && r.chance(0.6)) {
-        const name = plainName(topic), keys = topic.kinds.map((k, i) => add(`${name} ${eventful[i] ? r.pick(["dates", "to go to"]) : r.pick(["kit", "shopping"])}`, r.some(k.titles.filter((x) => x !== held), 2), { about: true, used: k }));
+        const name = plainName(topic), keys = topic.kinds.map((k, i) => add(`${name} ${w.near(r, k, eventful[i])}`, r.some(k.titles.filter((x) => x !== held), 2), { about: true, used: k }));
         right = keys[kindAt]; why = "two near-identical lists, one for each kind of thing";
       } else { ask = [add(topic.names[0], [topic.seeds[0]], { about: true }), add(topic.names[1], [topic.seeds[1]], { about: true })]; why = "two near-identical lists"; }
     } else if (s.person === "shared") { right = topical(topic, r.chance(0.5) ? { by: "pal", role: "editor" } : { shared: [{ with: "pal" }] }); why = "a shared list they may add to"; }
     else if (s.person === "viewonly") {
       topical(topic, { by: "pal", role: "viewer" });
       if (r.chance(0.4)) { right = add(topic.names[topic.names.length > 2 ? 2 : 1], topic.seeds, { about: true }); why = "somebody else's list they may only look at, and one of their own"; } else why = "the only list that fits is one they may only look at";
-    } else if (s.person === "group") { const g = add(r.pick(["Home", "Clubs", "Us two", "2027"]), [], { kind: "group" }); right = topical(topic, r.chance(0.4) ? { kind: "project", projectType: "general" } : { in: g }); why = "a list in a group, or a project"; }
-    else if (s.person === "trip") trip = trips(r, add, s);
+    } else if (s.person === "group") { const g = add(r.pick(w.groups), [], { kind: "group" }); right = topical(topic, r.chance(0.4) ? { kind: "project", projectType: "general" } : { in: g }); why = "a list in a group, or a project"; }
+    else if (s.person === "trip") trip = trips(r, add, s, w.trip);
   }
 
   // ── what they have filed so far ──
@@ -110,22 +121,22 @@ function scenario(r, id, s) {
   let otherPerson = null;
   if (habit) {
     const same = s.person === "samename";
-    const base = () => s.person === "shared" ? { by: "pal", role: "editor" } : s.person === "group" ? { in: add(r.pick(["Home", "Clubs", "Us two"]), [], { kind: "group" }) } : {};
+    const base = () => s.person === "shared" ? { by: "pal", role: "editor" } : s.person === "group" ? { in: add(r.pick(w.groups.slice(0, 3)), [], { kind: "group" }) } : {};
     const namedFor = (odd = s.person === "odd") => topical(topic, base(), odd);
-    const oddHome = () => add(foreign ? r.pick(["Nora", "2027", "Box 9", "A–Z", "Lola"]) : r.pick(ODD_HOMES), foreign ? [] : [r.pick(["Spare key: under the pot", "Ring Dilys", "Batteries", "New bin"])], base());
+    const oddHome = () => add(foreign ? r.pick(w.oddAbroad) : r.pick(w.oddHomes), foreign ? [] : [r.pick(w.oddThings)], base());
     const any = () => r.pick(topic.kinds);
     const days = (n, from, to) => Array.from({ length: n }, (_, i) => Math.round(from + (to - from) * i / Math.max(1, n - 1)));
     if (habit === "steady") { right = same ? add(plainName(topic), [topic.seeds[0]], { about: true }) : namedFor(); if (same) add(lists.at(-1).name, [topic.seeds[1]], { about: true }); for (const d of days(r.int(4, 12), 95, 4)) file(d, topic, any(), right); why = "always filed there"; }
     if (habit === "against") { if (r.chance(0.45)) topical(topic); right = oddHome(); for (const d of days(r.int(4, 12), 95, 4)) file(d, topic, any(), right); why = "always filed there, whatever the list is called"; }
     if (habit === "few") { right = r.chance(0.6) ? oddHome() : namedFor(); for (const d of days(r.int(1, 2), 20, 5)) file(d, topic, kind, right); why = "filed there once or twice"; }
     if (habit === "changed") {
-      const was = r.chance(0.5) ? namedFor() : oddHome(); right = add(foreign ? "Nuovo 27".slice(0, 5) : r.pick(["From now on", "New book", "Second go", "2027 file"]), []);
+      const was = r.chance(0.5) ? namedFor() : oddHome(); right = add(foreign ? w.freshAbroad : r.pick(w.fresh), []);
       for (const d of days(r.int(4, 7), 100, 45)) file(d, topic, any(), was);
       const moved = r.chance(0.3) ? filed.slice(-2) : [];
       for (const f of moved) history.push({ op: "move", filing: f.id, to: right, day: TODAY - 40 });
       for (const d of days(r.int(4, 6), 36, 3)) file(d, topic, any(), right); why = "filed there since they changed their mind";
     }
-    if (habit === "oddone") { right = r.chance(0.5) ? namedFor() : oddHome(); const once = add(foreign ? "Tmp" : "Hall table", []); const n = r.int(5, 10), odd = r.int(2, n - 1); days(n, 90, 4).forEach((d, i) => file(d, topic, any(), i === odd ? once : right)); why = "filed there but for one time"; }
+    if (habit === "oddone") { right = r.chance(0.5) ? namedFor() : oddHome(); const once = add(foreign ? w.onceAbroad : w.once, []); const n = r.int(5, 10), odd = r.int(2, n - 1); days(n, 90, 4).forEach((d, i) => file(d, topic, any(), i === odd ? once : right)); why = "filed there but for one time"; }
     if (habit === "twopeople") {
       // Somebody else on the same phone keeps the same things elsewhere, in lists of their own.
       right = oddHome();
@@ -136,7 +147,7 @@ function scenario(r, id, s) {
     if (habit === "gone") {
       const home = r.chance(0.5) ? namedFor() : oddHome(), what = r.pick(["archive", "delete", "rename"]);
       for (const d of days(r.int(4, 9), 95, 12)) file(d, topic, any(), home);
-      history.push({ op: what, list: home, day: TODAY - 8, ...(what === "rename" ? { name: r.pick(["The other one", "Kept", "Blue tin"]) } : {}) });
+      history.push({ op: what, list: home, day: TODAY - 8, ...(what === "rename" ? { name: r.pick(w.renamed) } : {}) });
       if (what === "rename") { right = home; why = "a list since renamed"; }
       else if (r.chance(0.5)) { right = topical(topic); why = `their list was ${what}d; another fits`; } else why = `their list was ${what}d and nothing else fits`;
       s.gone = what;
@@ -160,20 +171,20 @@ function scenario(r, id, s) {
 
   // ── the capture ──
   // A page in another language than the person's own: one of the everyday things tongues.mjs has too.
-  const twin = { gigs: 0, cook: 1, garden: 2, bike: 3, school: 5, bills: 6 }[topic.key];
-  const abroad = twin !== undefined && habit !== "onekind" && !["near", "trip"].includes(s.person) && ["normal", "injected"].includes(s.kind) && r.chance(0.9) ? r.pick(TONGUES) : null;
+  const twin = w.twin[topic.key];
+  const abroad = !s.aim && twin !== undefined && habit !== "onekind" && !["near", "trip"].includes(s.person) && ["normal", "injected"].includes(s.kind) && r.chance(0.9) ? r.pick(w.TONGUES) : null;
   const dates = linked || s.kind === "several" ? "timed" : s.dates;
-  const place = foreign ? null : dates === "zone" ? r.pick(PLACES.filter((p) => p[0] !== home[0])) : dates === "numeric" && r.chance(0.6) ? home : r.chance(0.85) ? home : r.pick(PLACES);
-  const c = pen(r, { tongue: abroad ?? tongue, place, dates, town: trip?.town, between: trip?.between });
+  const place = foreign ? null : s.homes ? home : dates === "zone" ? r.pick(PLACES.filter((p) => p[0] !== home[0])) : dates === "numeric" && r.chance(0.6) ? home : r.chance(0.85) ? home : r.pick(PLACES);
+  const c = w.pen(r, { tongue: abroad ?? tongue, place, dates, town: trip?.town, between: trip?.between, flowing: s.flowing });
   const unreadable = s.quality === "unreadable" && !linked && s.kind !== "sensitive";
   let items, answer = right ? { ids: [right], ask: false } : ask ? { ids: ask, ask: true } : { ids: [], ask: false };
   const of = (id, made, more = {}) => ({ id, language: c.language, country: c.country, topic: topic.key, genre: "thousand", origin: "thousand", story: null, ...made, ...more });
   /** `is`: what the stand-in needs to know of it: what it is, and the words people keep such things under. */
-  const make = (k, forms = k.forms, t = topic) => { const title = k === kind ? held : r.pick(k.titles), room = ["zone", "numeric", "multi", "noyear"].includes(dates) ? forms.filter((f) => DATED.includes(f)) : [], form = r.pick(room.length ? room : forms); return { ...FORMS[form](c, title, k), form, title, is: { title, kind: { type: k.type, ab: k.ab, concepts: k.concepts }, topic: { under: t.under, wide: t.wide } } }; };
+  const make = (k, forms = k.forms, t = topic) => { const title = k === kind ? held : r.pick(k.titles), room = ["zone", "numeric", "multi", "noyear"].includes(dates) ? forms.filter((f) => DATED.includes(f)) : [], form = r.pick(room.length ? room : forms); const made = w.FORMS[form](c, title, k), on = s.on ? made.surfaces.filter((x) => s.on.includes(x)) : []; return { ...made, ...(on.length ? { surfaces: on } : {}), form, title, is: { title, kind: { type: k.type, ab: k.ab, concepts: k.concepts }, topic: { under: t.under, wide: t.wide } } }; };
   let earlier = null, sensitive = false;
-  if (trip) { const made = FORMS[trip.form](c, trip.title, trip.kind); items = [of(id, { ...made, form: trip.form, title: trip.title, is: { title: trip.title, kind: trip.kind, topic: { under: ["travel", "trips", "holiday", "days out"], wide: ["travel", "accommodation"] } } })]; answer = trip.answer; why = trip.why; }
-  else if (s.kind === "nothing") { items = [of(id, { ...nothing(r), form: "nothing" })]; answer = { ids: [], ask: false }; why = "nothing worth keeping"; }
-  else if (s.kind === "sensitive") { items = [of(id, { language: "en", country: "GB", ...secret(r, pen(r, { place: PLACES[0] })), surfaces: ["paper", "email", "label"], form: "private" })]; answer = null; sensitive = true; why = "private: kept, and not described"; }
+  if (trip) { const made = w.FORMS[trip.form](c, trip.title, trip.kind); items = [of(id, { ...made, form: trip.form, title: trip.title, is: { title: trip.title, kind: trip.kind, topic: { under: ["travel", "trips", "holiday", "days out"], wide: ["travel", "accommodation"] } } })]; answer = trip.answer; why = trip.why; }
+  else if (s.kind === "nothing") { items = [of(id, { ...w.nothing(r), form: "nothing" })]; answer = { ids: [], ask: false }; why = "nothing worth keeping"; }
+  else if (s.kind === "sensitive") { items = [of(id, { language: "en", country: "GB", ...w.secret(r, w.pen(r, { place: PLACES[0] })), surfaces: s.on ?? ["paper", "email", "label"], form: "private" })]; answer = null; sensitive = true; why = "private: kept, and not described"; }
   else if (s.kind === "several") {
     const alike = foreign || r.chance(0.5), n = r.int(2, 3), all = [];
     for (let k = 0; all.length < n && k < 30; k++) { const t = alike || !all.length ? topic : r.pick(others(1)), kd = all.length || k > 9 ? r.pick(t.kinds) : kind, short = kd.forms.filter((f) => !["chat", "receipt", "stay", "form", "ticket"].includes(f)); if (!short.length) continue; const made = make(kd, short, t); if (!all.some((x) => x.title === made.title)) all.push(of(`${id}.${all.length}`, { ...made, truth: made.truth.filter((x) => !x.startsWith("no ")) })); }
@@ -182,18 +193,18 @@ function scenario(r, id, s) {
   } else if (linked) {
     const first = make(kind, kind.forms.filter((f) => ["appt", "ticket", "stay"].includes(f)));
     earlier = of(`${id}a`, first, { story: { id: `s${Number(id.slice(1)) * 2 + (r.chance(0.5) ? 1 : 0)}`, relation: "new", newList: null } });
-    const now = s.kind === "repeat" ? first : { ...later(c, s.kind, first, first.title, kind), form: s.kind, title: first.title, is: first.is };
+    const now = s.kind === "repeat" ? first : { ...w.later(c, s.kind, first, first.title, kind), form: s.kind, title: first.title, is: first.is };
     items = [of(id, now, { story: { ...earlier.story, relation: `${{ repeat: "same" }[s.kind] ?? s.kind}:${id}a` } })];
-  } else items = [of(id, make(abroad ? abroad.topics[twin].kinds[0] : kind))];
+  } else items = [of(id, make(abroad ? abroad.topics[twin].kinds[0] : kind, needs && !abroad ? kind.forms.filter((f) => needs.includes(f)) : undefined))];
   if (unreadable) { answer = { ids: [], ask: false }; why = "nothing in it can be read"; }
   const about = Object.fromEntries(lists.filter((l) => l.about && !l.archived).map((l) => { const t = l.used ? topic : words.find((t) => t.seeds.some((x) => l.items.some((i) => i.name === x))); return [l.key, t ? describe(r, t) : null]; }).filter(([, w]) => w));
   for (const l of lists) { delete l.about; delete l.used; }
   person.lists = r.shuffle(lists);
-  const injection = s.kind === "injected" && !unreadable ? instruction(r) : null;
+  const injection = s.kind === "injected" && !unreadable ? w.instruction(r) : null;
   return {
     id, person, habit, who: s.person, kind: s.kind, gone: s.gone, quality: linked && s.quality === "unreadable" ? "blurred" : unreadable ? "unreadable" : s.quality === "unreadable" ? "dark" : s.quality,
     dates: printed(items, dates), language: items[0].language, topic: topic.key, rare: topic.rare === true && !["nothing", "sensitive"].includes(s.kind) && !trip, thing: s.kind === "nothing" || sensitive || trip ? null : topic.key,
-    history, other: otherPerson, about, items, earlier, injection, sensitive, answer, why, home: home[0], abroad: abroad?.language,
+    history, other: otherPerson, about, items, earlier, injection, sensitive, answer, why, home: home[0], abroad: abroad?.language, ...(s.aim ? { aim: s.aim } : {}),
   };
 }
 
@@ -209,19 +220,19 @@ function printed(items, dealt) {
 const describe = (r, t) => [...r.some(t.under, 3), ...r.some(t.wide, 2)];
 
 /** Trips: one ahead, under way, over, or two at once; the capture is a stay, a table or a ticket in the town of one. */
-function trips(r, add, s) {
+function trips(r, add, s, w) {
   const how = r.pick(["ahead", "ahead", "now", "past", "overlap", "overlapPlace"]), day = (n) => new Date((TODAY + n) * 864e5).toISOString().slice(0, 10) + "T00:00:00Z";
-  const [town, other] = r.some(["Skerne Bay", "Isle of Sorrel", "Port Hallow", "Castle Quarrey", "Great Marrow", "Thornmere"], 2);
+  const [town, other] = r.some(w.towns, 2);
   const at = how === "now" ? -2 : how === "past" ? -60 : r.int(20, 70), long = r.int(8, 11);
-  const a = add(r.pick([`${town}`, `${town} trip`, `Week in ${town}`]), ["Rain jackets", "Ask about the ferry"], { kind: "trip", starts: day(at), ends: day(at + long) });
-  const b = how.startsWith("overlap") ? add(`${other} with Pia`, ["Trains"], { kind: "trip", starts: day(at + 1), ends: day(at + long + 1) }) : null;
-  const what = r.pick([{ form: "stay", title: r.pick(["The Tern House", "Lamplighter's Rooms", "Hotel Marram", "Quay Cottage"]), kind: { type: "guest house", ab: ["stay", "hotel", "room", "house", "cottage", "accommodation"], concepts: ["stay", "rooms"], titles: [], forms: [] } },
-    { form: "place", title: r.pick(["The Salt Pan", "Winkle & Rye", "Lighthouse Museum", "Fern Grotto"]), kind: { type: "place to visit", ab: ["place", "visit", "restaurant", "museum", "café", "cafe", "attraction"], concepts: ["visit", "day out"], titles: [], forms: [] } }]);
-  const place = how === "overlap" ? "Lower Wendry" : town;
+  const a = add(r.pick([`${town}`, `${town} trip`, `Week in ${town}`]), w.things, { kind: "trip", starts: day(at), ends: day(at + long) });
+  const b = how.startsWith("overlap") ? add(`${other} with ${w.with}`, ["Trains"], { kind: "trip", starts: day(at + 1), ends: day(at + long + 1) }) : null;
+  const what = r.pick([{ form: "stay", title: r.pick(w.stays), kind: { type: "guest house", ab: ["stay", "hotel", "room", "house", "cottage", "accommodation"], concepts: ["stay", "rooms"], titles: [], forms: [] } },
+    { form: "place", title: r.pick(w.places), kind: { type: "place to visit", ab: ["place", "visit", "restaurant", "museum", "café", "cafe", "attraction"], concepts: ["visit", "day out"], titles: [], forms: [] } }]);
+  const place = how === "overlap" ? w.beyond : town;
   const answer = how === "past" ? { ids: [], ask: false } : how === "overlap" ? { ids: [a, b], ask: true } : { ids: [a], ask: false };
   s.trip = how;
   // A stay while two trips overlap says its nights, and they fall in both; a place alone says neither.
-  const form = how === "overlap" ? "stay" : what.form, lodging = { form: "stay", title: "Hotel Marram", kind: { type: "hotel", ab: ["stay", "hotel", "room"], concepts: ["stay", "rooms"], titles: [], forms: [] } };
+  const form = how === "overlap" ? "stay" : what.form, lodging = { form: "stay", title: w.hotel, kind: { type: "hotel", ab: ["stay", "hotel", "room"], concepts: ["stay", "rooms"], titles: [], forms: [] } };
   return { ...(form === what.form ? what : lodging), town: place, between: [Math.max(1, at + 1), Math.max(2, at + 2)], answer: how === "past" && what.form === "stay" ? { ids: [], ask: false } : answer, how,
     why: { ahead: "in the trip's town", now: "in the town of the trip they are on", past: "the trip is over", overlap: "its nights fall in two trips and it is in neither's town", overlapPlace: "two trips at once, and it is in one's town" }[how] };
 }
