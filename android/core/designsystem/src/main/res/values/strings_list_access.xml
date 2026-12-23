@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Lists the AI may see (ClearList V2 A13): the notice and a list's lock, shared by the screens that show them. OWNER REVIEW:
+  every word here. The iPhone's are in ServicesListAbout.swift (`ListAboutText`); one wording on both phones. A changed
+  notice needs a new `ListAboutReader.NOTICE_VERSION` and the server's `consent_version`.
+-->
+<resources>
+    <!-- ServicesListAbout.swift:695 -->
+    <string name="lists_about_notice_title">Let the AI See Your Lists?</string>
+    <!-- ServicesListAbout.swift:696 -->
+    <string name="lists_about_notice">To suggest the right list, ClearList shares the names of your lists, and a few words on what each is for, with Anthropic, our AI provider, when it reads something you capture. To learn what a list is for, it also sends the list\'s name and up to 12 of its item names once, and again if you rename it. Shared lists and lists that look sensitive start as Private. Lists you mark Private are left out, and so are lists kept only on this phone. What they say may be shared with Anthropic, including any health or other sensitive details. By continuing, you consent to this. You can turn it off here at any time, and what was learned is then removed.</string>
+    <!-- ServicesListAbout.swift:697 -->
+    <string name="lists_about_continue">Continue</string>
+    <!-- ViewsListAbout.swift:88 -->
+    <string name="lists_about_cancel">Cancel</string>
+    <!-- ServicesListAbout.swift:713 -->
+    <string name="list_private">Private</string>
+    <!-- ServicesListAbout.swift:714 -->
+    <string name="list_private_footer">A private list\'s name and items are left out when the AI suggests a list. It still gets suggestions from what you file there, worked out on this iPhone.</string>
+    <!-- ServicesListAbout.swift:716 -->
+    <string name="list_unlock">Unlock</string>
+    <!-- ServicesListAbout.swift:720 -->
+    <string name="list_unlock_title">Let the AI See “%1$s”?</string>
+    <!-- ServicesListAbout.swift:725 -->
+    <string name="list_unlock_shared">Other people\'s words are on this list too. Its name, a few words on what it is for and up to 12 of its item names may be shared with Anthropic.</string>
+    <!-- ServicesListAbout.swift:726 -->
+    <string name="list_unlock_sensitive">It looks like it is about health, identity, bank or legal matters. Its name, a few words on what it is for and up to 12 of its item names may be shared with Anthropic, including any health or other sensitive details.</string>
+    <!-- ServicesListAbout.swift:718 -->
+    <string name="list_not_saved_unlock">Couldn\'t save, so this list is still private. ClearList tries again.</string>
+    <!-- ServicesListAbout.swift:717 -->
+    <string name="list_not_saved_lock">Couldn\'t save, so this list isn\'t locked yet. ClearList tries again.</string>
+    <!-- ServicesListAbout.swift:732 -->
+    <string name="list_private_shared">Private because it is shared with other people.</string>
+    <!-- ServicesListAbout.swift:733 -->
+    <string name="list_private_sensitive">Private because it looks sensitive: health, identity, bank or legal matters.</string>
+    <!-- ServicesListAbout.swift:734 -->
+    <string name="list_private_phone_only">Private because it is kept only on this phone. It stays private.</string>
+    <!-- ServicesListAbout.swift:735 -->
+    <string name="list_private_you">You made this private.</string>
+    <!-- ServicesListAbout.swift:736 -->
+    <string name="list_open_plain">The AI can see this list\'s name and what it is for.</string>
+    <!-- ServicesListAbout.swift:737 -->
+    <string name="list_open_allowed">You let the AI see this one.</string>
+    <!-- ServicesListAbout.swift:713 -->
+    <string name="list_private_mark">Private</string>
+</resources>

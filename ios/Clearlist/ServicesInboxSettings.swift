@@ -210,7 +210,7 @@ extension InboxStore {
         guard let scope, InboxSmartFiling.isEnabled else { return }
         Task {
             await shared.foreground(scope: scope)
-            await ListAboutReader.shared.run()   // nothing unless the person turned it on
+            await ListAboutReader.shared.comeForward()   // nothing unless the person turned it on
             if V2Flags.shell() { ListAboutWatch.shared.start() }   // where the phone's own model can do it
         }
     }

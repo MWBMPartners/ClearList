@@ -40,6 +40,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxStoreState
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoices
 import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
+import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.network.AuthClient
@@ -141,6 +142,7 @@ public class InboxViewModel
         private val upload: InboxUploadTrigger,
         emoji: RememberedEmoji,
         photos: ReceiptImages,
+        private val listAbout: ListAboutReader,
     ) : ViewModel() {
         private val fileByHand =
             FileByHand(
@@ -216,6 +218,30 @@ public class InboxViewModel
                 }
 
                 override suspend fun undo(action: InboxActionRow): InboxDecisionOutcome = store.undo(action)
+
+                override val listAccess = listAbout.state
+
+                override fun checkListOffer() {
+                    listAbout.launch { checkOffer() }
+                }
+
+                override fun noteListMiss() {
+                    listAbout.launch {
+                        noteMiss()
+                        checkOffer()
+                    }
+                }
+
+                override fun dismissListOffer() {
+                    listAbout.launch { dismissOffer() }
+                }
+
+                override fun letTheAiSeeLists() {
+                    listAbout.launch {
+                        turnOn()
+                        run()
+                    }
+                }
 
                 override suspend fun choiceModel(action: InboxActionRow) = store.choiceModel(action)
 

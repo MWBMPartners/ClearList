@@ -151,3 +151,13 @@ listOf("AskExtrasVectors", "DinnerPlanVectors").forEach { name ->
         inputs.file(vectors).withPropertyName(name).withPathSensitivity(PathSensitivity.RELATIVE)
     }
 }
+
+// ListAccessTest holds SensitiveWords to iOS's vectors: an edit there reruns it.
+val sensitiveVectors =
+    rootProject.layout.projectDirectory.files(
+        "../ios/ClearlistTests/SensitiveWordsVectors.json",
+        "../ios/ClearlistTests/ListAccessVectors.json",
+    )
+tasks.withType<Test>().configureEach {
+    inputs.files(sensitiveVectors).withPropertyName("listAccessVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}

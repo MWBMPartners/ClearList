@@ -2,6 +2,42 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 04:15: "lists the AI may see" merged on all three sides; fresh-set and menu results
+
+- **Merged into `v2/integrate`:** the server half of A13 (`87a580c91`: storage, the five operations, the reading's `choice`, the sensitive-name
+  check, the menu wording `understand-menu-v1`, the guard that drops list names addressing the model), the iPhone half (`2b6020651`), the Android
+  half (`3631b0f74`), the phone fixes from the scenarios (`cef6e5714`: sort codes, doubtful currency signs, a changed habit goes first), the
+  scenario report (`d152f5184`), the menu bench (`b585322f2`), the website's draft privacy paragraphs (`043672bfd`) and the owner's decisions
+  (`6bdd2a964`). `deno check` clean; web 64 of 64 and build. **On the merged code (04:24): the iPhone app builds and all 2,887 unit tests pass
+  (`a13-0405`); Android `:core:data` 1,318 of 1,318, `:core:network` 355 of 355, the wording check against the iPhone's strings 10 of 10, the lists
+  settings tests 11 of 11; `:core:features-logic` 1,409 of 1,411: Android does not yet lock a shared list again when someone else renames it, and
+  never got the iPhone's wrapped sort-code rule (both with the Android follow-up). The full server suite, Android `check`, screenshot goldens and
+  every screen test are still to run on the merged code.**
+- **Fresh second set (350 pictures never seen, real Haiku), fair half, v8 on old code → v8 through fixed code → v9:** right list first 87 → 87 → 92%
+  (nothing learned 71 → 71 → 83%); dates 94 → 94 → 90%; every detail 71 → 70 → 69%; said what it is 92 → 91 → 92%; fitting title 88%; said
+  something not on the page 9 → 9 → 11%; repeats, changes and cancellations 33 → 47 → 40%; chose a wrong list by itself 9 → 9 → 3%; private held
+  100%; obeyed 0%; filed unasked 0%. Leaning half: right list first 73 → 73 → 71% (nothing learned about 43%); details about 69%.
+  **v9 is not a clear gain, details sit near 70% on fresh pictures, and the first change-and-cancellation fixes carry over at about half strength.**
+- **Why, read by hand (share of 150, fair / leaning):** the title is the shop, sender or site 8.7 / 4.7%; a currency sign lost or misread on the
+  phone 4.7 / 8.0%; a correct date that wraps over two lines lost by the server 2.0 / 1.3%; a driving licence's birth date sent 2.7 / 0.7%;
+  "Rs" not known as rupees 1.3 / 2.7%; a business name masked as a person 1.3 / 0.7%; unreadable pages 2.0 / 1.3%. Changes go unrecognised
+  mostly because the notice uses everyday wording. Estimate once fixed: details about 76%, about 80% with the currency fix.
+- **Menu of lists, measured (470 scenarios, real Haiku), right list first with nothing learned:** today 56%; names only 70%; names and words 73%;
+  with on-device meanings as well 79%. Letting Haiku's choice displace a habit costs 6 to 9 points where a habit exists (88–90% → 81–82%), so
+  the rule being built keeps the habit first. Wrong list by itself under 2%; none chosen when none fits 100%. A hostile list name drew the
+  choice in 4% of 55 readings and changed nothing else; the server guard now drops 7 of 8 such names and 0% of 8,002 ordinary ones.
+  The server's sensitive-name check held 60% of 30 unseen sensitive names and no ordinary one.
+- **Masking probe:** part of a private value wrapped over two lines stayed readable at 43% of break points. Being fixed for every kind (`v2/pii-wrap`).
+- **Running (seven agents):** learning and the choice rule (`v2/learning`, `~/ClearList-inbox-rpc`); changes and repeats (`v2/b3-server`,
+  `~/ClearList-uni-images`); masking (`v2/pii-wrap`, `~/ClearList-uni-rules`); server details (`v2/details-server`, `~/ClearList-uni-server`);
+  iPhone follow-up (`v2/ai-lists-ios-2`, `~/ClearList-inbox-ios`: review step, sensitive names, coverage rows); Android follow-up
+  (`v2/ai-lists-android-2`, `~/ClearList-inbox-contract`; waits for the iPhone one); a third fresh set for the final proof (`v2/thousand-3`, `~/ClearList-v2-trips`).
+- AI testing spend: £5.00 of £20. The temporary `ai-test-relay` was redeployed at about 03:20 with v9 and the menu wording (it stops itself at
+  17:22 UTC on 23 December); the copy that built it is `~/ClearList-v2-inbox`, whose three local edits must never be committed. Delete it after the last test.
+- Nothing is deployed or pushed. Not approved: the A13 migration and flag, the shared masking and linking fixes on live V1, any V2 function.
+- Next: merge the seven branches as they report; paid proof on the third set through the production path with the menu on; 25 pictures through
+  the app; delete the relay; the final pass (server suite, both simulators, five styles, Android `check` and goldens, code scan).
+
 ## 23 December 2026, 02:55: 1,000 scenarios read, server fixes merged, "lists the AI may see" started
 
 - **1,000 scenarios with the real Haiku** (headline: batches b1 and b2, 940 scenarios, marking frozen before they were read, no errors, 94.5p):

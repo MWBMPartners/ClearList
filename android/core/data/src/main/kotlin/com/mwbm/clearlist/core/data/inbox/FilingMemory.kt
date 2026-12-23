@@ -31,6 +31,29 @@ public data class StoredFilingRule(
 }
 
 /**
+ * What this phone keeps of the switch that lets the AI see the lists (A13; iOS `AIListState`). Signing out, another account
+ * and "Delete Smart Inbox Data" remove it.
+ */
+@Serializable
+public data class AiListState(
+    val isOn: Boolean = false,
+    /** The locks as the server has them, "private" or "open", by list id. */
+    val saved: Map<String, String> = emptyMap(),
+    /** The person's taps the server hasn't taken yet. */
+    val pending: Map<String, String> = emptyMap(),
+    /** The menu the server holds, as it was sent; null: none. */
+    val sent: String? = null,
+    /** The day it was sent: the server drops one not sent for 90 days. */
+    val sentDay: Int? = null,
+    /** The server reads captures with a menu. False: none is sent. */
+    val hasMenu: Boolean? = null,
+    /** Lists the server left out of the menu as shared or sensitive: they read as private here too. */
+    val heldBack: Map<String, String> = emptyMap(),
+    /** The one suggestion to turn it on: "due" to be shown, "done" never again. Null: nothing has called for it. */
+    val offer: String? = null,
+)
+
+/**
  * What this phone remembers about where a person puts things of any kind (ARCHITECTURE A12, UNI-03; iOS `FilingMemory`,
  * UtilitiesFilingMemory.swift): their own choices, the rules they wrote or accepted, and the suggested lists they turned down.
  * Per account, never sent. Only a choice the person made themselves is recorded.
@@ -53,6 +76,8 @@ public class FilingMemory(
         val about: ListsAbout? = null,
         /** The setting was turned off and the server hasn't heard yet that the agreement is withdrawn. */
         val withdrawsAbout: Boolean = false,
+        /** The switch that lets the AI see the lists, and the locks. Absent: never touched. */
+        val ai: AiListState? = null,
     )
 
     private val meanings = InboxMeaningStore(prefs, account)
@@ -79,6 +104,13 @@ public class FilingMemory(
 
     /** Turned off here, and the server is still to be told. */
     public val withdrawsAbout: Boolean get() = load().withdrawsAbout
+
+    /** [AiListState]; null when never touched. */
+    public val ai: AiListState? get() = load().ai
+
+    public fun changeAi(body: (AiListState) -> AiListState): Unit = change { it.copy(ai = body(it.ai ?: AiListState())) }
+
+    public fun removeAi(): Unit = change { it.copy(ai = null) }
 
     /** Changes what was read; nothing while the setting is off. */
     public fun changeAbout(body: (ListsAbout) -> ListsAbout): Unit = change { it.copy(about = it.about?.let(body)) }
@@ -233,7 +265,7 @@ public class FilingMemory(
     /** Rules and what was learned, both gone. The setting for reading the lists stays as the person has it. */
     public fun reset() {
         meanings.state = meanings.state.copy(state = DestinationLearningState())
-        val left = load().let { Kept(about = it.about?.cleared(), withdrawsAbout = it.withdrawsAbout) }
+        val left = load().let { Kept(about = it.about?.cleared(), withdrawsAbout = it.withdrawsAbout, ai = it.ai) }
         if (left == Kept()) prefs.remove(key(account)) else change { left }
     }
 

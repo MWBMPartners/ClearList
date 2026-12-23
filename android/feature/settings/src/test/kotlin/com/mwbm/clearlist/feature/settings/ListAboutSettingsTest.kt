@@ -15,10 +15,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.inbox.AiList
 import com.mwbm.clearlist.core.data.inbox.ListAboutState
 import com.mwbm.clearlist.core.data.inbox.ListsAbout
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.component.FormSections
+import com.mwbm.clearlist.core.featureslogic.ListLock
+import com.mwbm.clearlist.core.featureslogic.ListLockReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -27,7 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** "Learn What My Lists Are For" as a tap meets it (iOS ViewsListAbout.swift): when it is offered, its states, and removing words. */
+/** "Let the AI See My Lists" as a tap meets it (iOS ViewsListAbout.swift): when it is offered, its states, and removing words. */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = IPHONE_QUALIFIERS)
@@ -65,7 +68,7 @@ class ListAboutSettingsTest {
         compose
             .onNodeWithTag(
                 "lists-about-note",
-            ).assertTextEquals("Off by default. It helps ClearList suggest the right list for what you save.")
+            ).assertTextEquals("Off by default. Turn it on so ClearList can suggest the right list for what you capture.")
         compose.onNodeWithTag("lists-about").performScrollTo().performClick()
         assertEquals(listOf("about:true"), calls)
         assertTrue(!present("lists-about-again"))
@@ -80,7 +83,9 @@ class ListAboutSettingsTest {
     @Test
     fun `stopped, it says why and offers to try again`() {
         show(v2.copy(about = on.copy(stopped = "paused", waiting = 3)))
-        compose.onNodeWithTag("lists-about-note").assertTextEquals("AI reading is paused. ClearList tries again another day.")
+        compose.onNodeWithTag("lists-about-note").assertTextEquals(
+            "On. The AI can see 0 lists. 0 are private. AI reading is paused. ClearList tries again another day.",
+        )
         compose.onNodeWithTag("lists-about-again").performScrollTo().performClick()
         compose.onNodeWithTag("lists-about").performScrollTo().performClick()
         assertEquals(listOf("again", "about:false"), calls)
@@ -88,10 +93,24 @@ class ListAboutSettingsTest {
 
     @Test
     fun `it can be turned off where smart filing is off`() {
-        show(InboxSettingsSamples.off.copy(choices = true, about = on.copy(waiting = 1)))
-        compose.onNodeWithTag("lists-about-note").assertTextEquals("Learned what 2 lists are for. More to read: 1.")
+        val lists = listOf(AiList("a", "Owls", ListLock(false, null)), AiList("b", "Health", ListLock(true, ListLockReason.SENSITIVE)))
+        show(InboxSettingsSamples.off.copy(choices = true, about = on.copy(lists = lists)))
+        compose.onNodeWithTag("lists-about-note").assertTextEquals("On. The AI can see 1 list. 1 is private.")
         compose.onNodeWithTag("lists-about").performScrollTo().performClick()
         assertEquals(listOf("about:false"), calls)
+    }
+
+    @Test
+    fun `unlocking one that looks sensitive asks first`() {
+        val set = mutableListOf<Pair<String, Boolean>>()
+        val lists = listOf(AiList("b", "Health", ListLock(true, ListLockReason.SENSITIVE), ListLockReason.SENSITIVE))
+        compose.showSettings(ClearlistStyle.NATIVE, dark = false) {
+            PrivateListsContent(lists, { id, locked -> set += id to locked }, {})
+        }
+        compose.onNodeWithTag("lists-private-b").performClick()
+        assertTrue(set.isEmpty())
+        compose.onNodeWithTag("list-unlock-confirm").performClick()
+        assertEquals(listOf("b" to false), set)
     }
 
     @Test

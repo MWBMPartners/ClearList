@@ -51,6 +51,8 @@ nonisolated enum AskContext {
         var revision = "1"
         /// Whether anybody else can see it.
         var shared = false
+        /// The person keeps it from the AI (A13): it goes only when they pick it.
+        var isPrivate = false
         /// A stop's trip.
         var parentID: String? = nil
         var start: String? = nil
@@ -104,6 +106,8 @@ nonisolated enum AskContext {
         case shared
         /// The question is about something of theirs, and doesn't say what.
         case none
+        /// It is a private list: only the person's pick sends it.
+        case privateList
     }
 
     nonisolated enum Refusal: String, Sendable { case empty, tooLong }
@@ -148,6 +152,8 @@ nonisolated enum AskContext {
             if !near.isEmpty { return .which(.unsure, options: options(near)) }
             if !said.isDisjoint(with: theirs) { return .which(.none, options: []) }
         }
+        let unpicked = chosen.filter { $0.isPrivate && !input.pickedIDs.contains($0.id) }
+        if !unpicked.isEmpty { return .which(.privateList, options: options(unpicked)) }
         return .send(plan(chosen, input, words))
     }
 

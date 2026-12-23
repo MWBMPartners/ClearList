@@ -34,6 +34,8 @@ nonisolated extension ListPurpose {
 
 struct ListPurposeSheet: View {
     let list: ClearList
+    var reader: ListAboutReader = .shared
+    var store: () -> FilingMemoryStore = { InboxStore.shared.filingMemory }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -87,11 +89,16 @@ struct ListPurposeSheet: View {
                         .accessibilityIdentifier("list-purpose-suggestion")
                     }
                 } footer: {
-                    Text(list.isSharedRemotely
+                    // While the AI may see the list, these words go with its name: say so.
+                    Text(reader.isOn && !reader.isPrivate(list) ? ListAboutText.purposeSeen(shared: list.isSharedRemotely)
+                         : list.isSharedRemotely
                          ? "Used on this iPhone to suggest where new things go. Everyone on the list can read it."
                          : "Used on this iPhone to suggest where new things go.").sectionNote()
                 }
                 .styledRow()
+                if V2Flags.shell() {
+                    ListAccessSections(listID: list.id.uuidString.lowercased(), name: list.name, reader: reader, store: store())
+                }
             }
             .styledList()
             .navigationTitle("What this list is for")
@@ -109,6 +116,7 @@ struct ListPurposeSheet: View {
         .appStyled()
         .presentationDetents([.medium, .large])
         .onAppear {
+            reader.refresh()
             text = list.purpose ?? ""
             accepted = !text.isEmpty && UserDefaults.standard.string(forKey: suggestedKey) == text
         }
