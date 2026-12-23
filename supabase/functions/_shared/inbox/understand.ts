@@ -347,20 +347,6 @@ function phrases(r: Reader, raw: unknown, count: number, max: number): string[] 
   return [...out.values()];
 }
 
-/** A label that says its value is who sells, sends or runs the thing, in the languages the personal-value detector reads best. */
-const SELLER = /^(?:shop|store|seller|sold by|merchant|retailer|supplier|business|company|sender|from|site|website|app|geschaft|laden|handler|verkaufer|firma|absender|magasin|boutique|vendeur|entreprise|societe|expediteur|tienda|comercio|vendedor|empresa|remitente|negozio|venditore|azienda|mittente|loja|remetente|winkel|verkoper|bedrijf|afzender)$/u;
-
-/** The title, unless the reading itself says it is only who the thing is from: it is also the value of a field labelled so, and
- *  one other printed detail, the only one, is what its own summary is about. A place or an event keeps its name. */
-function titled(title: string | null, look: unknown, summary: string | null, fields: readonly FactField[]): string | null {
-  if (title === null || summary === null || look === "place" || look === "event") return title;
-  const texts = fields.flatMap((f) => f.kind === "text" || f.kind === "place" ? [{ text: f.text, seller: SELLER.test(norm(f.label)), printed: f.basis === "printed" }] : []);
-  if (!texts.some((f) => f.seller && norm(f.text) === norm(title))) return title;
-  const about = norm(summary), words = (s: string) => norm(s).match(/\p{L}{3,}/gu) ?? [];
-  const things = texts.filter((f) => f.printed && !f.seller && norm(f.text) !== norm(title) && f.text.length <= 80 && words(f.text).length > 0 && about.includes(norm(f.text)));
-  return things.length === 1 ? things[0].text : title;
-}
-
 const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
 
 function readSubject(raw: Record<string, unknown>, ctx: ReadContext): Subject | null {
@@ -395,7 +381,7 @@ function readSubject(raw: Record<string, unknown>, ctx: ReadContext): Subject | 
   const said = strings(raw.actions);
   if (said.includes("ask") && !said.includes("remind")) for (const d of dates) d.ask = true;
   return {
-    title: titled(title, raw.look, summary, facts.fields ?? []), facts,
+    title, facts,
     missing: phrases(r, raw.missing, BOUNDS.missing, BOUNDS.label), contradictions: phrases(r, raw.contradictions, BOUNDS.contradictions, BOUNDS.contradiction),
     actions: SUBJECT_ACTIONS.filter((a) => strings(raw.actions).includes(a) && (a !== "calendar" || coming) && (a !== "remind" || day)),
     ...(belongs.length ? { belongs } : {}),

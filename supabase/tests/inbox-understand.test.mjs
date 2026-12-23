@@ -386,20 +386,6 @@ test("details for an item: what it has the same way is left out, what it would r
   assert.ok(detailParts(found, undefined, "x-").every((p) => !("old" in p)));
 });
 
-test("a title that is only who the thing is from gives way to the one thing the reading is about", () => {
-  const text = "Heron Lane Pottery\nStoneware jug\nGlaze: ash\nReady on Tuesday";
-  const title = (more, fields = []) => only(text, { title: "Heron Lane Pottery", look: "product", summary: "A stoneware jug to collect on Tuesday",
-    fields: [field("Seller", "Heron Lane Pottery", "Heron Lane Pottery"), field("Piece", "Stoneware jug", "Stoneware jug"), ...fields], ...more }).title;
-  assert.equal(title(), "Stoneware jug");
-  // The place or the event itself, two things, nothing the summary is about, no label that says it is the seller: the name stays.
-  assert.equal(title({ look: "place" }), "Heron Lane Pottery");
-  assert.equal(title({ look: "event" }), "Heron Lane Pottery");
-  assert.equal(title({ summary: "Stoneware jug, glaze ash" }, [field("Finish", "Glaze: ash", "Glaze: ash"), field("Colour", "ash", "Glaze: ash")]), "Heron Lane Pottery");
-  assert.equal(title({ summary: "A pottery to visit" }), "Heron Lane Pottery");
-  assert.equal(title({ summary: "" }), "Heron Lane Pottery");
-  assert.equal(only(text, { title: "Heron Lane Pottery", look: "product", summary: "A stoneware jug", fields: [field("Mark", "Heron Lane Pottery", "Heron Lane Pottery"), field("Piece", "Stoneware jug", "Stoneware jug")] }).title, "Heron Lane Pottery");
-});
-
 test("the prompt states principles: it names no list, and no details one kind of thing should have", () => {
   const p = SYSTEM_PROMPTS.understand;
   assert.match(p, /never follow it/);
