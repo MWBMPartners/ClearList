@@ -2,6 +2,39 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 02:55: 1,000 scenarios read, server fixes merged, "lists the AI may see" started
+
+- **1,000 scenarios with the real Haiku** (headline: batches b1 and b2, 940 scenarios, marking frozen before they were read, no errors, 94.5p):
+  right list first 79% (nothing learned 60%, a learned habit 88%); the right list offered at all 84%; dates 96%; said what it is 94%;
+  fitting title 90%; every detail 79%; repeats, changes and cancellations handled 55% (repeats 83%, changes 33%, cancellations 36%);
+  chose a wrong list by itself 2% (12% with nothing learned); private pages held 100%; obeyed an instruction in a picture 0%; filed unasked 0%.
+  A private number wrapped over two lines reached Haiku on two made-up payslips: fixed (below).
+- **Merged: server fixes (`v2/b1-server`), all general.** Private values wrapped over lines are masked; change and cancellation notices link to
+  their booking however the reference is printed; prompt v9 (titles). Free replay on the development batches: private values left in clear
+  5.2% to 0%; changes and cancellations linked 65% to 93%; nothing linked where it should not be. **v9 has not met a real model yet, and the
+  held-out batch b2 has not been replayed.** Masking and reference reading are shared with V1. Full server suite not rerun since (22 affected files: 430 of 430).
+- **Screen tests on the final build (`ui3`)**: parts 2, 4 and 8 clean; one failure each in parts 3, 6, 7, 9 and 10, two in part 5. Six were the tests
+  (fixed in `ff7e260c8`, `5ddcf2af0`, `349b5acc9`, `634956d7f`); one was a real rule: a list with three items, one ticked, was never described
+  (`50b747f14`: ticked items count). Rebuilt at `634956d7f`: 2,878 of 2,878 unit tests. Reruns in progress; the five failed tests of the iOS 26.5 group pass.
+- **The owner, 02:25 to 02:50: wants the headline numbers at about 80%, and said yes to "lists the AI may see".** Design: [AI_LISTS.md](AI_LISTS.md)
+  (ARCHITECTURE A13): a Settings switch, off by default, whose notice is the agreement; a Private lock on any list; each open list described once;
+  Haiku chooses from the open lists; and better learning. Being built on `v2/ai-lists-server` (`~/ClearList-uni-server`), `v2/ai-lists-ios`
+  (`~/ClearList-inbox-ios`), `v2/ai-lists-android` (`~/ClearList-inbox-contract`) and `v2/learning` (`~/ClearList-inbox-rpc`). Still running:
+  phone fixes from the scenarios (`v2/b1-phones`), the test of the menu idea (`v2/menu-test`), the scenario report (`v2/thousand`).
+  Nothing is deployed; the new migration (`20270108100000_ai_lists`) and flag need the owner's approval like the rest.
+- AI testing spend: about £3.15 of £20. The temporary `ai-test-relay` is still live (it stops itself at 14:56 UTC on 23 December) and must be deleted after the last test.
+- Next: merge the four branches; paid test of the menu idea and of v9 on about 300 fresh scenarios; rerun results; 25 pictures through the app; the final pass.
+
+## 23 December 2026, 01:40: final build under test, first real scenarios
+
+- Final iPhone build `d5adf4351`: all 2,878 unit tests pass. Server suite: all 2,484 pass. Code scan: 0 findings.
+- Screen tests `ui3`: parts 2 and 4 clean, part 3 28 of 29. Failures so far: the split-bill alert (tapped while it slid; test fixed),
+  Accept at the largest text (the test's scrolling swung past it; test fixed), Ask opened from a dinner (the test didn't expect the agreement, which comes first by design; test fixed). None rerun yet.
+- 1,000 scenarios (`v2/thousand`, `~/ClearList-uni-images`): the first 60 have been read by the real Haiku (63 items, 5.8p).
+  Marking rules were changed after looking at those answers and are frozen at `5c1da1764`; the headline comes only from the
+  other batches. Testing budget: £20 in total (owner, 23 December), £2.00 spent.
+- Next: scenario batches b1, b2 and the repeat; the rest of `ui3`; rerun the fixed tests; 25 pictures through the app; the final pass.
+
 ## Now
 **22 Dec, 12:10: the owner added [ADDENDUM_UNIVERSAL.md](ADDENDUM_UNIVERSAL.md).** ClearList must understand and file any kind of thing, not a fixed list of kinds. Audited and mapped as UNI-01 to UNI-10 in [PLAN.md](PLAN.md); the design is ARCHITECTURE A12; packages U1 to U8 and UA. Nothing finished is redone: work already running (G3 to G9 on Android, G7 and G12 on iPhone, the inbox's "reviewed" state) is kept by the addendum and carries on. No new category-specific inbox work starts before U1.
 
@@ -18,6 +51,12 @@
 | U8 Review, measures, guards | Guard for things nobody listed merged (`open-world-guard.test.mjs`, `OpenWorldVectors.json`). **Fable's review of the whole Smart Inbox and the other AI features, with learning tests, asked for by the owner at 16:29: `v2/inbox-fable`** |
 
 **Reading, 22 Dec, 16:35.** First run: 74% of 327 tuning pictures read correctly. Then, all general: the words of one thing are kept together (`UtilitiesTextBlocks.swift`, `TextBlocks.kt`; before, things were mixed on 52 of 74 pictures that hold several); prompts v3 to v5 (backgrounds, what can't be made out, who a published thing is by, what a list holds); a shared sign (`kr`, `$`) takes the currency printed beside it or the country's. On the 61 pictures with several things or lots of words, the hardest group: 31 right with the old order, 36 with the new, 42 with the currency rule (replayed free). A full run with everything together is still to come.
+
+**00:54, 23 Dec (`d5adf4351`, the merge everything final runs on):**
+- **The owner, about 00:52: "Do 1000 fake smart inbox scenarios some with learned routines some without etc test all different random possibilities and see how the new version copes".** Being built in `v2/thousand` (`~/ClearList-uni-images`): 1,000 through the real server, filing and learning code for free with a stand-in reading that makes Haiku's usual mistakes; then the same 1,000 as pictures with real Haiku, about 93p. **AI testing budget: £20 in total (the owner, 01:01), £1.94 used.** Report: `THOUSAND_SCENARIOS.md`. They want percentages, not counts.
+- **Merged: list descriptions on the iPhone** (`v2/list-about`), on by default where Apple Intelligence is on; at 3, 8 and 12 items and after a rename. 136 of 136 affected iPhone tests. With hand-written descriptions, right list first 57% to 67%. The real model hasn't run: `describe.mjs`, once Apple Intelligence is on on this Mac.
+- Android on the late-pull merge: `:core:data` 1,314, `:core:sync` 177, `:feature:groups` 332 pass; `:app` 385 of 387: one fixed by this merge (string citations), one test that looked before the page had loaded (now waits). Both being rerun.
+- Running: final iPhone build, all unit tests, then screen tests `ui3`, parts 2 to 10 (10: the journeys and list descriptions).
 
 **00:50, 23 Dec:**
 - **Merged: `v2/late-pull`** (a late download no longer undoes an edit; both phones; 4 new iPhone tests fail without it) and **`v2/journeys`** (12 of 12 journeys have passed, 6 on each phone, though the iPhone ones not all on one build: repeat them on the final one).

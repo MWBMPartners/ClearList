@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -137,7 +138,8 @@ class V2ShellFlowTest {
         tab("Home").performClick()
         waitFor { shows("dashboard") }
         tab("Groups").performClick()
-        waitFor { shows("groups-home") }
+        // The page shows before its groups are read.
+        waitFor { shows("groups-home") && compose.onAllNodesWithText("No Groups Yet").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("No Groups Yet").assertIsDisplayed()
     }
 

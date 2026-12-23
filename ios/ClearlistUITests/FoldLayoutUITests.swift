@@ -72,7 +72,8 @@ final class FoldLayoutUITests: XCTestCase {
         let app = launch("listread")
         let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add ' AND label CONTAINS 'Item'")).firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 20), "The photo's text is read")
-        XCTAssertTrue(app.buttons["Rescan"].exists)
+        // The bar's button arrives a moment after the rows.
+        XCTAssertTrue(app.buttons["Rescan"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any)["scanner-photo"].exists,
                        "Flat, the photo isn't shown beside the items")
         capture("Handwritten list read", app: app)

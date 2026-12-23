@@ -10,7 +10,7 @@
 import Foundation
 import NaturalLanguage
 
-/// A list as the phone's model reads it: its name and up to 12 of its unfinished items, each on one line.
+/// A list as the phone's model reads it: its name and up to 12 of its items, each on one line.
 nonisolated struct ListToDescribe: Equatable, Sendable {
     let name: String
     let kind: String

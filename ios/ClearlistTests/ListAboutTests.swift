@@ -375,8 +375,9 @@ private final class Rig {
 
     @Test func thePhoneLooksAtAListOnceThereAreThreeThingsOnIt() async throws {
         let rig = try phone()
-        let list = rig.list("Blue tin", ["Perch", "Feeder", "Done with"])
-        list.items.first { $0.name == "Done with" }?.isChecked = true
+        let list = rig.list("Blue tin", ["Perch", "Feeder"])
+        // Ticked, it is still on the list and says what the list is for.
+        list.items.first { $0.name == "Feeder" }?.isChecked = true
         await rig.reader.describe()
         #expect(rig.model.seen.isEmpty && rig.reader.isOn && rig.reader.onPhone && rig.reader.counts == (0, 0))
         rig.add(["Seed"], to: list)

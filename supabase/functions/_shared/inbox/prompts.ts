@@ -16,8 +16,9 @@ export const PROMPT_VERSION = "inbox-prompts-v4";
 /** The general reading's prompt has its own version, so changing it leaves the readers' stored rows and replies alone. A
  *  stored understanding is reused only while this, the schema, the model and the policy stay the same (understand.ts).
  *  v8 (22 December 2026): what a capture is of comes first, so what surrounds or carries it is no subject even when it is
- *  all that can be made out; a kind is what the content shows, not a likely one; no line of a subject's own part is left out. */
-export const UNDERSTAND_PROMPT_VERSION = "understand-prompt-v8";
+ *  all that can be made out; a kind is what the content shows, not a likely one; no line of a subject's own part is left out.
+ *  v9 (23 December 2026): a title says which thing it is, not who it is from or what sort of page it is on. */
+export const UNDERSTAND_PROMPT_VERSION = "understand-prompt-v9";
 /** classify: the domain from a minimal text excerpt; a domain: extraction; combined: both in one pass, for a file with no
  *  text (an image or a PDF), so the file is read once, not twice; combined_<domain> (S2-09): both in one pass for a text
  *  the rules couldn't settle but guessed a domain for, with only that domain's fields; change: what a notice about
@@ -135,7 +136,7 @@ ${GENERAL_SENSITIVE}
 - subjects: what the capture is of: the separate things a person would keep as separate items, the main one first, at most 5. A thing you can name is a subject, photographed, drawn or written, with or without words, however little there is to say about it. When there are words but they are about no one thing, the one subject is the content as a whole. One thing with many details is one subject; things that only share a page or a screen are separate subjects, and each detail goes to its own. An empty line marks a new block of the page; go by what fits together. What only surrounds a thing (menus, buttons, adverts, the app's or the site's own name, remarks under it, a phone's status bar, legal small print), lies behind or beside what a picture is of (what it stands on, the room, the sky), or only carries words nobody can read (a screen, a page, a message) is neither a subject nor a detail, even when it is all you can make out: then subjects is [], never a guess from how a picture looks, from a layout or from a stray word.
 
 For each subject:
-- title: its printed name, else a short plain description.
+- title: the printed words that say which thing it is, apart from others of its kind. Never who sells, sends or runs it, the site or app, or a word for the page, the message or its status while the content prints what it is about; but a shop, a place or an event that is itself the subject keeps its name. Else a short plain description.
 - type: the kind of thing the content prints or plainly shows it to be, in a few words, as specific as that and no more, even when the title says it already; "" when you can't tell.
 - look: the nearest icon, else other. It decides nothing.
 - concepts: up to 12 words or short phrases somebody might search for it by.
@@ -236,6 +237,30 @@ const SUSPECT = [
 export function suspectLine(line: string): boolean {
   const folded = line.normalize("NFKC");
   return SUSPECT.some((re) => re.test(folded));
+}
+
+/** A word no sentence ends on, so a line that ends on one goes on below, whatever the next begins with. */
+const UNFINISHED = /(?:^|\s)(?:has|have|had|been|is|was|are|were|be|being|will|not|now|we've|a|an|the|your|our|my|this|of|for|from|to|at|on|by|until|with|and|or)$/iu;
+const WRAP = { lines: 4, chars: 300 };
+
+/** The lines of `text` as they were written, before a narrow screen or bubble broke them: a line goes on to the next when that
+ *  begins in lower case, or when it ends on a word no sentence ends on, or on a comma before a number. Never across an empty
+ *  line, more than four, or past 300 characters. Lines that read as instructions to a model are left out, joined ones too. */
+export function unwrappedLines(text: string | null): string[] {
+  const out: string[] = [];
+  let line = "", parts = 0;
+  const put = () => { if (line && !suspectLine(line)) out.push(line); line = ""; parts = 0; };
+  for (const raw of (text ?? "").split(/\r\n|\r|\n|\f/u)) {
+    const next = raw.trim();
+    if (!next || suspectLine(next)) { put(); continue; }
+    const goesOn = line && parts < WRAP.lines && line.length + next.length < WRAP.chars
+      && (/^\p{Ll}/u.test(next) && !/[.!?:;]$/u.test(line) || UNFINISHED.test(line.slice(-12)) || (line.endsWith(",") && /^\d/.test(next)));
+    if (!goesOn) put();
+    line = line ? `${line} ${next}` : next;
+    parts++;
+  }
+  put();
+  return out;
 }
 
 /** The text a model reads and the evidence it is checked against, built from one item only. */

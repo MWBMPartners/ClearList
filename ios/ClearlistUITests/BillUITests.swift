@@ -385,10 +385,8 @@ final class BillUITests: XCTestCase {
             let field = app.alerts.textFields.firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.typeText(guest)
-            // The alert can still be settling on the narrow Duo and swallow the tap, leaving it open: tap Add once more.
-            let alert = app.alerts.firstMatch
-            app.alerts.buttons["Add"].tap()
-            if !alert.waitForNonExistence(timeout: 3), alert.exists { app.alerts.buttons["Add"].tap() }
+            app.tapInAlert("Add")
+            XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
         }
     }
 

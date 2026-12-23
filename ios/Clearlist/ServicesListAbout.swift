@@ -132,14 +132,14 @@ final class ListAboutReader {
         }
     }
 
-    /// What there is to say of a list: its unfinished items.
-    private static func open(_ list: ClearList) -> [ListItem] { list.items.filter { !$0.isDeleted && !$0.isChecked } }
+    /// What there is to say of a list: everything on it. A ticked item says as much about what the list is for as one still to do.
+    private static func written(_ list: ClearList) -> [ListItem] { list.items.filter { !$0.isDeleted } }
 
     /// The lists the phone's model is still to look at: with three things on it or more, and none the inbox's sensitive check holds.
     /// One kept only on this device too, since nothing leaves it.
     static func toDescribe(_ places: InboxPlaces, about: ListsAbout) -> [(id: String, name: String, list: ListToDescribe, stage: Int)] {
         readable(places).compactMap { id, list in
-            let items = open(list), stage = ListToDescribe.stage(items.count)
+            let items = written(list), stage = ListToDescribe.stage(items.count)
             guard about.wantsDescribing(id, named: list.name, stage: stage) else { return nil }
             let read = ListToDescribe(name: list.name, kind: list.listType.rawValue, items: items.sorted { $0.createdAt > $1.createdAt }.map(\.name))
             return ListToDescribe.stage(read.items.count) > 0 && !read.isHeld ? (id, list.name, read, stage) : nil
@@ -224,7 +224,7 @@ final class ListAboutReader {
     private func takeOver(_ store: FilingMemoryStore) {
         guard describer.state(locale) == .ready, let about = store.memory.about, about.onPhone != true else { return }
         round += 1
-        let stages = Dictionary(Self.readable(places()).map { ($0.id, ListToDescribe.stage(Self.open($0.list).count)) }, uniquingKeysWith: max)
+        let stages = Dictionary(Self.readable(places()).map { ($0.id, ListToDescribe.stage(Self.written($0.list).count)) }, uniquingKeysWith: max)
         store.change { $0.startAbout(onPhone: true, stage: { stages[$0] ?? 0 }); $0.withdrawsAbout = true }
     }
 

@@ -61,11 +61,14 @@ final class DinnerReviewUITests: XCTestCase {
         XCTAssertTrue(app.buttons["project-more"].waitForExistence(timeout: 10))
         press("project-more", app)
         press("project-ask", app)
+        XCTAssertTrue(app.buttons["ask-continue"].waitForExistence(timeout: 10), "The agreement comes first")
+        XCTAssertFalse(app.buttons["ask-suggestion-0"].exists)
+        press("ask-continue", app)
         XCTAssertTrue(app.buttons["ask-suggestion-0"].waitForExistence(timeout: 10))
         capture("Ask, opened on the dinner", app)
         press("ask-suggestion-0", app)
         press("ask-compose-continue", app)
-        XCTAssertTrue(app.buttons["ask-continue"].exists || app.buttons["ask-send"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["ask-send"].waitForExistence(timeout: 10), "What would go is shown before it goes")
         capture("Ask, what will be sent", app)
     }
 }

@@ -384,7 +384,7 @@ final class ClearlistUITests: XCTestCase {
         let personName = app.alerts.textFields.firstMatch
         XCTAssertTrue(personName.waitForExistence(timeout: 5))
         personName.typeText("Lily")
-        app.alerts.buttons["Add"].tap()
+        app.tapInAlert("Add")
         XCTAssertTrue(app.buttons["Lily"].waitForExistence(timeout: 5))
         capture("Share Out sheet", app: app)
         let confirm = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Share Out ")).firstMatch

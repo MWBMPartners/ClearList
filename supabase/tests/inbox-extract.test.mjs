@@ -344,6 +344,7 @@ test("a sensitive item goes to review with no model call at all", async (t) => {
   assert.deepEqual([client.counts, client.sends.length], [0, 0]);
   assert.equal(scanSensitive("Passport number required at check-in. Have your passport ready."), null, "a travel notice isn't an identity document");
   assert.equal(scanSensitive("NHS number 000 000 0000. Diagnosis: synthetic test"), "health");
+  for (const code of ["30-94-57", "30-\n94-57", "30-94\n-57"]) assert.equal(scanSensitive(`Pay into sort code ${code}`), "bank", JSON.stringify(code));
 });
 
 test("unknown content goes to review after one classifier call, and no extraction call", async (t) => {
