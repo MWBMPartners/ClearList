@@ -732,3 +732,10 @@ test("the fullest page keeps 40 keys at most, which is what the database takes, 
     assert.equal(seen.kept[0], 40, "every sort full");
   }, { [text]: { helper: "booking", subjects: [subject({ title: "Harbour swim club", type: "swim", fields, dates: [date("--05-11T10:00", "Tue 11 May, 10:00")] })], change: { what: "none", said: "", reference: "4471" } } });
 });
+
+test("a page that is one endless line of codes is read in no time that matters", () => {
+  const page = "AB12345 ".repeat(50_000), began = performance.now();
+  assert.deepEqual(tokensOf(page).tokens, ["AB12345"]);
+  // It took 45 seconds when all of the line before each code was looked at again.
+  assert.ok(performance.now() - began < 15_000);
+});
