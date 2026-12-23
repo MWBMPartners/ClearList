@@ -79,6 +79,7 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.rememberShowing
+import com.mwbm.clearlist.core.designsystem.component.systemSheetBackground
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.ParsedReceipt
@@ -290,7 +291,7 @@ internal fun ReceiptScannerFrame(
             },
         )
     }
-    LocalSheetWindow.current.Show(sheet, { if (!closing.value) dismissed() }, showsGrabber = false, containerColor = sheetBackground()) {
+    LocalSheetWindow.current.Show(sheet, { if (!closing.value) dismissed() }, showsGrabber = false, containerColor = systemSheetBackground()) {
         val inPlace = LocalSheetsInPlace.current
         Column(Modifier.fillMaxSize()) {
             if (!reviewing) {

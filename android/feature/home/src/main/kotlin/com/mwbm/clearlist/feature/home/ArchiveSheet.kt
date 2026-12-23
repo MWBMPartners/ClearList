@@ -34,7 +34,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -93,6 +92,7 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberHighContrastText
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
+import com.mwbm.clearlist.core.designsystem.component.systemSheetBackground
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -765,11 +765,6 @@ private fun footPadding(): PaddingValues = PaddingValues(bottom = footInset() + 
 @Composable
 private fun footInset(): Dp =
     LocalSheetsInPlace.current?.bottomInset ?: WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-/** UIKit's (elevated) `systemBackground`, which a sheet shows where no list draws the style's canvas: white, or #1C1C1E in dark. */
-@Composable
-@ReadOnlyComposable
-private fun systemSheetBackground(): Color = if (ClearlistTheme.tokens.darkMode) Color(0xFF1C1C1E) else Color.White
 
 private const val PUSH_MILLIS = 350
 private val BAR_BUTTON_HEIGHT = 44.dp

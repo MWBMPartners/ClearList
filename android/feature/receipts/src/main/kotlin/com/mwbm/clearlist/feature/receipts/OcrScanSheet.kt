@@ -81,6 +81,7 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.rememberShowing
+import com.mwbm.clearlist.core.designsystem.component.systemSheetBackground
 import com.mwbm.clearlist.core.designsystem.component.tactile
 import com.mwbm.clearlist.core.featureslogic.ScannedListItems
 import kotlinx.coroutines.launch
@@ -206,7 +207,7 @@ internal fun OcrScanSheet(
     val close = rememberSheetClose(sheet::hide, onDismiss, closing)
     val previewing = state.phase == OcrScanPhase.PREVIEW
     // The lines show on the style's canvas (iOS `styledList`); the rest on the sheet's own background.
-    val background = if (previewing) ClearlistTheme.colors.canvas else sheetBackground()
+    val background = if (previewing) ClearlistTheme.colors.canvas else systemSheetBackground()
     LocalSheetWindow.current.Show(sheet, { if (!closing.value) dismissed() }, showsGrabber = false, containerColor = background) {
         val inPlace = LocalSheetsInPlace.current
         Column(Modifier.fillMaxSize()) {

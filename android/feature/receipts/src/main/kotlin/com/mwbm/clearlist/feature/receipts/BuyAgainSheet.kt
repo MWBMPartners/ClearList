@@ -72,6 +72,7 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.rememberShowing
+import com.mwbm.clearlist.core.designsystem.component.systemSheetBackground
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
@@ -199,7 +200,7 @@ private fun glassColor(sheet: ClearlistSheetState): Color =
     if (sheet.currentDetent ==
         SheetDetent.Large
     ) {
-        sheetBackground()
+        systemSheetBackground()
     } else if (ClearlistTheme.tokens.darkMode) {
         Color(0xFF1E1E1E)
     } else {

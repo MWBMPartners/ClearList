@@ -87,11 +87,6 @@ internal object ShareColors {
     @ReadOnlyComposable
     fun blue(): Color = ClearlistTheme.tokens.system.blue
 
-    /** UIKit's `tertiarySystemFill` (the compact date picker's capsule): #767680 at 12%, 24% in dark mode. */
-    @Composable
-    @ReadOnlyComposable
-    fun tertiaryFill(): Color = Color(0xFF767680).copy(alpha = if (dark()) 0.24f else 0.12f)
-
     @Composable
     @ReadOnlyComposable
     private fun dark(): Boolean = ClearlistTheme.tokens.darkMode

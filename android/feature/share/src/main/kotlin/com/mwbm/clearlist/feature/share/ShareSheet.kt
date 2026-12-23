@@ -65,6 +65,7 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.sheetBottomInset
+import com.mwbm.clearlist.core.designsystem.component.tertiaryFill
 import com.mwbm.clearlist.core.designsystem.component.utcMillis
 import com.mwbm.clearlist.core.featureslogic.ShareForm
 import com.mwbm.clearlist.core.featureslogic.ShareImport
@@ -610,7 +611,7 @@ private fun DateButton(
         Modifier
             .heightIn(min = 34.dp)
             .clip(shape)
-            .background(ShareColors.tertiaryFill(), shape)
+            .background(tertiaryFill(), shape)
             .clickable(interactionSource = null, indication = ripple(), role = Role.Button) { picking = true }
             .padding(horizontal = 12.dp, vertical = 7.dp),
         style = systemText(17f, ShareColors.label()),

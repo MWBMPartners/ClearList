@@ -77,7 +77,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.common.CurrencyFormat
-import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
@@ -87,6 +86,8 @@ import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.systemText
+import com.mwbm.clearlist.core.designsystem.component.tertiaryFill
 import com.mwbm.clearlist.core.designsystem.component.utcMillis
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
@@ -980,16 +981,6 @@ private fun Modifier.roundedBorder(): Modifier {
         .border(0.5.dp, if (dark) Color(0xFF2C2C2E) else Color(0xFFCCCCCE), shape)
         .padding(horizontal = 7.dp, vertical = 7.dp)
 }
-
-/** Text iOS sets without a font of its own (the date picker's, a picker's choice): the system body, 17. */
-@Composable
-@ReadOnlyComposable
-private fun systemText(color: Color): TextStyle = AppFont.app(ClearlistStyle.NATIVE, 17f).copy(color = color)
-
-/** UIKit's `tertiarySystemFill` (the compact date picker's capsule): #767680 at 12%, 24% in dark mode. */
-@Composable
-@ReadOnlyComposable
-private fun tertiaryFill(): Color = Color(0xFF767680).copy(alpha = if (ClearlistTheme.tokens.darkMode) 0.24f else 0.12f)
 
 /** The review's bar: 71 tall, its title and Cancel 37 below its top (review-*.png). */
 private val REVIEW_BAR_HEIGHT = 71.dp

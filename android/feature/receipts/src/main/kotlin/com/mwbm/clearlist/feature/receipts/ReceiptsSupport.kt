@@ -57,11 +57,6 @@ internal fun Divider(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height((1f / 3f).dp).background(systemSeparator()))
 }
 
-/** An iOS 26 sheet at its large detent with no background of its own: opaque white, or #1C1C1E in dark mode. */
-@Composable
-@ReadOnlyComposable
-internal fun sheetBackground(): Color = if (ClearlistTheme.tokens.darkMode) Color(0xFF1C1C1E) else Color.White
-
 /**
  * The scanner's sheet bars ([com.mwbm.clearlist.core.designsystem.component.SheetBar], `centredOnly`: the title stays
  * centred between its buttons): 66 tall, the title and buttons 37 below the top, in UIKit's label colour. An empty

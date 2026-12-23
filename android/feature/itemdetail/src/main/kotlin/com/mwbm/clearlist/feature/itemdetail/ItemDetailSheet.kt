@@ -129,6 +129,7 @@ import com.mwbm.clearlist.core.designsystem.component.accentTimePickerColors
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
+import com.mwbm.clearlist.core.designsystem.component.systemText
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -993,7 +994,6 @@ internal fun PickerRow(
     onSelect: (Int) -> Unit,
 ) {
     val labels = systemLabels()
-    val tokens = ClearlistTheme.tokens
     var open by remember { mutableStateOf(false) }
     LabelValueRow(
         Modifier
@@ -1352,10 +1352,6 @@ internal fun Divider() {
         },
     )
 }
-
-/** Text iOS sets without a font of its own: the system body (SF Pro 17 there, the platform sans here). */
-@Composable
-internal fun systemText(color: Color) = AppFont.app(com.mwbm.clearlist.core.designsystem.ClearlistStyle.NATIVE, 17f).copy(color = color)
 
 /**
  * UIKit's label colours (`.primary`, `.secondary`, `.tertiary`), which iOS draws this sheet's text in whatever the

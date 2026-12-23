@@ -51,13 +51,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
@@ -69,10 +67,11 @@ import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetStat
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.rememberShowing
 import com.mwbm.clearlist.core.designsystem.component.sheetBottomInset
+import com.mwbm.clearlist.core.designsystem.component.systemText
 import com.mwbm.clearlist.core.designsystem.component.tactile
+import com.mwbm.clearlist.core.designsystem.component.tertiaryFill
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.rememberMediumDate
-import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.SpendingExport
 import java.time.LocalDate
 
@@ -195,7 +194,7 @@ private fun SheetBar(
                     .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onDone)
                     .padding(horizontal = 15.dp),
                 contentAlignment = Alignment.Center,
-            ) { BasicText(done, style = systemText(17f, SystemLabel.primary()), maxLines = 1) }
+            ) { BasicText(done, style = systemText(SystemLabel.primary()), maxLines = 1) }
         }
         BasicText(
             title,
@@ -227,7 +226,7 @@ private fun DateRange(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             DateButton(state.days.start, stringResource(R.string.export_from), ExportTags.FROM, actions.setStartDay)
-            BasicText(stringResource(R.string.export_to_word), style = systemText(17f, SystemLabel.secondary()))
+            BasicText(stringResource(R.string.export_to_word), style = systemText(SystemLabel.secondary()))
             DateButton(state.days.end, stringResource(R.string.export_to), ExportTags.TO, actions.setEndDay)
         }
     }
@@ -262,7 +261,7 @@ private fun DateButton(
                 stateDescription = text
             }.testTag(tag)
             .padding(horizontal = 12.dp, vertical = 7.dp),
-        style = systemText(17f, SystemLabel.primary()),
+        style = systemText(SystemLabel.primary()),
         maxLines = 1,
     )
     if (picking) {
@@ -364,19 +363,6 @@ private fun Preparing() {
 @Composable
 @ReadOnlyComposable
 private fun materialColor(): Color = if (ClearlistTheme.tokens.darkMode) Color(0xCC2C2C2E) else Color(0xCCB8B8BA)
-
-/** UIKit's `tertiarySystemFill` (the compact date picker's capsule): #767680 at 12%, 24% in dark mode. */
-@Composable
-@ReadOnlyComposable
-private fun tertiaryFill(): Color = Color(0xFF767680).copy(alpha = if (ClearlistTheme.tokens.darkMode) 0.24f else 0.12f)
-
-/** Text iOS sets without a font of its own (the pickers' dates, "to", Close): the system font. */
-@Composable
-@ReadOnlyComposable
-private fun systemText(
-    size: Float,
-    color: Color,
-): TextStyle = AppFont.app(ClearlistStyle.NATIVE, size).copy(color = color)
 
 /** UIKit's label colours (SwiftUI `.primary`, `.secondary`), which the sheet draws its text in whatever the style. */
 private object SystemLabel {

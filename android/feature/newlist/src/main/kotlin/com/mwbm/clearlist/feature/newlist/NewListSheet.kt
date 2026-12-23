@@ -103,6 +103,7 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.listKindTag
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.sheetBottomInset
+import com.mwbm.clearlist.core.designsystem.component.systemSheetBackground
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -215,7 +216,7 @@ public fun NewListSheet(
     sheetState: ClearlistSheetState = rememberClearlistSheetState(NewListDetents),
     focusesName: Boolean = true,
 ) {
-    ClearlistBottomSheet(onDismissRequest = onDismiss, modifier = modifier, state = sheetState, containerColor = sheetBackground()) {
+    ClearlistBottomSheet(onDismissRequest = onDismiss, modifier = modifier, state = sheetState, containerColor = systemSheetBackground()) {
         NewListContent(state, actions, focusesName)
     }
 }
@@ -976,11 +977,6 @@ private fun text(
 @Composable
 @ReadOnlyComposable
 private fun label(): Color = if (ClearlistTheme.tokens.darkMode) Color.White else Color.Black
-
-/** UIKit's (elevated) `systemBackground`, which iOS 26 fills a sheet with in every style: measured from docs/ios-reference/components/newlist-*. */
-@Composable
-@ReadOnlyComposable
-internal fun sheetBackground(): Color = if (ClearlistTheme.tokens.darkMode) Color(0xFF1C1C1E) else Color.White
 
 /** UIKit's `separator` (SwiftUI `Divider`): 60,60,67 at 29% in light mode, 84,84,88 at 60% in dark. */
 @Composable
