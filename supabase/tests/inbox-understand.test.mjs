@@ -395,7 +395,7 @@ test("the prompt states principles: it names no list, and no details one kind of
   assert.match(p, /as specific as that and no more/);
   // v9: a title is which thing it is, not who it is from; what is itself the subject keeps its name.
   assert.match(p, /that is itself the subject keeps its name/);
-  assert.ok(p.length <= 8750, "v7's length and the one principle v9 adds");
+  assert.ok(p.length <= 9550, "v7's length, the one principle v9 adds and v10's one line about changes");
   assert.doesNotMatch(p, /for example a|such as a (?!12)|e\.g\./i);
 });
 

@@ -45,6 +45,12 @@ const objWith = (properties: Record<string, Schema>, later: Record<string, Schem
   LATER_KEYS.set(schema, new Set(Object.keys(later)));
   return schema;
 };
+/** `schema` with `over` in place of its own, its later keys still later ones. */
+export const extended = (schema: Schema, over: Schema): Schema => {
+  const out = { ...schema, ...over }, later = LATER_KEYS.get(schema);
+  if (later) LATER_KEYS.set(out, later);
+  return out;
+};
 const orNull = (schema: Schema): Schema => ({ anyOf: [schema, { type: "null" }] });
 const STR: Schema = { type: "string" };
 const NUM = nullable({ type: "number" });
