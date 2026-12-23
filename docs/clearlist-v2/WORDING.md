@@ -945,7 +945,7 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 - [ ] "Remove" [ServicesInboxCalendar.swift]
 - [ ] "Keep" [ServicesInboxCalendar.swift]
 - [ ] "Left in your calendar." [ServicesInboxCalendar.swift]
-- [ ] "Undone. {what happened to the entry}" — the notice after Undo, such as "Undone. Removed from your calendar." [ServicesInboxStore.swift]
+- [ ] "Undone. {what happened to the entry}" — the notice after Undo, such as "Undone. Removed from your calendar.", or "Undone. Undo can't remove a calendar entry. You can delete it in Calendar." when ClearList has no access to it [ServicesInboxStore.swift]
 - [ ] "ClearList checks your calendar for clashes when you add something, removes what it added if you tap Undo and, if you turn on Calendar Scanning, looks for upcoming trips." — the system’s calendar access prompt [Info.plist]
 
 ### "Added to" notice

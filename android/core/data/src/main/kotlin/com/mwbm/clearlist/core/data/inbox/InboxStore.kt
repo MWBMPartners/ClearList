@@ -715,6 +715,7 @@ public class InboxStore(
             return InboxDecisionOutcome.Failed(InboxApiError.Unauthorized)
         }
         val id = Ids.parse(action.id) ?: return InboxDecisionOutcome.Failed(InboxApiError.Malformed)
+        val entries = if (action.calendarOutcome != null && action.calendarStays) calendarDrafts(action).size.coerceAtLeast(1) else 0
         val result =
             try {
                 api.undo(id, action.version)
@@ -733,18 +734,22 @@ public class InboxStore(
         saveCache()
         reconcileOutbox(account)
         rebuild()
-        takeBackFromCalendar(action.id.lowercase(), account)
+        takeBackFromCalendar(action.id.lowercase(), account, entries)
         return InboxDecisionOutcome.Done(actions[action.id] ?: result.action)
     }
 
+    /** [entries]: how many may be in the calendar. The ones this phone never found stay, and that is said. */
     private suspend fun takeBackFromCalendar(
         action: String,
         account: String,
+        entries: Int,
     ) {
         val results = calendar?.takeBack(account, action).orEmpty()
-        if (results.isEmpty() || scopeProvider() != account) return
+        val stays = results.size < entries
+        if ((results.isEmpty() && !stays) || scopeProvider() != account) return
         val changed = results.mapNotNull { (added, result) -> (result as? InboxCalendarUndo.Changed)?.let { added to it.title } }
-        val said = results.map { it.second }.filterNot { it is InboxCalendarUndo.Changed }.distinct()
+        val taken = results.map { it.second }.filterNot { it is InboxCalendarUndo.Changed }.distinct()
+        val said = if (stays) taken + InboxCalendarUndo.Stays else taken
         mutable.update {
             it.copy(
                 calendarNotes = it.calendarNotes + (action to said),

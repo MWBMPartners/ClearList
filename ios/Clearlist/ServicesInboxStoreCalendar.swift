@@ -59,10 +59,12 @@ extension InboxStore {
         return phoneCalendar.calendar.access() == .full && !phoneCalendar.kept(scope: currentAccount).events(action).isEmpty
     }
 
-    func removeFromCalendar(_ action: UUID, scope: String) async {
+    /// `entryStays`: an entry may be there that this phone never kept (access was refused, or another device added it).
+    /// The card said before the tap that Undo can't remove it, and the notice says so again.
+    func removeFromCalendar(_ action: UUID, scope: String, entryStays: Bool) async {
         let results = await phoneCalendar.undo(action, scope: scope)
-        guard currentAccount == scope, !results.isEmpty else { return }
-        calendarNotes[action] = InboxCalendarText.undone(results)
+        guard currentAccount == scope, !results.isEmpty || entryStays else { return }
+        calendarNotes[action] = results.isEmpty ? InboxDestinationText.calendarStays : InboxCalendarText.undone(results)
         let changed = results.compactMap { if case .changed(let event) = $0 { event } else { nil } }
         if !changed.isEmpty { calendarAsk = InboxCalendarAsk(action: action, events: changed) }
         sayUndone(action)

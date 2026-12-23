@@ -888,6 +888,34 @@ class InboxDestinationTest {
         }
 
     @Test
+    fun undoSaysAnEntryStaysThatThisPhoneNeverFound() =
+        runTest {
+            val rig = Rig(this)
+            rig.calendar.revoked = true
+            val id = Concert().add(rig.server)
+            rig.store.refresh()
+            rig.store.choose(rig.action(id), Destination(true))
+            rig.store.calendarFinished(key(id), opened = true)
+            rig.store.undo(rig.action(id))
+            assertEquals(listOf<InboxCalendarUndo>(InboxCalendarUndo.Stays), rig.store.state.value.calendarNotes[key(id)])
+            assertNull(rig.store.state.value.calendarAsk)
+        }
+
+    @Test
+    fun undoSaysNothingOfACalendarThatWasTurnedDown() =
+        runTest {
+            val rig = Rig(this)
+            val list = rig.list("Days Out")
+            val id = Concert().add(rig.server)
+            rig.store.refresh()
+            rig.store.choose(rig.action(id), place(list, "list", calendar = true))
+            rig.store.calendarFinished(key(id), opened = false)
+            rig.store.undo(rig.action(id))
+            assertNull(rig.store.state.value.calendarNotes[key(id)])
+            assertTrue(rig.items().isEmpty())
+        }
+
+    @Test
     fun undoAsksAboutAChangedEvent() =
         runTest {
             val (rig, id) = addedToCalendar()

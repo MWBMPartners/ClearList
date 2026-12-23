@@ -208,6 +208,7 @@ internal fun calendarUndone(
                 InboxCalendarUndo.NoAccess -> R.string.inbox_calendar_no_access
                 InboxCalendarUndo.Failed -> R.string.inbox_calendar_remove_failed
                 InboxCalendarUndo.Left -> R.string.inbox_calendar_left
+                InboxCalendarUndo.Stays -> R.string.inbox_calendar_stays
                 // Asked in a dialog.
                 is InboxCalendarUndo.Changed -> null
             }

@@ -74,6 +74,9 @@ public sealed interface InboxCalendarUndo {
 
     /** Changed, and the person chose to keep it. */
     public data object Left : InboxCalendarUndo
+
+    /** One may be there that this phone never found: no access, or another device added it. Said again, as the card did before. */
+    public data object Stays : InboxCalendarUndo
 }
 
 /** Changed entries an Undo found, asked about one at a time. */

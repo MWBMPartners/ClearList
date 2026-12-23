@@ -521,6 +521,7 @@ final class InboxStore {
     func undo(_ action: InboxActionRow) async -> InboxDecisionOutcome {
         let account = scopeProvider()
         guard account != "guest", action.accountScope == account else { return .failed(.unauthorized) }
+        let entryStays = action.calendarOutcome != nil && action.calendarStays
         let result: InboxActionReply
         do { result = try await api.undo(action: action.id, version: action.version) }
         catch { return await failure(InboxAPIError.from(thrown: error)) }
@@ -532,7 +533,7 @@ final class InboxStore {
         saveCache()
         reconcileOutbox(scope: account)
         rebuild()
-        await removeFromCalendar(action.id, scope: account)
+        await removeFromCalendar(action.id, scope: account, entryStays: entryStays)
         return .done(actions[action.id] ?? result.action)
     }
 

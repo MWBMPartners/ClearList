@@ -510,6 +510,32 @@ private struct Concert {
         #expect(rig.store.calendarAsk == nil && !rig.store.holdsCalendarEvent(id))
     }
 
+    @Test func undoSaysTheEntryStaysWhenAccessWasRefused() async throws {
+        let rig = try Rig()
+        rig.calendar.state = .refused
+        let id = Concert().add(to: rig.server)
+        await rig.store.refresh()
+        _ = await rig.store.choose(rig.action(id), Destination(calendar: true))
+        rig.calendar.put("e")
+        await rig.store.calendarAdded("e", for: id)
+        await rig.store.calendarFinished(id, saved: true)
+        #expect(!rig.store.holdsCalendarEvent(id))
+        _ = await rig.store.undo(rig.action(id))
+        #expect(rig.calendar.removed.isEmpty && rig.store.calendarAsk == nil)
+        #expect(rig.store.filed?.note == "Undone. Undo can't remove a calendar entry. You can delete it in Calendar.")
+    }
+
+    @Test func undoSaysNothingOfACalendarThatWasTurnedDown() async throws {
+        let rig = try Rig()
+        let list = rig.list("Days Out")
+        let id = Concert().add(to: rig.server)
+        await rig.store.refresh()
+        _ = await rig.store.choose(rig.action(id), place(list, "list", calendar: true))
+        await rig.store.calendarFinished(id, saved: false)
+        _ = await rig.store.undo(rig.action(id))
+        #expect(rig.store.calendarNotes[id] == nil && rig.items.isEmpty)
+    }
+
     @Test func undoAsksAboutAChangedEntryAndKeepLeavesIt() async throws {
         let rig = try Rig()
         let id = try await addedToCalendar(rig)
