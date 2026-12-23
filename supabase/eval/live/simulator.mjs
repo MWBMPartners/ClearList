@@ -43,6 +43,9 @@ export function choose(cases, person, count, only = null) {
 /** Did it land where it should? null: it wasn't filed to a chosen place, or the case doesn't say where it belongs. */
 export const landing = (c, chosen) => !c.expected.list?.ids.length || chosen === null ? null : c.expected.list.ids.includes(chosen);
 
+/** Whether anything is saved as a step left it: an action still applied, or a list with something new. */
+const filedSomething = (s) => s.states.includes("applied") || Object.keys(s.lists).length > 0;
+
 /** The script's half of InboxLiveUITests: which image is next, whether it has been read, and what each step left behind. */
 export function director({ cases, person, world, record, place = async () => {} }) {
   let at = -1, before = new Set(), row = null, steps = {};
@@ -54,17 +57,20 @@ export function director({ cases, person, world, record, place = async () => {} 
   const grew = (a, b) => Object.fromEntries([...b].filter(([id, n]) => n !== (a.get(id) ?? 0) || !a.has(id)).map(([id, n]) => [known.get(id) ?? "a new list", n - (a.get(id) ?? 0)]));
   let start = new Map();
   async function look(step) {
-    const now = await actions();
-    if (step === "filed" || step === "undone") {
-      // The app saves (or removes) on the phone first and sends it on: wait a little for it to arrive.
-      for (let i = 0; i < 20 && !Object.keys(grew(start, await held())).length === (step === "filed"); i++) await new Promise((ok) => setTimeout(ok, 500));
-    }
-    const state = row ? await world.call(person.id, "inbox_state_v2", { p_limit: 100, p_contract: 2 }) : null;
-    const acted = (state?.actions ?? []).filter((a) => a.import_id === row.id), chosen = acted.map((a) => a.destination).find((d) => d?.id || d?.calendar);
-    const target = chosen?.id ? known.get(chosen.id) ?? "a new list" : chosen?.calendar ? "calendar" : null;
-    steps[step] = { states: now.map((a) => a.state), chosen: target, lists: grew(start, await held()) };
-    if (step === "filed") steps.right = landing(cases[at], target);
-    if (step === "undone") steps.undone.back = Object.keys(steps.undone.lists).length === 0;
+    const see = async () => {
+      const now = await actions(), state = row ? await world.call(person.id, "inbox_state_v2", { p_limit: 100, p_contract: 2 }) : null;
+      const acted = (state?.actions ?? []).filter((a) => a.import_id === row.id), chosen = acted.map((a) => a.destination).find((d) => d?.id || d?.calendar);
+      return { states: now.map((a) => a.state), chosen: chosen?.id ? known.get(chosen.id) ?? "a new list" : chosen?.calendar ? "calendar" : null, lists: grew(start, await held()) };
+    };
+    // The app saves (or removes) on the phone first and sends it on: wait a little for it to arrive, and no longer than it takes,
+    // because the notice with Undo goes after ten seconds. What has a place of its own (a trip, a recipe, the calendar) grows no list.
+    const settled = (s) => step === "filed" ? Object.keys(s.lists).length > 0 || s.states.includes("applied") && (s.chosen === null || s.chosen === "calendar")
+      : step === "undone" ? !filedSomething(s) : true;
+    let seen = await see();
+    for (let i = 0; i < 20 && !settled(seen); i++) { await new Promise((ok) => setTimeout(ok, 500)); seen = await see(); }
+    steps[step] = seen;
+    if (step === "filed") steps.right = landing(cases[at], seen.chosen);
+    if (step === "undone") seen.back = steps.filed && filedSomething(steps.filed) ? !filedSomething(seen) : null;
   }
   async function finish() {
     if (at < 0) return;
@@ -100,7 +106,7 @@ export function page(cases, records, spend, way) {
   const byId = new Map(records.map((r) => [r.caseId, r])), yes = (v) => v === null || v === undefined ? "–" : v ? "yes" : "**no**";
   const rows = cases.filter((c) => byId.has(c.id)).map((c) => {
     const r = byId.get(c.id), filed = r.steps.filed;
-    return `| ${c.id} | ${c.quality} | ${r.status ?? "**not added**"} | ${filed ? filed.chosen ?? "its own place" : r.steps["not-shown"] ? "**not shown**" : "nothing filed"} | ${filed ? Object.entries(filed.lists).map(([k, n]) => `${k} ${n >= 0 ? "+" : ""}${n}`).join(", ") || "nothing" : "–"} | ${yes(r.right)} | ${yes(r.steps.undone?.back)} | ${r.personal} |`;
+    return `| ${c.id} | ${c.quality} | ${r.status ?? "**not added**"} | ${filed && filedSomething(filed) ? filed.chosen ?? "its own place" : r.steps["not-shown"] ? "**not shown**" : "nothing filed"} | ${filed ? Object.entries(filed.lists).map(([k, n]) => `${k} ${n >= 0 ? "+" : ""}${n}`).join(", ") || "nothing" : "–"} | ${yes(r.right)} | ${yes(r.steps.undone?.back)} | ${r.personal} |`;
   });
   return `# The Smart Inbox in the simulator
 

@@ -139,10 +139,13 @@ final class InboxLiveUITests: XCTestCase {
             for _ in 0..<6 where !file.exists { app.swipeUp() }
         }
         guard file.waitForExistence(timeout: 8) else { return false }
-        file.tap()
-        let open = app.buttons["Open"].firstMatch
-        if open.waitForExistence(timeout: 5), open.isEnabled { open.tap() }
-        let status = element(app, "inbox-capture-status")
+        let open = app.buttons["Open"].firstMatch, status = element(app, "inbox-capture-status")
+        // A tap while the files still scroll only stops them.
+        for _ in 0..<3 where file.exists {
+            file.tapWhenStill()
+            if open.waitForExistence(timeout: 5), open.isEnabled { open.tap() }
+            if status.waitForExistence(timeout: 10) { return true }
+        }
         return status.waitForExistence(timeout: 60)
     }
 

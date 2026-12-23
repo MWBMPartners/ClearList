@@ -1,7 +1,7 @@
 // The live inbox bench (supabase/eval/live) with its stand-in for the AI, and the temporary relay (functions/ai-test-relay)
 // with a made-up Anthropic: nothing here leaves this machine. Its own folders are temporary, never ~/.clearlist-live-test.
 import assert from "node:assert/strict";
-import { createPrivateKey, sign } from "node:crypto";
+import { createPrivateKey, randomUUID, sign } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -285,7 +285,7 @@ test("the simulator's script: a varied choice, one image at a time, and what eac
 
   const world = await openWorld({ dir: folder(), accounts, modelFetch: () => { throw new Error("no call was asked for"); } });
   try {
-    const person = world.people.get("ada"), cases = [all.find((c) => c.id === "s-flight"), all.find((c) => c.id === "s-note" || c.person === "ada" && c.id !== "s-flight")], records = [], placed = [];
+    const person = world.people.get("ada"), cases = [all.find((c) => c.id === "s-flight"), ...all.filter((c) => c.person === "ada" && c.id !== "s-flight").slice(0, 2)], records = [], placed = [];
     const bench = director({ cases, person, world, place: async (_, name) => { placed.push(name); }, record: async (r) => { records.push({ ...r, personal: 0 }); } });
     const go = async (path) => (await bench(new Request(`http://127.0.0.1/bench/${path}`))).json();
     assert.equal(await bench(new Request("http://127.0.0.1/rest/v1/list_items")), null);
@@ -301,8 +301,20 @@ test("the simulator's script: a varied choice, one image at a time, and what eac
     await go("note?step=undone");
     assert.deepEqual(await go("next"), { state: "add", file: "Picture 02" });
     await go("note?step=not-added");
+    // Filed to a place of its own, which grows no list: the script goes straight on to Undo, and an Undo that didn't happen isn't called one.
+    await go("next");
+    await world.query("INSERT INTO inbox_imports(owner_id, capture_id, item_id, channel, kind, text_body, content_hash, status) VALUES ($1, gen_random_uuid(), gen_random_uuid(), 'ios_app', 'text', 'y', repeat('b', 64), 'needs_review')", [person.id]);
+    const { row } = await go("import");
+    await world.query("INSERT INTO inbox_extractions(import_id, owner_id, version, kind, schema_version, domain, draft) VALUES ($1, $2, 1, 'det', 's1', 'recipe', '{}')", [row, person.id]);
+    await world.query("INSERT INTO inbox_actions(import_id, owner_id, extraction_version, kind, payload, state) VALUES ($1, $2, 1, 'recipe.create', $3::text::jsonb, 'applied')",
+      [row, person.id, JSON.stringify({ new_ids: { recipe: randomUUID() }, title: "Ragu", ingredients: ["Beef"], steps: ["Cook"] })]);
+    const from = Date.now();
+    await go("note?step=filed");
+    assert.ok(Date.now() - from < 3000, "Undo goes after ten seconds");
+    await go("note?step=undone");
     assert.deepEqual(await go("next"), { state: "done" });
-    assert.deepEqual(records.map((r) => [r.caseId, r.status]), [["s-flight", "needs_review"], [cases[1].id, null]]);
+    assert.deepEqual(records.map((r) => [r.caseId, r.status]), [["s-flight", "needs_review"], [cases[1].id, null], [cases[2].id, "needs_review"]]);
+    assert.deepEqual([records[2].steps.filed.states, records[2].steps.undone.back], [["applied"], false]);
     assert.deepEqual([records[0].steps.filed.lists, records[0].steps.undone.back], [{ shows: 1 }, true]);
     assert.match(page(cases, records, null, "mock"), /\| s-flight \| sharp \| needs_review \| its own place \| shows \+1 \| – \| yes \| 0 \|/);
   } finally { await world.close(); }
