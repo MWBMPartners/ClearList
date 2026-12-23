@@ -250,7 +250,8 @@ final class InboxLiveUITests: XCTestCase {
         let refuse = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Don\u{2019}t Allow"].firstMatch
         if refuse.waitForExistence(timeout: 3) { refuse.tap() }
         guard app.navigationBars["New Event"].waitForExistence(timeout: 5) else { return }
-        let add = app.navigationBars["New Event"].buttons["Add"].firstMatch
+        // iOS 27 calls it Done.
+        let add = app.navigationBars["New Event"].buttons.matching(NSPredicate(format: "identifier == 'add-button' OR label == 'Add'")).firstMatch
         if add.exists, add.isEnabled { add.tap() } else { app.buttons["Cancel"].firstMatch.tap() }
     }
 }

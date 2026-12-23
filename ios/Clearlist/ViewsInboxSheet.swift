@@ -77,6 +77,7 @@ struct InboxSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var receipt: Receipt?
     /// ClearList V2: a filed recipe opens its library page here.
     @State private var recipe: Recipe?
@@ -153,13 +154,7 @@ struct InboxSheet: View {
 
     private var content: some View {
         List {
-            if store.lastError != nil {
-                Text("ClearList couldn't refresh your inbox. Pull down to try again.")
-                    .appFont(size: 13)
-                    .foregroundStyle(Color.warningText)
-                    .accessibilityIdentifier("inbox-refresh-error")
-                    .styledRow()
-            }
+            if store.lastError != nil { refreshError.styledRow() }
             headsUpSection
             InboxLearnedCardSection(news: learned, store: store) {
                 let today = InboxLearningStore.today()
@@ -251,7 +246,7 @@ struct InboxSheet: View {
                 ForEach(filed, id: \.id) { row in
                     Text(InboxSheetModel.title(row))
                         .appFont(size: 15)
-                        .lineLimit(2)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 }
             }
             .accessibilityIdentifier("inbox-filed-by-itself")
@@ -313,10 +308,28 @@ struct InboxSheet: View {
         }
     }
 
+    /// An empty inbox may only be one that couldn't be read, so it says so and can be pulled down too.
     private var emptyState: some View {
-        ContentUnavailableView("Nothing to Review", systemImage: "tray",
-                               description: Text("Things you send to ClearList show up here while they're filed."))
-            .accessibilityIdentifier("inbox-empty")
-            .styledCanvas()
+        ScrollView {
+            VStack(spacing: 0) {
+                if store.lastError != nil { refreshError.padding(.horizontal, 16).padding(.top, 8) }
+                ContentUnavailableView("Nothing to Review", systemImage: "tray",
+                                       description: Text("Things you send to ClearList show up here while they're filed."))
+                    .accessibilityIdentifier("inbox-empty")
+                    .frame(maxHeight: .infinity)
+            }
+            .containerRelativeFrame(.vertical, alignment: .top) { height, _ in height }
+        }
+        .styledCanvas()
+        .refreshable { await store.refresh() }
+    }
+
+    private var refreshError: some View {
+        Text("ClearList couldn't refresh your inbox. Pull down to try again.")
+            .appFont(size: 13)
+            .foregroundStyle(Color.warningText)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("inbox-refresh-error")
     }
 }

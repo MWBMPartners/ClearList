@@ -7,7 +7,7 @@
 //
 //  • Already there: the same name (spaces, marks and capitals aside) and the same start; an all-day thing, the same
 //    first day (its start is that day's midnight, as an all-day event's is). A thing with no name is never already
-//    there. Two such events: the first by id.
+//    there. Several such events (one event in two calendars): the first by id, and none of them is a clash.
 //  • Clash: a timed event overlaps a timed thing. Touching ends don't count. An event with no length counts from the
 //    thing's start up to, not at, its end.
 //  • Ignored: cancelled and declined events; for clashes also events shown as free, all-day ones, and timed ones of
@@ -51,13 +51,14 @@ nonisolated enum CalendarClash {
     static func check(_ draft: CalendarClashDraft, _ events: [CalendarClashEvent]) -> CalendarClashResult {
         let live = events.filter { !$0.cancelled && !$0.declined }
         let name = key(draft.title)
-        let already = name.isEmpty ? nil : live
-            .filter { $0.allDay == draft.allDay && $0.start == draft.start && key($0.title) == name }
-            .min { $0.id < $1.id }
+        let same = { (event: CalendarClashEvent) in
+            !name.isEmpty && event.allDay == draft.allDay && event.start == draft.start && key(event.title) == name
+        }
+        let already = live.filter(same).min { $0.id < $1.id }
         guard !draft.allDay else { return CalendarClashResult(already: already) }
         let clashes = live
             .filter { event in
-                event != already && event.busy && !event.allDay && event.end - event.start < day
+                !same(event) && event.busy && !event.allDay && event.end - event.start < day
                     && (event.end == event.start ? event.start >= draft.start && event.start < draft.end
                                                  : event.start < draft.end && event.end > draft.start)
             }
@@ -65,8 +66,19 @@ nonisolated enum CalendarClash {
         return CalendarClashResult(already: already, clashes: Array(clashes.prefix(most)))
     }
 
-    /// A name with its spaces, marks and capitals set aside.
+    /// A name with its spaces, punctuation, accents and capitals set aside. Only the accents of Latin, Greek and Cyrillic
+    /// are dropped: elsewhere a mark is often a vowel.
     static func key(_ title: String) -> String {
-        String(String.UnicodeScalarView(IdeaSuggestions.fold(title).unicodeScalars.filter(CharacterSet.alphanumerics.contains)))
+        var kept = String.UnicodeScalarView()
+        for scalar in title.decomposedStringWithCompatibilityMapping.lowercased().unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber:
+                kept.append(scalar)
+            case .nonspacingMark, .spacingMark:
+                if !(0x0300...0x036F).contains(scalar.value) { kept.append(scalar) }
+            default: break
+            }
+        }
+        return String(kept)
     }
 }

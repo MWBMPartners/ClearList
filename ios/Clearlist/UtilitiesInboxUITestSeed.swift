@@ -16,6 +16,9 @@
 //  two-night stay, answers `inbox_state_v2` and the choice calls (§15), and puts a list "Days Out" on the device.
 //  `-clearlist.uiTestSeedRepeats YES` adds three more concerts from the same sender, for what is learned from choices.
 //
+//  `-clearlist.uiTestSeedInboxFailsOnceEmpty YES`: the first look at the server after the last item has gone fails, as
+//  with no connection; the next one works.
+//
 //  The calendar is always a fake here, refusing access (so the flow is the system editor alone). With
 //  `-clearlist.uiTestSeedCalendar YES` it has not been asked, grants access, holds "Swimming" at the concert's time, and
 //  a stand-in editor saves into it, so nothing reaches the simulator's calendar (ARCHITECTURE A9).
@@ -31,6 +34,7 @@ import SwiftUI
 enum UITestInboxSeed {
     static let launchKey = "clearlist.uiTestSeedInbox"
     static let nothingFoundKey = "clearlist.uiTestSeedInboxNothingFound"
+    static let failsOnceKey = "clearlist.uiTestSeedInboxFailsOnceEmpty"
     static let scope = "uitest-inbox"
 
     static let linkImport = UUID(uuidString: "11111111-0000-4000-8000-000000000001")!
@@ -202,6 +206,7 @@ struct UITestCalendarEditor: View {
 final class FakeInboxServer: InboxTransport {
     private var imports: [UUID: [String: Any]] = [:]
     private var actions: [UUID: [String: Any]] = [:]
+    private var failsOnceEmpty = UserDefaults.standard.bool(forKey: UITestInboxSeed.failsOnceKey)
 
     init() {
         if UITestInboxSeed.choosing {
@@ -254,6 +259,10 @@ final class FakeInboxServer: InboxTransport {
         if UITestInboxSeed.choosing, let reply = choiceCall(name, body) { return reply }
         switch name {
         case "inbox_state":
+            if failsOnceEmpty, unresolved == 0 {
+                failsOnceEmpty = false
+                throw URLError(.notConnectedToInternet)
+            }
             return json(["cursor": "1", "more": false, "unresolved": unresolved, "counts": [:] as [String: Int],
                          "imports": Array(imports.values), "actions": Array(actions.values)])
         case "inbox_decide":
