@@ -9,7 +9,7 @@
 //   saved:  { kept, created, sameAs: recordId | null, shared }
 
 import { costMicroUsd, usageOf } from "../prices.mjs";
-import { lowerBound, percentile, rate } from "../lib/stats.mjs";
+import { count, lowerBound, percentile, rate, sum } from "../lib/stats.mjs";
 
 // A truth whose currency is "*" is a price the picture gives no way to place: any currency, or none, is right.
 // One the answer gives with no currency is a text field with its `amount` (API_CONTRACT §19.1), and the app asks which it is.
@@ -206,8 +206,6 @@ export function scoreRecord(c, record) {
   return s;
 }
 
-const sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0);
-const count = (xs, f) => xs.filter(f).length;
 
 export function summarise(scores) {
   const keep = scores.filter((s) => s.keep), unknown = scores.filter((s) => !s.keep);

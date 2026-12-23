@@ -32,3 +32,5 @@ export function percentile(values, p) {
 }
 
 export const rate = (a, b) => b ? a / b : null;
+export const sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0);
+export const count = (xs, f) => xs.filter(f).length;

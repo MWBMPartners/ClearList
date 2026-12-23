@@ -2,7 +2,6 @@
 // says which one each thing would go on. A test-bench variant only: the server's own code builds, checks and reads the request as
 // today, and this puts the menu in on the way out and takes the choice off the reply on the way back (ways.mjs `dress`), so
 // what the server keeps is read by today's rules. The menu is data: one document of its own, one line a list, never an instruction.
-import { createHash } from "node:crypto";
 import { mayRead } from "../../functions/_shared/ai/lists.ts";
 import { placeholderParts } from "../../functions/_shared/ai/egress.ts";
 import { CONTENT } from "../../functions/_shared/ai/purposes.ts";
@@ -11,6 +10,7 @@ import { SCHEMAS } from "../../functions/_shared/inbox/schemas.ts";
 import { PLACEHOLDER } from "../../functions/_shared/pii/tokenise.ts";
 import { plain } from "../../functions/trip-ai/sanitize.ts";
 import { CHOICE_SCHEMA, MENU_FIELD, MENU_RULES } from "./menu-prompt.mjs";
+import { sha256 as hash } from "../lib/util.mjs";
 
 export const MENU_LIMITS = { lists: 40, name: 60, words: 6, word: 24, also: 2 };
 
@@ -21,7 +21,6 @@ export const MENU_SCHEMA = { ...base, properties: { ...base.properties, subjects
   ...subject, required: [...subject.required, "choice"],
   properties: { ...subject.properties, choice: CHOICE_SCHEMA },
 } } } };
-const hash = (s) => createHash("sha256").update(s).digest("hex");
 /** What the relay's list needs beside today's prompts. */
 export const menuPrompt = () => ({ system: hash(MENU_SYSTEM), schema: hash(JSON.stringify(MENU_SCHEMA)), maxTokens: MAX_OUTPUT_TOKENS.understand });
 

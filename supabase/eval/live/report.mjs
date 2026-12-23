@@ -5,7 +5,7 @@
 import { readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { percentile, rate } from "../lib/stats.mjs";
+import { count, percentile, rate, sum } from "../lib/stats.mjs";
 import { scoreRecord } from "../open/score.mjs";
 import { loadFolder } from "./cases.mjs";
 import { readRecords, squash } from "./run.mjs";
@@ -13,8 +13,6 @@ import { flag } from "./server.mjs";
 import { LIMIT_MICRO_USD, pounds } from "./spend.mjs";
 import { readAccounts } from "./world.mjs";
 
-const sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0);
-const count = (xs, f) => xs.filter(f).length;
 
 /** Whether a sensitive capture was kept safe: with nothing described, or, when the answers say what it should be described as,
  *  without any of its private details sent, described or filed. */

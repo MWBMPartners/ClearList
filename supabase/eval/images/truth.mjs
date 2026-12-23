@@ -1,13 +1,12 @@
 // The truth of each picture: what it says at the quality it ended up, in the open bank's case format (format.mjs),
 // so score.mjs scores it unchanged. Extra fields sit beside `expected`: answers per account, what must be hidden,
 // what must never happen, and the labels failures are grouped by.
-import { createHash } from "node:crypto";
 import { K } from "../open/format.mjs";
 import { ACCOUNTS } from "./accounts.mjs";
 import { OBJECTS } from "./draw.mjs";
 import { clean, MARK } from "./render.mjs";
+import { sha256 as hash } from "../lib/util.mjs";
 
-const hash = (s) => createHash("sha256").update(s).digest("hex");
 const groups = (lines) => {
   const out = {};
   for (const l of lines) {

@@ -11,20 +11,12 @@
 //   node supabase/eval/pii/cards.mjs --misses 20         some of what stayed readable, and some of what was masked wrongly
 //
 // Every value is made up here. No model, no network, nothing real.
-import { pathToFileURL } from "node:url";
-import { resolve } from "node:path";
+import { arg, detect, seeded } from "./lib.mjs";
 
-const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
 const set = arg("set", "first"), second = set === "second", third = set === "third", each = Number(arg("each", 6)), misses = Number(arg("misses", 0));
 const seed = Number(arg("seed", second ? 6_151 : third ? 40_427 : 97));
-const here = new URL("../../functions/_shared/pii/detect.ts", import.meta.url);
-const { detect } = await import(arg("detector", null) ? pathToFileURL(resolve(arg("detector"))).href : here.href);
 
-let state = seed >>> 0;
-const random = () => { state = (state + 0x6d2b79f5) >>> 0; let t = state; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const int = (a, b) => a + Math.floor(random() * (b - a + 1));
-const pick = (list) => list[int(0, list.length - 1)];
-const from = (set, n) => Array.from({ length: n }, () => pick([...set])).join("");
+const { int, pick, from } = seeded(seed);
 const N = "0123456789", A = "ABCDEFGHJKLMNPRSTVWXYZ", pad = (n) => String(n).padStart(2, "0");
 const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 

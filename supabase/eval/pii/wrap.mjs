@@ -10,25 +10,17 @@
 //   node supabase/eval/pii/wrap.mjs --misses ip         what stayed readable, for one kind (or "all")
 //
 // Every value is made up here, with the check digits its kind asks for. No model, no network, nothing real.
-import { pathToFileURL } from "node:url";
-import { resolve } from "node:path";
+import { arg, detect, seeded } from "./lib.mjs";
 
-const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
 const set = arg("set", "first"), second = set === "second";
 const seed = Number(arg("seed", second ? 20_271 : set === "message" ? 903 : 41));
 const each = Number(arg("each", 2));
 const misses = arg("misses", null);
-const here = new URL("../../functions/_shared/pii/detect.ts", import.meta.url);
-const { detect } = await import(arg("detector", null) ? pathToFileURL(resolve(arg("detector"))).href : here.href);
 
 // ---------------------------------------------------------------- made-up values
 
-let state = seed >>> 0;
-const random = () => { state = (state + 0x6d2b79f5) >>> 0; let t = state; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const int = (a, b) => a + Math.floor(random() * (b - a + 1));
-const pick = (list) => list[int(0, list.length - 1)];
+const { int, pick, from } = seeded(seed);
 const digits = (n, first = "0123456789") => pick([...first]) + Array.from({ length: n - 1 }, () => int(0, 9)).join("");
-const from = (set, n) => Array.from({ length: n }, () => pick([...set])).join("");
 const LET = "ABCDEFGHJKLMNPRSTUVWXYZ", HEX = "0123456789abcdef";
 const group = (s, ...sizes) => { const out = []; let at = 0; for (const n of sizes) { out.push(s.slice(at, at + n)); at += n; } return out; };
 /** The first value [make] gives that [ok] takes. */

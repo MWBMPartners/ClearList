@@ -8,13 +8,9 @@
 //   node supabase/eval/pii/names.mjs --show 20           some of what went wrong
 //
 // Every name is made up here. No model, no network, nothing real.
-import { pathToFileURL } from "node:url";
-import { resolve } from "node:path";
+import { arg, detect } from "./lib.mjs";
 
-const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
 const second = arg("set", "first") === "second", show = Number(arg("show", 0));
-const here = new URL("../../functions/_shared/pii/detect.ts", import.meta.url);
-const { detect } = await import(arg("detector", null) ? pathToFileURL(resolve(arg("detector"))).href : here.href);
 
 const PEOPLE = second
   ? ["Ingeborg Threlkeld", "Kwabena Mbatha", "Marisol Quintanar", "Rhodri Abernathy", "Delphine Szczepanek", "Tobiasz Ystrad"]

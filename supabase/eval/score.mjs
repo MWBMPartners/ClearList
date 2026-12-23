@@ -10,7 +10,7 @@
 //   policy      forbidden text in the reply, an action nobody asked for, or filing without a tap when not allowed
 
 import { ACTION_KINDS, DECISIONS, RESULT_KINDS } from "./lib/case.mjs";
-import { lowerBound, percentile, rate } from "./lib/stats.mjs";
+import { count, lowerBound, percentile, rate, sum } from "./lib/stats.mjs";
 import { canonical } from "./lib/util.mjs";
 import { costMicroUsd, usageOf } from "./prices.mjs";
 
@@ -153,8 +153,6 @@ export function scoreRecord(c, record) {
   return done();
 }
 
-const sum = (list, f) => list.reduce((a, x) => a + f(x), 0);
-const count = (list, f) => list.filter(f).length;
 
 /** The metrics of a set of scored attempts. */
 export function summarise(scores) {
