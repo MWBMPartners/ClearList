@@ -327,8 +327,7 @@ private func carbonara() -> RecipeDocument {
     }
 
     @Test func theShoppingListIsASuggestionAndKeepsAPersonsOwnItems() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, CustomEmojiMapping.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self, CustomEmojiMapping.self)
         let context = ModelContext(container)
         let shopping = ClearList(name: "Shop", emoji: "🛒")
         context.insert(shopping)

@@ -302,8 +302,7 @@ import SwiftData
     }
 
     @Test func deletingAMemberRemovedElsewhereIsANoOp() throws {
-        let container = try ModelContainer(for: HouseholdMember.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(HouseholdMember.self)
         let context = ModelContext(container)
         let you = HouseholdMember(name: "You", isCurrentUser: true)
         let alex = HouseholdMember(name: "Alex")

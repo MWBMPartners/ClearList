@@ -156,8 +156,7 @@ private let gb = Locale(identifier: "en_GB")
     // MARK: Reminders and alerts
 
     @Test func dueRemindersGoToTheUserForTheirOwnAndNobodysItems() throws {
-        let container = try ModelContainer(for: ClearList.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self)
         let context = ModelContext(container)
         let chores = ClearList(name: "Chores", emoji: "🧹", listType: .todo, accentColorHex: "#34C759")
         context.insert(chores)

@@ -21,8 +21,7 @@ private let owner = "11111111-1111-1111-1111-111111111111"
 private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
 
 private func makeContext() throws -> (ModelContainer, ModelContext) {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+    let container = try inMemory(ClearList.self, ListItem.self)
     return (container, ModelContext(container))
 }
 

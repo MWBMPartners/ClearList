@@ -274,8 +274,7 @@ private enum SnapshotVectors {
 }
 
 private func container() throws -> ModelContext {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    return ModelContext(try ModelContainer(for: ClearList.self, ListItem.self, configurations: config))
+    return ModelContext(try inMemory(ClearList.self, ListItem.self))
 }
 
 /// JSON compared as parsed values, never as text.

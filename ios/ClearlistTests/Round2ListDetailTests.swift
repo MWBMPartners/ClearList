@@ -9,9 +9,7 @@ import Testing
 @Suite struct Round2ListDetailTests {
 
     private func makeContext() throws -> (ModelContainer, ModelContext) {
-        let container = try ModelContainer(
-            for: ClearList.self, UserCustomItem.self, PurchaseHistory.self, CustomEmojiMapping.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, UserCustomItem.self, PurchaseHistory.self, CustomEmojiMapping.self)
         return (container, container.mainContext)
     }
 

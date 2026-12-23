@@ -461,8 +461,7 @@ private func one(_ from: BillSettlementSnapshot.Party, _ to: BillSettlementSnaps
 
 /// A shared list on the device for an engine test.
 @MainActor private func engineList(_ device: BillDevice) throws -> (ModelContext, ClearList) {
-    let container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+    let container = try inMemory(ClearList.self, ListItem.self)
     let context = ModelContext(container)
     let list = ClearList(name: "Flat")
     list.isSharedRemotely = true

@@ -16,12 +16,8 @@ import Testing
 @Suite(.appGroupExclusive) struct Cycle2PipelineTests {
 
     private func makeContext() throws -> (ModelContainer, ModelContext) {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(
-            for: ClearList.self, ListItem.self, PurchaseHistory.self, Receipt.self, ReceiptItem.self,
-                NutritionCache.self, AppliedInboxOperation.self,
-            configurations: config
-        )
+        let container = try inMemory(ClearList.self, ListItem.self, PurchaseHistory.self, Receipt.self, ReceiptItem.self,
+                                     NutritionCache.self, AppliedInboxOperation.self)
         return (container, ModelContext(container))
     }
 

@@ -142,8 +142,7 @@ import Testing
     }
 
     @Test func listAndAnalyticsLookupsFindTheSameMangoInEveryStore() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let context = ModelContext(try ModelContainer(for: Receipt.self, ReceiptItem.self, configurations: config))
+        let context = ModelContext(try inMemory(Receipt.self, ReceiptItem.self))
         let lines = [("Tesco", "TESCO PERFECTLY RIPE MANGO", 1.25), ("Sainsbury's", "Sainsbury's Mango Each", 1.10),
                      ("Asda", "ASDA Mango", 0.99), ("Asda", "Mango Chutney 340G", 1.80)]
         for (store, name, price) in lines {

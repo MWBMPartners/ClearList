@@ -71,8 +71,7 @@ import Testing
     }
 
     @Test func sameRemoteIDsRemainSeparateAcrossSavedAccountCopies() throws {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, AppliedInboxOperation.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self, AppliedInboxOperation.self)
         let context = ModelContext(container)
         let remoteID = UUID()
         let a = ClearList(id: remoteID, name: "A private collaboration")
@@ -114,8 +113,7 @@ import Testing
     }
 
     @Test func inboxReceiptSharesTransactionAndSurvivesReload() throws {
-        let container = try ModelContainer(for: ClearList.self, AppliedInboxOperation.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, AppliedInboxOperation.self)
         let context = ModelContext(container)
         let operation = UUID()
         context.insert(ClearList(name: "Imported once"))
@@ -654,8 +652,7 @@ private func holdsNothing(_ value: Any?) -> Bool {
         KeychainService.set(try JSONEncoder().encode(PersistedAuthState(session: session, deletionAttempt: nil)).base64EncodedString(),
                             forAccount: "supabaseSession")
         let server = TreeServer(userID: user)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, AppliedInboxOperation.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self, AppliedInboxOperation.self)
         self.user = user
         self.server = server
         self.container = container
@@ -1065,8 +1062,7 @@ private func holdsNothing(_ value: Any?) -> Bool {
     private let bob = "00000000-0000-4000-8000-0000000000b1"
 
     private func store() throws -> ModelContainer {
-        try ModelContainer(for: ClearList.self, ListItem.self,
-                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        try inMemory(ClearList.self, ListItem.self)
     }
 
     /// Each list's backup account, by name, as saved ("none" for nil).

@@ -25,9 +25,8 @@ private let tripOwner = "00000000-0000-4000-8000-0000000000a1"
 private let samID = "00000000-0000-4000-8000-00000000005a"
 
 private func billContext() throws -> (ModelContainer, ModelContext) {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    let container = try ModelContainer(for: Bill.self, BillLine.self, BillParticipant.self, BillClaim.self, BillSettlement.self,
-                                       ClearList.self, ListItem.self, configurations: config)
+    let container = try inMemory(Bill.self, BillLine.self, BillParticipant.self, BillClaim.self, BillSettlement.self,
+                                 ClearList.self, ListItem.self)
     return (container, ModelContext(container))
 }
 
@@ -80,8 +79,7 @@ final class TripBillsDevice {
         self.bills = bills
         tree = TreeServer(userID: bills.me)
         engine = SharedListSyncEngine(supabase: bills.manager, realtime: RealtimeClient(), connectsRealtime: false, bills: bills.bills)
-        container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        container = try inMemory(ClearList.self, ListItem.self)
         context = ModelContext(container)
         bills.server.intercept = { [weak self] request in
             guard let self else { return nil }
@@ -541,8 +539,7 @@ final class TripBillsDevice {
     }
 
     @Test func aStoreWithoutBillsStillTakesNewIDs() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let list = ClearList(name: "Italy")
         context.insert(list)

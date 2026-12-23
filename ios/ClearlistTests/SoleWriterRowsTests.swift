@@ -66,8 +66,7 @@ private let kettle = "https://www.johnlewis.com/kettle/p123"
 }
 
 private func makeContext() throws -> (ModelContainer, ModelContext) {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    let container = try ModelContainer(for: ClearList.self, configurations: config)
+    let container = try inMemory(ClearList.self)
     return (container, ModelContext(container))
 }
 

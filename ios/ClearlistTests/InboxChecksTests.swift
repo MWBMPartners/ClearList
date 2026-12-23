@@ -139,8 +139,7 @@ struct InboxChecksTests {
 @Suite("Inbox proactive checks: device input")
 struct InboxChecksDeviceTests {
     private func makeContext() throws -> ModelContext {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, Receipt.self, ReceiptItem.self, Recipe.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self, Receipt.self, ReceiptItem.self, Recipe.self)
         return ModelContext(container)
     }
 

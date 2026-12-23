@@ -80,8 +80,7 @@ struct PantryStoreTests {
     }
 
     @Test func theExportHoldsIt() throws {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, Recipe.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self, Recipe.self)
         let data = try DeviceExport.json(in: container.mainContext, pantry: [
             Pantry.Entry(id: "1", name: "Rice", quantity: "500 g", day: "2026-12-22"),
         ])

@@ -29,8 +29,7 @@ import Testing
 
     /// A London trip with one Rome stop on 1-3 June 2026.
     private func fixture(rootName: String = "Italy trip") throws -> Fixture {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let root = ClearList(name: rootName, emoji: "🧭", accentColorHex: "#2DD4BF")
         root.layout = TripLayout.itinerary

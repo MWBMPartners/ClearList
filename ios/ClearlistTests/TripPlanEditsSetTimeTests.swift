@@ -20,8 +20,7 @@ private func at(_ day: String, _ minute: Int) -> Date { TripTime.instant(day: da
 @MainActor
 @Suite struct TripPlanEditsSetTimeTests {
     private func makeStop() throws -> (ModelContext, ClearList) {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let stop = ClearList(name: "London", emoji: "🧭")
         stop.layout = TripLayout.itinerary

@@ -237,9 +237,8 @@ private func date(_ text: String) -> Date { SupabaseTimestamp.parse(text)! }
     /// pair at the same time and parts, the one with the later id string is the one a write keeps; a quick expense's
     /// places and claims in the same orders.
     @Test func personalBillsAndExpensesKeepTheirOrder() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: Bill.self, BillLine.self, BillParticipant.self, BillClaim.self, BillSettlement.self,
-                                           ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(Bill.self, BillLine.self, BillParticipant.self, BillClaim.self, BillSettlement.self,
+                                     ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let store = LocalBillStore(context: context)
         var draft = BillDraft(currency: "GBP")

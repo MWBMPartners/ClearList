@@ -16,8 +16,7 @@ private let alex = "00000000-0000-4000-a000-000000000001"
 private let sam = "00000000-0000-4000-a000-000000000002"
 
 private func context() throws -> (ModelContainer, ModelContext) {
-    let container = try ModelContainer(for: ClearList.self,
-                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+    let container = try inMemory(ClearList.self)
     return (container, ModelContext(container))
 }
 

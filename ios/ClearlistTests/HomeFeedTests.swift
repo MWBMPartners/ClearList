@@ -152,7 +152,7 @@ import Testing
     }
 
     @Test func aTripsOverlappingPlansAreFound() throws {
-        let context = ModelContext(try ModelContainer(for: ClearList.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)))
+        let context = ModelContext(try inMemory(ClearList.self))
         let start = Date(timeIntervalSince1970: 1_798_020_000)
         let trip = ClearList(name: "Rome", emoji: "✈️")
         trip.layout = TripLayout.itinerary
@@ -178,8 +178,7 @@ import Testing
     private static let morning = Date(timeIntervalSince1970: 1_798_020_000)
 
     private func store() throws -> ModelContext {
-        ModelContext(try ModelContainer(for: ClearList.self, PurchaseHistory.self, UserCustomItem.self,
-                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)))
+        ModelContext(try inMemory(ClearList.self, PurchaseHistory.self, UserCustomItem.self))
     }
 
     private func list(_ name: String, in context: ModelContext, items: [String] = [], type: ListType = .general,

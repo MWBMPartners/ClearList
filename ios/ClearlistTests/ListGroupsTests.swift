@@ -224,8 +224,7 @@ private let viewer = ItemActor(role: "viewer", isAdmin: false, userID: sam)
 @MainActor
 @Suite struct GroupModelTests {
     private func context() throws -> ModelContext {
-        ModelContext(try ModelContainer(for: ClearList.self,
-                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)))
+        ModelContext(try inMemory(ClearList.self))
     }
 
     @Test func aGroupIsALayoutAtTheTopLevel() {

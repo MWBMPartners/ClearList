@@ -47,8 +47,7 @@ import Testing
     // MARK: Custom emoji precedence
 
     private func emojiContext() throws -> ModelContext {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: CustomEmojiMapping.self, configurations: config)
+        let container = try inMemory(CustomEmojiMapping.self)
         return ModelContext(container)
     }
 

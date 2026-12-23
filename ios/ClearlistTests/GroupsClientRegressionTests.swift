@@ -311,8 +311,7 @@ private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
     }
 
     @Test func listsHeldOnlyThroughTheGroupGoWithIt() throws {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let group = ClearList(name: "Holiday"); group.layout = GroupLayout.group
         func list(_ name: String, role: String?) -> ClearList {
@@ -331,8 +330,7 @@ private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
     // MARK: Archive
 
     @Test func theArchiveShowsAnArchivedGroupWithAllItsListsAndLooseOnesAlone() throws {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         func make(_ name: String, group: ClearList? = nil, archived: Bool = false, asGroup: Bool = false) -> ClearList {
             let l = ClearList(name: name)

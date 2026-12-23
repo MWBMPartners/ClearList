@@ -423,8 +423,7 @@ private final class StubETA: TravelETAProviding, @unchecked Sendable {
 @MainActor
 @Suite struct TravelModeTests {
     @Test func theModeIsStoredOnTheEarlierPlanAndFallsBackToTheDefault() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let stop = ClearList(name: "London", emoji: "🧭")
         let a = ListItem(name: "A"), b = ListItem(name: "B")

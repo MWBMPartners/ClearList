@@ -15,8 +15,7 @@ import Testing
 @testable import Clearlist
 
 private func makeContext() throws -> (ModelContainer, ModelContext) {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+    let container = try inMemory(ClearList.self, ListItem.self)
     return (container, ModelContext(container))
 }
 

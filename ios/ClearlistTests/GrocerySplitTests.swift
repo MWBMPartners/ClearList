@@ -436,8 +436,7 @@ private func claimants(_ lines: [GrocerySplit.LineNames], _ candidates: [Candida
 
 /// A list on this device, in a fresh store (the caller keeps the context).
 @MainActor private func groceryList(shared: Bool = true, template: Bool = false) throws -> (ModelContext, ClearList) {
-    let container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+    let container = try inMemory(ClearList.self, ListItem.self)
     let context = ModelContext(container)
     let list = ClearList(name: "Groceries")
     list.isSharedRemotely = shared

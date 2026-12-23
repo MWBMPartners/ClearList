@@ -227,8 +227,7 @@ final class TreeDevice {
                                       expiresAt: Date().addingTimeInterval(3600), userId: scope)
         manager = SupabaseManager(transport: { try await server.handle($0) }, session: session)
         engine = SharedListSyncEngine(supabase: manager, realtime: realtime, connectsRealtime: false)
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        container = try inMemory(ClearList.self, ListItem.self)
         context = ModelContext(container)
     }
 

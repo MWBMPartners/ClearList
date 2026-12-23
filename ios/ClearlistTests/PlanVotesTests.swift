@@ -64,8 +64,7 @@ private final class IdeaOrderVectorsBundleToken {}
     }
 
     @Test func personalTripsKeepTheirIdeasOrder() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let stop = ClearList(name: "London", emoji: "🧭")
         stop.layout = TripLayout.itinerary

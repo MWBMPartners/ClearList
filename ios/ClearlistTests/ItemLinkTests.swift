@@ -241,8 +241,7 @@ private let linkPriceB = LinkPriceBaseline(amountMinor: 23900, currency: "GBP", 
     }
 
     @Test func templatesAndArchivesKeepTheLink() throws {
-        let container = try ModelContainer(for: ClearList.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self)
         let context = ModelContext(container)
         let list = ClearList(name: "Wedding gifts", emoji: "🎁", listType: .general)
         list.isPermanent = true
@@ -287,8 +286,7 @@ private let linkPriceB = LinkPriceBaseline(amountMinor: 23900, currency: "GBP", 
         #expect(SupabaseManager.columnGroups([a, d]).count == 1)
 
         // A real list mixing items with and without links, due dates and assignees.
-        let container = try ModelContainer(for: ClearList.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self)
         let context = ModelContext(container)
         let list = ClearList(name: "Party")
         context.insert(list)

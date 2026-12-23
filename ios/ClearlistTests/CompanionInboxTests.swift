@@ -54,10 +54,9 @@ private final class Fixture {
     var smartSuggestions = true
 
     init() throws {
-        container = try ModelContainer(
-            for: ClearList.self, ListItem.self, AppliedInboxOperation.self, PurchaseHistory.self, DetectedTrip.self,
-            UserCustomItem.self, CustomEmojiMapping.self, StoreLayout.self, Recipe.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        container = try inMemory(ClearList.self, ListItem.self, AppliedInboxOperation.self, PurchaseHistory.self,
+                                 DetectedTrip.self, UserCustomItem.self, CustomEmojiMapping.self, StoreLayout.self,
+                                 Recipe.self)
         context = ModelContext(container)
     }
 

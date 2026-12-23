@@ -200,8 +200,7 @@ private func at(_ day: String, _ minute: Int, _ zone: TimeZone = london) -> Date
 @MainActor
 @Suite struct TripPlanEditsTests {
     private func makeStop() throws -> (ModelContext, ClearList) {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let stop = ClearList(name: "London", emoji: "🧭")
         stop.layout = TripLayout.itinerary
@@ -310,8 +309,7 @@ private func at(_ day: String, _ minute: Int, _ zone: TimeZone = london) -> Date
     }
 
     @Test func rezoningFollowsOnlyTheSubStopsThatInheritTheZone() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let root = ClearList(name: "Tour", emoji: "🧭")
         root.layout = TripLayout.itinerary

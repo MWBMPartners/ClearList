@@ -105,8 +105,7 @@ import SwiftData
     }
 
     private func snapshots(_ count: Int, itemsEach: Int = 5) throws -> [SupabaseSyncService.Snapshot] {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         return (0..<count).map { index in
             let list = ClearList(name: "List \(index)")
@@ -231,8 +230,7 @@ import SwiftData
     }
 
     private func snapshots(_ count: Int, itemsEach: Int = 3) throws -> [SupabaseSyncService.Snapshot] {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         return (0..<count).map { index in
             let list = ClearList(name: "List \(index)")
@@ -339,8 +337,7 @@ import SwiftData
     }
 
     @Test func onlyAListGoneFromTheDeviceIsForgottenNotAnArchivedTemplateSharedOrRescopedOne() throws {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let archived = ClearList(name: "Archived"); archived.isArchived = true
         let template = ClearList(name: "Template"); template.isTemplate = true

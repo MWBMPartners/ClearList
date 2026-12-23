@@ -223,10 +223,9 @@ final class InboxPhone {
     private(set) var applier: InboxApplier!
 
     init() throws {
-        container = try ModelContainer(for: ClearList.self, ListItem.self, Receipt.self, ReceiptItem.self, Recipe.self,
-                                       AppliedInboxOperation.self, Bill.self, BillLine.self, BillParticipant.self, BillClaim.self,
-                                       BillSettlement.self, PurchaseHistory.self,
-                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        container = try inMemory(ClearList.self, ListItem.self, Receipt.self, ReceiptItem.self, Recipe.self,
+                                 AppliedInboxOperation.self, Bill.self, BillLine.self, BillParticipant.self, BillClaim.self,
+                                 BillSettlement.self, PurchaseHistory.self)
         context = ModelContext(container)
         defaults = UserDefaults(suiteName: "inbox-tests-\(UUID().uuidString)")!
         applier = InboxApplier(api: InboxAPI(transport: server), scope: { [unowned self] in account }, deviceID: { [device] in device },

@@ -913,8 +913,7 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
 
     /// A trip "Spring" 1-4 June with a London stop of the same days; returns its lists.
     private func makeTrip() throws -> (ModelContext, ClearList, ClearList, [ClearList]) {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let london = Place(name: "London", address: "England", latitude: 51.5, longitude: -0.12, appleMapsID: nil, timeZoneID: "Europe/London")
         let root = TripTreeEdits.newTrip(named: "Spring", in: context)
@@ -1047,8 +1046,7 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
     }
 
     @Test func aNewTripIsNamedForTheCityAndTakesTheProposedDates() async throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         // Shared import: no trip to add to, so "New Trip" is the default.
         let item = BookingImportItem(text: "Booking confirmation for The Zetter Townhouse, 2 June", pdfFile: nil, pdfName: nil, sharedAt: .now)
@@ -1075,8 +1073,7 @@ private func makePDF(pages: Int, password: String? = nil) -> Data {
     }
 
     @Test func tripDatesProposalUsesTheStopDetailsSave() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let paris = Place(name: "Paris", address: "France", latitude: 48.85, longitude: 2.35, appleMapsID: nil, timeZoneID: "Europe/Paris")
         let direct = TripTreeEdits.newTrip(named: "Direct", in: context)

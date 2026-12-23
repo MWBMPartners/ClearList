@@ -27,7 +27,7 @@ import Testing
     }
 
     @Test func aListsLocalDataGoesWhenTheListDoesAndNotBefore() throws {
-        let container = try ModelContainer(for: ClearList.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self)
         let context = ModelContext(container)
         let lists = [ClearList(name: "Cupboard"), ClearList(name: "Shed")]
         let items = [ListItem(name: "Jam"), ListItem(name: "Saw")]

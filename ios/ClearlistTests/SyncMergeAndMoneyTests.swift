@@ -129,10 +129,7 @@ import SwiftData
 @MainActor
 @Suite struct SharedListSaveObserverTests {
     private func makeContainer() throws -> ModelContainer {
-        try ModelContainer(
-            for: ClearList.self, ListItem.self, AppliedInboxOperation.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        )
+        try inMemory(ClearList.self, ListItem.self, AppliedInboxOperation.self)
     }
 
     @Test func mixedEntityInsertsAndUpdatesRouteItemsAndListsWithoutForcedCasts() throws {
@@ -280,8 +277,7 @@ import SwiftData
 @MainActor
 @Suite struct SharedListModelLifetimeTests {
     private func context() throws -> ModelContext {
-        let container = try ModelContainer(for: ClearList.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self)
         let context = ModelContext(container)
         context.autosaveEnabled = false
         return context

@@ -160,8 +160,7 @@ import UserNotifications
     }
 
     private func context() throws -> ModelContext {
-        ModelContext(try ModelContainer(for: ClearList.self, ListItem.self,
-                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)))
+        ModelContext(try inMemory(ClearList.self, ListItem.self))
     }
 
     /// 2027-01-15, 08:00 in London.

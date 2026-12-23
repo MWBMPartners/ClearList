@@ -386,8 +386,7 @@ private let projectKeys = ["project_type", "project_budget_minor", "project_budg
 
 @MainActor @Suite struct ProjectChoiceTests {
     @Test func tasksAndCostsAreReadFromTheList() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let list = project()
         context.insert(list)
@@ -427,8 +426,7 @@ private let projectKeys = ["project_type", "project_budget_minor", "project_budg
     }
 
     @Test func aFinishedProjectIsNeverTidiedAway() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let list = project()
         list.isPermanent = true

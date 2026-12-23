@@ -25,8 +25,7 @@ import Testing
     }
 
     private func memory() throws -> ModelContext {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        return ModelContext(try ModelContainer(for: ShoppingPathRecord.self, LearnedStoreLayout.self, configurations: config))
+        return ModelContext(try inMemory(ShoppingPathRecord.self, LearnedStoreLayout.self))
     }
 
     /// The share, in a hundred, of `route`'s pairs of aisles that the learned order has the same way round.

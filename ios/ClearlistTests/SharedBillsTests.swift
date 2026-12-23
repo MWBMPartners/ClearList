@@ -501,8 +501,7 @@ private func stubReply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
 
 /// A shared list on the device for an engine test: its copy, in a fresh store.
 @MainActor private func sharedList(_ device: BillDevice, role: String) throws -> (ModelContext, ClearList) {
-    let container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+    let container = try inMemory(ClearList.self, ListItem.self)
     let context = ModelContext(container)
     let list = ClearList(name: "Dinner")
     list.isSharedRemotely = true
@@ -1025,8 +1024,7 @@ private func stubReply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
         device.server.hasBills = nil
         let realtime = RealtimeClient()
         let engine = SharedListSyncEngine(supabase: device.manager, realtime: realtime, connectsRealtime: false, bills: device.bills)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let list = ClearList(name: "Dinner")
         list.isSharedRemotely = true

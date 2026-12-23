@@ -277,8 +277,7 @@ final class TripVotesDevice {
         bills = withBills ? SharedBills(supabase: manager, cacheDirectory: directory.appendingPathComponent("bills"),
                                         outboxURL: directory.appendingPathComponent("bill-outbox.json")) : nil
         engine = SharedListSyncEngine(supabase: manager, realtime: realtime, connectsRealtime: false, bills: bills, votes: votes)
-        container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        container = try inMemory(ClearList.self, ListItem.self)
         context = ModelContext(container)
     }
 
@@ -1224,8 +1223,7 @@ private func json(_ url: URL) throws -> [String: Any] {
         let device = VoteDevice()
         defer { device.remove() }
         await device.start()
-        let container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let stop = ClearList(name: "Rome", emoji: "🧭")
         stop.layout = TripLayout.itinerary

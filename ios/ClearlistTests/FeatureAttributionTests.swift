@@ -14,8 +14,7 @@ import SwiftData
 @testable import Clearlist
 
 private func memoryContext() throws -> ModelContext {
-    let container = try ModelContainer(for: ClearList.self, ListItem.self,
-        configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+    let container = try inMemory(ClearList.self, ListItem.self)
     let context = ModelContext(container)
     context.autosaveEnabled = false
     return context

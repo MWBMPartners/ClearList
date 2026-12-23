@@ -13,8 +13,7 @@ import UIKit
 @testable import Clearlist
 
 private func makeContext() throws -> ModelContext {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    return ModelContext(try ModelContainer(for: ClearList.self, configurations: config))
+    return ModelContext(try inMemory(ClearList.self))
 }
 
 @MainActor
@@ -102,8 +101,7 @@ private func makeContext() throws -> ModelContext {
 @MainActor
 @Suite struct Cycle2BasketAndReceiptTextTests {
     @Test func latestPricesTakeTheNewestReceiptAndItsStore() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let context = ModelContext(try ModelContainer(for: Receipt.self, configurations: config))
+        let context = ModelContext(try inMemory(Receipt.self))
         func receipt(_ store: String, at time: TimeInterval, _ lines: [(String, Double)]) -> Receipt {
             let receipt = Receipt(storeName: store, receiptDate: Date(timeIntervalSince1970: time), total: 3)
             context.insert(receipt)

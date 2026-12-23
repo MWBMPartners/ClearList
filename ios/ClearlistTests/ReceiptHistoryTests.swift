@@ -12,11 +12,8 @@ import SwiftData
 @testable import Clearlist
 
 private func makeContext() throws -> (ModelContainer, ModelContext) {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    let container = try ModelContainer(
-        for: Receipt.self, ReceiptItem.self, TrackedBasket.self, TrackedBasketItem.self, NutritionCache.self,
-        configurations: config
-    )
+    let container = try inMemory(Receipt.self, ReceiptItem.self, TrackedBasket.self, TrackedBasketItem.self,
+                                 NutritionCache.self)
     return (container, ModelContext(container))
 }
 

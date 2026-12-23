@@ -6,8 +6,7 @@ import Testing
 @MainActor
 @Suite struct PurchaseHistorySuggestionTests {
     private func context(_ entries: [(Double, String, TimeInterval)]) throws -> ModelContext {
-        let configuration = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: PurchaseHistory.self, configurations: configuration)
+        let container = try inMemory(PurchaseHistory.self)
         let context = ModelContext(container)
         for (quantity, unit, time) in entries {
             context.insert(PurchaseHistory(itemName: "Milk", quantity: quantity, unit: unit,

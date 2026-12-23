@@ -111,8 +111,7 @@ private func link(_ id: String, _ list: UUID, made: TimeInterval, runsOut: TimeI
 @MainActor
 @Suite struct SavedPlacesFactsTests {
     @Test func theTripsIdeasPlacedPlansAndPlacedListItems() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let trip = ClearList(name: "Italy", emoji: "🧭", accentColorHex: "#2DD4BF")
         trip.layout = TripLayout.itinerary
