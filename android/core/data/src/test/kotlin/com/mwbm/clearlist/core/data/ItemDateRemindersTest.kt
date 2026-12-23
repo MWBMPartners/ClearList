@@ -6,6 +6,7 @@ import com.mwbm.clearlist.core.featureslogic.SnoozeChoice
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.core.sync.PreferenceStore
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
@@ -44,6 +45,23 @@ class ItemDateRemindersTest {
         assertEquals("expires 2027-03-10 · Home", first.notice.body)
         val moved = plan(item("2027-03-20")).single()
         assertEquals(Instant.parse("2027-03-19T09:00:00Z"), moved.at)
+    }
+
+    @Test
+    fun `planning reads each stored log once, however many items have dates`() {
+        store.set(ReminderSettings(on = true), list.id)
+        val read = mutableListOf<String>()
+        val counting =
+            object : PreferenceStore by prefs {
+                override fun getString(key: String) = prefs.getString(key).also { read += key }
+            }
+        val items = listOf(item("2027-03-10"), item("2027-03-12").copy(id = UUID.randomUUID()))
+
+        val wanted = ItemDateReminders(counting) { _, _ -> "" }.plan(items.map { it to list }, null, now, ZoneOffset.UTC)
+
+        assertEquals(2, wanted.size)
+        assertEquals(1, read.count { it == "clearlist.dateReminders.since" })
+        assertEquals(1, read.count { it == "clearlist.dateReminders.ledger" })
     }
 
     @Test

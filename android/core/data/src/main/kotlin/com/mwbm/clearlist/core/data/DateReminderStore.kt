@@ -161,12 +161,15 @@ public class ItemDateReminders(
         myUserId: String?,
         now: Instant,
         zone: ZoneId,
+        /** The stored logs; [plan] reads each once for all its items. */
+        stored: Map<String, DateReminderStore.Since> = store.since,
+        ledger: Map<String, Long> = store.ledger,
     ): Pending? {
         val (item, list) = speaker(thing, rows) ?: return null
         val facts = factsOf(item) ?: return null
         val seconds = now.epochSecond
         val mark = ReminderPlan.mark(facts, true)
-        val since = store.since[thing.toString()]?.takeIf { it.mark == mark } ?: DateReminderStore.Since(mark, seconds)
+        val since = stored[thing.toString()]?.takeIf { it.mark == mark } ?: DateReminderStore.Since(mark, seconds)
         val wanted =
             if (!sees(item, list, myUserId)) {
                 emptyList()
@@ -187,7 +190,7 @@ public class ItemDateReminders(
         // A snoozed one waits only while the item could still be reminded of at all.
         val end = hold.snooze?.let { open(item, list, it, myUserId, now, zone) }
         val held = ReminderPlan.held(kept, hold, end, seconds)
-        return Pending(item, list, ReminderPlan.undelivered(held, store.ledger, seconds), since)
+        return Pending(item, list, ReminderPlan.undelivered(held, ledger, seconds), since)
     }
 
     /**
@@ -202,12 +205,14 @@ public class ItemDateReminders(
     ): List<ListNotifications.DueReminder> {
         val seen = HashMap<String, DateReminderStore.Since>()
         val out = mutableListOf<ListNotifications.DueReminder>()
+        val stored = store.since
+        val ledger = store.ledger
         for ((thing, rows) in items.distinctBy { it.first.id }.groupBy { it.first.reminderId }) {
-            val found = pending(thing, rows, myUserId, now, zone) ?: continue
+            val found = pending(thing, rows, myUserId, now, zone, stored, ledger) ?: continue
             seen[thing.toString()] = found.since
             found.reminders.forEach { out += notice(it, found, myUserId, zone) }
         }
-        if (seen != store.since) store.since = seen
+        if (seen != stored) store.since = seen
         return out.sortedWith(compareBy<ListNotifications.DueReminder> { it.at }.thenBy { it.id })
     }
 
