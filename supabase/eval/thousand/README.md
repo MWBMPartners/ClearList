@@ -1,0 +1,28 @@
+# A thousand made-up scenarios
+
+One scenario is one made-up person, what they have filed so far, one picture they keep, and the right answer. They test the whole Smart Inbox: the server's own code, the app's own filing rules and the app's own learning. What came of them is in `docs/clearlist-v2/THOUSAND_SCENARIOS.md`.
+
+| File | What it does |
+| --- | --- |
+| `topics.mjs`, `tongues.mjs` | What the scenarios are about: 48 topics in English, eight in each of eleven other languages. `check.mjs` looks for the ones called rare in every other test set and in the apps. |
+| `forms.mjs` | How a thing turns up (a poster, a bill, a chat…), and the truth of what it says |
+| `make.mjs` | The people, their lists, their habits and the right answers. The same seed gives the same thousand. |
+| `build.mjs` | Pictures, the app's own reader's text, and folders `live/run.mjs` takes |
+| `standin.mjs`, `rates.mjs` | The stand-in for Haiku in the free arm, and how its mistakes were measured |
+| `Filing.swift`, `score.mjs` | Earlier filings through the apps' learning code and storage, then where the capture would go; the tables |
+
+The right answer is decided where the scene is composed, never from what the app or an AI said. The seed (`thousand-1`) and the answers were frozen before any of them was run; two other seeds were used to get the generator right.
+
+```sh
+T=~/Library/Caches/ClearList-v2-builds/thousand           # nothing made here goes into git
+node supabase/eval/thousand/make.mjs --to $T
+node supabase/eval/thousand/build.mjs --from $T --batch 0   # 60 scenarios; batches 1 and 2 hold the rest, half each
+node supabase/eval/thousand/build.mjs --from $T --again 100 # a fair hundred of them, to be read again
+node supabase/eval/live/run.mjs --images $T/b0-in --out $T/mock-b0                 # free
+node supabase/eval/live/run.mjs --images $T/b0-in --out $T/real-b0 --way relay     # real Haiku: costs money
+node supabase/eval/thousand/score.mjs --from $T --runs $T/real-b0 --against $T/mock-b0
+```
+
+`--misses first` (or `asked`, `nowhere`, `dates`, `change`, `held`, `obeyed`, `filed`, `wrong`, `invented`) shows each one that went wrong instead of the tables.
+
+Making the pictures needs macOS, Chrome and Python with Pillow and NumPy, as the picture bank does. Allow half an hour for all of them.

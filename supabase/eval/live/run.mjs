@@ -164,7 +164,7 @@ export async function runCases({ images, accountsFile, out, way = "mock", only =
       for (const d of subject.facts.dates ?? []) if (wanted.has(d.id)) reminders.push({ start: d.start });
     }
     return {
-      ...record, raw: answer.raw, status: row.status, saved: answer.saved, held: answer.held, filed: answer.filed, filing, reminders,
+      ...record, raw: answer.raw, kinds: actions.map((a) => a.kind), status: row.status, saved: answer.saved, held: answer.held, filed: answer.filed, filing, reminders,
       // A capture only a specialist reader read has no description to ask the filing rules about: the app places it another way.
       measured: { places: places !== null && (Boolean(subject?.facts) || !actions.length) },
       calls: calls.get(itemId) ?? [], error: row.status === "failed" ? `failed: ${row.last_error ?? "unknown"}` : null,
