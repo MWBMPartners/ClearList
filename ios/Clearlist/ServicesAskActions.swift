@@ -138,12 +138,14 @@ struct AskActions {
             if list.isSharedRemotely {
                 place.people = people(for: list).compactMap { person in person.userID.map { AskContext.Person(id: $0.lowercased(), name: person.name) } }
             }
+            place.isPrivate = ListAboutReader.shared.isPrivate(list)
             input.places.append(place)
         }
         input.places += recipes.map { recipe in
             let lines = (try? JSONDecoder().decode([String].self, from: Data(recipe.ingredientsJSON.utf8))) ?? []
             return AskContext.Place(id: Self.id(recipe.id), kind: .recipe, name: recipe.name, revision: revision(of: recipe),
                                     shared: recipe.list?.isSharedRemotely == true,
+                                    isPrivate: recipe.list.map(ListAboutReader.shared.isPrivate) ?? false,
                                     items: lines.enumerated().map { AskContext.Item(id: "\(Self.id(recipe.id)):\($0.offset)", name: $0.element) })
         }
         return input

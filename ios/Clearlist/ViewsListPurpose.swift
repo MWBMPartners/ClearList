@@ -34,6 +34,8 @@ nonisolated extension ListPurpose {
 
 struct ListPurposeSheet: View {
     let list: ClearList
+    var reader: ListAboutReader = .shared
+    var store: () -> FilingMemoryStore = { InboxStore.shared.filingMemory }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -92,6 +94,9 @@ struct ListPurposeSheet: View {
                          : "Used on this iPhone to suggest where new things go.").sectionNote()
                 }
                 .styledRow()
+                if V2Flags.shell() {
+                    ListAccessSections(listID: list.id.uuidString.lowercased(), name: list.name, reader: reader, store: store())
+                }
             }
             .styledList()
             .navigationTitle("What this list is for")

@@ -2,18 +2,21 @@
 //  ViewsListAbout.swift
 //  Clearlist
 //
-//  "Learn What My Lists Are For" on screen (ServicesListAbout.swift): the switch with its notice and state in Settings ▸ Smart
-//  Inbox, and the words it learned in Learned Rules, each removable. Where the phone's own model does it there is no notice, since
-//  nothing is sent. Android: `ListAboutSettings.kt`.
+//  Lists the AI may see (A13; ServicesListAbout.swift) on screen: in Settings ▸ Smart Inbox the phone's own reading, the switch
+//  with its notice and state and the way to Private Lists; what each list is for, in Learned Rules and in the list's own settings,
+//  with its lock; a private list's mark on Lists; and the one suggestion to turn the switch on. Android: `ListAboutSettings.kt`.
 //
-//  Identifiers: `lists-about`, `lists-about-phone`, `lists-about-note`, `lists-about-hint`, `lists-about-again`,
-//  `lists-about-words-<id>`, `lists-about-remove-<id>`, `lists-about-remove-all`.
+//  Identifiers: `lists-about-phone`, `lists-about-phone-note`, `lists-about-hint`, `lists-about`, `lists-about-note`,
+//  `lists-about-again`, `lists-private-link`, `lists-private-page`, `lists-private-<id>`, `lists-private-note-<id>`,
+//  `list-private`, `list-private-note`, `list-private-mark`, `list-about-words`, `list-about-remove`, `lists-about-words-<id>`,
+//  `lists-about-edit-<id>`, `lists-about-remove-<id>`, `lists-about-remove-all`, `lists-about-offer`, `lists-about-offer-accept`,
+//  `lists-about-offer-dismiss`.
 //
 
 import SwiftUI
 
 struct ListAboutSettingsRows: View {
-    /// Smart filing is on: only then is the setting offered. While it is on it always shows, so it can be turned off.
+    /// Smart filing is on: only then are the settings offered. While one is on it always shows, so it can be turned off.
     var isOffered: Bool
     var reader: ListAboutReader = .shared
     @State private var asks = false
@@ -21,59 +24,225 @@ struct ListAboutSettingsRows: View {
     var body: some View {
         if reader.onPhone {
             if isOffered {
-                Toggle(isOn: Binding(get: { reader.isOn }, set: { on in
+                Toggle(isOn: Binding(get: { reader.isPhoneOn }, set: { on in
                     reader.setOnPhone(on)
                     if on { ListAboutWatch.shared.start() }
                 })) {
-                    Label(ListAboutText.title, systemImage: "text.magnifyingglass")
+                    Label(ListAboutText.phoneTitle, systemImage: "iphone")
                 }
                 .accessibilityIdentifier("lists-about-phone")
-                Text(ListAboutText.phoneState(isOn: reader.isOn, isPreparing: reader.phone == .preparing, isReading: reader.isReading,
+                Text(ListAboutText.phoneState(isOn: reader.isPhoneOn, isPreparing: reader.phone == .preparing, isReading: reader.isReading,
                                               read: reader.counts.read, waiting: reader.counts.waiting))
                     .sectionNote()
-                    .accessibilityIdentifier("lists-about-note")
+                    .accessibilityIdentifier("lists-about-phone-note")
             }
-        } else {
-            haiku
-            if isOffered, reader.phone == .switchedOff {
-                Text(ListAboutText.switchedOff).sectionNote().accessibilityIdentifier("lists-about-hint")
-            }
+        } else if isOffered, reader.phone == .switchedOff {
+            Text(ListAboutText.switchedOff).sectionNote().accessibilityIdentifier("lists-about-hint")
+        }
+        if reader.isOn || isOffered && (reader.isAvailable == true || reader.stopped == "offline" || reader.message != nil) {
+            switchRows
         }
     }
 
-    @ViewBuilder private var haiku: some View {
-        if reader.isOn || isOffered && (reader.isAvailable == true || reader.stopped == "offline" || reader.message != nil) {
-            Toggle(isOn: Binding(get: { reader.isOn }, set: { on in
-                if on { asks = true } else { Task { await reader.turnOff() } }
-            })) {
-                Label(ListAboutText.title, systemImage: "text.magnifyingglass")
-            }
-            .disabled(reader.isChanging || !reader.isOn && reader.isAvailable != true)
-            .accessibilityIdentifier("lists-about")
-            .confirmationDialog(ListAboutText.noticeTitle, isPresented: $asks, titleVisibility: .visible) {
-                Button("Continue") {
-                    Task {
-                        await reader.turnOn()
-                        await reader.run()
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(ListAboutText.notice)
-            }
-            Text(ListAboutText.state(isOn: reader.isOn, isReading: reader.isReading, stopped: reader.stopped,
-                                     read: reader.counts.read, waiting: reader.counts.waiting))
-                .sectionNote()
-                .accessibilityIdentifier("lists-about-note")
-            if let message = reader.message {
-                Text(message).appFont(size: 13).foregroundStyle(Color.warningText)
-            }
-            if reader.isOn, reader.stopped != nil, reader.counts.waiting > 0 {
-                Button("Try Again") { Task { await reader.run(byHand: true) } }
+    @ViewBuilder private var switchRows: some View {
+        Toggle(isOn: Binding(get: { reader.isOn }, set: { on in
+            if on { asks = true } else { Task { await reader.turnOff() } }
+        })) {
+            Label(ListAboutText.title, systemImage: "sparkles")
+        }
+        .disabled(reader.isChanging || !reader.isOn && reader.isAvailable != true)
+        .accessibilityIdentifier("lists-about")
+        .listAccessNotice(isPresented: $asks, reader: reader)
+        Text(ListAboutText.state(isOn: reader.isOn, isReading: reader.isReading, stopped: reader.stopped, isUnsaved: reader.isUnsaved,
+                                 seen: reader.lists.count - reader.privateIDs.count, kept: reader.privateIDs.count))
+            .sectionNote()
+            .accessibilityIdentifier("lists-about-note")
+        if let message = reader.message {
+            Text(message).appFont(size: 13).foregroundStyle(Color.warningText)
+        }
+        if reader.isOn {
+            if reader.isUnsaved || reader.stopped != nil && reader.counts.waiting > 0 {
+                Button(ListAboutText.tryAgain) { Task { await reader.run(byHand: true) } }
+                    .frame(minHeight: 44)
                     .disabled(reader.isReading)
                     .accessibilityIdentifier("lists-about-again")
             }
+            NavigationLink { PrivateListsView(reader: reader) } label: {
+                Label(ListAboutText.privateTitle, systemImage: "lock")
+            }
+            .accessibilityIdentifier("lists-private-link")
         }
+    }
+}
+
+extension View {
+    /// The notice. Its Continue is the agreement.
+    func listAccessNotice(isPresented: Binding<Bool>, reader: ListAboutReader) -> some View {
+        confirmationDialog(ListAboutText.noticeTitle, isPresented: isPresented, titleVisibility: .visible) {
+            Button(ListAboutText.agree) {
+                Task {
+                    await reader.turnOn()
+                    await reader.run()
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(ListAboutText.notice)
+        }
+    }
+}
+
+/// Every list, with its lock and why.
+struct PrivateListsView: View {
+    var reader: ListAboutReader = .shared
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(reader.lists) { list in
+                    ListLockRows(list: list, reader: reader, title: list.name, identifier: "lists-private-\(list.id)",
+                                 noteIdentifier: "lists-private-note-\(list.id)")
+                }
+            } footer: {
+                Text(ListAboutText.privateFooter).sectionNote()
+            }
+            .styledRow()
+        }
+        .styledList()
+        .navigationTitle(ListAboutText.privateTitle)
+        .accessibilityIdentifier("lists-private-page")
+        .onAppear { reader.refresh() }
+        .task { await reader.sync() }
+    }
+}
+
+/// One list's lock: the switch, and why it is as it is.
+struct ListLockRows: View {
+    let list: ListAccess
+    let reader: ListAboutReader
+    let title: String
+    let identifier: String
+    let noteIdentifier: String
+    @State private var confirms = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Toggle(isOn: Binding(get: { list.lock.isOn }, set: { on in
+                if !on && list.automatic != nil { confirms = true }
+                else { Task { await reader.setPrivate(on, id: list.id) } }
+            })) {
+                Text(verbatim: title).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(minHeight: 44)
+            .disabled(list.lock.isFixed)
+            .accessibilityIdentifier(identifier)
+            .confirmationDialog(ListAboutText.unlockTitle(list.name), isPresented: $confirms, titleVisibility: .visible) {
+                Button(ListAboutText.unlock) { Task { await reader.setPrivate(false, id: list.id) } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(ListAboutText.unlockMessage(list.automatic))
+            }
+            Text(ListAboutText.reason(list.lock))
+                .sectionNote()
+                .foregroundStyle(list.lock.isUnsaved ? Color.warningText : Theme.current.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier(noteIdentifier)
+        }
+    }
+}
+
+/// In a list's own settings: its lock while the switch is on, and what has been learned of what it is for.
+struct ListAccessSections: View {
+    let listID: String
+    let name: String
+    let reader: ListAboutReader
+    let store: FilingMemoryStore
+    @State private var memory = FilingMemory()
+
+    var body: some View {
+        Group {
+            if let list = reader.lists.first(where: { $0.id == listID }) {
+                Section {
+                    ListLockRows(list: list, reader: reader, title: ListAboutText.privateToggle, identifier: "list-private",
+                                 noteIdentifier: "list-private-note")
+                } footer: {
+                    Text(ListAboutText.privateFooter).sectionNote()
+                }
+                .styledRow()
+            }
+            if let words = memory.about?.words(for: listID, named: name), !words.isEmpty {
+                Section {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let line = memory.about?.lists[listID]?.line { Text(verbatim: line).appFont(size: 15) }
+                        Text(verbatim: words.joined(separator: ", ")).sectionNote()
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("list-about-words")
+                    Button(ListAboutText.remove, role: .destructive) {
+                        store.change { $0.about?.removeAll(from: listID) }
+                        memory = store.memory
+                        ListAboutWatch.shared.start()
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("list-about-remove")
+                } header: {
+                    StyleSectionTitle(title: ListAboutText.forTitle)
+                }
+                .styledRow()
+            }
+        }
+        .onAppear {
+            memory = store.memory
+            reader.refresh()
+        }
+    }
+}
+
+/// Beside a private list's name on Lists, only while the switch is on.
+struct PrivateListMark: View {
+    let list: ClearList
+    var reader: ListAboutReader = .shared
+
+    var body: some View {
+        if reader.privateIDs.contains(list.id.uuidString.lowercased()) {
+            Image(systemName: "lock.fill")
+                .appFont(size: 12)
+                .foregroundStyle(Theme.current.textSecondary)
+                .accessibilityLabel(ListAboutText.privateMark)
+                .accessibilityIdentifier("list-private-mark")
+        }
+    }
+}
+
+/// The one suggestion to turn the switch on, in the inbox. One tap opens the notice; dismissed, it never comes back.
+struct ListAccessOfferSection: View {
+    var reader: ListAboutReader = .shared
+    @State private var asks = false
+
+    var body: some View {
+        Group {
+            if reader.isOfferDue && reader.isAvailable == true {
+                Section {
+                    Text(ListAboutText.offer)
+                        .appFont(size: 15)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("lists-about-offer")
+                    Button { asks = true } label: {
+                        Label(ListAboutText.offerAccept, systemImage: "sparkles").frame(minHeight: 44)
+                    }
+                    .listAccessNotice(isPresented: $asks, reader: reader)
+                    .accessibilityIdentifier("lists-about-offer-accept")
+                    Button(ListAboutText.offerDismiss) { reader.dismissOffer() }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("lists-about-offer-dismiss")
+                } header: {
+                    StyleSectionTitle(title: ListAboutText.suggested)
+                }
+                .styledRow()
+            }
+        }
+        .task { await reader.checkOffer() }
     }
 }
 
@@ -83,6 +252,8 @@ struct ListAboutWordsSection: View {
     /// The lists on this device, by name.
     let lists: [(id: String, name: String)]
     let change: ((inout FilingMemory) -> Void) -> Void
+    /// Opens the list's own settings, to say what it is for in their words.
+    var edit: (String) -> Void = { _ in }
 
     private var found: [(id: String, name: String, line: String?, words: [String])] {
         lists.compactMap { list in
@@ -106,6 +277,12 @@ struct ListAboutWordsSection: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("lists-about-words-\(list.id)")
                         Spacer()
+                        Button { edit(list.id) } label: {
+                            Image(systemName: "pencil").frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("\(ListAboutText.ownWords): \(list.name)")
+                        .accessibilityIdentifier("lists-about-edit-\(list.id)")
                         Menu {
                             ForEach(list.words, id: \.self) { word in
                                 Button("Remove “\(word)”", role: .destructive) { change { $0.about?.remove(word, from: list.id) } }
@@ -122,8 +299,8 @@ struct ListAboutWordsSection: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("lists-about-remove-all")
             } header: {
-                // OWNER REVIEW: this section's words. One wording on both phones (strings_list_about.xml).
-                StyleSectionTitle(title: "What Your Lists Are For")
+                // One wording on both phones (strings_list_about.xml).
+                StyleSectionTitle(title: "What Your Lists Are For")   // OWNER REVIEW
             } footer: {
                 Text(memory.about?.onPhone == true
                      ? "Learned on this iPhone from what's on your lists. These words only help suggest a list, and yours count for more. Words you remove don't come back."

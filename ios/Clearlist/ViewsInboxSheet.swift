@@ -151,6 +151,7 @@ struct InboxSheet: View {
                     DestinationLearning.rules(store.learning.state, today: today), today: today))
                 learned = []
             }
+            ListAccessOfferSection()
             filedByItselfSection
             ForEach(InboxSheetModel.grouped(store.rows), id: \.group) { section in
                 Section {

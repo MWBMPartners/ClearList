@@ -57,10 +57,13 @@ struct HomeListRow: View {
     private func native(_ theme: Theme, _ summary: Summary) -> some View {
         HStack(spacing: 12) {
             ListMarker(list: list, size: 30)
-            Text(list.name)
-                .appFont(size: 17)
-                .foregroundStyle(theme.text)
-                .lineLimit(2)
+            HStack(spacing: 4) {
+                Text(list.name)
+                    .appFont(size: 17)
+                    .foregroundStyle(theme.text)
+                    .lineLimit(2)
+                PrivateListMark(list: list)
+            }
             Spacer(minLength: 8)
             if summary.yours > 0 {
                 Text("\(summary.yours) yours")
@@ -86,10 +89,13 @@ struct HomeListRow: View {
     private func ledger(_ theme: Theme, _ summary: Summary) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(list.name)
-                    .appFont(size: 19, weight: .medium)
-                    .foregroundStyle(theme.text)
-                    .lineLimit(2)
+                HStack(spacing: 4) {
+                    Text(list.name)
+                        .appFont(size: 19, weight: .medium)
+                        .foregroundStyle(theme.text)
+                        .lineLimit(2)
+                    PrivateListMark(list: list)
+                }
                 Text(summary.ledgerLine)
                     .appFont(size: 13)
                     .foregroundStyle(theme.textSecondary)
@@ -108,10 +114,13 @@ struct HomeListRow: View {
         HStack(spacing: 14) {
             ListMarker(list: list, size: 40)
             VStack(alignment: .leading, spacing: 1) {
-                Text(list.name)
-                    .appFont(size: 17, weight: .semibold)
-                    .foregroundStyle(theme.text)
-                    .lineLimit(2)
+                HStack(spacing: 4) {
+                    Text(list.name)
+                        .appFont(size: 17, weight: .semibold)
+                        .foregroundStyle(theme.text)
+                        .lineLimit(2)
+                    PrivateListMark(list: list)
+                }
                 Text(summary.tintLine)
                     .appFont(size: 13)
                     .foregroundStyle(colors.ink)
@@ -135,10 +144,13 @@ struct HomeListRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 ListMarker(list: list)
-                Text(list.name)
-                    .appFont(size: 17, weight: .semibold)
-                    .foregroundStyle(theme.text)
-                    .lineLimit(2)
+                HStack(spacing: 4) {
+                    Text(list.name)
+                        .appFont(size: 17, weight: .semibold)
+                        .foregroundStyle(theme.text)
+                        .lineLimit(2)
+                    PrivateListMark(list: list)
+                }
                 Spacer(minLength: 8)
                 Text(summary.total == 0 ? "Empty" : "\(summary.checked)/\(summary.total)")
                     .appFont(size: 14)
@@ -162,10 +174,13 @@ struct HomeListRow: View {
         VStack(alignment: .leading, spacing: 22) {
             ListMarker(list: list)
             VStack(alignment: .leading, spacing: 2) {
-                Text(list.name)
-                    .appFont(size: 17, weight: .semibold)
-                    .foregroundStyle(theme.text)
-                    .lineLimit(2)
+                HStack(spacing: 4) {
+                    Text(list.name)
+                        .appFont(size: 17, weight: .semibold)
+                        .foregroundStyle(theme.text)
+                        .lineLimit(2)
+                    PrivateListMark(list: list)
+                }
                 Text(summary.softLine)
                     .appFont(size: 13)
                     .foregroundStyle(theme.textSecondary)
@@ -182,10 +197,13 @@ struct HomeListRow: View {
     private func compact(_ theme: Theme, _ summary: Summary) -> some View {
         HStack(spacing: 12) {
             ListMarker(list: list)
-            Text(list.name)
-                .appFont(size: 15, weight: .semibold)
-                .foregroundStyle(theme.text)
-                .lineLimit(2)
+            HStack(spacing: 4) {
+                Text(list.name)
+                    .appFont(size: 15, weight: .semibold)
+                    .foregroundStyle(theme.text)
+                    .lineLimit(2)
+                PrivateListMark(list: list)
+            }
             Spacer(minLength: 8)
             if summary.yours > 0 {
                 Text("\(summary.yours) yours")

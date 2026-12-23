@@ -138,6 +138,8 @@ nonisolated struct FilingMemory: Codable, Equatable, Sendable {
     var offOnPhone: Bool?
     /// `ListsAbout.refused` while the setting is off, so what the person removed doesn't come back with it.
     var refusedAbout: [String: [String]]?
+    /// The switch that lets the AI see the lists, and the locks (`ListAboutReader`). Absent: never touched.
+    var ai: AIListState?
 
     static let maxChosen = 500
     static let maxRules = 100
@@ -227,7 +229,7 @@ nonisolated struct FilingMemory: Codable, Equatable, Sendable {
 
     /// Nothing learned is left, only the rules in `keeping`. The setting for reading the lists stays as the person has it.
     func emptied(keeping rules: [StoredFilingRule] = []) -> FilingMemory {
-        var new = FilingMemory(rules: rules, about: about, withdrawsAbout: withdrawsAbout, offOnPhone: offOnPhone, refusedAbout: refusedAbout)
+        var new = FilingMemory(rules: rules, about: about, withdrawsAbout: withdrawsAbout, offOnPhone: offOnPhone, refusedAbout: refusedAbout, ai: ai)
         new.about?.clear()
         return new
     }

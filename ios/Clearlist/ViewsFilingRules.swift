@@ -20,6 +20,7 @@ struct FilingRuleSections: View {
     @State private var places: [DestinationContainer] = []
     @State private var adding = false
     @State private var confirmsReset = false
+    @State private var editing: ClearList?
     @State private var lists: [(id: String, name: String)] = []
     /// For each list, the words it is also found by, and the items they came from.
     @State private var found: [(id: String, name: String, words: [String], items: Set<String>)] = []
@@ -86,7 +87,9 @@ struct FilingRuleSections: View {
             }
             .styledRow()
         }
-        ListAboutWordsSection(memory: memory, lists: lists, change: change)
+        ListAboutWordsSection(memory: memory, lists: lists, change: change, edit: { id in
+            editing = store.places().lists.first { $0.id.uuidString.lowercased() == id }
+        })
         Section {
             ForEach(memory.rules) { stored in
                 HStack {
@@ -126,6 +129,7 @@ struct FilingRuleSections: View {
         }
         .styledRow()
         .onAppear(perform: reload)
+        .sheet(item: $editing, onDismiss: reload) { ListPurposeSheet(list: $0) }
         .sheet(isPresented: $adding) {
             FilingRuleSheet(places: places.filter { $0.kind != "group" }) { words, target in
                 change { $0.write(words, target: target) }
