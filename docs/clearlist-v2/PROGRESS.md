@@ -2,6 +2,36 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 05:00: five more branches merged; full server suite and iPhone unit tests on the merged code
+
+- **Merged into `v2/integrate` (tip `b9f50c6d8`):** changes, cancellations and repeats (`v2/b3-server`, `dedd4de7d`); server details
+  (`v2/details-server`, `831df10fb`); masking (`v2/pii-wrap`, `ec2f880b6`); the iPhone follow-up (`v2/ai-lists-ios-2`, `bf9e5cce0`); the Android
+  follow-up (`v2/ai-lists-android-2`, `b9f50c6d8`). My own fixes on top: the new `change` line of the prompt named a booking and a ticket, which
+  the open-world guard forbids (`0c6f7db4e`, reworded; only the general reading's four request fingerprints and the menu's prompt hash moved);
+  two list-name patterns tripped the held-out wording guard on the server and the iPhone (`6ac4e3b65`, reworded, all 137 shared cases still agree);
+  a test that expected one call where there are now two (`eebf99425`).
+- **What they do.** Linking goes by what a notice shares with the booking (the same reference and one more agreement), never by wording; the
+  general reading (now `understand-prompt-v10`, `understand-schema-v3`) says itself whether a page is a change or a cancellation, checked against
+  the page. Quotes hold across line breaks; every ISO currency and about 110 short forms; a reply cut off at the limit keeps its finished subjects;
+  a capture the rules send to a reader gets the general reading too (one more call, about 1% of captures); the booking title line
+  (`inbox-prompts-v5`, which V1 shares). Private values broken over lines: partly readable at 64–75% of break points before, 2–6% after
+  (7–10% on first unseen runs); identity documents 85% → 0% on known layouts, 14–17% on a layout never seen. Both phones: nothing about a list is
+  sent until Done on the review step; names that start locked agree with the server on 100% of 137 cases; Android locks a renamed shared list again.
+- **Development replay (b0+b1), before → after:** repeats recognised 95 → 95%, changes linked 88 → 94%, cancellations 92 → 92%, linked wrongly 0%;
+  reworded notices 0–53% → 100%; every detail right 75 → 75%, dates 96 → 96% (the detail fixes need fresh pictures or a paid run to show).
+  Worse: when two different bookings share a reference the known one is suggested for review in 47% of a hostile set (was 40%).
+- **Runs on the merged code:** full server suite 2,679 of 2,680 on `0fe229554`, the one failure being the test fixed in `eebf99425` (its file 14 of 14
+  since); iPhone build and 2,890 of 2,890 unit tests on `6ac4e3b65`; `deno check` clean. Android on the follow-up branch with the merges in:
+  features-logic 1,412, core:data 1,320, app 387, designsystem 348, settings 889, inbox 272, pictures verified for settings and inbox.
+  **Not yet run on this tip:** Android `check` as a whole, every screen test, the five-style tour, the code scan.
+- **Known and open.** `ios/scripts/check-filing-learning.sh` (and with it `score.mjs`) does not compile since the lists merge: a pure file leans on
+  a Services type; with the learning agent. The largest remaining cause of wrong details is the phone misreading currency signs (about 7 points).
+  Three new decisions are in [OWNER_CHECKLIST.md](OWNER_CHECKLIST.md) (shared references, the two extra readings, the town after an address).
+- **Still running:** the learning rule and the reading's choice on both phones (`v2/learning`), the third fresh set (`v2/thousand-3`).
+- Next: merge those two; rebuild the test relay with the v10, menu and booking prompts; the paid proof on the third set through the production
+  path (and the second set re-read by the new phone reader); 25 pictures through the app; delete the relay; the final pass.
+- AI testing spend unchanged: £5.00 of £20. Nothing is deployed or pushed.
+
 ## 23 December 2026, 04:15: "lists the AI may see" merged on all three sides; fresh-set and menu results
 
 - **Merged into `v2/integrate`:** the server half of A13 (`87a580c91`: storage, the five operations, the reading's `choice`, the sensitive-name
