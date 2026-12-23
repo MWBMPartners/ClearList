@@ -106,6 +106,26 @@ struct PhotoRedactionTests {
         }
     }
 
+    /// A value of any kind that goes on on the next line: both halves are covered, each on its own line, and nothing else.
+    @Test func bothHalvesOfAWrappedValueAreCovered() throws {
+        struct Wrapped: Decodable {
+            struct Case: Decodable { let name: String; let lines: [String]; let spans: [RedactSpan]; let covered: [String] }
+            let cases: [Case]
+        }
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("WrappedRedactionVectors.json")
+        let cases = try JSONDecoder().decode(Wrapped.self, from: Data(contentsOf: url)).cases
+        #expect(cases.count == 17)
+        for wrapped in cases {
+            #expect(RedactPlan(version: 1, spans: wrapped.spans, digest: String(repeating: "0", count: 32)).isUsable(for: wrapped.lines), "\(wrapped.name)")
+            let layout = OcrLayout.lines(stacked(wrapped.lines))
+            #expect(layout.map(\.text) == wrapped.lines, "\(wrapped.name)")
+            let slices = wrapped.spans.flatMap { RedactionMapping.slices(start: $0.start, end: $0.end, in: layout[$0.line]) }
+            #expect(slices.map(\.fragment) == [0, 1], "\(wrapped.name)")
+            #expect(slices.map { units(wrapped.lines[$0.fragment], $0.range) } == wrapped.covered, "\(wrapped.name)")
+            #expect(wrapped.spans.map(\.draw) == ["label", "fill"], "\(wrapped.name)")
+        }
+    }
+
     // MARK: Layout
 
     @Test func layoutJoinsColumnsOnOneRowWithTheLowestConfidence() {

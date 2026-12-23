@@ -163,7 +163,7 @@ nonisolated enum SensitiveWords {
          (#"\b(?:national insurance number|social security number|driving licen[cs]e number|tax (?:reference|identification) number|biometric residence)\b"#, 2),
          (#"\b[a-ceghj-pr-tw-z]{2} ?\d{2} ?\d{2} ?\d{2} ?[a-d]\b"#, 1), (#"\b(?:date of birth|place of birth|nationality)\b"#, 1)],
         [(#"\b(?:bank statement|statement period|opening balance|closing balance)\b"#, 2),
-         (#"\b(?:iban|bic|swift)\s*:?\s*[a-z]{2}\d{2}[a-z0-9 ]{10,30}"#, 2), (#"\bsort code\s*:?\s*\d{2}-\d{2}-\d{2}\b"#, 2),
+         (#"\b(?:iban|bic|swift)\s*:?\s*[a-z]{2}\d{2}[a-z0-9 ]{10,30}"#, 2), (#"\bsort code\s*:?\s*\d{2}(?: ?- ?\d{2}){2}\b"#, 2),
          (#"\b(?:account number|overdraft|direct debits?|standing orders?)\b"#, 1)],
         [(#"\b(?:without prejudice|power of attorney|county court|high court|claim form|witness statement|statutory declaration)\b"#, 2),
          (#"\b(?:claimant|defendant|solicitors?|tribunal|summons|case number|hereby|tenancy agreement)\b"#, 1)],

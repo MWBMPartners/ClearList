@@ -268,7 +268,18 @@ public object DestinationSuggest {
 
         fun isOpen(id: String): Boolean = inTime(id) && !isOver(id)
 
-        val ranked = ListPurpose.rank(meaning, capture.profiles.filter { it.id in byId && isOpen(it.id) })
+        var ranked = ListPurpose.rank(meaning, capture.profiles.filter { it.id in byId && isOpen(it.id) })
+        // Of two lists that fit about as well, where they put things like this now comes before where they used to, or where the
+        // wider kind goes.
+        for (alike in listOf(true, false)) {
+            val latest = today?.let { MeaningLearning.latest(capture.learned, capture.account, meaning, alike, it) } ?: continue
+            val match = ranked.firstOrNull { it.id == latest.id } ?: continue
+            val first = ranked.first()
+            if (!ListPurpose.isClose(first, match) || !alike && first.id !in latest.before) continue
+            ranked = listOf(match) + (ranked - match)
+            break
+        }
+
         val strong = ranked.filter { it.strong }
 
         /** What they usually do is only chosen when nothing else fits well. */
