@@ -32,23 +32,71 @@ struct DetailPushReport: Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool { true }
 }
 
-/// What a narrow Home does when its split view reports the column now showing. Popping a screen pushed inside the
-/// open list's column (a trip's stop) makes the collapsed split view report the sidebar too, so only a report with
-/// nothing pushed is the person leaving the list.
-nonisolated enum CompactColumnChange: Equatable {
-    case closeList
-    case keepDetail
-    case ignore
+/// Knows, while Lists is narrow and its split view is one stack, when the person has left the open list.
+///
+/// The split view says "Lists shows" for that, but also when Back returns to the list from a screen opened inside it (a trip's
+/// stop, a project's list), and then says nothing when the list itself is left. So its report is stored as it comes and only
+/// believed when nothing was open inside the list. Otherwise the screens tell: Lists has come back, and neither the list nor
+/// anything in it is on screen. The report must never be put right instead: a moment too late, on a busy phone, that opens the
+/// list a second time over itself.
+final class OpenListColumn {
+    /// Screens opened inside the list that are on screen: one, or two for the length of a push or a Back between them.
+    private(set) var inside = 0
+    private var listShows = false
+    /// Lists is on screen (always, beside the list).
+    private(set) var listsShows = false
+    /// Lists came on screen over an open list, and hasn't been covered again.
+    private var listsCameBack = false
 
-    static func reaching(sidebar: Bool, sideBySide: Bool, pushedDepth: Int) -> CompactColumnChange {
-        guard sidebar, !sideBySide else { return .ignore }
-        return pushedDepth > 0 ? .keepDetail : .closeList
+    /// `listOpen`: a list is open and Lists isn't beside it.
+    func listsAppeared(listOpen: Bool) {
+        listsShows = true
+        listsCameBack = listOpen
+    }
+
+    func listsDisappeared() {
+        listsShows = false
+        listsCameBack = false
+    }
+
+    func listAppeared() { listShows = true }
+
+    /// True when the person has left the list.
+    func listDisappeared() -> Bool {
+        listShows = false
+        return hasLeft()
+    }
+
+    /// A screen inside the list came on (+1) or went off (-1). True when the person has left the list.
+    func insideChanged(by delta: Int) -> Bool {
+        inside = max(0, inside + delta)
+        return delta < 0 && hasLeft()
+    }
+
+    /// The two columns are side by side now, where nothing covers Lists.
+    func widened() { listsCameBack = false }
+
+    private func hasLeft() -> Bool {
+        guard listsCameBack, inside == 0, !listShows else { return false }
+        listsCameBack = false
+        return true
     }
 }
 
 extension View {
-    /// Marks this screen as pushed inside the open list's column, for as long as it is on screen.
+    /// Marks this screen as opened inside the open list, for as long as it is on screen. Every screen a list's own screen can
+    /// push needs it (`OpenListColumnTests`), or Back from it closes the list.
     func countsAsPushedInDetail() -> some View { modifier(PushedInDetail()) }
+
+    /// `navigationDestination(item:)` for a screen opened inside a list.
+    func insideList<Item: Hashable, Page: View>(item: Binding<Item?>, @ViewBuilder page: @escaping (Item) -> Page) -> some View {
+        navigationDestination(item: item) { page($0).countsAsPushedInDetail() }
+    }
+
+    /// `navigationDestination(isPresented:)` for a screen opened inside a list.
+    func insideList<Page: View>(isPresented: Binding<Bool>, @ViewBuilder page: @escaping () -> Page) -> some View {
+        navigationDestination(isPresented: isPresented) { page().countsAsPushedInDetail() }
+    }
 }
 
 private struct PushedInDetail: ViewModifier {

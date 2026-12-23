@@ -91,7 +91,7 @@ struct GroupPage: View {
             .styledRow()
 
             Section {
-                NavigationLink { ListRulesView(list: group) } label: { Label("List Rules", systemImage: "slider.horizontal.3") }
+                NavigationLink { ListRulesView(list: group).countsAsPushedInDetail() } label: { Label("List Rules", systemImage: "slider.horizontal.3") }
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("group-rules")
                 if !group.isSharedRemotely || group.shareRole == "owner" || actor.isAdmin {
