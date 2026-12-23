@@ -962,7 +962,11 @@ public object Habit {
         meaning: CaptureMeaning,
         profile: ListProfile,
     ): List<String> {
-        val all = profile.placed.orEmpty().flatMap { it.type + it.concepts.flatten() + it.belongs }.toSet()
+        val all =
+            profile.placed
+                .orEmpty()
+                .flatMap { it.type + it.concepts.flatten() + it.belongs }
+                .toSet()
         val phrases = meaning.belongs.orEmpty().take(ListPurpose.MAX_BELONGS) + meaning.concepts + listOfNotNull(meaning.type)
         return phrases.filter { phrase -> telling(phrase).any { it in all } }.distinctBy { ItemFacts.plain(it) }.take(3)
     }

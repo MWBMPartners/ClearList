@@ -37,15 +37,22 @@ public object ListMenu {
                 counts[key] = (old?.first ?: phrase) to (old?.second ?: 0) + 1
             }
         }
-        val under = counts.values.filter { it.second >= 2 }.sortedByDescending { it.second }.map { it.first }
+        val under =
+            counts.values
+                .filter { it.second >= 2 }
+                .sortedByDescending { it.second }
+                .map { it.first }
         val out = mutableListOf<String>()
         for (raw in purpose.orEmpty().split(breaks) + about + under) {
             val phrase = raw.trim().split(Regex("\\s+")).joinToString(" ")
             val said = forms(phrase)
             val isGeneral =
-                phrase.codePointCount(0, phrase.length) <= MAX_LENGTH && isPlain(phrase) &&
+                phrase.codePointCount(0, phrase.length) <= MAX_LENGTH &&
+                    isPlain(phrase) &&
                     !ListPurpose.words(phrase).all { it in ListPurpose.VAGUE } &&
-                    said.none { it in specific } && (language in NOUNS || !hasCapitalInside(phrase)) && !SensitiveWords.mentions(phrase)
+                    said.none { it in specific } &&
+                    (language in NOUNS || !hasCapitalInside(phrase)) &&
+                    !SensitiveWords.mentions(phrase)
             if (out.size < MAX_WORDS && isGeneral && out.none { forms(it) == said }) out += phrase
         }
         return out
@@ -61,7 +68,10 @@ public object ListMenu {
         val points = text.codePoints().toArray()
         if (points.isEmpty() || !Character.isLetter(points[0])) return false
         return points.all {
-            Character.isLetter(it) || it < 0x80 && it.toChar() in " '-" || it == 0x2019 ||
+            Character.isLetter(it) ||
+                it < 0x80 &&
+                it.toChar() in " '-" ||
+                it == 0x2019 ||
                 Character.getType(it).toByte() in
                 setOf(Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK)
         }
