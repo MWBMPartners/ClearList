@@ -233,15 +233,13 @@ final class ListAboutReader {
         let open = readable(places).filter { !lock($0.list, id: $0.id, scope: places.scope, access: access).isLeftOut }
             .sorted { $0.list.updatedAt > $1.list.updatedAt }.prefix(MenuList.maxLists)
         return open.map { id, list in
-            var learned: [String] = []
-            for item in written(list) {
-                for key in [item.id, item.sameItemID].compactMap({ $0?.uuidString.lowercased() }) {
-                    learned += memory.belongs?[key] ?? []
-                }
+            let items = written(list).sorted { $0.createdAt > $1.createdAt }.map { item in
+                let belongs = [item.id, item.sameItemID].compactMap { $0?.uuidString.lowercased() }.first { memory.belongs?[$0] != nil }.flatMap { memory.belongs?[$0] }
+                return PurposeItem(title: item.name, chosen: belongs != nil, belongs: belongs)
             }
             return MenuList(id: id, name: list.name, kind: MenuList.kinds.contains(list.listType.rawValue) ? list.listType.rawValue : "general",
-                            words: MenuList.words(purpose: list.purpose, about: memory.about?.words(for: id, named: list.name) ?? [],
-                                                  learned: learned.sorted()),
+                            words: ListMenu.words(name: list.name, purpose: list.purpose, about: memory.about?.words(for: id, named: list.name) ?? [],
+                                                  items: items, language: Locale.current.language.languageCode?.identifier ?? "en"),
                             shared: list.isSharedRemotely)
         }
     }
@@ -400,6 +398,14 @@ final class ListAboutReader {
         let store = store()
         guard let access = store.memory.ai, access.isOn else { return false }
         return Self.lock(list, id: list.id.uuidString.lowercased(), scope: store.scope, access: access).isLeftOut
+    }
+
+    /// Which list a reading said its subject fits, as filing may use it (API_CONTRACT §20.6): nil with the switch off, and only of lists that
+    /// are still here, can be added to and aren't private now.
+    func choice(_ said: InboxJSON?, _ places: InboxPlaces) -> ReadingChoice? {
+        guard let said, let fit = said["fit"]?.string, let access = store().memory.ai, access.isOn else { return nil }
+        let open = Self.readable(places).filter { !Self.lock($0.list, id: $0.id, scope: places.scope, access: access).isLeftOut }.map(\.id)
+        return ReadingChoice(list: said["list"]?.string?.lowercased(), also: said["also"]?.array?.compactMap { $0.string?.lowercased() }, fit: fit, menu: open)
     }
 
     /// The person's tap on a list's lock. It shows as on once the server has it.

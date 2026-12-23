@@ -148,7 +148,7 @@ nonisolated struct CaptureContext: Codable, Equatable, Sendable {
 /// How near in meaning a list's words are to a capture's, 0 to 1.
 nonisolated struct ListAlike: Codable, Equatable, Sendable {
     /// The least that is offered, and how near the second must come to the first to be offered beside it.
-    static let floor = 0.65, near = 0.05
+    static let floor = 0.7, near = 0.05
     var id: String
     var score: Double
 }
@@ -643,12 +643,12 @@ nonisolated enum Habit {
         guard !votes.isEmpty || choice != nil else { return [] }
         let given = ListPurpose.rank(meaning, profiles.map(besides)), top = max(1, given.first?.score ?? 1)
         let said = Dictionary(uniqueKeysWithValues: given.map { ($0.id, $0) }), did = Dictionary(uniqueKeysWithValues: votes.map { ($0.id, $0) })
-        // Once they put a thing of this very kind somewhere, the reading only settles what is even.
-        let isShown = votes.contains { $0.alike > 0 }
+        // Once they put anything like this somewhere, the reading only settles what is about even.
+        let isTaught = !votes.isEmpty
         func chosen(_ id: String) -> Int {
             guard let choice else { return 0 }
-            if choice.list == id { return choice.fit == "well" && !isShown ? 300 : 60 }
-            return choice.also?.contains(id) == true ? 40 : 0
+            if choice.list == id { return choice.fit == "well" ? isTaught ? 60 : 300 : isTaught ? 30 : 60 }
+            return choice.also?.contains(id) == true ? isTaught ? 20 : 40 : 0
         }
         var out = ranked
         func bring(_ match: ListPurpose.Match) { if !out.contains(where: { $0.id == match.id }) { out.append(match) } }

@@ -284,6 +284,9 @@ public object DestinationSuggest {
         fun chosen(isShared: Boolean): ReadingChoice? {
             val said = capture.choice?.takeIf { it.fit == "well" || it.fit == "loosely" } ?: return null
 
+            // Without its first list the rest says nothing.
+            if (said.list != null && (said.list !in said.menu || said.list !in open)) return null
+
             fun isKept(id: String) = id in said.menu && id in open && byId.getValue(id).shared == isShared
             return said
                 .copy(list = said.list?.takeIf(::isKept), also = said.also.filter { it != said.list && isKept(it) })
@@ -392,15 +395,28 @@ public object DestinationSuggest {
         named.filter { it.tier != WHOLE }.take(MAX_SUGGESTIONS).forEach(::name)
         trips.take(2).forEach { offer("tripNearby", Destination(calendar, "trip", it), "weak") }
         if (dated && !calendar && type.goesInCalendar) offer("dated", Destination(true), "weak")
+        val isFound = out.any { it.id != null }
         if (!calendar) recent(containers).forEach { offer("recent", Destination(false, "list", it), "none") }
 
+        // Behind everything else, in the last places there are: a list other people see that the reading chose, or where nothing was
+        // found, those whose words mean about the same.
         val behind = chosen(isShared = true)
         val shown = out.take(MAX_SUGGESTIONS).map { it.id }
-        // One other people see goes behind their own, in the last place there is.
-        val other = (listOfNotNull(behind?.list) + behind?.also.orEmpty()).firstOrNull { it !in shown }
-        if (other != null) {
-            while (out.size >= MAX_SUGGESTIONS) seen -= out.removeAt(out.lastIndex).destination
-            fits(other, fitOf(other, behind), Habit.FITS)
+        val last =
+            when {
+                behind != null -> (listOfNotNull(behind.list) + behind.also).filter { it !in shown }.take(1)
+                isFound -> emptyList()
+                else -> near(capture.alike.filter { it.id in open && !byId.getValue(it.id).shared }).filter { it !in shown }
+            }
+        if (last.isNotEmpty()) {
+            while (out.size > MAX_SUGGESTIONS - last.size) seen -= out.removeAt(out.lastIndex).destination
+            for (id in last) {
+                if (behind != null) {
+                    fits(id, fitOf(id, behind), Habit.FITS)
+                } else {
+                    offer("means", Destination(calendar, byId.getValue(id).kind, id), "weak")
+                }
+            }
         }
         val top = out.take(MAX_SUGGESTIONS)
         // Saving to something shared shows it to other people: that is always asked.
@@ -414,6 +430,16 @@ public object DestinationSuggest {
         }
         val check = DestinationCheck(if (meaning.isClear) "clear" else "thin", meaning.evidence, match, risk)
         return DestinationResult(top, may && risk == "none", check)
+    }
+
+    /** The nearest in meaning, and one about as near. */
+    private fun near(alike: List<ListAlike>): List<String> {
+        val best =
+            alike
+                .filter { it.score >= ListAlike.FLOOR }
+                .sortedWith(compareByDescending<ListAlike> { it.score }.thenBy(codePointOrder) { it.id })
+                .take(2)
+        return best.filter { best[0].score - it.score <= ListAlike.NEAR }.map { it.id }
     }
 
     /** The targets of the rules that hold and ask for the most, each once. */

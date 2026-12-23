@@ -247,7 +247,7 @@ enum ListPurposeAnswer {
             capture: CaptureContext(meaning: meaning, startedIn: decoded(input["startedIn"], Destination.self),
                                     rules: decoded(input["rules"], [FilingRule].self), related: decoded(input["related"], Destination.self),
                                     profiles: profiles, account: input["account"] as? String ?? "me", learned: learned,
-                                    choice: decoded(input["choice"], ReadingChoice.self)))
+                                    choice: decoded(input["choice"], ReadingChoice.self), alike: decoded(input["alike"], [ListAlike].self)))
     }
 }
 

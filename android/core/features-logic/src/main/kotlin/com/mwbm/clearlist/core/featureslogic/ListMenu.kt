@@ -1,10 +1,8 @@
 package com.mwbm.clearlist.core.featureslogic
 
-import java.text.Normalizer
-
 // The few general words that say what a list is for, when the person lets the AI see their lists (A13): what is sent of a list
-// beside its name. iOS `ListMenu` and `SensitiveWords` in UtilitiesListDescription.swift, with the same answers on
-// ios/ClearlistTests/ListMenuVectors.json and SensitiveWordsVectors.json. Pure; nothing is sent from here.
+// beside its name. iOS `ListMenu` in UtilitiesListDescription.swift, with the same answers on
+// ios/ClearlistTests/ListMenuVectors.json. Pure; nothing is sent from here.
 
 public object ListMenu {
     public const val MAX_WORDS: Int = 6
@@ -86,71 +84,5 @@ public object ListMenu {
                 listOfNotNull(word.take(own.coerceAtLeast(0)).ifEmpty { null }, word.takeIf { isSentence && index > 0 })
             }.flatMap(::forms)
             .toSet()
-    }
-}
-
-/**
- * The inbox's words for health, identity, bank and legal matters: the server's `SENSITIVE_RULES` (`_shared/inbox/classify.ts`), one
- * for one. All three are held to ios/ClearlistTests/SensitiveWordsVectors.json, so change them together.
- */
-public object SensitiveWords {
-    private val rules: List<List<Pair<Regex, Int>>> =
-        listOf(
-            listOf(
-                Regex("""\bnhs (?:number|no\.?)\b""") to 2,
-                Regex("""\b(?:medical|health) records?\b""") to 2,
-                Regex("""\b(?:diagnos(?:is|ed)|prescription|prescribed|test results?|blood tests?|discharge summary)\b""") to 2,
-                Regex("""\b(?:patient|clinic|consultant|dosage|medication|symptoms|gp surgery|hospital number)\b""") to 1,
-            ),
-            listOf(
-                Regex("""(?:^|\s)p<[a-z]{3}[a-z<]{5,}""") to 2,
-                Regex("""\bpassport (?:number|no\.?)\s*:?\s*(?=[a-z]*\d)[a-z0-9]{6,9}\b""") to 2,
-                Regex("""\b(?:national insurance number|social security number|driving licen[cs]e number|tax (?:reference|identification) number|biometric residence)\b""") to 2,
-                Regex("""\b[a-ceghj-pr-tw-z]{2} ?\d{2} ?\d{2} ?\d{2} ?[a-d]\b""") to 1,
-                Regex("""\b(?:date of birth|place of birth|nationality)\b""") to 1,
-            ),
-            listOf(
-                Regex("""\b(?:bank statement|statement period|opening balance|closing balance)\b""") to 2,
-                Regex("""\b(?:iban|bic|swift)\s*:?\s*[a-z]{2}\d{2}[a-z0-9 ]{10,30}""") to 2,
-                Regex("""\bsort code\s*:?\s*\d{2}(?: ?- ?\d{2}){2}\b""") to 2,
-                Regex("""\b(?:account number|overdraft|direct debits?|standing orders?)\b""") to 1,
-            ),
-            listOf(
-                Regex("""\b(?:without prejudice|power of attorney|county court|high court|claim form|witness statement|statutory declaration)\b""") to 2,
-                Regex("""\b(?:claimant|defendant|solicitors?|tribunal|summons|case number|hereby|tenancy agreement)\b""") to 1,
-            ),
-        )
-
-    /** The text is of such a matter: a class of it scores two. */
-    public fun isHeld(text: String): Boolean = most(text) >= 2
-
-    /** It has any word of one at all. */
-    public fun mentions(text: String): Boolean = most(text) > 0
-
-    private fun most(text: String): Int {
-        val plain = fold(text)
-        return rules.maxOf { rule -> rule.sumOf { (pattern, worth) -> if (pattern.containsMatchIn(plain)) worth else 0 } }
-    }
-
-    /** `norm` in `_shared/inbox/prompts.ts`: no accents or capitals, plain quotes and dashes, single spaces. */
-    private fun fold(text: String): String {
-        val out = StringBuilder()
-        Normalizer.normalize(text, Normalizer.Form.NFKD).codePoints().forEach { point ->
-            when (Character.getType(point).toByte()) {
-                Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK -> Unit
-                else ->
-                    when (point) {
-                        in 0x2018..0x201B, 0x2032, 0x60, 0xB4 -> out.append('\'')
-                        in 0x2010..0x2015, 0x2212 -> out.append('-')
-                        else -> out.appendCodePoint(point)
-                    }
-            }
-        }
-        return Normalizer
-            .normalize(out, Normalizer.Form.NFKC)
-            .lowercase()
-            .split(Regex("\\s+"))
-            .filter { it.isNotEmpty() }
-            .joinToString(" ")
     }
 }

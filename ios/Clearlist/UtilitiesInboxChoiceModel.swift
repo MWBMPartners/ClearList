@@ -99,7 +99,7 @@ struct InboxChoiceModel {
     }
 
     /// For `item.save`: what the thing means and where its capture was started decide, never a list's name alone.
-    static func makeItem(action: InboxActionRow, places: InboxPlaces, origin: InboxJSON?, belongs: [String]? = nil,
+    static func makeItem(action: InboxActionRow, places: InboxPlaces, origin: InboxJSON?, belongs: [String]? = nil, choice: ReadingChoice? = nil,
                          learning: DestinationLearningState, memory: FilingMemory = FilingMemory(), now: Date = Date()) -> InboxChoiceModel {
         // "Kept for later" is offered by itself, never as a place among the lists.
         let kept = InboxKeptList.id(for: places.scope).uuidString.lowercased()
@@ -113,12 +113,23 @@ struct InboxChoiceModel {
         }
         let ids = Set(DestinationSuggest.eligible(model.containers).filter { $0.kind != "group" }.map(\.id))
         let profiles = profiles(places, ids: ids, memory: memory)
-        let result = DestinationSuggest.suggest(DestinationInput(
+        var input = DestinationInput(
             type: DestinationItemType.notSure.rawValue, title: title, containers: model.containers, learning: learning,
             today: TripTime.localDate(now, zone: .autoupdatingCurrent),
             capture: CaptureContext(meaning: CaptureMeaning(facts, title: title, belongs: belongs), startedIn: started,
                                     rules: memory.rules.map(\.rule), profiles: profiles, account: places.scope,
-                                    learned: MeaningLearningState(account: places.scope, state: memory.meaning))))
+                                    learned: MeaningLearningState(account: places.scope, state: memory.meaning), choice: choice))
+        var result = DestinationSuggest.suggest(input)
+        if !result.suggestions.contains(where: { $0.id != nil && $0.reason != "recent" }) {
+            // Nothing finds a list: one whose words mean about the same may be offered, last.
+            input.capture?.alike = WordMeaning.alike(input.capture!.meaning, places.lists.compactMap { list in
+                let id = list.id.uuidString.lowercased()
+                guard ids.contains(id) else { return nil }
+                return WordMeaning.Words(id: id, name: list.name, purpose: list.purpose,
+                                         items: list.items.filter { !$0.isDeleted }.sorted { $0.createdAt > $1.createdAt }.prefix(WordMeaning.maxItems).map(\.name))
+            })
+            result = DestinationSuggest.suggest(input)
+        }
         model.check = result.check
         model.suggestions = result.suggestions.filter { $0.kind != nil && $0.kind != "newTrip" && !$0.calendar }
         model.preselect = result.preselect && model.suggestions.first == result.suggestions.first
@@ -147,9 +158,9 @@ struct InboxChoiceModel {
 
     static func make(action: InboxActionRow, store: InboxStore, details: InboxJSON?, now: Date = Date()) -> InboxChoiceModel {
         if action.kind == "item.save" {
-            let row = store.importRow(action.importID)
-            return makeItem(action: action, places: store.places(), origin: row?.origin,
-                            belongs: row?.subject(of: action)?["belongs"]?.array?.compactMap(\.string),
+            let row = store.importRow(action.importID), subject = row?.subject(of: action), places = store.places()
+            return makeItem(action: action, places: places, origin: row?.origin,
+                            belongs: subject?["belongs"]?.array?.compactMap(\.string), choice: ListAboutReader.shared.choice(subject?["choice"], places),
                             learning: store.learning.state, memory: store.filingMemory.memory, now: now)
         }
         let type = store.itemType(of: action)

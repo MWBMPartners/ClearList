@@ -60,7 +60,7 @@ class ListAccessTest {
     @Test
     fun `the iPhone's menu words`() {
         for (case in vectors.getValue("words").jsonArray.map { it.jsonObject }) {
-            val words = MenuWords.of(case["purpose"].string(), case["about"].strings(), case["learned"].strings())
+            val words = ListMenu.words("", case["purpose"].string(), case["about"].strings() + case["learned"].strings(), emptyList(), "en")
             assertEquals(case["words"].strings(), words, case["name"].string())
         }
     }

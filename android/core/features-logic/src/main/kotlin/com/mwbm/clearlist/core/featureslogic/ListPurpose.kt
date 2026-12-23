@@ -155,7 +155,24 @@ public data class CaptureContext(
     val learned: MeaningLearningState? = null,
     /** Absent: the lists weren't shown to the reading, and everything is as without it. */
     val choice: ReadingChoice? = null,
+    /**
+     * Lists whose words mean about the same as the capture's, by a model on the phone. Only used when nothing else finds a list, and
+     * only ever offered. The iPhone fills it with Apple's word vectors (`WordMeaning`); nothing does here yet.
+     */
+    val alike: List<ListAlike> = emptyList(),
 )
+
+/** How near in meaning a list's words are to a capture's, 0 to 1. */
+public data class ListAlike(
+    val id: String,
+    val score: Double,
+) {
+    internal companion object {
+        /** The least that is offered, and how near the second must come to the first to be offered beside it. */
+        const val FLOOR = 0.7
+        const val NEAR = 0.05
+    }
+}
 
 /** Why the first suggestion may or may not be chosen for the person. Each is its own question. */
 public data class DestinationCheck(
@@ -974,14 +991,15 @@ public object Habit {
         val top = maxOf(1, given.firstOrNull()?.score ?: 1)
         val said = given.associate { it.id to it.score }
         val did = votes.associate { it.id to it.score }
-        // Once they put a thing of this very kind somewhere, the reading only settles what is even.
-        val isShown = votes.any { it.alike > 0 }
+        // Once they put anything like this somewhere, the reading only settles what is about even.
+        val isTaught = votes.isNotEmpty()
 
         fun chosen(id: String): Int =
             when {
                 choice == null -> 0
-                choice.list == id -> if (choice.fit == "well" && !isShown) 300 else 60
-                id in choice.also -> 40
+                choice.list == id && choice.fit == "well" -> if (isTaught) 60 else 300
+                choice.list == id -> if (isTaught) 30 else 60
+                id in choice.also -> if (isTaught) 20 else 40
                 else -> 0
             }
         val brought =

@@ -409,6 +409,8 @@ private fun why(
         "rule" -> context.getString(R.string.item_reason_rule)
         "related" -> context.getString(R.string.item_reason_related)
         "purpose" -> context.getString(R.string.item_reason_purpose, suggestion.words.orEmpty().joinToString(", "))
+        "fits" -> context.getString(if (suggestion.by == "well") R.string.item_reason_fits else R.string.item_reason_fits_loosely)
+        "means" -> context.getString(R.string.item_reason_means)
         "learned" ->
             if (suggestion.by == "what" || suggestion.by == "concept") {
                 context.getString(R.string.item_reason_learned, (suggestion.count ?: DestinationLearning.THRESHOLD).toString())

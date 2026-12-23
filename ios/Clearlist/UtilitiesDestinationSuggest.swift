@@ -251,6 +251,8 @@ nonisolated enum DestinationSuggest {
         func chosen(isShared: Bool) -> ReadingChoice? {
             guard var choice = capture.choice, choice.fit == "well" || choice.fit == "loosely" else { return nil }
             func isKept(_ id: String) -> Bool { choice.menu.contains(id) && open.contains(id) && (byID[id]!.shared == true) == isShared }
+            // Without its first list the rest says nothing.
+            if let list = choice.list, !(choice.menu.contains(list) && open.contains(list)) { return nil }
             choice.also = (choice.also ?? []).filter { $0 != choice.list && isKept($0) }
             if let list = choice.list, !isKept(list) { choice.list = nil }
             return choice.list == nil && choice.also!.isEmpty ? nil : choice
@@ -309,21 +311,25 @@ nonisolated enum DestinationSuggest {
         named.filter { $0.tier != Match.whole }.prefix(maxSuggestions).forEach(name)
         trips.prefix(2).forEach { offer("tripNearby", here("trip", $0), "weak", may: false) }
         if dated && !calendar && type.goesInCalendar { offer("dated", Destination(calendar: true), "weak", may: false) }
-        let other = chosen(isShared: true)
-        if other == nil, !out.contains(where: { $0.id != nil }) {
-            let near = (capture.alike ?? []).filter { $0.score >= ListAlike.floor && open.contains($0.id) && byID[$0.id]!.shared != true }
-                .sorted { $0.score != $1.score ? $0.score > $1.score : $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
-            near.prefix(2).filter { near[0].score - $0.score <= ListAlike.near }.forEach { offer("means", here(byID[$0.id]!.kind, $0.id), "weak", may: false) }
-        }
+        let isFound = out.contains { $0.id != nil }
         if !calendar { recent(containers).forEach { offer("recent", here("list", $0), "none", may: false) } }
         out = Array(out.prefix(maxSuggestions))
-        if let other {
-            // Behind their own, in the last place there is.
+        // Behind everything else, in the last places there are: a list other people see that the reading chose, or where nothing was
+        // found, those whose words mean about the same.
+        var last: [(id: String, reason: String, by: String?)] = []
+        if let other = chosen(isShared: true) {
             let ids = ([other.list].compactMap { $0 } + other.also!).filter { id in !out.contains { $0.id == id } }
-            if let id = ids.first {
-                if out.count == maxSuggestions { out.removeLast() }
-                seen = Set(out.map(\.destination))
-                fits(id, id == other.list ? other.fit : "loosely", "fits")
+            last = ids.prefix(1).map { ($0, "fits", $0 == other.list ? other.fit : "loosely") }
+        } else if !isFound {
+            let near = (capture.alike ?? []).filter { $0.score >= ListAlike.floor && open.contains($0.id) && byID[$0.id]!.shared != true }
+                .sorted { $0.score != $1.score ? $0.score > $1.score : $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
+            last = near.prefix(2).filter { one in near[0].score - one.score <= ListAlike.near && !out.contains { $0.id == one.id } }.map { ($0.id, "means", nil) }
+        }
+        if !last.isEmpty {
+            out = Array(out.prefix(maxSuggestions - last.count))
+            seen = Set(out.map(\.destination))
+            for one in last {
+                add(DestinationSuggestion(calendar: calendar, kind: byID[one.id]!.kind, id: one.id, reason: one.reason, by: one.by), one.reason == "fits" ? "fits" : "weak", may: false)
             }
         }
         // Saving to something shared shows it to other people: that is always asked.

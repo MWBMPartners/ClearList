@@ -187,6 +187,7 @@ class ListPurposeVectorsTest {
                         o.obj("choice")?.let {
                             ReadingChoice(it.text("list"), strings(it["also"]).orEmpty(), it.text("fit")!!, strings(it["menu"])!!)
                         },
+                    alike = o.objects("alike").map { ListAlike(it.text("id")!!, it.text("score")!!.toDouble()) },
                 ),
         )
     }
