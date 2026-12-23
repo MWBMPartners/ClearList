@@ -611,7 +611,9 @@ public fun ListDetailScreen(
     }
     val purposeContent = state.content
     if (editingPurpose && smart != null && purposeContent != null) {
-        PurposeSheet(purposeContent.list, purposeContent.items, smart.extras, access = { ListAccessSection(purposeContent.list) }, isSeenByAi = isSeenByAi(purposeContent.list)) {
+        PurposeSheet(purposeContent.list, purposeContent.items, smart.extras, access = {
+            ListAccessSection(purposeContent.list)
+        }, isSeenByAi = isSeenByAi(purposeContent.list)) {
             editingPurpose = false
         }
     }

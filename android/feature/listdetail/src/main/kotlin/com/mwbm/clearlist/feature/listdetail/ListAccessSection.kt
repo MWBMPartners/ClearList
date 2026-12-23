@@ -74,7 +74,10 @@ internal class ListAccessViewModel
 @Composable
 internal fun isSeenByAi(list: ClearList): Boolean {
     val state by hiltViewModel<ListAccessViewModel>().state.collectAsStateWithLifecycle()
-    return state.lists.firstOrNull { it.id == list.id.toString() }?.lock?.isLeftOut == false
+    return state.lists
+        .firstOrNull { it.id == list.id.toString() }
+        ?.lock
+        ?.isLeftOut == false
 }
 
 @Composable

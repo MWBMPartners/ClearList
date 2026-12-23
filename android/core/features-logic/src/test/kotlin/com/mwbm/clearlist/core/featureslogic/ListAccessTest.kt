@@ -2,10 +2,10 @@ package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.testing.iossources.IosSources
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -15,7 +15,13 @@ import kotlin.test.assertEquals
 class ListAccessTest {
     @Test
     fun `sensitive words give the iPhone's answers`() {
-        val cases = Json.parseToJsonElement(IosSources.read("ClearlistTests/SensitiveWordsVectors.json")).jsonObject.getValue("cases").jsonArray
+        val cases =
+            Json
+                .parseToJsonElement(
+                    IosSources.read("ClearlistTests/SensitiveWordsVectors.json"),
+                ).jsonObject
+                .getValue("cases")
+                .jsonArray
         for (case in cases) {
             val o = case.jsonObject
             val text = o.getValue("text").jsonPrimitive.content
@@ -72,7 +78,10 @@ class ListAccessAskTest {
     fun `Ask takes a private list only when the person picks it`() {
         val places = listOf(AskContext.Place("a", AskContext.Kind.LIST, "Garden jobs", isPrivate = true))
         val question = "what is left on my garden jobs list"
-        assertEquals(AskContext.Outcome.Which(AskContext.Ask.PRIVATE_LIST, listOf("a")), AskContext.pick(AskContext.Input(question, places)))
+        assertEquals(
+            AskContext.Outcome.Which(AskContext.Ask.PRIVATE_LIST, listOf("a")),
+            AskContext.pick(AskContext.Input(question, places)),
+        )
         val picked = AskContext.pick(AskContext.Input(question, places, pickedIds = listOf("a")))
         assertEquals(listOf("a"), (picked as AskContext.Outcome.Send).plan.records.map { it.id })
     }

@@ -29,12 +29,12 @@ import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.data.inbox.ListAboutState
-import com.mwbm.clearlist.core.designsystem.component.ListAccessNotice
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
+import com.mwbm.clearlist.core.designsystem.component.ListAccessNotice
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.network.inbox.InboxAutonomy

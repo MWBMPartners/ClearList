@@ -3,49 +3,49 @@ package com.mwbm.clearlist.feature.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.paneTitle
-import com.mwbm.clearlist.core.data.inbox.AiList
-import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
-import com.mwbm.clearlist.core.designsystem.component.FormSections
-import com.mwbm.clearlist.core.designsystem.component.ListLockRow
-import com.mwbm.clearlist.core.designsystem.component.SheetBar
-import com.mwbm.clearlist.core.designsystem.component.SheetButton
-import com.mwbm.clearlist.core.designsystem.R as DesignR
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.inbox.AiList
 import com.mwbm.clearlist.core.data.inbox.ListAboutState
 import com.mwbm.clearlist.core.data.inbox.ListAboutState.Problem
 import com.mwbm.clearlist.core.data.inbox.ListsAbout
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
+import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
+import com.mwbm.clearlist.core.designsystem.component.ListLockRow
 import com.mwbm.clearlist.core.designsystem.component.PillChip
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 
 // Lists the AI may see (ClearList V2 A13; iOS ViewsListAbout.swift): the switch with its state in Settings ▸ Smart Inbox, the
 // Private Lists page, and what was learned in Learned Rules, each removable.

@@ -486,7 +486,14 @@ public class AskClient(
 
     private fun readListsStatus(json: JsonObject): ListsStatus {
         val status = readStatus(json)
-        return ListsStatus(status.available, status.consent, status.consentVersion, json["agreed"].int, json["menu"].bool == true, locks(json))
+        return ListsStatus(
+            status.available,
+            status.consent,
+            status.consentVersion,
+            json["agreed"].int,
+            json["menu"].bool == true,
+            locks(json),
+        )
     }
 
     /** Sets locks, each "private", "open" or "auto" (§20). Answers every lock the server has. */

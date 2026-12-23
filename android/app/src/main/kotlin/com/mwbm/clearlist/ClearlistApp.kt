@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.EventCountdownNotices
 import com.mwbm.clearlist.core.data.ListReminders
+import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.LocationService
 import com.mwbm.clearlist.core.data.NowNextFeed
 import com.mwbm.clearlist.core.data.NowNextNotices
@@ -25,7 +26,6 @@ import com.mwbm.clearlist.core.data.inbox.InboxCaptureTemp
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxUploader
-import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.network.AuthClient
@@ -43,6 +43,7 @@ import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -107,6 +108,7 @@ class ClearlistApp : Application() {
     @ApplicationScope
     lateinit var scope: CoroutineScope
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate() {
         super.onCreate()
         // Dates, numbers and money in English with the person's region, as on iOS (M14b): the JVM modules format with

@@ -21,8 +21,8 @@ public object SensitiveWords {
             listOf(
                 """(?:^|\s)p<[a-z]{3}[a-z<]{5,}""" to 2,
                 """\bpassport (?:number|no\.?)\s*:?\s*(?=[a-z]*\d)[a-z0-9]{6,9}\b""" to 2,
-                """\b(?:national insurance number|social security number|driving licen[cs]e number|tax (?:reference|identification) number|biometric residence)\b""" to
-                    2,
+                """\b(?:national insurance number|social security number|driving licen[cs]e number|""" +
+                    """tax (?:reference|identification) number|biometric residence)\b""" to 2,
                 """\b[a-ceghj-pr-tw-z]{2} ?\d{2} ?\d{2} ?\d{2} ?[a-d]\b""" to 1,
                 """\b(?:date of birth|place of birth|nationality)\b""" to 1,
             ),
@@ -33,8 +33,8 @@ public object SensitiveWords {
                 """\b(?:account number|overdraft|direct debits?|standing orders?)\b""" to 1,
             ),
             listOf(
-                """\b(?:without prejudice|power of attorney|county court|high court|claim form|witness statement|statutory declaration)\b""" to
-                    2,
+                """\b(?:without prejudice|power of attorney|county court|high court|claim form|""" +
+                    """witness statement|statutory declaration)\b""" to 2,
                 """\b(?:claimant|defendant|solicitors?|tribunal|summons|case number|hereby|tenancy agreement)\b""" to 1,
             ),
         ).map { group -> group.map { (pattern, score) -> UnicodeRegex.compile(pattern) to score } }
@@ -58,6 +58,10 @@ public object SensitiveWords {
                 .replace(marks, "")
                 .replace(quotes, "'")
                 .replace(dashes, "-")
-        return Normalizer.normalize(plain, Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace(spaces, " ").trim()
+        return Normalizer
+            .normalize(plain, Normalizer.Form.NFKC)
+            .lowercase(Locale.ROOT)
+            .replace(spaces, " ")
+            .trim()
     }
 }

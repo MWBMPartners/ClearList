@@ -206,7 +206,7 @@ class ListAboutReaderTest {
             val rig = Rig()
             val hide = rig.list("Hide notes")
             rig.on()
-            assertEquals(listOf("lists_consent", "lists_status", "lists", "lists_menu"), rig.server.ops)
+            assertEquals(listOf("lists_consent", "lists", "lists_menu"), rig.server.ops)
             assertEquals(
                 "2",
                 rig.server.bodies[0]
@@ -215,7 +215,7 @@ class ListAboutReaderTest {
             )
             assertEquals(
                 "en-GB",
-                rig.server.bodies[2]
+                rig.server.bodies[1]
                     .getValue("locale")
                     .jsonPrimitive.content,
             )
@@ -253,7 +253,7 @@ class ListAboutReaderTest {
         runTest {
             val rig = Rig()
             val mine = rig.list("Hide notes", (1..15).map { "Bird $it" }) { it.copy(listType = ListType.TODO) }
-            val shared = rig.list("Shared", listOf("Somebody's words"), shared(ShareRole.EDITOR))
+            val shared = rig.list("Shared", listOf("Somebody's words", "Two", "Three"), shared(ShareRole.EDITOR))
             rig.list("Only here") { it.copy(backupAccountScope = null) }
             rig.list("Another account's") { it.copy(backupAccountScope = "ben") }
             rig.list("Kept") { it.copy(id = keptListId("ada")) }
@@ -286,7 +286,11 @@ class ListAboutReaderTest {
             assertEquals("🦉".repeat(60), name)
         }
 
-    private fun menuIds(server: Server) = server.menus.last().map { it.getValue("id").jsonPrimitive.content }.toSet()
+    private fun menuIds(server: Server) =
+        server.menus
+            .last()
+            .map { it.getValue("id").jsonPrimitive.content }
+            .toSet()
 
     @Test
     fun `a private list goes in nothing, and the menu has no item names`() =
@@ -298,8 +302,19 @@ class ListAboutReaderTest {
             val here = rig.list("Only here") { it.copy(backupAccountScope = null) }
             rig.on()
             assertEquals(setOf(open.id.toString()), menuIds(rig.server))
-            assertEquals(setOf("id", "name", "kind", "words", "shared"), rig.server.menus.last().single().keys)
-            assertEquals(listOf(open.id.toString()), rig.server.asked.single().map { it.getValue("id").jsonPrimitive.content })
+            assertEquals(
+                setOf("id", "name", "kind", "words", "shared"),
+                rig.server.menus
+                    .last()
+                    .single()
+                    .keys,
+            )
+            assertEquals(
+                listOf(open.id.toString()),
+                rig.server.asked
+                    .single()
+                    .map { it.getValue("id").jsonPrimitive.content },
+            )
             assertEquals(setOf(health, theirs, here).map { it.id.toString() }.toSet(), rig.state.privateIds)
             assertEquals(rig.state.privateIds, rig.reader.leftOutIds())
             // One kept only on this phone can't be unlocked.
@@ -319,15 +334,27 @@ class ListAboutReaderTest {
             rig.on()
             rig.server.offline = true
             rig.reader.setPrivate(id, true)
-            val lock = rig.state.lists.single().lock
+            val lock =
+                rig.state.lists
+                    .single()
+                    .lock
             assertTrue(!lock.isOn && lock.isUnsaved && rig.state.isUnsaved)
             // Already left out of everything this phone sends.
             assertEquals(setOf(id), rig.reader.leftOutIds())
             rig.server.offline = false
             rig.reader.run()
-            assertTrue(rig.state.lists.single().lock.isOn && !rig.state.isUnsaved)
+            assertTrue(
+                rig.state.lists
+                    .single()
+                    .lock.isOn &&
+                    !rig.state.isUnsaved,
+            )
             assertEquals("private", rig.server.locks[id])
-            assertTrue(rig.server.menus.last().isEmpty())
+            assertTrue(
+                rig.server.menus
+                    .last()
+                    .isEmpty(),
+            )
         }
 
     @Test
@@ -509,7 +536,7 @@ class ListAboutReaderTest {
             rig.reader.run()
             assertTrue(!rig.server.consent && !rig.memory.withdrawsAbout)
             rig.reader.run()
-            assertEquals(listOf("lists_consent", "lists_status", "lists", "lists_menu", "lists_consent", "lists_consent"), rig.server.ops)
+            assertEquals(listOf("lists_consent", "lists", "lists_menu", "lists_consent", "lists_consent"), rig.server.ops)
         }
 
     @Test

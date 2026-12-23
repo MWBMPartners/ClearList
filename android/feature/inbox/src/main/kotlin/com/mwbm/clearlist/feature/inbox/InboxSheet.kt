@@ -81,6 +81,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxRow
 import com.mwbm.clearlist.core.data.inbox.InboxSaveModel
 import com.mwbm.clearlist.core.data.inbox.InboxStoreState
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
+import com.mwbm.clearlist.core.data.inbox.ListAboutState
 import com.mwbm.clearlist.core.data.inbox.chosen
 import com.mwbm.clearlist.core.data.inbox.inApplyShape
 import com.mwbm.clearlist.core.data.inbox.takesDestination
@@ -105,7 +106,6 @@ import com.mwbm.clearlist.core.network.inbox.InboxOriginalError
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalException
 import com.mwbm.clearlist.core.network.inbox.InboxRulesText
 import com.mwbm.clearlist.core.platform.calendarInsertIntent
-import com.mwbm.clearlist.core.data.inbox.ListAboutState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement

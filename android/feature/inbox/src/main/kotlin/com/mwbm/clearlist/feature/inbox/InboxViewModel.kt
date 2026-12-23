@@ -12,7 +12,6 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
-import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.data.inbox.FileByHand
 import com.mwbm.clearlist.core.data.inbox.FileByHandActions
 import com.mwbm.clearlist.core.data.inbox.FileByHandOutcome
@@ -41,6 +40,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxStoreState
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoices
 import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
+import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.network.AuthClient

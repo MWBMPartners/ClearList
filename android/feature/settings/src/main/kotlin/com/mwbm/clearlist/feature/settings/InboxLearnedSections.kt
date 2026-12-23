@@ -1,15 +1,5 @@
 package com.mwbm.clearlist.feature.settings
 
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import com.mwbm.clearlist.core.data.ListExtras
-import com.mwbm.clearlist.core.data.ListRepository
-import com.mwbm.clearlist.core.data.ListStore
-import com.mwbm.clearlist.core.data.inbox.ListAboutReader
-import com.mwbm.clearlist.core.model.ClearList
-import com.mwbm.clearlist.core.network.AuthClient
-import com.mwbm.clearlist.core.sync.PreferenceStore
-import kotlinx.coroutines.flow.first
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -30,9 +22,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.ListExtras
+import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
+import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -43,14 +39,18 @@ import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.DestinationContainer
 import com.mwbm.clearlist.core.featureslogic.DestinationRule
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.inbox.InboxSettings
 import com.mwbm.clearlist.core.network.inbox.InboxSettingsApi
 import com.mwbm.clearlist.core.network.inbox.InboxSettingsModel
+import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.feature.inbox.InboxLearnedWords
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.mwbm.clearlist.feature.inbox.R as InboxR

@@ -49,5 +49,13 @@ internal fun privateListIds(): Set<String> {
 internal fun PrivateListMark(id: String) {
     if (id !in LocalPrivateLists.current) return
     val mark = stringResource(DesignR.string.list_private_mark)
-    Symbol("lock.fill", 12f, ClearlistTheme.colors.textSecondary, Modifier.testTag("list-private-mark").semantics { contentDescription = mark })
+    Symbol(
+        "lock.fill",
+        12f,
+        ClearlistTheme.colors.textSecondary,
+        Modifier.testTag("list-private-mark").semantics {
+            contentDescription =
+                mark
+        },
+    )
 }

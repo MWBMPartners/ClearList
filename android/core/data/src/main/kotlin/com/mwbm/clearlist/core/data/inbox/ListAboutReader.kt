@@ -1,11 +1,10 @@
 package com.mwbm.clearlist.core.data.inbox
 
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
-import com.mwbm.clearlist.core.network.MenuList
-import com.mwbm.clearlist.core.featureslogic.SensitiveWords
-import com.mwbm.clearlist.core.featureslogic.MenuWords
-import com.mwbm.clearlist.core.featureslogic.ListLockReason
 import com.mwbm.clearlist.core.featureslogic.ListLock
+import com.mwbm.clearlist.core.featureslogic.ListLockReason
+import com.mwbm.clearlist.core.featureslogic.MenuWords
+import com.mwbm.clearlist.core.featureslogic.SensitiveWords
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
@@ -13,24 +12,25 @@ import com.mwbm.clearlist.core.network.AskClient
 import com.mwbm.clearlist.core.network.AskFailure
 import com.mwbm.clearlist.core.network.ListAnswer
 import com.mwbm.clearlist.core.network.ListToRead
+import com.mwbm.clearlist.core.network.MenuList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.delay
-import java.util.UUID
 import kotlinx.coroutines.sync.Mutex
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.seconds
 
 /** A list and its lock, while the switch is on. [automatic]: why it is private by itself, whatever the person chose. */
 public data class AiList(
