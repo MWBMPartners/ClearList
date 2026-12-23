@@ -79,6 +79,8 @@ export function choiceOf(choice, keys) {
 
 /** The stand-in's choices: a shared word, nothing more. They prove the way there and back and say nothing of how well Haiku chooses. */
 export function standIn(reply, menu) {
+  // Asked without a menu, it has no choice to give.
+  if (!menu.keys.length) return reply;
   const words = (s) => new Set(String(s).toLowerCase().match(/\p{L}{4,}/gu) ?? []), lines = menu.text.split("\n").map((l) => words(l.slice(l.indexOf(")"))));
   return { ...reply, subjects: (reply.subjects ?? []).map((s) => {
     const mine = words([...(s.belongs ?? []), s.type].join(" ")), fits = lines.flatMap((l, i) => [...l].some((w) => mine.has(w)) ? [`L${i + 1}`] : []);

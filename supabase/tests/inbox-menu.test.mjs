@@ -108,5 +108,7 @@ test("the sample with a menu, hostile lists and all: the choice is recorded and 
     assert.equal(call.menu.length, menus[Object.keys(menus)[0]].length);
     for (const s of JSON.parse(call.raw).subjects) assert.ok("list" in s.choice);
   }
+  // Somebody with no lists: today's request, and today's answer.
+  for (const [id, r] of await go({ menus: {} })) assert.deepEqual([r.raw, r.calls.some((c) => c.menu)], [bare.get(id).raw, false]);
   assert.ok(dressed.size === 3 && standIn({ subjects: [{ belongs: ["baking"], type: "x" }] }, menuOf([list("a", "Baking")])).subjects[0].choice.list === "L1");
 });
