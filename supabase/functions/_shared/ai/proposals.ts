@@ -23,6 +23,9 @@ export const MAX_PROPOSALS = 8;
 
 export const TARGET_TYPES = ["list", "item", "project", "group", "trip", "recipe", "person", "capture"] as const;
 export type TargetType = (typeof TARGET_TYPES)[number];
+/** How a reply names the person's own words: the title of the document that holds them (purposes.ts `command`). It is a source like
+ *  a label, but not a record the app could show, so it is never passed on. */
+export const REQUEST_LABEL = "Request";
 /** Something the request is allowed to name. `revision` is what the server or the device read it at. */
 export type Target = { ref: string; type: TargetType; id: string; revision: string; shared: boolean };
 export type Bound = Pick<Target, "type" | "id" | "revision" | "shared">;
@@ -53,27 +56,38 @@ export const KINDS = {
   "assignment.propose": { target: ["item"], fields: { assignee: { is: "ref", to: ["person"] } } },
   /** A dinner for guests, to fill in Review Project on the device. `budget` and `guests` are as the person said them. */
   "dinner.propose": { target: null, fields: { title: TITLE, day: { is: "day", optional: true }, time: { is: "time", optional: true }, guests: { is: "text", max: 10, optional: true },
-    budget: { is: "text", max: 20, optional: true }, menu: { is: "lines", count: 12, max: 120 }, shopping: { is: "lines", count: 50, max: LINE, optional: true },
+    budget: { is: "text", max: 20, optional: true }, menu: { is: "lines", count: 12, max: LINE }, shopping: { is: "lines", count: 50, max: LINE, optional: true },
     preparation: { is: "lines", count: 30, max: LINE, optional: true } } },
   "filing.propose": { target: ["capture"], fields: { destination: { is: "ref", to: ["list", "project", "trip"] } } },
 } as const satisfies Readonly<Record<string, Kind>>;
 export type Action = keyof typeof KINDS;
 
 type Schema = Record<string, unknown>;
-const STR: Schema = { type: "string" };
-const fieldSchema = (f: Field): Schema => f.is === "lines" ? { type: "array", items: STR } : f.is === "choice" ? { type: "string", enum: [...f.of] } : STR;
+const STR: Schema = { type: "string" }, STRS: Schema = { type: "array", items: STR };
+const shape = (properties: Record<string, Schema>): Schema => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
+const ALL_KINDS: [string, Kind][] = Object.entries(KINDS);
 
-/** One proposal's shape in the model's output schema: one branch per action. Every field is required (the API allows few
- *  optional ones), so an optional one is left empty. Bounds can't be put in the schema: `readProposals` holds them. */
-export const PROPOSAL_SCHEMA: Schema = {
-  anyOf: Object.entries(KINDS as Readonly<Record<string, Kind>>).map(([action, kind]) => {
-    const properties: Record<string, Schema> = {
-      action: { type: "string", enum: [action] }, ...(kind.target ? { target: STR } : {}),
-      ...Object.fromEntries(Object.entries(kind.fields).map(([k, f]) => [k, fieldSchema(f)])), sources: { type: "array", items: STR },
-    };
-    return { type: "object", additionalProperties: false, required: Object.keys(properties), properties };
-  }),
-};
+/** One proposal as the model writes it: one shape for every action, its fields by name. With a branch for each action the
+ *  provider refused every request ("The compiled grammar is too large", 23 December 2026), so an action's own fields are in the
+ *  prompt (ACTION_LINES) and `readProposals` holds them to the table. A new action adds a line and no size. */
+export const PROPOSAL_SCHEMA: Schema = shape({
+  action: { type: "string", enum: ALL_KINDS.map(([action]) => action) }, target: STR,
+  values: { type: "array", items: shape({ name: { type: "string", enum: [...new Set(ALL_KINDS.flatMap(([, k]) => Object.keys(k.fields)))] }, value: STRS }) }, sources: STRS,
+});
+
+const anyOf = (words: readonly string[]) => words.length < 2 ? words.join() : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
+const about = (f: Field): string => [
+  f.is === "lines" ? `several, up to ${f.count}` : f.is === "choice" ? anyOf(f.of) : f.is === "ref" ? `label of a ${anyOf(f.to)}` : f.is === "day" ? "a date" : f.is === "time" ? "a time" : "",
+  "max" in f && f.max !== TITLE.max && f.max !== LINE ? `at most ${f.max} characters` : "", "optional" in f && f.optional ? "optional" : "",
+].filter(Boolean).join(", ");
+/** The two limits most texts have: the prompt says them once, and any other with its value. A model that isn't told a limit has a
+ *  whole plan refused for one long line. */
+export const USUAL_LIMITS = { title: TITLE.max, other: LINE } as const;
+/** The table as the prompt says it, a line for each action. */
+export const ACTION_LINES = ALL_KINDS.map(([action, { target, fields }]) => {
+  const names = Object.entries(fields).map(([name, f]) => about(f) ? `${name} (${about(f)})` : name);
+  return `- ${action}, ${target ? `target: ${anyOf(target)}` : "no target"}; values: ${names.join("; ") || "none"}`;
+}).join("\n");
 
 // ---------------------------------------------------------------- reading a model's proposals
 
@@ -162,6 +176,27 @@ function readOne(raw: unknown, ctx: ProposalContext): { ok: true; value: Proposa
   return { ok: true, value: { action, target, params, risk, needsApproval: !kind.reads, sources: [...new Set(raw.sources as string[])] } };
 }
 
+/** What the model wrote as `readOne` reads it: the action's fields beside it, an optional one it left out empty. */
+function spread(raw: unknown): { ok: true; value: Record<string, unknown> } | { ok: false; issue: ProposalIssue } {
+  const no = (issue: ProposalIssue) => ({ ok: false, issue }) as const;
+  if (!isObject(raw)) return no("shape");
+  if (typeof raw.action !== "string" || !Object.hasOwn(KINDS, raw.action)) return no("unknown_action");
+  if (Object.keys(raw).some((k) => !["action", "target", "values", "sources"].includes(k))) return no("unknown_field");
+  if (!Array.isArray(raw.values)) return no("shape");
+  const { target, fields }: Kind = KINDS[raw.action as Action], value: Record<string, unknown> = {};
+  // Something new has no target. One named all the same isn't the change the model described.
+  if (!target && raw.target !== "") return no("unknown_target");
+  for (const v of raw.values) {
+    if (!only(v, ["name", "value"]) || typeof v.name !== "string" || !Array.isArray(v.value)) return no("shape");
+    if (!Object.hasOwn(fields, v.name)) return no("unknown_field");
+    if (Object.hasOwn(value, v.name)) return no("bad_value");
+    const said = v.value.filter((x) => x !== "");
+    value[v.name] = fields[v.name].is === "lines" || said.length > 1 ? said : said[0] ?? "";
+  }
+  for (const [name, f] of Object.entries(fields)) if ("optional" in f && f.optional && !Object.hasOwn(value, name)) value[name] = "";
+  return { ok: true, value: { action: raw.action, ...(target ? { target: raw.target } : {}), ...value, sources: Array.isArray(raw.sources) ? raw.sources.filter((s) => s !== REQUEST_LABEL) : raw.sources } };
+}
+
 /** The model's proposals, all of them valid, or the first problem. One bad proposal rejects the whole reply: a plan with a
  *  step missing isn't the plan the model described. */
 export function readProposals(raw: unknown, ctx: ProposalContext): { ok: true; value: Proposal[] } | { ok: false; issue: ProposalIssue; index: number } {
@@ -169,7 +204,7 @@ export function readProposals(raw: unknown, ctx: ProposalContext): { ok: true; v
   if (raw.length > MAX_PROPOSALS) return { ok: false, issue: "too_many", index: MAX_PROPOSALS };
   const value: Proposal[] = [];
   for (let index = 0; index < raw.length; index++) {
-    const r = readOne(raw[index], ctx);
+    const said = spread(raw[index]), r = said.ok ? readOne(said.value, ctx) : said;
     if (!r.ok) return { ok: false, issue: r.issue, index };
     value.push(r.value);
   }

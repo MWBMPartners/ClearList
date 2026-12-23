@@ -7,9 +7,9 @@ import test, { after, before, beforeEach } from "node:test";
 import { anthropicAdapter, anthropicClient } from "../functions/_shared/ai/anthropic.ts";
 import { ASSISTANT_SCHEMA, ASSISTANT_SYSTEM } from "../functions/_shared/ai/assistant.ts";
 import { readRequest } from "../functions/_shared/ai/contract.ts";
-import { ask } from "../functions/_shared/ai/gateway.ts";
+import { ask, unlabelled } from "../functions/_shared/ai/gateway.ts";
 import { ledgerOver } from "../functions/_shared/ai/ledger.ts";
-import { mockClient } from "../functions/_shared/ai/mock.ts";
+import { mockClient, written } from "../functions/_shared/ai/mock.ts";
 import { openaiAdapter } from "../functions/_shared/ai/openai.ts";
 import { other, owner, PENNY, queueFixture } from "./inbox-fixture.mjs";
 
@@ -20,7 +20,7 @@ before(async () => {
   for (const p_user of [owner, other]) await f.must("clearlist_ai_set_consent", { p_user, p_feature: "assistant", p_version: 1 });
 });
 after(() => f.db.close());
-const LIMITS = { monthly_tasks: 100, task_ceiling_pence: 4, monthly_spend_cap_pence: 400, daily_cap_pence: 1000, max_concurrent: 5, tasks_per_minute: 50, calls_per_task: 3 };
+const LIMITS = { monthly_tasks: 100, task_ceiling_pence: 5, monthly_spend_cap_pence: 500, daily_cap_pence: 1000, max_concurrent: 5, tasks_per_minute: 50, calls_per_task: 3 };
 const limits = row => f.service(`UPDATE clearlist_ai_feature_limits SET ${Object.keys(row).map((k, i) => `${k} = $${i + 1}`).join(", ")}`, Object.values(row));
 beforeEach(async () => {
   await f.db.exec("DELETE FROM clearlist_ai_spend; DELETE FROM clearlist_ai_tasks");
@@ -35,7 +35,7 @@ const L2 = { ref: "L2", type: "list", id: "list-2", revision: "3", shared: true,
 const HAIKU = "claude-haiku-5-5", SONNET = "claude-sonnet-5-6";
 const request = (over = {}) => ({ schemaVersion: 1, requestId: randomUUID(), commandId: randomUUID(), purpose: "assistant.command", command: "Add eggs to my weekly shop",
   context: [L1, L2], evidence: [], day: "2026-12-22", timeZone: "Europe/London", locale: "en-GB", ...over });
-const reply = (over = {}) => ({ kind: "answer", text: "You have two things left.", fields: [], proposals: [], missing: [], contradictions: [], ...over });
+const reply = (over = {}) => ({ kind: "answer", text: "You have two things left.", fields: [], proposals: [], missing: [], contradictions: [], ...over, ...(over.proposals ? { proposals: over.proposals.map(written) } : {}) });
 const ADD = { action: "item.add", target: "L1", items: ["Eggs"], sources: ["L1"] };
 const plan = (over = {}) => reply({ kind: "action_proposals", text: "Add eggs to Weekly shop.", proposals: [ADD], ...over });
 const message = (payload, over = {}) => ({ id: "m", type: "message", role: "assistant", model: "claude-haiku-5-5", stop_reason: "end_turn",
@@ -71,7 +71,7 @@ test("a request is answered: one bounded call, its cost recorded, one task charg
   assert.deepEqual(r, { ok: true, result: { schemaVersion: 1, requestId: raw.requestId, kind: "action_proposals", text: "Add eggs to Weekly shop.", fields: [], missing: [], contradictions: [], sources: ["L1"],
     proposals: [{ action: "item.add", target: { type: "list", id: "list-1", revision: "7", shared: false }, params: { items: ["Eggs"] }, risk: "private", needsApproval: true, sources: ["L1"] }] } });
   const body = JSON.parse(w.sent[0]);
-  assert.deepEqual([Object.keys(body), body.model, body.max_tokens, body.output_config.effort], [["model", "max_tokens", "output_config", "system", "messages"], "claude-haiku-5-5", 2000, "low"]);
+  assert.deepEqual([Object.keys(body), body.model, body.max_tokens, body.output_config.effort], [["model", "max_tokens", "output_config", "system", "messages"], "claude-haiku-5-5", 4000, "low"]);
   assert.deepEqual([body.system, body.output_config.format.schema], [ASSISTANT_SYSTEM, ASSISTANT_SCHEMA]);
   assert.deepEqual(body.messages[0].content.map(b => b.title ?? b.type), ["Request", "Their ClearList data", "text"]);
   assert.equal(body.messages[0].content[1].source.data, "L1 (list): Weekly shop\n- Oat milk\n- Bread\n\nL2 (shared list): Flat shop\n- Bin bags");
@@ -202,6 +202,32 @@ test("a fact without its words in the document it names is left out and listed a
   const r = await world(reply({ fields: [field(), field({ name: "date", value: "10 January", quote: "due by 10 January" }), field({ name: "shop", value: "Weekly shop", source: "L1", quote: "Weekly shop" }), field({ name: "none", quote: "" })] })).ask(raw());
   assert.deepEqual([r.result.fields.map(x => x.name), r.result.missing, r.result.sources], [["total", "shop"], ["date", "none"], ["E1", "L1"]]);
   assert.equal((await world(reply({ fields: [field({ source: "E2" })] })).ask(raw())).error, "invalid_output");
+});
+
+test("the person's own words are a source: never shown as a fact from their data, and no cover for one they didn't say", async () => {
+  const said = over => ({ name: "eggs", value: "eggs", source: "Request", quote: "Add eggs", ...over }), raw = () => request({ command: "Add eggs to the shop on 12 January" });
+  // A proposal may read a value out of them, and its sources keep only what the app can show.
+  const add = plan({ proposals: [{ ...ADD, sources: ["Request", "L1"] }], fields: [said(), said({ name: "day", value: "2027-01-12", quote: "on 12 January" }), said({ name: "today", value: "2026-12-22", source: "Today is 2026-12-22", quote: "Today is 2026-12-22 in Europe/London" })] });
+  const r = await world(add).ask(raw());
+  assert.deepEqual([r.ok, r.result?.fields, r.result?.missing, r.result?.proposals.map(p => p.sources), r.result?.sources], [true, [], [], [["L1"]], ["L1"]]);
+  // In an answer the value has to be in them too.
+  const answer = (...fields) => world(reply({ text: "You want eggs. They cost £3.", fields })).ask(raw());
+  assert.equal((await answer(said())).result.text, "You want eggs. They cost £3.");
+  for (const field of [said({ name: "price", value: "£3" }), said({ name: "price", value: "£3", quote: "eggs for £3" })]) {
+    const doubted = await answer(said(), field);
+    assert.deepEqual([doubted.result.text, doubted.result.fields, doubted.result.missing], ["You want eggs.", [], ["price"]]);
+  }
+  assert.equal((await answer(said({ source: "L9", quote: "eggs for £3" }))).error, "invalid_output", "a label nobody gave");
+});
+
+test("a person never reads the labels: a record is called by its name, and a word that only looks like a label stays", () => {
+  const records = [{ ref: "L1", title: "Weekly shop" }, { ref: "L2", title: "Flat" }, { ref: "T1", title: "Rome" }], say = (text, content = "Eggs") => unlabelled(text, records, ["E1"], content);
+  for (const [text, want] of [
+    ["Weekly shop (L1), Flat (L2) or Rome (T1)?", "Weekly shop, Flat or Rome?"], ["Both lists (L1, L2) have eggs.", "Both lists have eggs."], ["Add it to L2.", "Add it to Flat."], ["Add it to the Flat list L2.", "Add it to the Flat list."],
+    ["The invoice (E1) is for £64.", "The invoice is for £64."], ["L10 and XL1 and L1a stay.", "L10 and XL1 and L1a stay."], ["No labels here (at all).", "No labels here (at all)."],
+  ]) assert.equal(say(text), want);
+  assert.equal(say("Meet at Terminal T1 for Rome.", "Terminal T1, door 4"), "Meet at Terminal T1 for Rome.");
+  assert.equal(unlabelled("As it is (L1)", [], [], ""), "As it is (L1)");
 });
 
 test("malformed provider output is never an answer: not JSON, another shape, cut off, refused, a tool call, too long", async () => {

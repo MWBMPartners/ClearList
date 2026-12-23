@@ -17,6 +17,7 @@ First, once: `npm ci --prefix supabase/tests --ignore-scripts`. Run everything f
 | What the phone's own model makes of the lists, free | `node supabase/eval/live/describe.mjs --images <folder> --out <the run's folder>` (needs Apple Intelligence on) |
 | The server alone, for the simulator | `node supabase/eval/live/server.mjs --accounts <file> --dir <folder>` |
 | 25 images through the real app | see "The simulator" |
+| Ask's questions, the real AI (`supabase/eval/ask`) | `node supabase/eval/live/ask.mjs --way key --out <new folder>`, or `--way relay` |
 | Its tests | `node --test supabase/tests/inbox-live.test.mjs` |
 
 `refile.mjs` takes `belongs` from the reading's own reply when the record's answer was made before it carried them. `--people`: more invented people in others.json's format; `aside.json` holds eight written before a round of rule work and scored once at its end. `--translate`: a person with a `language` gets `belongs` in it, from `belongs-words.json` (put there by hand: a stand-in for a reading made with that locale). `--learn`: after each thing with one right list the person puts it there, so the score is what filing is like as the app is used, not on the first day. `--about`: words for what each list is for, to try a description of the lists themselves.

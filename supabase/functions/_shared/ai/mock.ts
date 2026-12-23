@@ -48,6 +48,10 @@ export function cannedMessage(body: MessagesBody, payload: unknown, overrides: R
   };
 }
 
+/** A proposal as the model writes it (proposals.ts), from one object with the action's fields beside it: { action, target, items: […], sources }. */
+export const written = ({ action, target = "", sources, ...fields }: Record<string, unknown>): Record<string, unknown> =>
+  ({ action, target, values: Object.entries(fields).map(([name, value]) => ({ name, value: Array.isArray(value) ? value : [value] })), sources });
+
 /** The default simulator: every call answers with the schema's empty reply, so every import abstains to review. */
 export const abstainingSimulator: Simulator = (body) => cannedMessage(body, emptyReply(body.output_config.format.schema));
 

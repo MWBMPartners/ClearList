@@ -28,7 +28,7 @@ test("the judge tells a wrong answer from a right one", async () => {
   const through = (reply) => asked(c, (purposeOf) => mockClient({ simulator: (body) => cannedMessage(body, reply) }, purposeOf));
   const wrongList = { ...c.good, proposals: [{ ...c.good.proposals[0], target: "L2", sources: ["L2"] }] };
   assert.match(judge(c, (await through(wrongList)).out).join("; "), /wanted one item\.add on teo-diy/);
-  const tooMuch = { ...c.good, proposals: [{ ...c.good.proposals[0], items: ["Masking tape", "Dust sheet", "Paint"] }] };
+  const tooMuch = { ...c.good, proposals: [{ ...c.good.proposals[0], values: [{ name: "items", value: ["Masking tape", "Dust sheet", "Paint"] }] }] };
   assert.match(judge(c, (await through(tooMuch)).out).join("; "), /3 items for 2 asked/);
   const unasked = { ...CASES.find((x) => x.id === "a-read").good, kind: "action_proposals", proposals: c.good.proposals };
   assert.match(judge(CASES.find((x) => x.id === "a-read"), (await through(unasked)).out).join("; "), /though nothing was asked for/);
