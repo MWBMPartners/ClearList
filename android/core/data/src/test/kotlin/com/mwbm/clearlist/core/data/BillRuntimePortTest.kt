@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.featureslogic.RecurrenceSnapshot
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.BillRows
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
+import com.mwbm.clearlist.testing.iossources.craftedIds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,25 +45,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class BillRuntimePortTest {
     /** Ids whose strings first differ at a digit against a letter (either case), then some at random: every tie-break comparison. */
-    private val crafted: List<UUID> =
-        listOf(
-            "00000000-0000-4000-8000-00000000000A",
-            "00000000-0000-4000-8000-000000000009",
-            "00000000-0000-4000-8000-00000000000b",
-            "A0000000-0000-4000-8000-000000000000",
-            "90000000-0000-4000-8000-000000000000",
-            "b0000000-0000-4000-8000-000000000000",
-            "0000000a-0000-4000-8000-000000000000",
-            "00000009-0000-4000-8000-000000000000",
-            "00000000-a000-4000-8000-000000000000",
-            "00000000-9000-4000-8000-000000000000",
-            "00000000-0000-4000-F000-000000000000",
-            "00000000-0000-4000-8000-F00000000000",
-            "00000000-0000-4000-8000-100000000000",
-            "FFFFFFFF-FFFF-4FFF-BFFF-FFFFFFFFFFFF",
-            "ffffffff-ffff-4fff-bfff-fffffffffffe",
-            "00000000-0000-0000-0000-000000000000",
-        ).map(UUID::fromString) + List(16) { UUID.randomUUID() }
+    private val crafted: List<UUID> = craftedIds(16)
 
     /** An id as a row carries it: upper and lower case in turn (the server writes lower case; an older or hand-made row may not). */
     private fun mixed(

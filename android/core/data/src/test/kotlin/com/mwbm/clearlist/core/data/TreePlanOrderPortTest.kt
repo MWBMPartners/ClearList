@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.TripLayout
+import com.mwbm.clearlist.testing.iossources.craftedIds
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,25 +10,7 @@ import kotlin.test.assertEquals
 /** Port of iOS `ViewOrderTests.aTreePlanKeepsItsOrderOnTies` (ViewsRuntimeTests.swift, IOS-E03). */
 class TreePlanOrderPortTest {
     /** Ids whose strings first differ at a digit against a letter, at the start, at the end and beside a dash, then some at random. */
-    private val crafted: List<UUID> =
-        listOf(
-            "00000000-0000-4000-8000-00000000000A",
-            "00000000-0000-4000-8000-000000000009",
-            "00000000-0000-4000-8000-00000000000b",
-            "A0000000-0000-4000-8000-000000000000",
-            "90000000-0000-4000-8000-000000000000",
-            "b0000000-0000-4000-8000-000000000000",
-            "0000000a-0000-4000-8000-000000000000",
-            "00000009-0000-4000-8000-000000000000",
-            "00000000-a000-4000-8000-000000000000",
-            "00000000-9000-4000-8000-000000000000",
-            "00000000-0000-4000-F000-000000000000",
-            "00000000-0000-4000-8000-F00000000000",
-            "00000000-0000-4000-8000-100000000000",
-            "FFFFFFFF-FFFF-4FFF-BFFF-FFFFFFFFFFFF",
-            "ffffffff-ffff-4fff-bfff-fffffffffffe",
-            "00000000-0000-0000-0000-000000000000",
-        ).map(UUID::fromString) + List(24) { UUID.randomUUID() }
+    private val crafted: List<UUID> = craftedIds(24)
 
     /** A pull's plan: lists to upload go parents first, those to remove or detach children first, each by depth and then id. */
     @Test
