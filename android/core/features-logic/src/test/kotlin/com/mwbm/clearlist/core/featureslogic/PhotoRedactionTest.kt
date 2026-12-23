@@ -43,13 +43,22 @@ class PhotoRedactionTest {
 
     private val file = File(IosSources.ios.parentFile, "supabase/tests/redact-plan-vectors.json")
     private val root: JsonObject = Json.parseToJsonElement(file.readText()).jsonObject
-    private val vectors: List<Vector> =
-        root["vectors"]!!.jsonArray.map { element ->
+    private val vectors: List<Vector> = cases(root, "vectors")
+
+    /** A value of each kind broken over two lines (WrappedRedactionVectors.json, shared with iOS). */
+    private val wrapped: List<Vector> =
+        cases(Json.parseToJsonElement(IosSources.read("ClearlistTests/WrappedRedactionVectors.json")).jsonObject, "cases")
+
+    private fun cases(
+        file: JsonObject,
+        key: String,
+    ): List<Vector> =
+        file[key]!!.jsonArray.map { element ->
             val v = element.jsonObject
             Vector(
                 v["name"]!!.jsonPrimitive.content,
                 v["lines"]!!.jsonArray.map { it.jsonPrimitive.content },
-                v["ocrText"]!!.jsonPrimitive.content,
+                v["ocrText"]?.jsonPrimitive?.content.orEmpty(),
                 v["spans"]!!.jsonArray.map {
                     val s = it.jsonObject
                     RedactSpan(
@@ -62,7 +71,7 @@ class PhotoRedactionTest {
                     )
                 },
                 v["covered"]!!.jsonArray.map { it.jsonPrimitive.content },
-                v["digest"]!!.jsonPrimitive.content,
+                v["digest"]?.jsonPrimitive?.content ?: "0".repeat(32),
             )
         }
 
@@ -219,6 +228,21 @@ class PhotoRedactionTest {
         assertEquals(2, shapes.size)
         assertEquals("•••• 1111", shapes[0].label?.text)
         assertNull(shapes[1].label, "the rest of a value is filled only")
+    }
+
+    @Test
+    fun `both halves of a wrapped value of any kind are covered`() {
+        assertEquals(17, wrapped.size)
+        for (vector in wrapped) {
+            assertTrue(vector.plan.isUsable(vector.lines), vector.name)
+            val fragments = vector.lines.mapIndexed { row, line -> fragment(line, row, withSymbols = true) }
+            val laid = OcrLayout.layout(fragments)
+            val boxes = vector.spans.map { RedactionBoxes.boxes(it.start, it.end, laid[it.line], fragments)!!.single() }
+            assertEquals(vector.spans.map { quad(it.start, it.end, it.line) }, boxes, vector.name)
+            assertEquals(vector.covered, vector.spans.map { vector.lines[it.line].substring(it.start, it.end) }, vector.name)
+            val shapes = RedactionPaintPlan.build(vector.plan, laid, fragments, true) { _, _ -> 1.0 }!!
+            assertEquals(listOf(vector.spans[0].label, null), shapes.map { it.label?.text }, vector.name)
+        }
     }
 
     @Test

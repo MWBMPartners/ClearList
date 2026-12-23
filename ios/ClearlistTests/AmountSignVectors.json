@@ -1,0 +1,30 @@
+{
+  "about": "The sign in front of an amount, settled by two more readings of the same place (AmountSigns, iOS; Android's reader has one script only). `others`: each reader's lines there. A digit or a currency that neither bears out goes; what is left has no currency, for the person to check.",
+  "cases": [
+    {"name": "a digit neither other reader sees is a sign misread", "input": {"text": "Lamp 73,180", "others": [["Lamp ¥3,180"], ["Lamp 3,180"]]}, "expected": {"text": "Lamp 3,180"}},
+    {"name": "with pence", "input": {"text": "72,460.50", "others": [["き2,460.50"], ["42,460.50"]]}, "expected": {"text": "2,460.50"}},
+    {"name": "a digit one of them sees stays", "input": {"text": "73,180", "others": [["¥3,180"], ["73,180"]]}, "expected": {"text": "73,180"}},
+    {"name": "a real amount stays", "input": {"text": "Total 73,180.00", "others": [["Total 73,180.00"], ["Total 73,180.00"]]}, "expected": {"text": "Total 73,180.00"}},
+    {"name": "an amount one of them hasn't read is left", "input": {"text": "73,180", "others": [["3,180"], []]}, "expected": {"text": "73,180"}},
+    {"name": "a whole number needs a mark in the digit's place", "input": {"text": "Fee 7340", "others": [["Fee そ340"], ["Fee 340"]]}, "expected": {"text": "Fee 340"}},
+    {"name": "a code cut short isn't one", "input": {"text": "Locker 7340", "others": [["Locker 340"], ["Locker 340"]]}, "expected": {"text": "Locker 7340"}},
+    {"name": "a sign both agree on takes the digit's place", "input": {"text": "462.00", "others": [["£62.00"], ["£62.00"]]}, "expected": {"text": "£62.00"}},
+    {"name": "a dollar nobody else sees is no longer claimed", "input": {"text": "$845.20", "others": [["も845.20"], ["845.20"]]}, "expected": {"text": "845.20"}},
+    {"name": "a dollar somebody sees stays", "input": {"text": "$845.20", "others": [["S845.20"], ["＄845.20"]]}, "expected": {"text": "$845.20"}},
+    {"name": "a euro stays when the others see nothing they know", "input": {"text": "€ 4,120", "others": [["（4,120"], ["≤4,120"]]}, "expected": {"text": "€ 4,120"}},
+    {"name": "but not against a pound", "input": {"text": "€31.40", "others": [["t31.40"], ["£31.40"]]}, "expected": {"text": "31.40"}},
+    {"name": "two pounds against a euro", "input": {"text": "Entry €31.40", "others": [["Entry £31.40"], ["Entry £31.40"]]}, "expected": {"text": "Entry £31.40"}},
+    {"name": "a letter that is a pound", "input": {"text": "E128.75", "others": [["£128.75"], ["£128.75"]]}, "expected": {"text": "£128.75"}},
+    {"name": "a pound the others take for a letter stays", "input": {"text": "£128.75", "others": [["E128.75"], ["E128.75"]]}, "expected": {"text": "£128.75"}},
+    {"name": "two dollars don't outweigh a sign they don't know", "input": {"text": "฿512.00", "others": [["$512.00"], ["$512.00"]]}, "expected": {"text": "฿512.00"}},
+    {"name": "nor does a digit", "input": {"text": "₺96.10", "others": [["696.10"], ["も96.10"]]}, "expected": {"text": "₺96.10"}},
+    {"name": "a letter nobody else sees is dropped", "input": {"text": "R 88; R640.00", "others": [["き640.00"], ["640.00"]]}, "expected": {"text": "R 88; 640.00"}},
+    {"name": "a letter that is there stays", "input": {"text": "R640.00", "others": [["R640.00"], ["8640.00"]]}, "expected": {"text": "R640.00"}},
+    {"name": "yen needs them both", "input": {"text": "¥3,180", "others": [["¥3,180"], ["3,180"]]}, "expected": {"text": "3,180"}},
+    {"name": "yen they both see", "input": {"text": "¥3,180", "others": [["¥3,180"], ["¥3,180"]]}, "expected": {"text": "¥3,180"}},
+    {"name": "several on one line", "input": {"text": "2 x $14.25  728.50", "others": [["2 x $14.25  ¥28.50"], ["2 x $14.25  28.50"]]}, "expected": {"text": "2 x $14.25  28.50"}},
+    {"name": "a letter in a word is no sign", "input": {"text": "v2.50 AB12.75", "others": [["2.50 12.75"], ["2.50 12.75"]]}, "expected": {"text": "2.50 AB12.75"}},
+    {"name": "dates and times stay", "input": {"text": "12.05.2027 at 07.45", "others": [["12.05.2027 at 07.45"], ["12.05.2027 at 07.45"]]}, "expected": {"text": "12.05.2027 at 07.45"}},
+    {"name": "one other reader is not enough", "input": {"text": "73,180", "others": [["3,180"]]}, "expected": {"text": "73,180"}}
+  ]
+}

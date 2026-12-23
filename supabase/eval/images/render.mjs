@@ -1,12 +1,20 @@
 // Content -> an HTML page. Typeface, colours, layout and the things around the subject are each drawn on their own.
-import { CHROME, CLUTTER, BANTER, ADJ, NOUN, PLACE_A, PLACE_B } from "./words.mjs";
+import * as FIRST from "./words.mjs";
 import { OBJECTS } from "./draw.mjs";
 
-const SANS = ["-apple-system", "Helvetica Neue", "Avenir Next", "Verdana", "Trebuchet MS", "Gill Sans", "Optima", "Futura", "Arial Narrow", "PT Sans", "Seravek", "Lucida Grande", "Geneva", "Tahoma"];
-const SERIF = ["Georgia", "Palatino", "Baskerville", "Times New Roman", "Hoefler Text", "Charter", "Iowan Old Style", "Didot", "Cochin", "PT Serif"];
-const DISPLAY = ["Impact", "Copperplate", "American Typewriter", "Rockwell", "Phosphate", "Chalkboard SE", "Futura", "Didot", "Arial Black", "Superclarendon", "Big Caslon", "DIN Condensed"];
-const HAND = ["Noteworthy", "Bradley Hand", "Marker Felt", "Chalkboard SE", "Comic Sans MS", "Apple Chancery", "Chalkduster", "Savoye LET"];
-const MONO = ["Menlo", "Courier New", "Monaco", "Andale Mono"];
+let { CHROME, CLUTTER, BANTER, ADJ, NOUN, PLACE_A, PLACE_B } = FIRST;
+/** Draws with another set of pages and of the words around a subject (pages.mjs) in place of this file's own. */
+export function use(look) {
+  ({ CHROME, CLUTTER, BANTER, ADJ, NOUN, PLACE_A, PLACE_B } = look.WORDS);
+  Object.assign(SCREENS, look.SCREENS);
+  Object.assign(PAPERS, look.PAPERS);
+}
+
+export const SANS = ["-apple-system", "Helvetica Neue", "Avenir Next", "Verdana", "Trebuchet MS", "Gill Sans", "Optima", "Futura", "Arial Narrow", "PT Sans", "Seravek", "Lucida Grande", "Geneva", "Tahoma"];
+export const SERIF = ["Georgia", "Palatino", "Baskerville", "Times New Roman", "Hoefler Text", "Charter", "Iowan Old Style", "Didot", "Cochin", "PT Serif"];
+export const DISPLAY = ["Impact", "Copperplate", "American Typewriter", "Rockwell", "Phosphate", "Chalkboard SE", "Futura", "Didot", "Arial Black", "Superclarendon", "Big Caslon", "DIN Condensed"];
+export const HAND = ["Noteworthy", "Bradley Hand", "Marker Felt", "Chalkboard SE", "Comic Sans MS", "Apple Chancery", "Chalkduster", "Savoye LET"];
+export const MONO = ["Menlo", "Courier New", "Monaco", "Andale Mono"];
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 export const MARK = /\{(name|email|phone|card|iban|bank|id|dob|ref|address|postcode|plate|secret):([^}]*)\}/g;
@@ -42,8 +50,8 @@ function theme(r, dark) {
 }
 
 const clutterWord = (r) => r.chance(0.5) ? r.pick(CLUTTER) : r.pick(CHROME);
-const invented = (r) => `${r.pick(ADJ)} ${r.pick(NOUN)}`;
-const town = (r) => r.pick(PLACE_A) + r.pick(PLACE_B);
+export const invented = (r) => `${r.pick(ADJ)} ${r.pick(NOUN)}`;
+export const town = (r) => r.pick(PLACE_A) + r.pick(PLACE_B);
 
 /** Everything a page needs: `L(i)` draws source line i, `X(text)` any other visible words. */
 function helpers(item, r, p, pii) {
@@ -57,7 +65,7 @@ function helpers(item, r, p, pii) {
 }
 
 /** The lines as flowing text: headings, bullets and label rows. */
-function flow(h, t, r, size = 16) {
+export function flow(h, t, r, size = 16) {
   return h.all.map((i) => {
     const k = h.kind(i);
     if (k === "h") return h.L(i, "div", `font-size:${Math.round(size * r.float(1.35, 1.8))}px;font-weight:700;margin:8px 0 10px;line-height:1.15`);
@@ -177,9 +185,9 @@ function ornaments(r, accent) {
   if (!r.chance(0.5)) return "";
   return `<svg style="position:absolute;inset:0;width:100%;height:100%;z-index:0;opacity:.18">${Array.from({ length: r.int(3, 9) }, () => r.chance(0.5) ? `<circle cx="${r.int(0, 100)}%" cy="${r.int(0, 100)}%" r="${r.int(20, 130)}" fill="${accent}"/>` : `<rect x="${r.int(0, 90)}%" y="${r.int(0, 90)}%" width="${r.int(20, 300)}" height="${r.int(6, 60)}" fill="${accent}" transform="rotate(${r.int(-20, 20)})"/>`).join("")}</svg>`;
 }
-const jitter = (html, r) => html.replace(/(<[^>]+>)|([^<\s]+)/g, (m, tag, word) => tag ? tag : `<i style="font-style:normal;display:inline-block;transform:translateY(${r.float(-1.6, 1.6).toFixed(1)}px) rotate(${r.float(-3.5, 3.5).toFixed(1)}deg)">${word}</i>`);
+export const jitter = (html, r) => html.replace(/(<[^>]+>)|([^<\s]+)/g, (m, tag, word) => tag ? tag : `<i style="font-style:normal;display:inline-block;transform:translateY(${r.float(-1.6, 1.6).toFixed(1)}px) rotate(${r.float(-3.5, 3.5).toFixed(1)}deg)">${word}</i>`);
 
-function stock(r) {
+export function stock(r) {
   const hue = r.int(0, 359);
   return r.pick([
     ["#fbfaf6", "#1a1a1a"], ["#ffffff", "#111"], ["#f3ead6", "#33261a"], [`hsl(${hue} 70% 88%)`, "#161616"], [`hsl(${hue} 55% 28%)`, "#fdfdf8"], ["#161616", "#f4f1e8"], [`hsl(${hue} 80% 55%)`, "#101010"], ["#e9e9e4", "#222"],

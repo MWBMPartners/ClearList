@@ -13,6 +13,7 @@ One scenario is one made-up person, what they have filed so far, one picture the
 | `Filing.swift`, `score.mjs` | Earlier filings through the apps' learning code and storage, then where the capture would go; the tables |
 | `AppFiling.swift`, `real.mjs` | The same, but as the app would really file it: a booking, a link or shopping by the app's booking code, a receipt nowhere |
 | `curve.mjs`, `Curve.swift` | The learning curve: the right list first after 0, 1, 2, 3 and 5 filings, from readings already paid for |
+| `topics2.mjs`, `second.mjs`, `../images/pages.mjs` | The second set: its own topics, people, wording and page layouts |
 
 The right answer is decided where the scene is composed, never from what the app or an AI said. The seed (`thousand-1`) and the answers were frozen before any of them was run; two other seeds were used to get the generator right. `scenarios.jsonl` has the SHA-256 `c8ba76605c77f27791087f451f33b7509fd5f795930e90228e51cc013bcbcceb`.
 
@@ -31,6 +32,27 @@ node supabase/eval/thousand/score.mjs --from $T --runs $T/real-b0 --against $T/m
 **Frozen marking.** `marking.mjs` and `score.mjs` are frozen at commit `5c1da1764`, before real Haiku had read any of batches 1 and 2. The marking rules were found by looking at batch 0's answers, so headline figures come from batches 1 and 2 only, and batch 0 is shown apart with its first and final marking. A rule found unfair later doesn't change a headline: the report says beside it what the figure would be.
 
 **Where it would really go.** `score.mjs` asks the plain item's rules about everything. `real.mjs --from $T --runs $T/real-b1,$T/real-b2` shows that figure beside plain items alone and what the app would do. The app's `InboxChoiceModel.make` can't be built outside the app (its lists are SwiftData models, which bring the whole app with them), so its few steps are repeated in `AppFiling.swift`; the booking shapes, the suggestions and the learning under them are the app's own files. It takes earlier things of the same kind to have come as bookings too when this one does, and also shows the figure if none had. Written before any real answer of batches 1 and 2 was opened.
+
+## The second set, for proving fixes
+
+Fixes were made from what the thousand got wrong, so they are proved on 300 scenarios made afterwards from the seed `thousand-2`. Its topics and page layouts are its own, and so are nearly all its names and wording (one list name in 499 is in both sets). Kinds of person, habit and page are the same. It was written from the kinds of difficulty, not from the scenarios that failed.
+
+- **`n0001` to `n0150`, the fair half**: the thousand's own mix. Only this half can be compared with the headline.
+- **`n0151` to `n0300`, the leaning half**: 35 bookings cancelled or moved, 25 titles among a site's own words, 25 currency signs, 25 habits that changed or cover one kind only, 20 near-identical lists, and 20 values broken over two lines (6 of them private pages). Each scenario's `aim` says which.
+
+`scenarios.jsonl` has the SHA-256 `1f8560ffb72d311d04b517d50d760aa26684a270e6989f3642e0a950e70b6563`.
+
+```sh
+N=$T/new
+node supabase/eval/thousand/second.mjs --to $N
+node supabase/eval/thousand/build.mjs --from $N --as new
+node supabase/eval/live/run.mjs --images $N/new-in --out $N/mock-new                  # free
+node supabase/eval/live/run.mjs --images $N/new-in --out $N/real-new --way relay      # real Haiku: costs money
+node supabase/eval/thousand/score.mjs --from $N/fair --runs $N/real-new --against $N/mock-new
+node supabase/eval/thousand/score.mjs --from $N/leaning --runs $N/real-new --against $N/mock-new
+```
+
+A fix is proved by reading the same pictures with the code before it and the code after it.
 
 Making the pictures needs macOS, Chrome and Python with Pillow and NumPy, as the picture bank does. Allow half an hour for all of them.
 

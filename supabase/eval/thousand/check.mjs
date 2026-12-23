@@ -6,13 +6,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sha256 } from "../lib/util.mjs";
 import { guardedFiles, ROOT, words } from "../open/guard.mjs";
-import { TOPICS } from "./topics.mjs";
+import { TOPICS as FIRST } from "./topics.mjs";
+import { TOPICS as SECOND } from "./topics2.mjs";
+
+const TOPICS = [...FIRST, ...SECOND];
 
 /** What gives each away. */
 const STEMS = {
   bells: "bell ring|bellring", canal: "narrowboat|lock closure", ferment: "kombucha|sauerkraut|scoby", stars: "telescope|meteor|stargaz", walling: "stone walling|drystone|walling course", fossils: "fossil|ammonite", radio: "amateur radio|ham radio|antenna", letterpress: "letterpress|typeset", cheese: "rennet|cheese ?making",
   ceilidh: "ceilidh|morris danc", pinball: "pinball", muster: "re-?enact|gambeson", bonsai: "bonsai", gecko: "geckos|vivarium|reptile", boulder: "bouldering|climbing wall", dip: "wild swim|cold water swim", roots: "genealog|parish register|ancestr(?!al)", kites: "\\bkites?\\b", upholstery: "upholster", coins: "numismat|coin collect|coin fair",
   solar: "\\binverter|solar panel", quilts: "quilt|patchwork", rockets: "model rocket|rocketry", litter: "litter ?pick", clocks: "horolog|clock repair|mainspring", aquarium: "aquarium|fish tank|\\btetras?\\b", archery: "archery|recurve", signing: "sign language|fingerspell", baskets: "basket weav|basketry|osier", hives: "beekeep|\\bhives?\\b|apiary",
+  pottery: "pottery|ceramics class|throwing wheel", choir: "\\bchoir|choral", railway: "model railway|model train", darkroom: "darkroom|photographic paper|film photography", foraging: "forag", fencing: "fencing club|fencing lesson|\\bsabre\\b", typewriters: "typewriter(?!\")", turning: "woodturn|\\blathe", chickens: "chicken coop|\\bhens\\b|poultry", glass: "stained glass|leaded window",
+  falconry: "falconr|birds of prey", rollers: "roller ?skat|roller derby", curling: "\\bcurling\\b(?! tongs)", puppets: "puppet|marionette",
 };
 const SKIP = /\/(node_modules|holdout|content|thousand|accounts|out)(\/|$)|truth\.jsonl|read\.jsonl|manifest\.json|reading\.json|photos\.json/;
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => { const p = join(dir, e.name); return SKIP.test(p) ? [] : e.isDirectory() ? walk(p) : /\.(mjs|json|jsonl|txt|ts)$/.test(p) ? [p] : []; });
