@@ -2,6 +2,19 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 09:50: the second linking round merged; 56% on the unseen half, so a third round with another rule
+
+- **Merged:** `v2/b3-server` (`ddf19a5c2`). Its agent ran 578 tests over 36 files (100%); the whole server suite is owed on the final tip.
+- **The unseen half, scored once: 38 → 56% tied to its booking (of 32), 0% tied wrongly.** The studied half says 100%, so it was fitted to its examples again. Cause and
+  figures: [THOUSAND_SCENARIOS.md](THOUSAND_SCENARIOS.md), "The fourth set". It is one fault, not bad luck, so it gets a last round:
+  the linking agent (`v2/b3-server`, `~/ClearList-uni-images`) compares the two pages instead of sorting each page's strings, on at least 600 free pairs from fresh
+  seeds, half of the seeds kept shut. Files in `~/ExternalDev/ClearList-builds/v2/linking`.
+- **A fifth set** (80 to tie, 40 to keep apart, new wording) is being made on `v2/thousand-5` in `~/ClearList-v2-trips` by an agent that doesn't read the fix; files in
+  `~/ExternalDev/ClearList-builds/v2/fifth`. Real Haiku reads it once, before the relay stops itself at 17:13 UTC.
+- **Disk:** the Mac was down to 3 GB. Deleted 3.75 GB of rebuildable Android build output in five of my own worktrees; 7 GB free.
+- Calendar: both agents have written their parts and are running their tests.
+- Next: as in the entry below.
+
 ## 23 December 2026, 08:55: the owner's answers; calendar clashes and Undo being built; 25 pictures through the app; Ask's month's cap
 
 - **The owner answered (08:45):** the location wording is agreed; "Let the AI See My Lists" and its privacy paragraphs are agreed, before the

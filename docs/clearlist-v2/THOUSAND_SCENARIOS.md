@@ -335,6 +335,21 @@ Where it ties and where it doesn't (tied to its booking):
 - Other numbers on the page (a customer number, a phone number, a voucher) halve the rate, and codes of letters only or of four digits are hardly ever used.
 - **Next:** the set is split in two by a fixed rule. The agent who wrote the fix may study one half (58% tied as run, of 38); the other half (38%, of 32) stays unseen by it and is scored once after the next fix. That figure, not the studied half's, is the one to trust.
 
+**The second round (merged `ddf19a5c2`), free replay of the same readings:**
+
+| Tied to its booking | As run | After the second round |
+| --- | ---: | ---: |
+| The half the rules were built on | 58% (of 38) | 100% (of 38) |
+| **The half nobody had studied, scored once** | 38% (of 32) | **56%** (of 32) |
+| Tied to a wrong booking, either half | 0% | 0% |
+| One code on two bookings, tied to the one it names (unstudied half) | 50% (of 4) | 50% (of 4); to the other one 0% |
+
+- **Better, and still not general.** In 11 of the 14 misses both pages print the same code, and the server drops it before comparing: it decides from
+  one page alone what a string is, so `25-751-W` after "Appointment ID" was an id number, `664 346 338` a phone number, `6a5c-72cb` nothing because it is in
+  small letters, and a code broken over two lines was lost. In others the title and the old day are printed on both, and that was not enough.
+- **Third round:** compare the two pages instead of sorting each one's strings, developed on hundreds of made-up pairs from fresh seeds. This half is now used up, so
+  a fifth set with new wording is the proof.
+
 **A fault in the bench, found on the way.** A page that prints a day without a year ("21 Jan, 08:00") is described without one, and the app fills the year in when it saves a plan. The bench listed the saved date as a second date, and the marking counted it as invented. More notices are tied since the fix, so more were marked down for it: dates on the second set's hard half fell from 90% to 86%. Corrected in the bench only (`82e363376`): the plan's day is the described day; another day, time or printed year still counts. With it the second set reads 94% (fair) and 91% (hard) for dates, and "said something the picture doesn't" 9% and 9%. The third set's figures do not move. The fourth set's maker met the same thing and made every moved booking print a year or a weekday.
 
 Cost: the fourth set £0.27 (208 pictures).
