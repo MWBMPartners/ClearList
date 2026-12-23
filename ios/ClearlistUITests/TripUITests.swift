@@ -146,6 +146,28 @@ final class TripUITests: XCTestCase {
         XCTAssertTrue(app.buttons["list-Spring tour"].waitForExistence(timeout: 10), "Back from the trip returns to Lists")
     }
 
+    /// A booking reference is typed a letter at a time and saved as it is typed: none is lost, and it is there when the plan is
+    /// opened again.
+    @MainActor
+    func testABookingReferenceKeepsEveryLetterTyped() {
+        let app = launch(seed: true)
+        openLondon(in: app)
+        let lunch = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Lunch at Dishoom")).firstMatch
+        XCTAssertTrue(lunch.waitForExistence(timeout: 10))
+        lunch.tap()
+        let field = app.textFields["plan-booking-ref"]
+        app.reveal(field)
+        field.tap()
+        let reference = "QX7T4M9KLP2-HR60"
+        field.typeText(reference)
+        XCTAssertEqual(field.value as? String, reference, "Every letter typed is kept")
+        app.barButton("Done", in: app.navigationBars.firstMatch).tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        lunch.tap()
+        app.reveal(field)
+        XCTAssertEqual(field.value as? String, reference, "and is there the next time")
+    }
+
     /// A header's open button pushes the Day screen; Next Day and a swipe move between days.
     @MainActor
     func testOpeningADayFromItsHeaderAndSwipingToTheNext() {
