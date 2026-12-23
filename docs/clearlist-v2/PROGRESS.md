@@ -19,6 +19,14 @@
 
 **Reading, 22 Dec, 16:35.** First run: 74% of 327 tuning pictures read correctly. Then, all general: the words of one thing are kept together (`UtilitiesTextBlocks.swift`, `TextBlocks.kt`; before, things were mixed on 52 of 74 pictures that hold several); prompts v3 to v5 (backgrounds, what can't be made out, who a published thing is by, what a list holds); a shared sign (`kr`, `$`) takes the currency printed beside it or the country's. On the 61 pictures with several things or lots of words, the hardest group: 31 right with the old order, 36 with the new, 42 with the currency rule (replayed free). A full run with everything together is still to come.
 
+**00:50, 23 Dec:**
+- **Merged: `v2/late-pull`** (a late download no longer undoes an edit; both phones; 4 new iPhone tests fail without it) and **`v2/journeys`** (12 of 12 journeys have passed, 6 on each phone, though the iPhone ones not all on one build: repeat them on the final one).
+- **Screen tests `ui2`: part 1, 27 of 27; part 4, 18 of 23.** Parts 2 and 4 ran on **iOS 26.5**, parts 1 and 3 on 27.2, so older phones are covered too. The 5: two taps on a button half past the foot of the half-height inbox, which on 26.5 falls outside it and closes it (test helper `canTap`); two where 26.5 words the bar's badge "2", not "2 items" (test); Dismiss 42 points tall on 26.5 (app, now 44). Not rerun yet.
+- Part 3 was stopped at 10 of 10: the Mac was overloaded (one to two minutes a test) and it kept the iPhone tools from the last branch. **Parts 3 and 5 to 9 run once, on the final build**, with the reruns: all of part 4's inbox tests, `TripSetupUITests`, the place, currency and event tests listed below, the journeys.
+- [WORDING.md](WORDING.md): all the new wording in one list for the owner.
+- The early code scan was stopped for the same reason; web tests, web build and the server's type check pass.
+- Left to merge: the on-device part of `v2/list-about` (its iPhone build is running).
+
 **00:12, 23 Dec (`710cf9171`):**
 - iPhone unit tests on the merge (`c322cd3d8`): 2,860 of 2,860.
 - **Screen tests `ui2`, part 2: 27 of 28.** The one failure came from tonight's own fix: Find a Place ended its search and closed at nearly the same moment, and iOS sometimes ignored the close, leaving an empty page. The place, currency and time zone pages now have a search field of their own (`ViewsComponentsPageSearch.swift`) in place of the navigation bar's search. **Not built or run yet.** To run when `ui2` ends: `TripSetupUITests`, `TripHubUITests/testChooseWhereToStay`, the event sheet's place test, `ScreenSmokeUITests/testCurrencyPickerSearchesChoosesAndPutsGBPBack`, and `testAConfirmedStopCanBeUndone` ten times; look at the field in the five styles.
