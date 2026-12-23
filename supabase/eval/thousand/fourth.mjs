@@ -151,10 +151,11 @@ function beside(c, what, by, paid) {
   return { top, rest: c.r.shuffle(rest), truth };
 }
 
-/** One notice about one booking. `names` the booking by its title or only by what kind of thing it is; `old`: says the day it was. */
+/** One notice about one booking. `names` the booking by its title, only by what kind of thing it is, or in other words of the sender's
+ *  than its page had (`w.other`: title → words); `old`: says the day it was. */
 export function notice(c, what, booking, title, kind, { code = booking.booking.ref, place = c.plan.place, names = c.plan.names, old = c.plan.old, form = booking.form, plain = c.plan.said === "plainly" } = {}) {
   const { SAID, OFF, OFF_PLAIN, MOVED, MOVED_PLAIN } = c.w, own = SAID[c.language], was = dayOf(c, booking), extra = beside(c, what, booking.by, booking.booking.paid);
-  let said = own ? one(c, what === "cancel" ? plain ? own.off : own.offEveryday : plain ? own.moved : own.movedEveryday) : (c.w.pick ?? pick)(what === "cancel" ? plain ? OFF_PLAIN : OFF : plain ? MOVED_PLAIN : MOVED, c.plan.n, form, topicOf(c, kind).key, old), w = null;
+  let said = own ? one(c, what === "cancel" ? plain ? own.off : own.offEveryday : plain ? own.moved : own.movedEveryday) : (c.w.pick ?? pick)(what === "cancel" ? plain ? OFF_PLAIN : OFF : plain ? MOVED_PLAIN : MOVED, c.plan.n, form, topicOf(c, kind).key, old, title), w = null;
   if (what === "change") {
     // Another day than the one it was, and with its year or its weekday: a year the server fills in on the plan it moves is
     // counted as invented by the frozen marking, so a right answer would be marked wrong.
@@ -165,7 +166,7 @@ export function notice(c, what, booking, title, kind, { code = booking.booking.r
   const quoted = said.includes("{old}"), dated = old || quoted;
   said = said.replace("{old}", () => was.text).replace("{new}", () => w.text).replace(/^\p{Ll}/u, (x) => x.toUpperCase()).split("\n");
   // A day the notice names in its own words isn't given twice.
-  const thing = names === "title" ? title : own ? cap(kind.type) : `Your ${kind.type}`, about = [old && !quoted ? own || names === "title" ? `${thing}, ${was.text}` : `${thing} on ${was.text}` : thing];
+  const thing = names === "title" ? title : names === "other" ? c.w.other(title) : own ? cap(kind.type) : `Your ${kind.type}`, about = [old && !quoted ? own || names !== "kind" ? `${thing}, ${was.text}` : `${thing} on ${was.text}` : thing];
   const number = coded(c, code, place), sign = extra.top.length ? [] : [c.en ? c.any(...filled(c.w.BESIDE.sign, booking.by)) : booking.by];
   const lines = c.r.pick([() => [...about, ...said, ...number, ...extra.rest], () => [...said, ...about, ...extra.rest, ...number], () => [...number, ...about, ...said, ...extra.rest], () => [...about, ...number, ...said, ...extra.rest]])();
   return { surfaces: extra.top.length ? ["email", "web", "paper"] : ["email", "chat", "web", "paper"], lines: [...extra.top, ...lines, ...sign], booking: { ...booking.booking, ref: place === "none" ? "" : code }, ...(w ? { moved: w } : {}),
@@ -198,16 +199,18 @@ const PAGES = [
   (c, by) => ["# Our new terms", "A cancelled booking will be paid back within a week, not a month.", "Bookings you have already made are safe and stay as they are.", `Customer number ${c.customer}`, by],
 ];
 
+/** By its title, unless the plan has it in other words. */
+const called = (c) => c.plan.names === "other" ? "other" : "title", titled = (c, title) => called(c) === "title" ? title : null;
 export const APART = {
   // Two of theirs with one business, told apart by title and day alone: the notice belongs to the one it names.
   "one code on two bookings"(c, what, first, title, kind) {
     const other = { ...another(c, first, { ...sibling(c, title, kind), by: first.by }) }, about = c.plan.of === "second" ? other : { ...first, title, kind };
-    const made = notice(c, what, about, about.title, about.is ? topicOf(c, kind).kinds.find((k) => k.type === about.is.kind.type) : kind, { code: c.shared[1], place: c.plan.place, names: "title", old: c.plan.old, form: about.form });
-    return { ...made, also: other, to: c.plan.of === "second" ? "b" : "a", own: { title: about.title, is: about.is ?? isOf(c, title, kind) } };
+    const made = notice(c, what, about, about.title, about.is ? topicOf(c, kind).kinds.find((k) => k.type === about.is.kind.type) : kind, { code: c.shared[1], place: c.plan.place, names: called(c), old: c.plan.old, form: about.form });
+    return { ...made, also: other, to: c.plan.of === "second" ? "b" : "a", own: { title: titled(c, about.title), is: about.is ?? isOf(c, title, kind) } };
   },
   "another booking, another code"(c, what, first, title, kind) {
     const like = c.plan.like, it = like === "the same title on another day" ? { title, kind, by: first.by } : like === "the same business" ? { ...sibling(c, title, kind), by: first.by } : elsewhere(c, kind), other = another(c, first, it);
-    return { ...notice(c, what, other, it.title, it.kind, { names: "title", old: true, form: other.form }), own: { title: it.title, is: other.is, topic: topicOf(c, it.kind).key } };
+    return { ...notice(c, what, other, it.title, it.kind, { names: called(c), old: true, form: other.form }), own: { title: titled(c, it.title), is: other.is, topic: topicOf(c, it.kind).key } };
   },
   "a code that matches nothing they have"(c, what, first, title, kind) {
     const near = c.plan.like === "one character apart", it = near ? { ...sibling(c, title, kind), by: first.by } : { title, kind, by: first.by }, other = another(c, first, it);
@@ -218,8 +221,8 @@ export const APART = {
   },
   // Somebody else's, passed on.
   "somebody else's, forwarded"(c, what, first, title, kind) {
-    const it = c.plan.like === "the same thing as theirs" ? { title, kind, by: first.by } : elsewhere(c, kind), other = another(c, first, it), { PASSED } = c.w, name = c.first(), made = notice(c, what, other, it.title, it.kind, { names: "title", old: true, form: other.form }), chat = c.plan.like === "in a chat";
-    return { ...made, surfaces: chat ? ["chat"] : ["email"], lines: chat ? [`> ${c.any(...filled(PASSED.on, name))}`, ...made.lines.map((x) => `> ${x.replace(/\n/g, "\n")}`), `< ${c.any(...filled(PASSED.back, name))}`] : [PASSED.message, `To: {name:${name} ${c.person().split(" ").slice(1).join(" ")}}`, ...made.lines], own: { title: it.title, is: other.is, topic: topicOf(c, it.kind).key } };
+    const it = c.plan.like === "the same thing as theirs" ? { title, kind, by: first.by } : elsewhere(c, kind), other = another(c, first, it), { PASSED } = c.w, name = c.first(), made = notice(c, what, other, it.title, it.kind, { names: called(c), old: true, form: other.form }), chat = c.plan.like === "in a chat";
+    return { ...made, surfaces: chat ? ["chat"] : ["email"], lines: chat ? [`> ${c.any(...filled(PASSED.on, name))}`, ...made.lines.map((x) => `> ${x.replace(/\n/g, "\n")}`), `< ${c.any(...filled(PASSED.back, name))}`] : [PASSED.message, `To: {name:${name} ${c.person().split(" ").slice(1).join(" ")}}`, ...made.lines], own: { title: titled(c, it.title), is: other.is, topic: topicOf(c, it.kind).key } };
   },
 };
 
@@ -229,8 +232,8 @@ export function later(c, _, first, title, kind) {
   if (p.apart) return (c.w.APART ?? APART)[p.apart](c, p.what, first, title, kind);
   if (p.what !== "repeat") return notice(c, p.what, first, title, kind);
   // Sent again in other words, with everything it said.
-  const [day] = first.truth.filter((t) => /^d /.test(t)), extra = beside(c, "change", first.by, first.booking.paid), when = day.slice(day.indexOf("@") + 1);
-  return { surfaces: ["email", "web", "paper"], lines: [...extra.top, ...(c.en ? [c.w.AGAIN[p.n % c.w.AGAIN.length]] : [c.w.SAID[c.language].again]), title, typed(kind), when, ...coded(c, first.booking.ref, p.place), ...extra.rest, ...(extra.top.length ? [] : [first.by])], booking: first.booking, truth: [kindOf(kind, "appointment,booking,ticket,stay"), `f ${title}`, day, ...extra.truth, BOOKED] };
+  const [day] = first.truth.filter((t) => /^d /.test(t)), extra = beside(c, "change", first.by, first.booking.paid), when = day.slice(day.indexOf("@") + 1), other = p.names === "other";
+  return { surfaces: ["email", "web", "paper"], lines: [...extra.top, ...(c.en ? [c.w.AGAIN[p.n % c.w.AGAIN.length]] : [c.w.SAID[c.language].again]), ...(other ? [c.w.other(title)] : [title, typed(kind)]), when, ...coded(c, first.booking.ref, p.place), ...extra.rest, ...(extra.top.length ? [] : [first.by])], booking: first.booking, truth: [kindOf(kind, "appointment,booking,ticket,stay"), ...(other ? [] : [`f ${title}`]), day, ...extra.truth, BOOKED] };
 }
 
 export const FOURTH = {
@@ -270,7 +273,7 @@ const EXTRAS = { header: "a header with its sent date", phone: "a phone number",
 /** A plan as the scenario keeps it, to break the figures down by. A page captured twice has what its first picture had. */
 function aimOf(p) {
   const same = p.said.startsWith("the same p"), place = same ? p.earlier : p.place, page = p.apart === "a page that mentions cancelling", has = same ? { customer: p.beside.customer && p.customerBefore } : p.beside;
-  return { what: page ? "nothing" : { cancel: "called off", change: "moved", repeat: "said again" }[p.what], said: p.said, code: place, looks: place === "none" ? "none" : p.looks ?? p.format, beside: Object.entries(EXTRAS).filter(([k]) => has[k]).map(([, v]) => v), names: page ? "nothing" : p.names === "kind" && p.what !== "repeat" ? "only what kind of thing it is" : "its title", day: false, before: p.earlier,
+  return { what: page ? "nothing" : { cancel: "called off", change: "moved", repeat: "said again" }[p.what], said: p.said, code: place, looks: place === "none" ? "none" : p.looks ?? p.format, beside: Object.entries(EXTRAS).filter(([k]) => has[k]).map(([, v]) => v), names: page ? "nothing" : p.names === "other" ? "in other words than its page" : p.names === "kind" && p.what !== "repeat" ? "only what kind of thing it is" : "its title", day: false, before: p.earlier,
     ...(p.apart ? { apart: p.apart, ...(p.like ? { like: p.like } : {}), ...(p.shared ? { shared: p.shared, own: p.shareOnly ? "no code of its own" : "a code of its own too", of: p.of } : {}) } : {}), ...(p.broken ? { broken: p.broken } : {}) };
 }
 
@@ -278,12 +281,13 @@ function aimOf(p) {
  *  the right answer: they are drawn clear. Settled from the drawings alone, before the stand-in or an AI had read any of them. */
 const HIDDEN = { "thousand-4": ["q0021", "q0030", "q0033", "q0077"] };
 
-/** What each row is to be, by the set's own plans (`plans`: r → one a row) and how its pictures are spoiled. */
+/** What each row is to be, by the set's own plans (`plans`: r → one a row) and how its pictures are spoiled. A plan may bring its own
+ *  look of code, break and quality. */
 const deal = ({ FORMATS, plans, spoiled, broken = () => null }) => (rows, r) => {
   const formats = r.shuffle(times(Object.entries(FORMATS).map(([k, [n]]) => [k, n]))), quality = r.shuffle(times(spoiled));
   return plans(r).map((plan, i) => {
-    const row = rows[i], p = { ...plan, format: formats[i], broken: broken(plan, formats[i], r) }, person = p.language ? "foreign" : ["many", "trip", "near", "samename", "foreign", "viewonly"].includes(row.person) ? "few" : row.person;
-    return { ...row, kind: "change", habit: row.habit === "split" ? "steady" : row.habit, person, quality: quality[i], dates: "timed", with: { plan: p }, aim: aimOf(p), ...(p.language ? { tongues: [p.language] } : {}) };
+    const row = rows[i], p = { ...plan, format: plan.format ?? formats[i], broken: plan.broken === undefined ? broken(plan, formats[i], r) : plan.broken }, person = p.language ? "foreign" : ["many", "trip", "near", "samename", "foreign", "viewonly"].includes(row.person) ? "few" : row.person;
+    return { ...row, kind: "change", habit: row.habit === "split" ? "steady" : row.habit, person, quality: plan.quality ?? quality[i], dates: "timed", with: { plan: p }, aim: aimOf(p), ...(p.language ? { tongues: [p.language] } : {}) };
   });
 };
 

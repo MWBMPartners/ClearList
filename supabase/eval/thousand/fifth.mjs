@@ -39,7 +39,7 @@ const FORMATS = {
 };
 const LONG = ["eight to ten digits", "small letters", "spaced groups", "letters, then digits", "long, as on a parcel"];
 /** A code as it is printed: broken over two lines where the plan says so, at a space or a hyphen if it has one. */
-function printed(c, code, first) {
+export function printed(c, code, first) {
   if (c.plan.broken !== (first ? "on the booking" : "on the notice")) return code;
   const at = code.search(/[ -](?!.*[ -])/), k = Math.ceil(code.length / 2);
   return at < 0 ? `${code.slice(0, k)}\n${code.slice(k)}` : code[at] === " " ? `${code.slice(0, at)}\n${code.slice(at + 1)}` : `${code.slice(0, at + 1)}\n${code.slice(at + 1)}`;
@@ -163,7 +163,7 @@ export const FIFTH = {
 
 /** Spoiling these hid the very code, or the title and day, that says which booking it is: they are drawn clear. Settled from the
  *  drawings alone, before the stand-in or an AI had read any of them. */
-const HIDDEN = { "thousand-5": ["r0016", "r0063", "r0103", "r0118"] };
+export const HIDDEN = { "thousand-5": ["r0016", "r0063", "r0103", "r0118"] };
 export const fifth = (seed = "thousand-5") => follow(seed, 120, FIFTH, HIDDEN[seed]);
 export const FIFTH_KINDS = [...TOPICS, ...TONGUES.flatMap((t) => t.topics)];
 export const WORDING = { LABELS: TOPICS.flatMap((t) => t.labels), ODD, INSIDE, OFF, OFF_PLAIN, MOVED, MOVED_PLAIN, AGAIN, BOOKED_AS, POOL, SENDERS: TOPICS.flatMap((t) => t.senders) };

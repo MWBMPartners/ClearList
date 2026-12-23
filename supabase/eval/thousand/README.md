@@ -18,6 +18,7 @@ One scenario is one made-up person, what they have filed so far, one picture the
 | `topics3.mjs`, `third.mjs`, `../images/pages3.mjs` | The third set, for the final proof: the same again, new against both |
 | `topics4.mjs`, `fourth.mjs`, `../images/pages4.mjs`, `apart.mjs` | The fourth set, only about notices and the bookings they belong to, and its own table |
 | `topics5.mjs`, `fifth.mjs`, `../images/pages5.mjs` | The fifth set: notices and bookings again, put together by `fourth.mjs` |
+| `topics6.mjs`, `sixth.mjs`, `../images/pages6.mjs` | The sixth set: the fifth's rows with everything else new, and notices that call a thing something else than its first page did |
 
 The right answer is decided where the scene is composed, never from what the app or an AI said. The seed (`thousand-1`) and the answers were frozen before any of them was run; two other seeds were used to get the generator right. `scenarios.jsonl` has the SHA-256 `c8ba76605c77f27791087f451f33b7509fd5f795930e90228e51cc013bcbcceb`.
 
@@ -125,6 +126,26 @@ node supabase/eval/live/run.mjs --images $R/fifth-in --out $R/real-fifth --way r
 node supabase/eval/live/run.mjs --images $R/fifth-in --out $R/real-fifth --way relay --only "$(cat $R/apart/ids)"
 node supabase/eval/thousand/score.mjs --from $R/linked --runs $R/real-fifth --against $R/mock-fifth
 node supabase/eval/thousand/apart.mjs --from $R --runs $R/real-fifth
+```
+
+## The sixth set, to be read beside the fifth
+
+Another 120, from the seed `thousand-6`, so that a rule which has been worked on since the fifth is proved on pages nobody has seen. `sixth.mjs` takes the fifth set's rows as they came out (what each does and how it says so, where its code is and what that looks like, what is broken over a line, what else is printed, the language and the picture's quality), shuffles them, and puts new senders, topics, titles, sentences, code labels, codes and pages (`topics6.mjs`, `../images/pages6.mjs`) in all of them. So the two percentages are of the same mixture. The one thing the fifth had none of is told apart in the tables:
+
+- **In other words than its page.** Many senders don't look up what they called a thing when they write again: "Skis and poles, 160 cm" is "Your winter kit" later. Settled before a line was written, and dealt at random: 20 of the 68 notices that call off or move, never one with neither a code nor the day it was; 2 of the 7 that say the same again; and of those to keep apart 2 of the 8 with one code on two bookings, 2 of the 7 about the same thing on another day and 1 of the 5 forwarded.
+- **`u0001` to `u0080`, `linked`**, and **`u0081` to `u0120`, `apart`**, are otherwise as `r0001` to `r0120`. What they are about are stays, classes, repairs, hires, things bought, visits and outings (`aim.sort`).
+
+What is shared with the earlier sets: how dates and prices are printed. No spoiled picture hides the code, or the title and day, that says which booking it is, so none had to be drawn clear. The server's code that ties a notice, its tests and every run's results were left closed while it was written. Nothing may be tuned on it. `scenarios.jsonl` has the SHA-256 `4f9aed88195a5369ffdf073434b31cfa410d34fbe9214f26836ecc6fe7faa50f`.
+
+```sh
+R=~/ExternalDev/ClearList-builds/v2/sixth
+node supabase/eval/thousand/sixth.mjs --to $R
+node supabase/eval/thousand/build.mjs --from $R --as sixth --look pages6
+node supabase/eval/live/run.mjs --images $R/sixth-in --out $R/mock-sixth                  # free
+node supabase/eval/live/run.mjs --images $R/sixth-in --out $R/real-sixth --way relay --only "$(cat $R/linked/ids)"      # real Haiku: costs money
+node supabase/eval/live/run.mjs --images $R/sixth-in --out $R/real-sixth --way relay --only "$(cat $R/apart/ids)"
+node supabase/eval/thousand/score.mjs --from $R/linked --runs $R/real-sixth --against $R/mock-sixth
+node supabase/eval/thousand/apart.mjs --from $R --runs $R/real-sixth
 ```
 
 Making the pictures needs macOS, Chrome and Python with Pillow and NumPy, as the picture bank does. Allow half an hour for all of them.
