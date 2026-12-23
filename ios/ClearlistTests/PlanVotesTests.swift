@@ -29,9 +29,7 @@ private struct IdeaOrderVectors: Decodable {
     func id(_ short: String) -> String { idPrefix + String(repeating: "0", count: max(0, 12 - short.count)) + short }
 
     static let shared: IdeaOrderVectors = {
-        // A folder-synced test file, so it's in the test bundle; else read it beside this source.
-        let url = Bundle(for: IdeaOrderVectorsBundleToken.self).url(forResource: "IdeaOrderVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("IdeaOrderVectors.json")
+        let url = vectorURL("IdeaOrderVectors.json")
         do {
             return try JSONDecoder().decode(IdeaOrderVectors.self, from: Data(contentsOf: url))
         } catch {
@@ -39,8 +37,6 @@ private struct IdeaOrderVectors: Decodable {
         }
     }()
 }
-
-private final class IdeaOrderVectorsBundleToken {}
 
 @MainActor
 @Suite struct PlanVotesTests {

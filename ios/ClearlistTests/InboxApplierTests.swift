@@ -614,14 +614,11 @@ private let hotelPlan: InboxJSON = ["kind": "hotel", "title": "Hotel Avenida", "
 
 // MARK: - Recipe JSON-LD parity with the server
 
-private final class RecipeVectorsBundleToken {}
-
 @MainActor
 @Suite struct InboxRecipeParityTests {
     /// `RecipeJsonLdVectors.json` is an identical copy of `supabase/tests/recipe-jsonld-vectors.json`.
     private static let vectors: [String: Any] = {
-        let url = Bundle(for: RecipeVectorsBundleToken.self).url(forResource: "RecipeJsonLdVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("RecipeJsonLdVectors.json")
+        let url = vectorURL("RecipeJsonLdVectors.json")
         do { return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any] }
         catch { fatalError("RecipeJsonLdVectors.json: \(error)") }
     }()

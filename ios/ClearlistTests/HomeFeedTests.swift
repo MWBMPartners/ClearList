@@ -21,8 +21,7 @@ import Testing
     }
 
     @Test func everySharedVectorHolds() throws {
-        let url = Bundle(for: HomeFeedBundleToken.self).url(forResource: "HomeFeedVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("HomeFeedVectors.json")
+        let url = vectorURL("HomeFeedVectors.json")
         let result = HomeFeedVectorRunner.run(try Data(contentsOf: url))
         #expect(result.failures.isEmpty, "\(result.failures.joined(separator: "\n"))")
         #expect(result.checked >= 57)
@@ -313,5 +312,3 @@ import Testing
         #expect(TripHubText.cancelBy("2026-12-24 18:00 Europe/Rome", now: now, locale: british)?.contains("assumed") == false)
     }
 }
-
-private final class HomeFeedBundleToken {}

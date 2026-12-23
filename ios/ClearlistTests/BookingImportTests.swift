@@ -16,8 +16,7 @@ import Testing
 
 private enum BookingVectors {
     static let root: [String: Any] = {
-        let url = Bundle(for: BookingVectorsBundleToken.self).url(forResource: "BookingVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("BookingVectors.json")
+        let url = vectorURL("BookingVectors.json")
         do {
             return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         } catch {
@@ -130,8 +129,6 @@ private enum BookingVectors {
             .flatMap { String(data: $0, encoding: .utf8) } ?? "\(value)"
     }
 }
-
-private final class BookingVectorsBundleToken {}
 
 private func same(_ a: Any, _ b: Any) -> Bool { (a as AnyObject).isEqual(b) }
 

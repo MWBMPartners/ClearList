@@ -13,8 +13,7 @@ import Testing
 
 private enum TravelVectors {
     static let root: [String: Any] = {
-        let url = Bundle(for: TravelVectorsBundleToken.self).url(forResource: "TravelVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("TravelVectors.json")
+        let url = vectorURL("TravelVectors.json")
         do {
             return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         } catch {
@@ -28,8 +27,6 @@ private enum TravelVectors {
         return TravelPoint(lat: pair[0], lng: pair[1])
     }
 }
-
-private final class TravelVectorsBundleToken {}
 
 @MainActor
 @Suite struct TravelLogicTests {

@@ -62,9 +62,7 @@ private struct OptimiseVectors: Decodable {
     let sortOrders: [SortOrders]
 
     static let shared: OptimiseVectors = {
-        // A folder-synced test file, so it's in the test bundle; else read it beside this source.
-        let url = Bundle(for: OptimiseVectorsBundleToken.self).url(forResource: "OptimiseVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("OptimiseVectors.json")
+        let url = vectorURL("OptimiseVectors.json")
         do {
             return try JSONDecoder().decode(OptimiseVectors.self, from: Data(contentsOf: url))
         } catch {
@@ -72,8 +70,6 @@ private struct OptimiseVectors: Decodable {
         }
     }()
 }
-
-private final class OptimiseVectorsBundleToken {}
 
 /// Where every plan with `"place": true` stands; the vectors give the times explicitly.
 private let home = TravelPoint(lat: 51.5, lng: -0.1)

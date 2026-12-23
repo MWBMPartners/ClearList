@@ -13,12 +13,9 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private final class ProactiveVectorsBundleToken {}
-
 enum ProactiveVectors {
     static let root: [String: Any] = {
-        let url = Bundle(for: ProactiveVectorsBundleToken.self).url(forResource: "ProactiveCheckVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("ProactiveCheckVectors.json")
+        let url = vectorURL("ProactiveCheckVectors.json")
         do {
             return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         } catch {

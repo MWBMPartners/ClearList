@@ -12,8 +12,7 @@ import Testing
 
 private enum IcsVectors {
     static let root: [String: Any] = {
-        let url = Bundle(for: IcsVectorsBundleToken.self).url(forResource: "IcsVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("IcsVectors.json")
+        let url = vectorURL("IcsVectors.json")
         do {
             return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         } catch {
@@ -67,8 +66,6 @@ private enum IcsVectors {
 
     static func ics(_ row: [String: Any]) -> String? { TripCalendar.ics(snapshot(row), scope: scope(row)) }
 }
-
-private final class IcsVectorsBundleToken {}
 
 @MainActor
 @Suite struct TripCalendarTests {

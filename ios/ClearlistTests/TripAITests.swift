@@ -15,8 +15,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private final class TripAIVectorsBundleToken {}
-
 private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
 
 // MARK: - Fixtures
@@ -199,8 +197,7 @@ private func waitUntil(_ what: String = "condition", _ condition: () -> Bool) as
 
 private enum SnapshotVectors {
     static let root: [String: Any] = {
-        let url = Bundle(for: TripAIVectorsBundleToken.self).url(forResource: "TripAISnapshotVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("TripAISnapshotVectors.json")
+        let url = vectorURL("TripAISnapshotVectors.json")
         do {
             return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         } catch {

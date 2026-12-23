@@ -175,9 +175,7 @@ struct BalanceVectors: Decodable {
     }
 
     static let shared: BalanceVectors = {
-        // A folder-synced test file, so it's in the test bundle; else read it beside this source.
-        let url = Bundle(for: BalanceVectorsBundleToken.self).url(forResource: "BalanceVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("BalanceVectors.json")
+        let url = vectorURL("BalanceVectors.json")
         do {
             return try JSONDecoder().decode(BalanceVectors.self, from: Data(contentsOf: url))
         } catch {
@@ -185,8 +183,6 @@ struct BalanceVectors: Decodable {
         }
     }()
 }
-
-private final class BalanceVectorsBundleToken {}
 
 // MARK: - The generators (§2.13)
 

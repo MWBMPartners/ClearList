@@ -19,8 +19,7 @@ import Testing
     }
 
     private static func load() throws -> Scenarios {
-        let url = Bundle(for: AisleLearningBundleToken.self).url(forResource: "AisleLearningScenarios", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("AisleLearningScenarios.json")
+        let url = vectorURL("AisleLearningScenarios.json")
         return try JSONDecoder().decode(Scenarios.self, from: Data(contentsOf: url))
     }
 
@@ -99,5 +98,3 @@ import Testing
         #expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
     }
 }
-
-private final class AisleLearningBundleToken {}

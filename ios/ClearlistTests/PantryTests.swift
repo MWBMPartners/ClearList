@@ -10,8 +10,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private final class PantryBundleToken {}
-
 private struct Vectors: Decodable {
     struct Made: Decodable { var name: String, `in`: Pantry.Entry, expect: Pantry.Entry? }
     struct Saving: Decodable { var name: String, entries: [Pantry.Entry], save: Pantry.Entry, expect: [Pantry.Entry] }
@@ -22,8 +20,7 @@ private struct Vectors: Decodable {
     var made: [Made], saving: [Saving], have: [Have], words: [Words]
 
     static func load() throws -> Vectors {
-        let url = Bundle(for: PantryBundleToken.self).url(forResource: "PantryVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("PantryVectors.json")
+        let url = vectorURL("PantryVectors.json")
         return try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url))
     }
 }

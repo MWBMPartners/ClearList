@@ -6,8 +6,7 @@ import Foundation
 /// them on macOS without a simulator), plus the few behaviours a vector can't hold.
 @Suite struct WidgetModelsTests {
     private static func vectors() throws -> Data {
-        let url = Bundle(for: WidgetVectorsBundleToken.self).url(forResource: "WidgetVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("WidgetVectors.json")
+        let url = vectorURL("WidgetVectors.json")
         return try Data(contentsOf: url)
     }
 
@@ -30,5 +29,3 @@ import Foundation
         #expect(dates == dates.sorted() && Set(dates).count == dates.count && dates.first == now)
     }
 }
-
-private final class WidgetVectorsBundleToken {}

@@ -15,9 +15,7 @@ import Testing
 /// TripVectors.json, read as untyped JSON (unknown keys, like "about", are ignored).
 enum TripVectors {
     static let root: [String: Any] = {
-        // A folder-synced test file, so it's in the test bundle; else read it beside this source.
-        let url = Bundle(for: TripVectorsBundleToken.self).url(forResource: "TripVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("TripVectors.json")
+        let url = vectorURL("TripVectors.json")
         do {
             return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         } catch {
@@ -39,8 +37,6 @@ enum TripVectors {
 
     static func text(_ instant: Date) -> String { ISO8601DateFormatter().string(from: instant) }
 }
-
-private final class TripVectorsBundleToken {}
 
 // MARK: - Tests
 
