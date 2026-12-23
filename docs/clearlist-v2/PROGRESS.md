@@ -2,7 +2,22 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
-## 23 December 2026, 15:40: Apple's `rollback()` can stop the app on iOS 27; every page's stack measured again
+## 23 December 2026, 17:10: Back from a stop could open the trip a second time over itself
+
+- **Found by the first pass of the screen tests** (on `23cb1cb50`): Back from a stop to its trip, then Back again, showed the trip and not Lists. Failed once on iOS 26.5 and once on 27.2. On a
+  trip that is under way the second copy opens today's stop at once, so Back never gets out of it.
+- **Cause, from a small app with Lists' page structure** (eight versions of the design compared): on a phone the split view reports "Lists shows" both when the list is left and when Back returns to it from a
+  screen inside it. The app put the second report right. In the same turn that is harmless; 30 ms late the split view takes it as a request to open the list again: Lists > Trip > Trip.
+  Refusing the report isn't an answer either: the next real one then never comes, and the list stays open unseen.
+- **Fix** (`c8217b49d`): the report is kept as it comes and never put right. What is on screen tells when a list was left (`OpenListColumn`).
+- **Two more faults of the same family, fixed with it:** Back from a project's list, a trip's packing list, a meal plan's recipe or list, or a group's rules closed the whole list, as only trip
+  stops and days said they were inside one. And Lists chosen from the Back button's menu left the list open unseen, so a tap on it did nothing.
+- **Shown:** `BackFromInsideUITests`, 6 tests. Before: Back from the project's list, from the packing list and the many-times test (six rounds, twelve times into a stop and back) failed. After, on
+  iOS 26.5: all 6, and the trip test that failed. The small app: every case on both iOS versions. `OpenListColumnTests` holds the rule and finds a page that opens another without saying so.
+- **Not known:** whether the lag fix made it more common. The app in the store has the same code, so it can do this too; it gets no update of its own (the owner, 23 December).
+- **Running:** every unit test, then every screen test on both iOS versions, on this code. The first pass on the older code (parts 1 to 6): 150 passed, 2 failed, both this fault.
+
+## 23 December 2026, 15:37: Apple's `rollback()` can stop the app on iOS 27; every page's stack measured again
 
 - **The iOS 27.2 unit run stopped part-way** (15:22). `ModelContext.rollback()`, which the app calls after a failed save, ends in a failed cast inside SwiftData.
 - **When, by a bench of 20 orders of edits run 12 times each:** a field of the list changes while its items are unread since the last save, and items are then added and deleted. Every time in
