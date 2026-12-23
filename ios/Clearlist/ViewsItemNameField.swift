@@ -2,9 +2,7 @@
 //  ViewsItemNameField.swift
 //  Clearlist
 //
-//  The name in an item's details, with its pencil. It keeps what is being typed to itself and saves it when the typing
-//  pauses, or when the field or the sheet is left. Saved on every key, each letter drew the sheet, the list and the Lists
-//  screen behind them again, and a letter typed while the phone was busy with that could be lost.
+//  The name in an item's details, with its pencil. What is being typed is kept in a `TypingDraft`.
 //
 //  Identifiers: `item-name-field`, `item-name-edit`.
 //
@@ -19,27 +17,21 @@ struct ItemNameField: View {
     /// Goes up to start renaming, as the pencil does.
     let renames: Int
     let save: (String) -> Void
+    /// Called once the last of the typing is saved, as the sheet closes.
+    let closed: () -> Void
 
-    /// What the field holds from its first change until it is left.
-    @State private var typed: String?
-    /// Waits for the typing to pause; set while `typed` isn't saved.
-    @State private var saving: Task<Void, Never>?
+    @State private var draft = TypingDraft()
     @State private var selection: TextSelection?
     @FocusState private var focused: Bool
 
-    private var shown: String { typed ?? name }
+    private var shown: String { draft.text ?? name }
 
     /// The field wraps long names (vertical axis), where Return would insert a newline. Return ends editing instead and no
     /// newline is ever stored, however it arrives (typed, pasted).
     private var text: Binding<String> {
         Binding(get: { shown }, set: { value in
             let ends = value.contains(where: \.isNewline)
-            typed = ends ? value.split(whereSeparator: \.isNewline).joined(separator: " ") : value
-            saving?.cancel()
-            saving = Task {
-                try? await Task.sleep(for: .milliseconds(300))
-                if !Task.isCancelled { saveTyped() }
-            }
+            draft.type(ends ? value.split(whereSeparator: \.isNewline).joined(separator: " ") : value, save: save)
             if ends { focused = false }
         })
     }
@@ -81,22 +73,11 @@ struct ItemNameField: View {
             }
         }
         .onChange(of: renames) { beginRenaming() }
-        .onChange(of: focused) {
-            guard !focused else { return }
-            saveTyped()
-            typed = nil
-        }
+        .onChange(of: focused) { if !focused { draft.finish() } }
         .onDisappear {
-            // The sheet puts an emptied name back as it closes; nothing empty is saved after that.
-            if !shown.allSatisfy(\.isWhitespace) { saveTyped() }
-            saving?.cancel()
+            draft.finish()
+            closed()
         }
-    }
-
-    private func saveTyped() {
-        guard saving != nil, let typed else { return }
-        saving = nil
-        save(typed)
     }
 
     /// Focuses the name and selects all of it, so typing replaces it. The selection is set

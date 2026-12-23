@@ -285,6 +285,7 @@ final class StylesAndKindsUITests: XCTestCase {
         let heightAtFocus = notes.frame.height
 
         for line in 1...15 { notes.typeText("Line \(line)\n") }
+        XCTAssertEqual(notes.value as? String, (1...15).map { "Line \($0)\n" }.joined(), "Every letter typed is kept")
 
         // The keyboard's Done bar sits above the keyboard; the field must clear whichever is higher.
         XCTAssertTrue(waitUntil { notes.frame.maxY <= self.keyboardCeiling(app) },

@@ -76,15 +76,13 @@ struct ItemDetailSheet: View {
         })
     }
 
-    private static let notesScrollID = "item-notes-field"
-    @FocusState private var notesFocused: Bool
     @State private var linkTarget: LinkTarget?
-    @State private var notesSelection: TextSelection?
+    /// The room the keyboard and its Done bar take at the bottom.
+    @State private var keyboardInset: CGFloat = 0
     /// Goes up to ask the name field to start renaming.
     @State private var renames = 0
     @State private var capture = InboxCaptureModel()
     @State private var details = ItemDetailsModel()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // MARK: Body
 
@@ -141,7 +139,7 @@ struct ItemDetailSheet: View {
                                 purchaseIntelligenceSection(stats)
                             }
                         }
-                        notesSection
+                        notesSection(proxy)
                             .disabled(isReadOnly)
                         if V2Flags.shell() { ItemPlacesSection(item: item, readOnly: isReadOnly) }
                         metadataSection
@@ -152,13 +150,7 @@ struct ItemDetailSheet: View {
                     .padding(.bottom, 32)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .onChange(of: notesFocused) { _, _ in followNotesCaret(proxy) }
-                .onChange(of: item.notes) { _, _ in followNotesCaret(proxy) }
-                .onChange(of: notesSelection) { _, _ in followNotesCaret(proxy) }
-                // The keyboard and its Done bar arrive after focus; scroll again once the inset grows.
-                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { _ in
-                    followNotesCaret(proxy)
-                }
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { keyboardInset = $0 }
             }
             .stage { $0
                 .navigationTitle("Item Details")
@@ -260,7 +252,6 @@ struct ItemDetailSheet: View {
                     itemStats = AnalyticsService.itemStats(normalizedName: name, in: modelContext)
                 }
                 .onDisappear {
-                    restoreEmptiedName()
                     // A changed due date (or anything else) re-arms this device's reminders.
                     let context = modelContext
                     Task { await NotificationService.shared.refreshDueReminders(in: context) }
@@ -303,10 +294,10 @@ struct ItemDetailSheet: View {
             .accessibilityIdentifier("item-emoji")
 
             ItemNameField(name: ListViewSafety.isAvailable(item, in: modelContext) ? item.name : "", accentColor: accentColor,
-                          isReadOnly: isReadOnly, renames: renames) { name in
-                guard !isReadOnly else { return }
+                          isReadOnly: isReadOnly, renames: renames, save: { name in
+                guard !isReadOnly, ListViewSafety.isAvailable(item, in: modelContext) else { return }
                 item.name = name
-            }
+            }, closed: restoreEmptiedName)
         }
         .padding(.top, 8)
     }
@@ -632,48 +623,13 @@ struct ItemDetailSheet: View {
 
     // MARK: - Notes
 
-    private var notesSection: some View {
+    private func notesSection(_ page: ScrollViewProxy) -> some View {
         VStack(spacing: 0) {
             sectionHeader("Notes")
-
-            TextField("Add a note…", text: Binding(
-                get: { ListViewSafety.isAvailable(item, in: modelContext) ? item.notes ?? "" : "" },
-                set: { if !isReadOnly { item.notes = $0.isEmpty ? nil : $0 } }
-            ), selection: $notesSelection, axis: .vertical)
-            .lineLimit(3...)
-            .focused($notesFocused)
-            .accessibilityIdentifier("item-notes")
-            .appFont(size: 15)
-            .padding(16)
-            .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            // A marker over the field's last line; scrolling to it keeps the end of the text visible.
-            .overlay(alignment: .bottom) {
-                Color.clear.frame(height: 48).id(Self.notesScrollID).allowsHitTesting(false)
-            }
-        }
-    }
-
-    /// True when the notes caret sits at the end of the text, where the keyboard would cover it.
-    private var notesCaretAtEnd: Bool {
-        guard let selection = notesSelection,
-              case .selection(let range) = selection.indices else { return false }
-        let text = item.notes ?? ""
-        return range.isEmpty && range.upperBound == text.endIndex
-    }
-
-    /// Scrolls the notes field just far enough to show its end, only while the caret is there.
-    /// Edits elsewhere in the text are left to the system's own caret-follow.
-    private func followNotesCaret(_ proxy: ScrollViewProxy) {
-        guard notesFocused, notesCaretAtEnd else { return }
-        scrollNotesIntoView(proxy)
-    }
-
-    private func scrollNotesIntoView(_ proxy: ScrollViewProxy) {
-        if reduceMotion {
-            proxy.scrollTo(Self.notesScrollID, anchor: nil)
-        } else {
-            withAnimation(.easeOut(duration: 0.15)) {
-                proxy.scrollTo(Self.notesScrollID, anchor: nil)
+            ItemNotesField(notes: ListViewSafety.isAvailable(item, in: modelContext) ? item.notes ?? "" : "", page: page,
+                           keyboardInset: keyboardInset) { notes in
+                guard !isReadOnly, ListViewSafety.isAvailable(item, in: modelContext) else { return }
+                item.notes = notes.isEmpty ? nil : notes
             }
         }
     }

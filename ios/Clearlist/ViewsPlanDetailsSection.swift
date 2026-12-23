@@ -65,6 +65,27 @@ private enum PlanLength: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+private struct BookingRefField: View {
+    /// The stored reference.
+    let reference: String
+    let save: (String) -> Void
+
+    @State private var draft = TypingDraft()
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Optional", text: Binding(get: { draft.text ?? reference }, set: {
+            draft.type(String($0.prefix(ServerBounds.bookingRefLength)), save: save)
+        }))
+        .multilineTextAlignment(.trailing)
+        .submitLabel(.done)
+        .focused($focused)
+        .accessibilityIdentifier("plan-booking-ref")
+        .onChange(of: focused) { if !focused { draft.finish() } }
+        .onDisappear { draft.finish() }
+    }
+}
+
 private struct PlanDetailsFields: View {
     @Bindable var item: ListItem
     let stop: ClearList
@@ -113,10 +134,10 @@ private struct PlanDetailsFields: View {
                 HStack {
                     Text("Booking Reference").appFont(size: 15).foregroundStyle(.secondary)
                     Spacer()
-                    TextField("Optional", text: Binding(get: { item.bookingRef ?? "" }, set: { setBooking($0) }))
-                        .multilineTextAlignment(.trailing)
-                        .submitLabel(.done)
-                        .accessibilityIdentifier("plan-booking-ref")
+                    BookingRefField(reference: item.bookingRef ?? "") { reference in
+                        guard ListViewSafety.isAvailable(item, in: modelContext) else { return }
+                        item.bookingRef = reference.isEmpty ? nil : reference
+                    }
                 }
                 Divider()
                 costRows
@@ -286,11 +307,6 @@ private struct PlanDetailsFields: View {
     }
 
     // MARK: Booking and cost
-
-    private func setBooking(_ text: String) {
-        let capped = String(text.prefix(ServerBounds.bookingRefLength))
-        item.bookingRef = capped.isEmpty ? nil : capped
-    }
 
     private var costRows: some View {
         VStack(spacing: 12) {
