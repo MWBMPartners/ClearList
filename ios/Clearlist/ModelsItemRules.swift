@@ -208,7 +208,6 @@ nonisolated enum ItemRules {
     static let addRefusal = "Only admins can add items to this list."
     static let clearRefusal = "Only admins can clear items on this list."
     static let tickRefusal = "Only admins can tick items on this list."
-    static let crossOutRefusal = "Only admins can cross items out on this list."
 
     /// The footnote under the list when a control stays visible but is refused for this person, nil when nothing is.
     static func footnote(_ actor: ItemActor, _ rules: ListRules) -> String? {

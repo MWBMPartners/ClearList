@@ -50,8 +50,6 @@ nonisolated struct NowNextTrip: Equatable, Sendable {
 nonisolated enum NowNext {
     /// iOS: `EventCountdownWindow.length` (UtilitiesFlipClock.swift): ActivityKit's 8 hours.
     static let activityWindow = 8 * 3_600
-    /// Android: the ongoing notification's final hour.
-    static let postWindow = 3_600
     static let legsToAsk = 3
     static let legHorizon = 12 * 3_600
     static let snapshotCount = 8

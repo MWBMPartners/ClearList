@@ -10,7 +10,7 @@
 //  (S2-20) and read with the same Vision request, under the same timeout, cancellation and text bounds.
 //
 //  Bounds: the work runs off the main thread, is cancellable, reads an image from its file (never decoded
-//  by this code), reads at most `maxPDFPages` pages one at a time, and stops as soon as the text is full.
+//  by this code), reads at most `InboxPDFTextLayer.maxPages` pages one at a time, and stops as soon as the text is full.
 //  Nothing is logged: no text, no names.
 //
 
@@ -26,8 +26,6 @@ nonisolated struct InboxOCRResult: Equatable, Sendable {
 }
 
 nonisolated enum InboxOCR {
-    /// PDF pages read for text, one at a time.
-    static let maxPDFPages = InboxPDFTextLayer.maxPages
     /// Pages of a PDF with no text layer rendered and read with Vision (S2-20), one at a time.
     static let maxScannedPDFPages = 5
     /// The longest side, in pixels, of a rendered scanned page: enough for Vision's accurate level, bounded in memory.

@@ -266,23 +266,10 @@ extension SupabaseManager {
 
     /// A group's lists (§5.23): the live ones and the tombstones of `known`. Servers without groups answer 400 and
     /// read as none. Nil is "couldn't read it": the caller must not read an absent list as gone.
-    func fetchGroupLists(groupID: UUID, known: [UUID] = []) async throws -> [RemoteList] {
-        try await groupListPull(groupID: groupID, known: known) ?? []
-    }
-
     func groupListPull(groupID: UUID, known: [UUID] = []) async throws -> [RemoteList]? {
         let reply = try await billRequest(path: GroupTree.pullPath(groupID: groupID, known: known), method: "GET")
         guard (200..<300).contains(reply.status) else { return nil }
         return try? JSONDecoder().decode([RemoteList].self, from: reply.data)
     }
 
-    /// Items waiting for approval on a list (the review sheet's rows). Live rows with a pending tick.
-    func fetchPendingTicks(listID: UUID) async throws -> [RemoteListItem] {
-        let id = listID.uuidString.lowercased()
-        let reply = try await billRequest(
-            path: "/rest/v1/list_items?list_id=eq.\(id)&deleted_at=is.null&tick_pending_by=not.is.null&select=*&order=tick_pending_at.asc&limit=500",
-            method: "GET")
-        guard (200..<300).contains(reply.status) else { return [] }
-        return (try? JSONDecoder().decode([RemoteListItem].self, from: reply.data)) ?? []
-    }
 }

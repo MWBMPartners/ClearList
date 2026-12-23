@@ -309,8 +309,6 @@ nonisolated struct InboxReconcileReport: Codable, Equatable, Sendable {
     var total: String?
     /// Why the action went back to review instead of applying.
     var review: String?
-
-    var keptCount: Int { kept.count + (total == "kept" ? 1 : 0) }
 }
 
 nonisolated struct InboxReconcileReports: @unchecked Sendable {
