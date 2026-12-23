@@ -252,16 +252,17 @@ final class InboxLiveUITests: XCTestCase {
     @MainActor
     private func finishCalendar(_ app: XCUIApplication) {
         // The first time, the system asks for calendar access (ARCHITECTURE A9); this run goes on without it. Whichever comes is
-        // dealt with as it comes: the notice with Undo is up for ten seconds, and two of them show that nothing else will.
+        // dealt with as it comes: the notice with Undo is up for ten seconds, and two of them show that nothing else will. After a
+        // refusal the editor always comes, some seconds later.
         let refuse = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Don\u{2019}t Allow"].firstMatch
         let editor = app.navigationBars["New Event"], notice = element(app, "inbox-filed")
         let deadline = Date().addingTimeInterval(20)
-        var seen: Date?
+        var seen: Date?, refused = false
         while !editor.exists {
             if refuse.exists {
                 refuse.tap()
-                seen = nil
-            } else if notice.exists {
+                refused = true
+            } else if !refused, notice.exists {
                 if let seen, Date().timeIntervalSince(seen) > 2 { return }
                 seen = seen ?? Date()
             }
