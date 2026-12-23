@@ -2,11 +2,11 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
-## 23 December 2026, 01:50: final build under test, first real scenarios
+## 23 December 2026, 01:40: final build under test, first real scenarios
 
 - Final iPhone build `d5adf4351`: all 2,878 unit tests pass. Server suite: all 2,484 pass. Code scan: 0 findings.
 - Screen tests `ui3`: parts 2 and 4 clean, part 3 28 of 29. Failures so far: the split-bill alert (tapped while it slid; test fixed),
-  Accept at the largest text (the test's scrolling swung past it; test fixed), Ask opened from a dinner (cause not known yet).
+  Accept at the largest text (the test's scrolling swung past it; test fixed), Ask opened from a dinner (the test didn't expect the agreement, which comes first by design; test fixed). None rerun yet.
 - 1,000 scenarios (`v2/thousand`, `~/ClearList-uni-images`): the first 60 have been read by the real Haiku (63 items, 5.8p).
   Marking rules were changed after looking at those answers and are frozen at `5c1da1764`; the headline comes only from the
   other batches. Testing budget: £20 in total (owner, 23 December), £2.00 spent.
