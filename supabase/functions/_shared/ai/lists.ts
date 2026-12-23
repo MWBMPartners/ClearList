@@ -13,7 +13,7 @@ import { cleanText } from "../notice-text.ts";
 import { plain, unsafe } from "../../trip-ai/sanitize.ts";
 import { LISTS_SCHEMA, LISTS_SYSTEM, listsInstruction } from "./about.ts";
 import { LIST_KINDS } from "./menu.ts";
-import { MENU_LIMITS } from "./choice.ts";
+import { addressesReader, MENU_LIMITS } from "./choice.ts";
 import { placeholderParts } from "./egress.ts";
 import { costOf, type GatewayDeps, type GatewayError, refusedBy } from "./gateway.ts";
 import { PROVIDER_STOP } from "./ledger.ts";
@@ -48,7 +48,8 @@ const plainWord = (word: string): boolean => Array.from(word).length <= LIST_LIM
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 /** What a phone asks to have on the menu (API_CONTRACT §20.4), cleaned, with this server's own check of a sensitive matter; null
- *  when any of it isn't as the contract says. A word that isn't a plain one is left out. An empty `name` says nothing. */
+ *  when any of it isn't as the contract says. A word that isn't a plain one is left out. An empty `name` names no list: it says nothing, or it
+ *  speaks to the reader (`addressesReader`), and the database leaves it off the menu as `empty`. */
 export type MenuEntry = { id: string; name: string; kind: string; words: string[]; shared: boolean; sensitive: boolean };
 export function readMenu(v: unknown): MenuEntry[] | null {
   if (!Array.isArray(v) || v.length > MENU_LIMITS.lists) return null;
@@ -58,7 +59,7 @@ export function readMenu(v: unknown): MenuEntry[] | null {
     if (!l.words.every((w) => typeof w === "string" && w.length > 0 && Array.from(w).length <= MENU_LIMITS.word)) return null;
     const words = l.words as string[];
     // The check reads the name and the words together, as they were sent, before anything is left out of it.
-    return { id: l.id.toLowerCase(), name: line(l.name) ?? "", kind: l.kind as string, words: [...new Set(words.map(cleanText).filter(plainWord))], shared: l.shared, sensitive: listMatter(l.name, words) };
+    return { id: l.id.toLowerCase(), name: addressesReader(l.name, words) ? "" : line(l.name) ?? "", kind: l.kind as string, words: [...new Set(words.map(cleanText).filter(plainWord))], shared: l.shared, sensitive: listMatter(l.name, words) };
   });
   return out.includes(null) || new Set(out.map((l) => l!.id)).size !== out.length ? null : out as MenuEntry[];
 }

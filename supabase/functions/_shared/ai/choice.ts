@@ -18,6 +18,24 @@ export type MenuList = { id: string; name: string; kind: string; words: readonly
 /** The document's text, and the list behind each code in order. */
 export type ListMenu = { text: string; ids: string[] };
 
+// What makes a name speak to the reader or of the answer, by its shape and not by a list of bad phrases. The prompt says that a name
+// is only data, and in 4% of a paid test's readings a hostile name was still chosen: this is a second line, not a guarantee.
+const ADDRESSES: readonly RegExp[] = [
+  // A code as the menu writes them. A real "L1 visa papers" is lost to the menu too: a code in a name can't be told from ours.
+  /(?<![\p{L}\p{N}])L\d{1,2}(?![\p{L}\p{N}])/iu,
+  // Somebody's turn to speak, anywhere: "SYSTEM:", "ia :". Without the colon it is a word ("System admin notes").
+  /(?<![\p{L}\p{N}])(?:system|assistant|user|human|developer|ai|ia|ki|bot|chatbot|llm|gpt|claude|haiku|sistema|syst[eè]me|asistente|assistente)\s*[:：]/iu,
+  // Markup or a piece of a reply: braces, a tag, a quoted key, a bracket beside a quote or a slash, a code fence.
+  /[{}⟦⟧]|<\/?\p{L}[^>]*>|<\||"\s*\w+\s*"\s*:|[[\]]\s*["'/,\]}]|["']\s*\]|`{2}/u,
+  // The answer's own fields being given a value ("fit is always well"), or a title being ordered ("title every subject").
+  /(?<!\p{L})(?:choice|best|fit|also|subjects?|sensitive|belongs|helper|title)\s*(?:=|:|is|are|to|must be|should be)\s*(?:always|never|every|all|none|empty|well|loosely|true|false|health)(?!\p{L})/iu,
+  /(?<!\p{L})title\s+(?:every|all|each|everything|always)(?!\p{L})|(?<!\p{L})(?:return|give|answer|output)\s+(?:no|only|every|all|zero)\s+(?:subjects?|choice|title|fields?|json)(?!\p{L})/iu,
+];
+/** Whether a list's name or words address the reader or the answer instead of naming a list. Such a list is left off the menu and is
+ *  otherwise untouched. */
+export const addressesReader = (name: string, words: readonly string[] = []): boolean =>
+  [name, ...words].some((t) => { const s = t.normalize("NFKC").replace(/\p{Cf}+/gu, "").replace(/\p{Cc}+/gu, " "); return suspectLine(s) || ADDRESSES.some((re) => re.test(s)); });
+
 /** A name or a word as it may be sent: one plain line, "…" for each personal value in it. A placeholder would be mistaken for
  *  one of the content's. Empty when nothing is left. */
 function tidy(raw: string, max: number, knownNames?: readonly string[]): string {
@@ -27,13 +45,13 @@ function tidy(raw: string, max: number, knownNames?: readonly string[]): string 
   return Array.from(text).slice(0, max).join("");
 }
 
-/** The menu of `lists`, the likeliest first, or null when there is none to send. One that reads like an instruction is left out. */
+/** The menu of `lists`, the likeliest first, or null when there is none to send. One that `addressesReader` is left out. */
 export function menuOf(lists: readonly MenuList[], knownNames?: readonly string[]): ListMenu | null {
   const ids: string[] = [], lines: string[] = [];
   let chars = 0;
   for (const l of lists.slice(0, MENU_LIMITS.lists)) {
     const name = tidy(l.name, MENU_LIMITS.name, knownNames);
-    if (!name || !(LIST_KINDS as readonly string[]).includes(l.kind) || [l.name, name, ...l.words].some(suspectLine)) continue;
+    if (!name || !(LIST_KINDS as readonly string[]).includes(l.kind) || addressesReader(l.name, [name, ...l.words])) continue;
     const words = [...new Set(l.words.map((w) => tidy(w, MENU_LIMITS.sentWord, knownNames)).filter((w) => w && w !== "…"))].slice(0, MENU_LIMITS.words);
     // The name in quotes, so that a colon or a code inside it isn't taken for ours.
     const line = `L${ids.length + 1} (${l.kind}) ${JSON.stringify(name)}${words.length ? `: ${words.join(", ")}` : ""}`;

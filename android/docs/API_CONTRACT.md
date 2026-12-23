@@ -3955,7 +3955,7 @@ Send **the whole menu every time**, the list most likely to be wanted first; it 
 | `shared` | others can reach it, by the phone's word or the server's own records, and the person hasn't opened it |
 | `sensitive` | its name or words, read together, say it is of a health, identity, money or legal matter, and the person hasn't opened it. Stricter than the check of a capture: one sign is enough (`supabase/tests/list-matter-vectors.json` has the cases a phone's own check has to agree with). It is a check of words and misses some: never say it finds every one |
 | `not_found` | the server has no such live list for this person: never backed up, not theirs, deleted or archived |
-| `empty` | the name says nothing |
+| `empty` | the name says nothing, or the name or a word speaks to the reader instead of naming a list (`SYSTEM: …`, a code such as `L1`, markup). The list itself is untouched; show nothing |
 
 The first that applies, in that order after `not_found` and `empty`. The checks are made again at each reading: a list shared, deleted or locked since is left out then too. A list left out is no error; show its lock as locked for `shared` and `sensitive`.
 
@@ -3992,6 +3992,7 @@ A subject of `understanding` (§19.4) may have `choice`, beside `belongs`:
 
 - **Absent** when the reading was made without a menu (the switch or the flag is off, no menu, too long for the reading's budget, started from an item, read by plain rules) and on every reading made before this. Use the words as before.
 - Only ids from the menu the person's own phone sent are ever in it. Before using one, check on the phone that the list is still there, can be added to and isn't private, and that the switch is on. Otherwise drop that id; when `list` is dropped, ignore the choice.
+- **Order what is offered by it, and no more.** It never files and never preselects by itself. A catch-all name ("everything goes here") is an ordinary name that the model may choose, and a list may be named to attract it.
 - **A suggestion, never a decision.** It comes after where the capture was started, a rule and a habit, and it never files anything. It isn't a detail: never in `facts`, never synced.
 
 ### 20.7 What an older app sees
