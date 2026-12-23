@@ -69,45 +69,53 @@ struct MealPlanPage: View {
                 reused = UUID(uuidString: id).flatMap { Recipe.find($0, in: modelContext) }
             }
         }
-        .styledList()
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
-        .styledCanvas()
-        .accessibilityIdentifier("meal-plan-page")
-        .navigationTitle("\(plan.emoji) \(plan.name)")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .toolbar { ToolbarItem(placement: .primaryAction) { moreMenu } }
-        .sheet(item: $adding) { AddMealSheet(plan: plan, day: $0.id) }
-        .sheet(item: $editing) { MealSheet(plan: plan, item: $0, people: people, days: days) }
-        .sheet(isPresented: $showShopping) { ShoppingSheet(plan: plan, days: days) }
-        .cookingCover($cooking)
-        .sheet(isPresented: $showEdit) { ProjectSheet(project: plan) }
-        .sheet(isPresented: $showShare) { ShareEntrySheet(list: plan) }
-        .navigationDestination(isPresented: $showDetails) { ProjectPage(project: plan, onOpen: onOpen) }
-        .navigationDestination(isPresented: $showAsList) { ListDetailView(list: plan) }
-        .navigationDestination(item: $opened) { ListDestination(list: $0, onOpen: onOpen) }
-        .navigationDestination(item: $reused) { RecipePage(subject: .mine($0)) }
-        .task(id: meals.map { "\($0.id)|\($0.meal.link ?? "")|\($0.item.isChecked)" }) { await readKitchen(meals) }
-        .confirmationDialog("Remove this meal?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible) {
-            Button("Remove Meal", role: .destructive) {
-                if let removing { planner.remove(removing) }
-                removing = nil
+        .stage { $0
+            .styledList()
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+            .styledCanvas()
+            .accessibilityIdentifier("meal-plan-page")
+            .navigationTitle("\(plan.emoji) \(plan.name)")
+        }
+        .stage { $0
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar { ToolbarItem(placement: .primaryAction) { moreMenu } }
+            .sheet(item: $adding) { AddMealSheet(plan: plan, day: $0.id) }
+            .sheet(item: $editing) { MealSheet(plan: plan, item: $0, people: people, days: days) }
+            .sheet(isPresented: $showShopping) { ShoppingSheet(plan: plan, days: days) }
+            .cookingCover($cooking)
+        }
+        .stage { $0
+            .sheet(isPresented: $showEdit) { ProjectSheet(project: plan) }
+            .sheet(isPresented: $showShare) { ShareEntrySheet(list: plan) }
+            .navigationDestination(isPresented: $showDetails) { ProjectPage(project: plan, onOpen: onOpen) }
+            .navigationDestination(isPresented: $showAsList) { ListDetailView(list: plan) }
+            .navigationDestination(item: $opened) { ListDestination(list: $0, onOpen: onOpen) }
+            .navigationDestination(item: $reused) { RecipePage(subject: .mine($0)) }
+        }
+        .stage { $0
+            .task(id: meals.map { "\($0.id)|\($0.meal.link ?? "")|\($0.item.isChecked)" }) { await readKitchen(meals) }
+            .confirmationDialog("Remove this meal?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                                titleVisibility: .visible) {
+                Button("Remove Meal", role: .destructive) {
+                    if let removing { planner.remove(removing) }
+                    removing = nil
+                }
+                Button("Cancel", role: .cancel) { removing = nil }
             }
-            Button("Cancel", role: .cancel) { removing = nil }
+            .task(id: plan.isSharedRemotely) {
+                guard store.isShared(plan) else { return }
+                await store.uploadPending(plan)
+                await store.refresh(plan.id)
+                await store.recipes.refresh(plan.id)
+            }
+            .onAppear {
+                if plan.isSharedRemotely, plan.shareRole != "revoked", !subscribed { engine.subscribe(to: plan); subscribed = true }
+            }
+            .onDisappear { if subscribed { engine.unsubscribe(from: plan.id); subscribed = false } }
         }
-        .task(id: plan.isSharedRemotely) {
-            guard store.isShared(plan) else { return }
-            await store.uploadPending(plan)
-            await store.refresh(plan.id)
-            await store.recipes.refresh(plan.id)
-        }
-        .onAppear {
-            if plan.isSharedRemotely, plan.shareRole != "revoked", !subscribed { engine.subscribe(to: plan); subscribed = true }
-        }
-        .onDisappear { if subscribed { engine.unsubscribe(from: plan.id); subscribed = false } }
     }
 
     /// The week's estimate and what else would use up what was bought. Eaten meals cost nothing more.

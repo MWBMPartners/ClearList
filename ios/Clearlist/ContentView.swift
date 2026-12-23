@@ -134,245 +134,255 @@ struct ContentView: View {
             }
             .modifier(V2ShellModifier(isV2: isV2, selectedTab: $selectedTab, showInsights: $showInsights))
         }
-        .overlay(alignment: .bottom) {
-            if isV2 { InboxFiledNoticeView(store: InboxStore.shared).padding(.bottom, 72) }
-        }
-        .cookingCover($cooking)
-        .modifier(AskPresenter(home: ask, isOn: false, onOpen: { openListID = $0.uuidString; select(.lists) },
-                               onAddAsItem: { addAsked($0) }))
-        .onChange(of: openAsk, initial: true) {
-            guard openAsk else { return }
-            let words = AskShortcut.take()
-            guard isV2 else { return }
-            Task { await openShortcut(words) }
-        }
-        .alert("Ask ClearList isn't available right now", isPresented: .init(
-            get: { askUnavailable != nil }, set: { if !$0 { askUnavailable = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(askUnavailable.flatMap { $0.isEmpty ? nil : "You asked: \($0)" } ?? "Check you are signed in and online.")
-        }
-        .onChange(of: isV2) {
-            if isV2 { CookingEngine.shared.restore() } else { CookingEngine.shared.turnedOff() }
-        }
-        .onChange(of: openCooking, initial: true) {
-            guard openCooking else { return }
-            openCooking = false
-            if isV2 { cooking = CookingRequest() }
-        }
-        .displayNamePrompt(before: $joinAfterNamePrompt)
-        #if canImport(UIKit)
-        .sheet(item: $pendingBooking) { entry in
-            BookingImportView(target: .shared(entry), onAdded: { bookingToast = $0 }, onKeepForLater: { keptBookings.insert(entry.id) })
-        }
-        .overlay(alignment: .bottom) {
-            if let message = bookingToast {
-                BookingAddedToast(message: message) { bookingToast = nil }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 72)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+        .stage { $0
+            .overlay(alignment: .bottom) {
+                if isV2 { InboxFiledNoticeView(store: InboxStore.shared).padding(.bottom, 72) }
+            }
+            .cookingCover($cooking)
+            .modifier(AskPresenter(home: ask, isOn: false, onOpen: { openListID = $0.uuidString; select(.lists) },
+                                   onAddAsItem: { addAsked($0) }))
+            .onChange(of: openAsk, initial: true) {
+                guard openAsk else { return }
+                let words = AskShortcut.take()
+                guard isV2 else { return }
+                Task { await openShortcut(words) }
+            }
+            .alert("Ask ClearList isn't available right now", isPresented: .init(
+                get: { askUnavailable != nil }, set: { if !$0 { askUnavailable = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(askUnavailable.flatMap { $0.isEmpty ? nil : "You asked: \($0)" } ?? "Check you are signed in and online.")
+            }
+            .onChange(of: isV2) {
+                if isV2 { CookingEngine.shared.restore() } else { CookingEngine.shared.turnedOff() }
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: bookingToast)
-        #endif
-        .task {
-            guard isCurrentAccount else { return }
-            if scenePhase == .active { endStaleLiveActivitiesOnce(); AppDelegate.inboxForeground() }
-            guard !storeIsTemporary else { return }
-            if isV2 {
-                CookingSurface.registerAlertActions()
-                CookingEngine.shared.restore()
-                await CookingEngine.shared.sweepAlerts()
-                #if DEBUG
-                if let demo = await CookingDemo.requested() { cooking = demo }
-                #endif
+        .stage { $0
+            .onChange(of: openCooking, initial: true) {
+                guard openCooking else { return }
+                openCooking = false
+                if isV2 { cooking = CookingRequest() }
             }
-            RememberedEmoji.shared.reload(from: modelContext)
-            #if DEBUG
-            StyleGallery.seedIfNeeded(in: modelContext)
-            UITestTripSeed.seedIfRequested(in: modelContext)
-            if StyleGallery.screen == "analytics" { select(.analytics) }
+            .displayNamePrompt(before: $joinAfterNamePrompt)
+            #if canImport(UIKit)
+            .sheet(item: $pendingBooking) { entry in
+                BookingImportView(target: .shared(entry), onAdded: { bookingToast = $0 }, onKeepForLater: { keptBookings.insert(entry.id) })
+            }
+            .overlay(alignment: .bottom) {
+                if let message = bookingToast {
+                    BookingAddedToast(message: message) { bookingToast = nil }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 72)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: bookingToast)
             #endif
-            activateAccountData(reportingFailure: true)
-            ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
-            // Cooperative lists: register the didSave observer, reconcile shared
-            // lists, and replay any offline mutation queues.
-            installTripAIApplier()
-            SharedListSyncEngine.shared.configure(context: modelContext)
-            seedOrSettleStarterList()
-            CompanionInboxApplier.deleteOrphanedItem(in: modelContext)
-            ReceiptMaintenance.runAtLaunch(in: modelContext)
-            AppGroupService.sweepBookingFiles()
-            #if DEBUG
-            if accountDataReady { UITestBookingSeed.enqueueInboxIfRequested(accountScope: accountScope) }
-            #endif
-            applyExtensionQueues()
-            archiveEndedPermanentTrips()
-            updateListCompletionDates()
-            if accountDataReady {
-                CompanionInboxApplier(context: modelContext, accountScope: accountScope,
-                               nativeGroceryListID: nativeGroceryListID, smartSuggestions: smartSuggestions).pruneAppliedMarkers()
-            }
-            refreshCompanionData()
-            // Push all local lists to Supabase as initial backup (no-op if not
-            // signed in) once per activation: a launch that isn't active yet is
-            // backed up by the activation that follows. Plain Task (not detached):
-            // ModelContext is bound to the main actor and must not be fetched
-            // from off it — the await points inside syncAll keep the UI free anyway.
-            if scenePhase == .active {
-                Task { await SupabaseSyncService.syncAll(context: modelContext) }
-            }
-            // An invite captured before sign-in waits for Confirm.
-            presentPendingInviteIfPossible()
-            // Shared-list alerts: refresh this device's token (no prompt) and
-            // send any report a closed app left behind.
-            await ListAlerts.shared.enable(prompting: false)
-            ListAlerts.shared.reportNow()
-        }
-        .onChange(of: supabase.isAuthenticated) { _, isAuthed in
-            // Signed in from AuthView / Settings → ask before joining a waiting invite.
-            if isAuthed {
-                presentPendingInviteIfPossible()
-                drainReviewQueue()
-            }
-        }
-        .onChange(of: supabase.hasPendingAccountDeletion) { _, pending in
-            guard !pending, isCurrentAccount, !storeIsTemporary else { return }
-            SharedListSyncEngine.shared.handleScenePhaseActive()
-        }
-        .onChange(of: scenePhase) { oldPhase, newPhase in
-            ListAboutWatch.shared.isFront = newPhase == .active
-            if newPhase == .background {
-                linkGate.cancel()
-            }
-            guard isCurrentAccount else { return }
-            if newPhase == .active {
-                pendingInviteToken = PendingInviteStore.token() ?? ""
-                presentPendingInviteIfPossible()
-                endStaleLiveActivitiesOnce()
-                AppDelegate.inboxForeground()
+            .task {
+                guard isCurrentAccount else { return }
+                if scenePhase == .active { endStaleLiveActivitiesOnce(); AppDelegate.inboxForeground() }
                 guard !storeIsTemporary else { return }
-                activateAccountData(reportingFailure: false)
-                // Widget, Siri, Watch and Share Extension changes must land in
-                // SwiftData before the snapshot below overwrites the App Group.
-                #if canImport(UIKit)
-                keptBookings.removeAll()
+                if isV2 {
+                    CookingSurface.registerAlertActions()
+                    CookingEngine.shared.restore()
+                    await CookingEngine.shared.sweepAlerts()
+                    #if DEBUG
+                    if let demo = await CookingDemo.requested() { cooking = demo }
+                    #endif
+                }
+                RememberedEmoji.shared.reload(from: modelContext)
+                #if DEBUG
+                StyleGallery.seedIfNeeded(in: modelContext)
+                UITestTripSeed.seedIfRequested(in: modelContext)
+                if StyleGallery.screen == "analytics" { select(.analytics) }
+                #endif
+                activateAccountData(reportingFailure: true)
+                ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
+                // Cooperative lists: register the didSave observer, reconcile shared
+                // lists, and replay any offline mutation queues.
+                installTripAIApplier()
+                SharedListSyncEngine.shared.configure(context: modelContext)
+                seedOrSettleStarterList()
+                CompanionInboxApplier.deleteOrphanedItem(in: modelContext)
+                ReceiptMaintenance.runAtLaunch(in: modelContext)
+                AppGroupService.sweepBookingFiles()
+                #if DEBUG
+                if accountDataReady { UITestBookingSeed.enqueueInboxIfRequested(accountScope: accountScope) }
                 #endif
                 applyExtensionQueues()
-                drainReviewQueue()
-                SharedListSyncEngine.shared.handleScenePhaseActive()
-                if isV2 { CookingEngine.shared.restore() }
-                seedOrSettleStarterList()
                 archiveEndedPermanentTrips()
-                // Run any recurring list resets that came due while closed, and
-                // re-arm reset/reminder notifications.
-                ListLocalData.sweep(in: modelContext)
-                NotificationService.shared.reconcile(in: modelContext)
                 updateListCompletionDates()
-                // A new day, week or month moves the spending totals.
-                receiptDataIsStale = true
-                refreshCompanionData()
-                // Supabase sync on every foreground — idempotent upserts.
-                // Plain Task: keep ModelContext access on the main actor.
-                Task {
-                    await SupabaseSyncService.syncAll(context: modelContext)
+                if accountDataReady {
+                    CompanionInboxApplier(context: modelContext, accountScope: accountScope,
+                                   nativeGroceryListID: nativeGroceryListID, smartSuggestions: smartSuggestions).pruneAppliedMarkers()
                 }
-            } else if oldPhase == .active {
-                // Publish the final edits before iOS suspends the app (once:
-                // leaving goes active → inactive → background); waiting for
-                // another foreground leaves widgets and Watch stale.
-                try? modelContext.save()
                 refreshCompanionData()
-                // Leaving the app ends the pause: tell the list now.
+                // Push all local lists to Supabase as initial backup (no-op if not
+                // signed in) once per activation: a launch that isn't active yet is
+                // backed up by the activation that follows. Plain Task (not detached):
+                // ModelContext is bound to the main actor and must not be fetched
+                // from off it — the await points inside syncAll keep the UI free anyway.
+                if scenePhase == .active {
+                    Task { await SupabaseSyncService.syncAll(context: modelContext) }
+                }
+                // An invite captured before sign-in waits for Confirm.
+                presentPendingInviteIfPossible()
+                // Shared-list alerts: refresh this device's token (no prompt) and
+                // send any report a closed app left behind.
+                await ListAlerts.shared.enable(prompting: false)
                 ListAlerts.shared.reportNow()
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { notification in
-            if let savedContext = notification.object as? ModelContext, savedContext !== modelContext { return }
-            let changes = Self.companionChanges(in: notification)
-            if changes.receipts { receiptDataIsStale = true }
-            if changes.lists || changes.receipts { scheduleCompanionRefresh() }
-            if changes.lists && V2Flags.shell() { scheduleDateReminders() }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange).receive(on: DispatchQueue.main)) { _ in
-            // iCloud imports. In the foreground the next save or leaving the app
-            // republishes; in the background nothing else would until the next launch.
-            guard isCurrentAccount, !storeIsTemporary else { return }
-            seedOrSettleStarterList()
-            // Emoji chosen on another device.
-            RememberedEmoji.shared.reload(from: modelContext)
-            if scenePhase != .active { scheduleCompanionRefresh() }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
-            if LeaveReminders.isOn != lastLeaveReminders {
-                lastLeaveReminders = LeaveReminders.isOn
-                scheduleNowNextRefresh()
+            .onChange(of: supabase.isAuthenticated) { _, isAuthed in
+                // Signed in from AuthView / Settings → ask before joining a waiting invite.
+                if isAuthed {
+                    presentPendingInviteIfPossible()
+                    drainReviewQueue()
+                }
             }
-            let permissions = aiPermissions
-            guard permissions != lastAIPermissions else { return }
-            lastAIPermissions = permissions
-            receiptDataIsStale = true
-            scheduleCompanionRefresh()
+            .onChange(of: supabase.hasPendingAccountDeletion) { _, pending in
+                guard !pending, isCurrentAccount, !storeIsTemporary else { return }
+                SharedListSyncEngine.shared.handleScenePhaseActive()
+            }
         }
-        .onChange(of: TravelETAStore.shared.revision) { scheduleNowNextRefresh() }
-        .onReceive(NotificationCenter.default.publisher(for: .nowNextRefreshRequested)) { _ in scheduleNowNextRefresh() }
-        .onReceive(NotificationCenter.default.publisher(for: .appGroupQueueFailure)) { notification in
-            queueErrorMessage = notification.userInfo?["message"] as? String
+        .stage { $0
+            .onChange(of: scenePhase) { oldPhase, newPhase in
+                ListAboutWatch.shared.isFront = newPhase == .active
+                if newPhase == .background {
+                    linkGate.cancel()
+                }
+                guard isCurrentAccount else { return }
+                if newPhase == .active {
+                    pendingInviteToken = PendingInviteStore.token() ?? ""
+                    presentPendingInviteIfPossible()
+                    endStaleLiveActivitiesOnce()
+                    AppDelegate.inboxForeground()
+                    guard !storeIsTemporary else { return }
+                    activateAccountData(reportingFailure: false)
+                    // Widget, Siri, Watch and Share Extension changes must land in
+                    // SwiftData before the snapshot below overwrites the App Group.
+                    #if canImport(UIKit)
+                    keptBookings.removeAll()
+                    #endif
+                    applyExtensionQueues()
+                    drainReviewQueue()
+                    SharedListSyncEngine.shared.handleScenePhaseActive()
+                    if isV2 { CookingEngine.shared.restore() }
+                    seedOrSettleStarterList()
+                    archiveEndedPermanentTrips()
+                    // Run any recurring list resets that came due while closed, and
+                    // re-arm reset/reminder notifications.
+                    ListLocalData.sweep(in: modelContext)
+                    NotificationService.shared.reconcile(in: modelContext)
+                    updateListCompletionDates()
+                    // A new day, week or month moves the spending totals.
+                    receiptDataIsStale = true
+                    refreshCompanionData()
+                    // Supabase sync on every foreground — idempotent upserts.
+                    // Plain Task: keep ModelContext access on the main actor.
+                    Task {
+                        await SupabaseSyncService.syncAll(context: modelContext)
+                    }
+                } else if oldPhase == .active {
+                    // Publish the final edits before iOS suspends the app (once:
+                    // leaving goes active → inactive → background); waiting for
+                    // another foreground leaves widgets and Watch stale.
+                    try? modelContext.save()
+                    refreshCompanionData()
+                    // Leaving the app ends the pause: tell the list now.
+                    ListAlerts.shared.reportNow()
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { notification in
+                if let savedContext = notification.object as? ModelContext, savedContext !== modelContext { return }
+                let changes = Self.companionChanges(in: notification)
+                if changes.receipts { receiptDataIsStale = true }
+                if changes.lists || changes.receipts { scheduleCompanionRefresh() }
+                if changes.lists && V2Flags.shell() { scheduleDateReminders() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange).receive(on: DispatchQueue.main)) { _ in
+                // iCloud imports. In the foreground the next save or leaving the app
+                // republishes; in the background nothing else would until the next launch.
+                guard isCurrentAccount, !storeIsTemporary else { return }
+                seedOrSettleStarterList()
+                // Emoji chosen on another device.
+                RememberedEmoji.shared.reload(from: modelContext)
+                if scenePhase != .active { scheduleCompanionRefresh() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
+                if LeaveReminders.isOn != lastLeaveReminders {
+                    lastLeaveReminders = LeaveReminders.isOn
+                    scheduleNowNextRefresh()
+                }
+                let permissions = aiPermissions
+                guard permissions != lastAIPermissions else { return }
+                lastAIPermissions = permissions
+                receiptDataIsStale = true
+                scheduleCompanionRefresh()
+            }
+            .onChange(of: TravelETAStore.shared.revision) { scheduleNowNextRefresh() }
+            .onReceive(NotificationCenter.default.publisher(for: .nowNextRefreshRequested)) { _ in scheduleNowNextRefresh() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .companionInboxChanged)) { _ in
-            // Posts arrive in bursts ("check off milk, eggs, bread"): apply each,
-            // publish once.
-            applyExtensionQueues()
-            scheduleCompanionRefresh()
-            drainReviewQueue()
+        .stage { $0
+            .onReceive(NotificationCenter.default.publisher(for: .appGroupQueueFailure)) { notification in
+                queueErrorMessage = notification.userInfo?["message"] as? String
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .companionInboxChanged)) { _ in
+                // Posts arrive in bursts ("check off milk, eggs, bread"): apply each,
+                // publish once.
+                applyExtensionQueues()
+                scheduleCompanionRefresh()
+                drainReviewQueue()
+            }
+            .onChange(of: openListID, initial: true) {
+                // Widgets, Siri, deep links, joins and notifications open lists on the Lists tab.
+                if !openListID.isEmpty { selectedTab = .lists }
+            }
+            .onOpenURL { url in
+                handleDeepLink(url)
+            }
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                if let url = activity.webpageURL { handleDeepLink(url) }
+            }
+            .alert(notice?.title ?? "", isPresented: .init(
+                get: { notice != nil },
+                set: { if !$0 { notice = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(notice?.message ?? "")
+            }
         }
-        .onChange(of: openListID, initial: true) {
-            // Widgets, Siri, deep links, joins and notifications open lists on the Lists tab.
-            if !openListID.isEmpty { selectedTab = .lists }
-        }
-        .onOpenURL { url in
-            handleDeepLink(url)
-        }
-        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-            if let url = activity.webpageURL { handleDeepLink(url) }
-        }
-        .alert(notice?.title ?? "", isPresented: .init(
-            get: { notice != nil },
-            set: { if !$0 { notice = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(notice?.message ?? "")
-        }
-        .alert("Couldn't Save Changes", isPresented: .init(
-            get: { queueErrorMessage != nil },
-            set: { if !$0 { queueErrorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(queueErrorMessage ?? "")
-        }
-        // Cancel is the escape. Nothing is written until the verb for the action
-        // on screen is pressed. The presented action is that button's argument,
-        // so a link that arrived while the dialog was up cannot be confirmed by it.
-        .confirmationDialog(
-            "",
-            isPresented: Binding(
-                get: { linkGate.pending != nil },
-                set: { _ in }
-            ),
-            titleVisibility: .hidden,
-            presenting: linkGate.pending
-        ) { action in
-            Button(action.button) { confirmPendingLink(action) }
-                .accessibilityLabel(action.button)
-                .accessibilityIdentifier("link-confirm")
-            Button(LinkConfirmationCopy.cancel, role: .cancel) { cancelPendingLink() }
-                .accessibilityLabel("Cancel")
-                .accessibilityIdentifier("link-cancel")
-        } message: { action in
-            LinkConfirmationMessage(summary: action.summary)
+        .stage { $0
+            .alert("Couldn't Save Changes", isPresented: .init(
+                get: { queueErrorMessage != nil },
+                set: { if !$0 { queueErrorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(queueErrorMessage ?? "")
+            }
+            // Cancel is the escape. Nothing is written until the verb for the action
+            // on screen is pressed. The presented action is that button's argument,
+            // so a link that arrived while the dialog was up cannot be confirmed by it.
+            .confirmationDialog(
+                "",
+                isPresented: Binding(
+                    get: { linkGate.pending != nil },
+                    set: { _ in }
+                ),
+                titleVisibility: .hidden,
+                presenting: linkGate.pending
+            ) { action in
+                Button(action.button) { confirmPendingLink(action) }
+                    .accessibilityLabel(action.button)
+                    .accessibilityIdentifier("link-confirm")
+                Button(LinkConfirmationCopy.cancel, role: .cancel) { cancelPendingLink() }
+                    .accessibilityLabel("Cancel")
+                    .accessibilityIdentifier("link-cancel")
+            } message: { action in
+                LinkConfirmationMessage(summary: action.summary)
+            }
         }
     }
 

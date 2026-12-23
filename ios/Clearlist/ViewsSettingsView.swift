@@ -150,143 +150,151 @@ struct SettingsView: View {
                 }
                 .styledRow()
             }
-            .styledList()
-            .navigationTitle("Settings")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Done", systemImage: "checkmark") { dismiss() }
+            .stage { $0
+                .styledList()
+                .navigationTitle("Settings")
+                #if canImport(UIKit)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        BarButton("Done", systemImage: "checkmark") { dismiss() }
+                    }
                 }
+                .task { await loadiCloudStatus() }
+                .task { await scanAllowance.refresh() }
             }
-            .task { await loadiCloudStatus() }
-            .task { await scanAllowance.refresh() }
-            .task { if V2Flags.isShellOn(stored: v2Shell) { await askConsent.load() } }
-            .task { notificationsRefused = await SystemLeaveNotificationCenter().authorization() == .denied }
-            .task { refreshCalendarRefusal() }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { refreshCalendarRefusal() }
-            }
-            .task {
-                guard supabase.isAuthenticated else { return }
-                await supabase.loadMyDisplayName()
-                if displayNameDraft.isEmpty {
-                    displayNameDraft = supabase.cachedDisplayName ?? ""
+            .stage { $0
+                .task { if V2Flags.isShellOn(stored: v2Shell) { await askConsent.load() } }
+                .task { notificationsRefused = await SystemLeaveNotificationCenter().authorization() == .denied }
+                .task { refreshCalendarRefusal() }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { refreshCalendarRefusal() }
                 }
-            }
-            .onAppear {
-                refreshHistoryCount()
-                do {
-                    quarantinedOperationCount = try AppGroupService.quarantinedOperationCount()
-                    pendingOperationCount = try AppGroupService.pendingOperationCount(accountScope: supabase.accountScope)
-                }
-                catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
-                anthropicAPIKey = KeychainService.get(account: ClaudeReceiptService.keychainAccount) ?? ""
-                aiChoiceRemembered = AIScanNotice.isRemembered(accountID: supabase.currentUserId)
-            }
-            .sheet(isPresented: $showAuthSheet) {
-                AuthView()
-            }
-            .onChange(of: supabase.isAuthenticated) { _, signedIn in
-                if signedIn {
-                    showAuthSheet = false
-                    Task {
-                        await supabase.loadMyDisplayName()
+                .task {
+                    guard supabase.isAuthenticated else { return }
+                    await supabase.loadMyDisplayName()
+                    if displayNameDraft.isEmpty {
                         displayNameDraft = supabase.cachedDisplayName ?? ""
                     }
                 }
+                .onAppear {
+                    refreshHistoryCount()
+                    do {
+                        quarantinedOperationCount = try AppGroupService.quarantinedOperationCount()
+                        pendingOperationCount = try AppGroupService.pendingOperationCount(accountScope: supabase.accountScope)
+                    }
+                    catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
+                    anthropicAPIKey = KeychainService.get(account: ClaudeReceiptService.keychainAccount) ?? ""
+                    aiChoiceRemembered = AIScanNotice.isRemembered(accountID: supabase.currentUserId)
+                }
             }
-            .confirmationDialog("Delete Your ClearList Account Permanently?", isPresented: $showDeleteAccountConfirmation, titleVisibility: .visible) {
-                Button("Delete Account", role: .destructive) { showDeleteAccountSheet = true }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                // What goes and what stays is on the next screen, once; this only says what happens next.
-                Text("You'll confirm with Apple next. Nothing is deleted until you do.")
-            }
-            .confirmationDialog("Sign Out of Your ClearList Account?", isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
-                Button("Sign Out", role: .destructive) {
-                    Task {
-                        // This phone stops getting the account's shared-list alerts.
-                        await ListAlerts.shared.forgetDevice()
-                        // Smart Inbox: revoke this device's capture key while the session is still valid.
-                        await InboxStore.shared.willSignOut()
-                        do { try supabase.signOut() }
+            .stage { $0
+                .sheet(isPresented: $showAuthSheet) {
+                    AuthView()
+                }
+                .onChange(of: supabase.isAuthenticated) { _, signedIn in
+                    if signedIn {
+                        showAuthSheet = false
+                        Task {
+                            await supabase.loadMyDisplayName()
+                            displayNameDraft = supabase.cachedDisplayName ?? ""
+                        }
+                    }
+                }
+                .confirmationDialog("Delete Your ClearList Account Permanently?", isPresented: $showDeleteAccountConfirmation, titleVisibility: .visible) {
+                    Button("Delete Account", role: .destructive) { showDeleteAccountSheet = true }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    // What goes and what stays is on the next screen, once; this only says what happens next.
+                    Text("You'll confirm with Apple next. Nothing is deleted until you do.")
+                }
+                .confirmationDialog("Sign Out of Your ClearList Account?", isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
+                    Button("Sign Out", role: .destructive) {
+                        Task {
+                            // This phone stops getting the account's shared-list alerts.
+                            await ListAlerts.shared.forgetDevice()
+                            // Smart Inbox: revoke this device's capture key while the session is still valid.
+                            await InboxStore.shared.willSignOut()
+                            do { try supabase.signOut() }
+                            catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Shared lists will be hidden and offline changes kept for this account. Your personal lists, receipts, and history belong to this device and iCloud, and will remain available.")
+                }
+                .confirmationDialog("Back Up Unassigned Personal Lists?", isPresented: $showBackupConfirmation, titleVisibility: .visible) {
+                    Button("Back Up to This Account") {
+                        do {
+                            try AccountDataMigration.adoptUnassignedPersonalLists(in: modelContext, scope: supabase.accountScope)
+                            Task { await SupabaseSyncService.syncAll(context: modelContext) }
+                        } catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This sends personal lists that have no known backup account to the account currently signed in. Lists already assigned to another account won't be uploaded.")
+                }
+                .confirmationDialog("Recover Older Offline Changes?", isPresented: $showRecoveryConfirmation, titleVisibility: .visible) {
+                    Button("Recover as Personal Copies") {
+                        do { try AccountDataMigration.recoverLegacyCopies(in: modelContext) }
                         catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                     }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This device contains older shared copies whose account couldn't be verified. Recover only if these are your lists. New personal copies will remain on this device and in iCloud; they will never replay changes to shared lists or be backed up until you explicitly choose to do so. Originals are kept.")
                 }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Shared lists will be hidden and offline changes kept for this account. Your personal lists, receipts, and history belong to this device and iCloud, and will remain available.")
             }
-            .confirmationDialog("Back Up Unassigned Personal Lists?", isPresented: $showBackupConfirmation, titleVisibility: .visible) {
-                Button("Back Up to This Account") {
-                    do {
-                        try AccountDataMigration.adoptUnassignedPersonalLists(in: modelContext, scope: supabase.accountScope)
-                        Task { await SupabaseSyncService.syncAll(context: modelContext) }
-                    } catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This sends personal lists that have no known backup account to the account currently signed in. Lists already assigned to another account won't be uploaded.")
-            }
-            .confirmationDialog("Recover Older Offline Changes?", isPresented: $showRecoveryConfirmation, titleVisibility: .visible) {
-                Button("Recover as Personal Copies") {
-                    do { try AccountDataMigration.recoverLegacyCopies(in: modelContext) }
-                    catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This device contains older shared copies whose account couldn't be verified. Recover only if these are your lists. New personal copies will remain on this device and in iCloud; they will never replay changes to shared lists or be backed up until you explicitly choose to do so. Originals are kept.")
-            }
-            .confirmationDialog(queueRecoveryScope == nil ? "Export Older Queued Changes?" : "Export Pending Changes?", isPresented: $showQueueRecoveryConfirmation, titleVisibility: .visible) {
-                Button("Prepare Recovery Export") {
-                    do {
-                        let data = try queueRecoveryScope.map { try AppGroupService.exportPendingOperationsData(accountScope: $0) }
-                            ?? AppGroupService.exportQuarantinedOperationsData()
-                        queueRecoveryExport = String(decoding: data, as: UTF8.self)
-                        showQueueRecoveryExport = true
-                    } catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(queueRecoveryScope == nil
-                    ? "These older changes have no verified account. Export only if this is your data. The file lists every change and the list it was for, so you can review and recover items by hand. Exporting doesn't apply or remove the queued changes."
-                    : "Export pending changes for this account, including imports whose list is no longer available. The file lists each item and the list it was for, so you can recover it by hand. Queued changes will remain stored.")
-            }
-            .sheet(isPresented: $showQueueRecoveryExport) {
-                NavigationStack {
-                    VStack(spacing: 20) {
-                        Text("Your original queued changes are still safely stored. Save this recovery file to review the pending items and the lists they were for.")
-                        ShareLink(item: queueRecoveryExport) {
-                            Label("Save a Recovery File", systemImage: "square.and.arrow.up")
-                        }
-                        .buttonStyle(.borderedProminent)
+            .stage { $0
+                .confirmationDialog(queueRecoveryScope == nil ? "Export Older Queued Changes?" : "Export Pending Changes?", isPresented: $showQueueRecoveryConfirmation, titleVisibility: .visible) {
+                    Button("Prepare Recovery Export") {
+                        do {
+                            let data = try queueRecoveryScope.map { try AppGroupService.exportPendingOperationsData(accountScope: $0) }
+                                ?? AppGroupService.exportQuarantinedOperationsData()
+                            queueRecoveryExport = String(decoding: data, as: UTF8.self)
+                            showQueueRecoveryExport = true
+                        } catch { displayNameError = ErrorText.message(for: error, otherwise: ErrorText.tryAgain) }
                     }
-                    .padding()
-                    .navigationTitle("Offline Recovery")
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            BarButton("Done", systemImage: "checkmark") { showQueueRecoveryExport = false }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text(queueRecoveryScope == nil
+                        ? "These older changes have no verified account. Export only if this is your data. The file lists every change and the list it was for, so you can review and recover items by hand. Exporting doesn't apply or remove the queued changes."
+                        : "Export pending changes for this account, including imports whose list is no longer available. The file lists each item and the list it was for, so you can recover it by hand. Queued changes will remain stored.")
+                }
+                .sheet(isPresented: $showQueueRecoveryExport) {
+                    NavigationStack {
+                        VStack(spacing: 20) {
+                            Text("Your original queued changes are still safely stored. Save this recovery file to review the pending items and the lists they were for.")
+                            ShareLink(item: queueRecoveryExport) {
+                                Label("Save a Recovery File", systemImage: "square.and.arrow.up")
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        .padding()
+                        .navigationTitle("Offline Recovery")
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                BarButton("Done", systemImage: "checkmark") { showQueueRecoveryExport = false }
+                            }
                         }
                     }
                 }
+                .sheet(isPresented: $showDeleteAccountSheet) { DeleteAccountView() }
+                .alert("Clear Purchase History?", isPresented: $showClearHistoryAlert) {
+                    Button("Clear", role: .destructive) { clearHistory() }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This removes all ^[\(historyCount) purchase record](inflect: true) used for quantity and item suggestions. This can't be undone.")
+                }
+                .sheet(isPresented: $showExportSheet) {
+                    ExportSheet()
+                }
+                #if canImport(UIKit)
+                .sheet(item: $listsExport) { export in
+                    ShareSheetView(items: [export.text])
+                }
+                #endif
             }
-            .sheet(isPresented: $showDeleteAccountSheet) { DeleteAccountView() }
-            .alert("Clear Purchase History?", isPresented: $showClearHistoryAlert) {
-                Button("Clear", role: .destructive) { clearHistory() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This removes all ^[\(historyCount) purchase record](inflect: true) used for quantity and item suggestions. This can't be undone.")
-            }
-            .sheet(isPresented: $showExportSheet) {
-                ExportSheet()
-            }
-            #if canImport(UIKit)
-            .sheet(item: $listsExport) { export in
-                ShareSheetView(items: [export.text])
-            }
-            #endif
         }
     }
 

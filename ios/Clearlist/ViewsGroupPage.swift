@@ -121,30 +121,34 @@ struct GroupPage: View {
                 .accessibilityIdentifier("group-other-items")
             }
         }
-        .styledList()
-        .accessibilityIdentifier("group-page")
-        .navigationTitle("\(group.emoji) \(group.name)")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .sheet(isPresented: $showShare) { ShareListSheet(list: group) }
-        .sheet(isPresented: $showFeed) { ActivityFeedSheet(entries: engine.activityByList[group.id] ?? []) }
-        .sheet(isPresented: $showNewList) {
-            NewListSheet { created in
-                Task { await add([created]) }
-            }
+        .stage { $0
+            .styledList()
+            .accessibilityIdentifier("group-page")
+            .navigationTitle("\(group.emoji) \(group.name)")
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .sheet(isPresented: $showShare) { ShareListSheet(list: group) }
+            .sheet(isPresented: $showFeed) { ActivityFeedSheet(entries: engine.activityByList[group.id] ?? []) }
         }
-        .sheet(isPresented: $showAddLists) { addListsSheet }
-        .sheet(isPresented: $showNewProject) {
-            ProjectSheet(group: group) { project, problem in
-                errorText = problem
-                if problem == nil { onOpen(project) }
+        .stage { $0
+            .sheet(isPresented: $showNewList) {
+                NewListSheet { created in
+                    Task { await add([created]) }
+                }
             }
+            .sheet(isPresented: $showAddLists) { addListsSheet }
+            .sheet(isPresented: $showNewProject) {
+                ProjectSheet(group: group) { project, problem in
+                    errorText = problem
+                    if problem == nil { onOpen(project) }
+                }
+            }
+            .task { if group.isSharedRemotely { await engine.refreshActivity(listID: group.id) } }
+            // The page holds the group's channel while it is open (§5.2): lists others add show up as they are added.
+            .onAppear { if group.isSharedRemotely, group.shareRole != "revoked" { engine.subscribe(to: group); holdsChannel = true } }
+            .onDisappear { if holdsChannel { engine.unsubscribe(from: group.id); holdsChannel = false } }
         }
-        .task { if group.isSharedRemotely { await engine.refreshActivity(listID: group.id) } }
-        // The page holds the group's channel while it is open (§5.2): lists others add show up as they are added.
-        .onAppear { if group.isSharedRemotely, group.shareRole != "revoked" { engine.subscribe(to: group); holdsChannel = true } }
-        .onDisappear { if holdsChannel { engine.unsubscribe(from: group.id); holdsChannel = false } }
     }
 
     @State private var holdsChannel = false

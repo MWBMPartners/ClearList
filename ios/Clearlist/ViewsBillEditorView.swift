@@ -110,71 +110,77 @@ struct BillEditorView: View {
             peopleSection
             payingSection
         }
-        .styledList()
-        .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(isNew ? (form.isGrocerySplit ? "Split Receipt" : "New Bill") : "Edit Bill")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                BarButton("Cancel", systemImage: "xmark") {
-                    if needsDiscardCheck { showDiscard = true } else { dismiss() }
+        .stage { $0
+            .styledList()
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(isNew ? (form.isGrocerySplit ? "Split Receipt" : "New Bill") : "Edit Bill")
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    BarButton("Cancel", systemImage: "xmark") {
+                        if needsDiscardCheck { showDiscard = true } else { dismiss() }
+                    }
+                    .accessibilityIdentifier("bill-cancel")
                 }
-                .accessibilityIdentifier("bill-cancel")
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save Bill", action: save)
+                        .fontWeight(.semibold)
+                        .disabled(!saveLatch.allows(form))
+                        .accessibilityIdentifier("bill-save")
+                }
             }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Save Bill", action: save)
-                    .fontWeight(.semibold)
-                    .disabled(!saveLatch.allows(form))
-                    .accessibilityIdentifier("bill-save")
+            .onAppear(perform: loadIfNeeded)
+        }
+        .stage { $0
+            .interactiveDismissDisabled(needsDiscardCheck)
+            .confirmationDialog("Discard This Bill?", isPresented: $showDiscard, titleVisibility: .visible) {
+                Button("Discard Bill", role: .destructive) { dismiss() }
+                Button("Keep Editing", role: .cancel) {}
+            }
+            .onChange(of: form) { _, new in
+                // An amount past the bound shows the bound it is stored as, not what was typed.
+                var clamped = new
+                clamped.clampOversizedAmounts()
+                if clamped != new { form = clamped }
+            }
+            .billRefusals(listID: listID, billID: isNew ? nil : editedBillID, enabled: !isNew) { errorMessage = $0 }
+            .alert("Add Guest", isPresented: $showAddGuest) {
+                TextField("Name", text: $guestName)
+                Button("Add") {
+                    form.addGuest(guestName)
+                    guestName = ""
+                }
+                Button("Cancel", role: .cancel) { guestName = "" }
+            }
+            .alert("Remove \(removalName)?", isPresented: Binding(
+                get: { removal != nil }, set: { if !$0 { removal = nil } })
+            ) {
+                Button("Remove", role: .destructive) {
+                    if let removal { apply(removal: removal) }
+                    removal = nil
+                }
+                Button("Cancel", role: .cancel) { removal = nil }
+            } message: {
+                Text("Their claims become unclaimed.")
             }
         }
-        .onAppear(perform: loadIfNeeded)
-        .interactiveDismissDisabled(needsDiscardCheck)
-        .confirmationDialog("Discard This Bill?", isPresented: $showDiscard, titleVisibility: .visible) {
-            Button("Discard Bill", role: .destructive) { dismiss() }
-            Button("Keep Editing", role: .cancel) {}
-        }
-        .onChange(of: form) { _, new in
-            // An amount past the bound shows the bound it is stored as, not what was typed.
-            var clamped = new
-            clamped.clampOversizedAmounts()
-            if clamped != new { form = clamped }
-        }
-        .billRefusals(listID: listID, billID: isNew ? nil : editedBillID, enabled: !isNew) { errorMessage = $0 }
-        .alert("Add Guest", isPresented: $showAddGuest) {
-            TextField("Name", text: $guestName)
-            Button("Add") {
-                form.addGuest(guestName)
-                guestName = ""
+        .stage { $0
+            .alert("Saved, With a Note", isPresented: Binding(
+                get: { skippedNote != nil }, set: { if !$0 { skippedNote = nil } })
+            ) {
+                Button("OK", role: .cancel) { dismiss() }
+            } message: {
+                Text(skippedNote ?? "")
             }
-            Button("Cancel", role: .cancel) { guestName = "" }
-        }
-        .alert("Remove \(removalName)?", isPresented: Binding(
-            get: { removal != nil }, set: { if !$0 { removal = nil } })
-        ) {
-            Button("Remove", role: .destructive) {
-                if let removal { apply(removal: removal) }
-                removal = nil
+            .alert("Couldn't Save This Bill", isPresented: Binding(
+                get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
             }
-            Button("Cancel", role: .cancel) { removal = nil }
-        } message: {
-            Text("Their claims become unclaimed.")
-        }
-        .alert("Saved, With a Note", isPresented: Binding(
-            get: { skippedNote != nil }, set: { if !$0 { skippedNote = nil } })
-        ) {
-            Button("OK", role: .cancel) { dismiss() }
-        } message: {
-            Text(skippedNote ?? "")
-        }
-        .alert("Couldn't Save This Bill", isPresented: Binding(
-            get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
         }
     }
 

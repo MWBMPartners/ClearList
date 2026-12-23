@@ -171,109 +171,115 @@ struct ItemDetailSheet: View {
                     followNotesCaret(proxy)
                 }
             }
-            .navigationTitle("Item Details")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            .keyboardDoneButton()
-            #endif
-            .barsStayPut()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Done", systemImage: "checkmark") { dismiss() }
-                        .fontWeight(.semibold)
-                        .foregroundStyle(accentColor)
-                }
-            }
-            .linkPresenter($linkTarget)
-            // A detail that went to the item's price (or its Undo) shows in the price field.
-            .onChange(of: priced.estimatedPrice) { _, price in
-                guard CurrencyFormat.parseInput(priceString) != price else { return }
-                priceString = price.map {
-                    String(format: "%.2f", $0).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".")
-                } ?? ""
-            }
-            .smartCapture(capture)
-            .modifier(ItemDetailsPresentations(item: item, model: details))
-            .sheet(isPresented: $showEmojiPicker) {
-                if ListViewSafety.isAvailable(item, in: modelContext) {
-                    EmojiPickerSheet(selectedEmoji: chosenEmojiBinding)
-                }
-            }
-            #if canImport(UIKit)
-            .sheet(isPresented: $showPhotoPicker) {
-                ImagePickerView { image in
-                    showPhotoPicker = false
-                    guard let image, !isReadOnly else { return }
-                    Task {
-                        // Downscale + encode off the main actor; the item may be gone by then.
-                        let data = await image.receiptUploadJPEG(maxDimension: 1600, maxBytes: 1_048_576)
-                        guard let data, !isReadOnly else { return }
-                        item.photoData = data
+            .stage { $0
+                .navigationTitle("Item Details")
+                #if canImport(UIKit)
+                .navigationBarTitleDisplayMode(.inline)
+                .keyboardDoneButton()
+                #endif
+                .barsStayPut()
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        BarButton("Done", systemImage: "checkmark") { dismiss() }
+                            .fontWeight(.semibold)
+                            .foregroundStyle(accentColor)
                     }
                 }
-            }
-            .task(id: item.photoData) {
-                guard ListViewSafety.isAvailable(item, in: modelContext), let data = item.photoData else {
-                    photo = nil
-                    return
-                }
-                let decoded = await Task.detached(priority: .userInitiated) {
-                    UIImage(data: data)?.preparingForDisplay()
-                }.value
-                // A newer photo (or its removal) restarted this task; don't show the old one.
-                if !Task.isCancelled { photo = decoded }
-            }
-            #endif
-            .confirmationDialog(
-                "Delete \u{201C}\(item.name)\u{201D}?",
-                isPresented: $showDeleteConfirm,
-                titleVisibility: .visible
-            ) {
-                Button("Delete Item", role: .destructive) {
-                    guard !isReadOnly else { return }
-                    SharedListSyncEngine.shared.itemWillBeDeleted(item)   // before removeItem nils item.list
-                    ItemPlaces.handOver([item], in: modelContext)
-                    item.list?.removeItem(item)
-                    modelContext.delete(item)
-                    dismiss()
+                .linkPresenter($linkTarget)
+                // A detail that went to the item's price (or its Undo) shows in the price field.
+                .onChange(of: priced.estimatedPrice) { _, price in
+                    guard CurrencyFormat.parseInput(priceString) != price else { return }
+                    priceString = price.map {
+                        String(format: "%.2f", $0).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".")
+                    } ?? ""
                 }
             }
-            #if DEBUG
-            .task {
-                guard StyleGallery.screen == "emoji" else { return }
-                try? await Task.sleep(for: .milliseconds(600))
-                showEmojiPicker = true
-            }
-            #endif
-            .onAppear {
-                guard originalName == nil, ListViewSafety.isAvailable(item, in: modelContext) else { return }
-                originalName = item.name
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(800))   // after the sheet has settled
-                    if startsRenaming() { beginRenaming() }
+            .stage { $0
+                .smartCapture(capture)
+                .modifier(ItemDetailsPresentations(item: item, model: details))
+                .sheet(isPresented: $showEmojiPicker) {
+                    if ListViewSafety.isAvailable(item, in: modelContext) {
+                        EmojiPickerSheet(selectedEmoji: chosenEmojiBinding)
+                    }
                 }
-                if let price = priced.estimatedPrice, price > 0 {
-                    // Seed with the locale's decimal separator so the field matches
-                    // what the decimal pad produces (e.g. "4,50" in comma locales),
-                    // instead of a dot the user can't reproduce or cleanly edit.
-                    let separator = Locale.current.decimalSeparator ?? "."
-                    priceString = String(format: "%.2f", price).replacingOccurrences(of: ".", with: separator)
+                #if canImport(UIKit)
+                .sheet(isPresented: $showPhotoPicker) {
+                    ImagePickerView { image in
+                        showPhotoPicker = false
+                        guard let image, !isReadOnly else { return }
+                        Task {
+                            // Downscale + encode off the main actor; the item may be gone by then.
+                            let data = await image.receiptUploadJPEG(maxDimension: 1600, maxBytes: 1_048_576)
+                            guard let data, !isReadOnly else { return }
+                            item.photoData = data
+                        }
+                    }
+                }
+                .task(id: item.photoData) {
+                    guard ListViewSafety.isAvailable(item, in: modelContext), let data = item.photoData else {
+                        photo = nil
+                        return
+                    }
+                    let decoded = await Task.detached(priority: .userInitiated) {
+                        UIImage(data: data)?.preparingForDisplay()
+                    }.value
+                    // A newer photo (or its removal) restarted this task; don't show the old one.
+                    if !Task.isCancelled { photo = decoded }
+                }
+                #endif
+                .confirmationDialog(
+                    "Delete \u{201C}\(item.name)\u{201D}?",
+                    isPresented: $showDeleteConfirm,
+                    titleVisibility: .visible
+                ) {
+                    Button("Delete Item", role: .destructive) {
+                        guard !isReadOnly else { return }
+                        SharedListSyncEngine.shared.itemWillBeDeleted(item)   // before removeItem nils item.list
+                        ItemPlaces.handOver([item], in: modelContext)
+                        item.list?.removeItem(item)
+                        modelContext.delete(item)
+                        dismiss()
+                    }
+                }
+                #if DEBUG
+                .task {
+                    guard StyleGallery.screen == "emoji" else { return }
+                    try? await Task.sleep(for: .milliseconds(600))
+                    showEmojiPicker = true
+                }
+                #endif
+            }
+            .stage { $0
+                .onAppear {
+                    guard originalName == nil, ListViewSafety.isAvailable(item, in: modelContext) else { return }
+                    originalName = item.name
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(800))   // after the sheet has settled
+                        if startsRenaming() { beginRenaming() }
+                    }
+                    if let price = priced.estimatedPrice, price > 0 {
+                        // Seed with the locale's decimal separator so the field matches
+                        // what the decimal pad produces (e.g. "4,50" in comma locales),
+                        // instead of a dot the user can't reproduce or cleanly edit.
+                        let separator = Locale.current.decimalSeparator ?? "."
+                        priceString = String(format: "%.2f", price).replacingOccurrences(of: ".", with: separator)
+                    }
+                }
+                .task {
+                    guard ListViewSafety.isAvailable(item, in: modelContext) else { return }
+                    let name = ProductName.canonical(item.name)
+                    itemStats = AnalyticsService.itemStats(normalizedName: name, in: modelContext)
+                }
+                .onDisappear {
+                    restoreEmptiedName()
+                    // A changed due date (or anything else) re-arms this device's reminders.
+                    let context = modelContext
+                    Task { await NotificationService.shared.refreshDueReminders(in: context) }
                 }
             }
-            .task {
-                guard ListViewSafety.isAvailable(item, in: modelContext) else { return }
-                let name = ProductName.canonical(item.name)
-                itemStats = AnalyticsService.itemStats(normalizedName: name, in: modelContext)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
             }
-            .onDisappear {
-                restoreEmptiedName()
-                // A changed due date (or anything else) re-arms this device's reminders.
-                let context = modelContext
-                Task { await NotificationService.shared.refreshDueReminders(in: context) }
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
     }
 
     // MARK: - Header

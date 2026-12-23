@@ -141,45 +141,49 @@ struct ShareListSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .sheet(isPresented: $showAuthSheet) {
-            AuthView(returnToListID: list.id)
-        }
-        .displayNamePrompt(before: $shareAfterNamePrompt)
-        .alert("Do it on the group", isPresented: .init(get: { inGroupMessage != nil }, set: { if !$0 { inGroupMessage = nil } })) {
-            if let group = groupOfList { Button("Open \(group.name)") { groupSheet = group } }
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(inGroupMessage ?? "")
-        }
-        .sheet(item: $groupSheet) { group in ShareListSheet(list: group, onLeave: { dismiss(); onLeave() }) }
-        .sheet(item: $watchCode) { code in JoinCodeSheet(code: code) }
-        .alert(errorTitle, isPresented: .init(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
-        .task {
-            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
-            guard list.isSharedRemotely, isSignedIn else { return }
-            if isTrip { await ai.open(trip: list.id) }
-            await engine.probeMembershipIfNeeded()
-            if subscribedListID == nil {
-                subscribedListID = list.id
-                engine.subscribe(to: list)
+        .stage { $0
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .sheet(isPresented: $showAuthSheet) {
+                AuthView(returnToListID: list.id)
             }
-            await loadSharedState()
+            .displayNamePrompt(before: $shareAfterNamePrompt)
+            .alert("Do it on the group", isPresented: .init(get: { inGroupMessage != nil }, set: { if !$0 { inGroupMessage = nil } })) {
+                if let group = groupOfList { Button("Open \(group.name)") { groupSheet = group } }
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(inGroupMessage ?? "")
+            }
+            .sheet(item: $groupSheet) { group in ShareListSheet(list: group, onLeave: { dismiss(); onLeave() }) }
         }
-        .onDisappear {
-            if let id = subscribedListID { engine.unsubscribe(from: id) }
-            subscribedListID = nil
-        }
-        .onChange(of: supabase.isAuthenticated) { _, signedIn in
-            if signedIn { showAuthSheet = false }
+        .stage { $0
+            .sheet(item: $watchCode) { code in JoinCodeSheet(code: code) }
+            .alert(errorTitle, isPresented: .init(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+            .task {
+                guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+                guard list.isSharedRemotely, isSignedIn else { return }
+                if isTrip { await ai.open(trip: list.id) }
+                await engine.probeMembershipIfNeeded()
+                if subscribedListID == nil {
+                    subscribedListID = list.id
+                    engine.subscribe(to: list)
+                }
+                await loadSharedState()
+            }
+            .onDisappear {
+                if let id = subscribedListID { engine.unsubscribe(from: id) }
+                subscribedListID = nil
+            }
+            .onChange(of: supabase.isAuthenticated) { _, signedIn in
+                if signedIn { showAuthSheet = false }
+            }
         }
     }
 

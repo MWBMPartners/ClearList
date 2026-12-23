@@ -153,85 +153,91 @@ struct BillClaimView: View {
             .padding(.bottom, 16)
             .readableWidth()
         }
-        .background(Theme.current.canvas.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom, spacing: 0) { totalCard(bill, result: result, names: names, target: target) }
-        .overlay(alignment: .bottom) { toastView }
-        .navigationTitle(bill.merchant ?? "Bill")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .toolbar { optionsMenu(bill, result: result, names: names, manages: manages) }
-        .sheet(item: $shareAmongLine) { line in
-            if let current = store.bill(id: ref.id), let model = current.line(line.id) {
-                BillShareAmongSheet(
-                    lineName: model.name,
-                    people: names.ordered(current).map { (id: $0.id, name: names.name($0), isGuest: $0.isGuest) },
-                    hadNone: BillMath.countedHadNone(current.input)[line.id] ?? [],
-                    preselected: claimingFor ?? store.myParticipantID(in: current),
-                    refusals: (listID: current.listID, billID: current.id)
-                ) { group in
-                    act { store in
-                        let input = current.input
-                        try store.setClaims(BillMath.shareAmong(group, line: line.id, in: input), bill: current.id)
+        .stage { $0
+            .background(Theme.current.canvas.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) { totalCard(bill, result: result, names: names, target: target) }
+            .overlay(alignment: .bottom) { toastView }
+            .navigationTitle(bill.merchant ?? "Bill")
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar { optionsMenu(bill, result: result, names: names, manages: manages) }
+        }
+        .stage { $0
+            .sheet(item: $shareAmongLine) { line in
+                if let current = store.bill(id: ref.id), let model = current.line(line.id) {
+                    BillShareAmongSheet(
+                        lineName: model.name,
+                        people: names.ordered(current).map { (id: $0.id, name: names.name($0), isGuest: $0.isGuest) },
+                        hadNone: BillMath.countedHadNone(current.input)[line.id] ?? [],
+                        preselected: claimingFor ?? store.myParticipantID(in: current),
+                        refusals: (listID: current.listID, billID: current.id)
+                    ) { group in
+                        act { store in
+                            let input = current.input
+                            try store.setClaims(BillMath.shareAmong(group, line: line.id, in: input), bill: current.id)
+                        }
                     }
                 }
             }
-        }
-        .sheet(item: $editingLine) { line in
-            if let current = store.bill(id: ref.id), let model = current.line(line.id) {
-                BillEditLineSheet(line: model, currency: current.currency) { edited in
-                    // Only what was changed here, onto the line as it is now.
-                    act { store in try BillLineChange.save(original: model, edited: edited, bill: current.id, through: store) }
+            .sheet(item: $editingLine) { line in
+                if let current = store.bill(id: ref.id), let model = current.line(line.id) {
+                    BillEditLineSheet(line: model, currency: current.currency) { edited in
+                        // Only what was changed here, onto the line as it is now.
+                        act { store in try BillLineChange.save(original: model, edited: edited, bill: current.id, through: store) }
+                    }
                 }
             }
-        }
-        .sheet(isPresented: $showTotals) {
-            if let current = store.bill(id: ref.id) { BillTotalsSheet(bill: current, names: names) }
-        }
-        .sheet(isPresented: $showEditor) {
-            NavigationStack {
-                BillEditorView(mode: .edit(ref)) { _ in revision += 1 }
+            .sheet(isPresented: $showTotals) {
+                if let current = store.bill(id: ref.id) { BillTotalsSheet(bill: current, names: names) }
             }
-        }
-        .sheet(isPresented: $showExpenseEditor) {
-            NavigationStack { QuickExpenseSheet(list: nil, editing: ref) { revision += 1; showExpenseEditor = false } }
-        }
-        .alert("Split the Rest Evenly?", isPresented: $showSplitRest) {
-            Button("Split Evenly") {
-                act { store in
-                    guard let current = store.bill(id: ref.id) else { return }
-                    try store.setClaims(BillMath.splitTheRestEvenly(current.input), bill: current.id)
+            .sheet(isPresented: $showEditor) {
+                NavigationStack {
+                    BillEditorView(mode: .edit(ref)) { _ in revision += 1 }
                 }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(BillText.splitRestMessage(bill, result: result))
-        }
-        .alert("Close This Bill?", isPresented: $showClose) {
-            Button("Close Bill") { act { store in try store.close(bill: ref.id) } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("\(MinorUnits.text(result?.unclaimed.total ?? 0, code: bill.currency)) is still unclaimed. Close it anyway?")
-        }
-        .alert("Delete This Bill?", isPresented: $showDelete) {
-            Button("Delete Bill", role: .destructive) {
-                act { store in try store.delete(bill: ref.id) }
-                dismiss()
+            .sheet(isPresented: $showExpenseEditor) {
+                NavigationStack { QuickExpenseSheet(list: nil, editing: ref) { revision += 1; showExpenseEditor = false } }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(ref.isShared ? "It's removed for everyone on the list." : "This can't be undone.")
-        }
-        .alert("Delete This Line?", isPresented: Binding(get: { lineToDelete != nil }, set: { if !$0 { lineToDelete = nil } })) {
-            Button("Delete Line", role: .destructive) {
-                if let line = lineToDelete { act { store in try store.removeLine(line.id, bill: ref.id) } }
-                lineToDelete = nil
+            .alert("Split the Rest Evenly?", isPresented: $showSplitRest) {
+                Button("Split Evenly") {
+                    act { store in
+                        guard let current = store.bill(id: ref.id) else { return }
+                        try store.setClaims(BillMath.splitTheRestEvenly(current.input), bill: current.id)
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(BillText.splitRestMessage(bill, result: result))
             }
-            Button("Cancel", role: .cancel) { lineToDelete = nil }
-        } message: {
-            Text("Its claims are removed with it.")
         }
-        .task(id: summaryKey(bill, result: result)) { await renderShareImage(bill, result: result, names: names) }
+        .stage { $0
+            .alert("Close This Bill?", isPresented: $showClose) {
+                Button("Close Bill") { act { store in try store.close(bill: ref.id) } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("\(MinorUnits.text(result?.unclaimed.total ?? 0, code: bill.currency)) is still unclaimed. Close it anyway?")
+            }
+            .alert("Delete This Bill?", isPresented: $showDelete) {
+                Button("Delete Bill", role: .destructive) {
+                    act { store in try store.delete(bill: ref.id) }
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(ref.isShared ? "It's removed for everyone on the list." : "This can't be undone.")
+            }
+            .alert("Delete This Line?", isPresented: Binding(get: { lineToDelete != nil }, set: { if !$0 { lineToDelete = nil } })) {
+                Button("Delete Line", role: .destructive) {
+                    if let line = lineToDelete { act { store in try store.removeLine(line.id, bill: ref.id) } }
+                    lineToDelete = nil
+                }
+                Button("Cancel", role: .cancel) { lineToDelete = nil }
+            } message: {
+                Text("Its claims are removed with it.")
+            }
+            .task(id: summaryKey(bill, result: result)) { await renderShareImage(bill, result: result, names: names) }
+        }
     }
 
     // MARK: Header and progress

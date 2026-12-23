@@ -118,38 +118,42 @@ struct InboxSheet: View {
             .navigationDestination(item: $receipt) { ReceiptDetailView(receipt: $0) }
             .navigationDestination(item: $recipe) { RecipePage(subject: .mine($0)) }
         }
-        .accessibilityIdentifier("inbox-sheet")
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .task {
-            recomputeHeadsUp()
-            recomputeLearned()
-            await store.refresh()
+        .stage { $0
+            .accessibilityIdentifier("inbox-sheet")
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .task {
+                recomputeHeadsUp()
+                recomputeLearned()
+                await store.refresh()
+            }
+            .overlay(alignment: .bottom) { InboxFiledNoticeView(store: store, inSheet: true, covered: calendar != nil || calendarQuestion != nil).padding(.bottom, 8) }
+            .alert(InboxCalendarText.askTitle,
+                   isPresented: Binding(get: { calendarQuestion != nil }, set: { if !$0 { calendarQuestion = nil } }),
+                   presenting: calendarQuestion) { question in
+                Button(InboxCalendarText.addAnyway) { calendar = question.request }
+                Button(InboxCalendarText.dontAdd, role: .cancel) { calendarClosed(question.request, saved: false) }
+            } message: { question in
+                Text(question.notice.message)
+            }
         }
-        .overlay(alignment: .bottom) { InboxFiledNoticeView(store: store, inSheet: true, covered: calendar != nil || calendarQuestion != nil).padding(.bottom, 8) }
-        .alert(InboxCalendarText.askTitle,
-               isPresented: Binding(get: { calendarQuestion != nil }, set: { if !$0 { calendarQuestion = nil } }),
-               presenting: calendarQuestion) { question in
-            Button(InboxCalendarText.addAnyway) { calendar = question.request }
-            Button(InboxCalendarText.dontAdd, role: .cancel) { calendarClosed(question.request, saved: false) }
-        } message: { question in
-            Text(question.notice.message)
+        .stage { $0
+            .onAppear { store.isSheetOpen = true }
+            .onDisappear { store.isSheetOpen = false }
+            #if canImport(EventKitUI) && canImport(UIKit)
+            .sheet(item: $calendar) { request in
+                editor(request)
+                    .ignoresSafeArea()
+                    .interactiveDismissDisabled()
+            }
+            #endif
+            .onChange(of: store.rows) {
+                recomputeHeadsUp()
+                recomputeLearned()
+            }
+            .onChange(of: store.learningRevision) { recomputeLearned() }
+            .onChange(of: scenePhase) { if scenePhase == .active { recomputeHeadsUp() } }
         }
-        .onAppear { store.isSheetOpen = true }
-        .onDisappear { store.isSheetOpen = false }
-        #if canImport(EventKitUI) && canImport(UIKit)
-        .sheet(item: $calendar) { request in
-            editor(request)
-                .ignoresSafeArea()
-                .interactiveDismissDisabled()
-        }
-        #endif
-        .onChange(of: store.rows) {
-            recomputeHeadsUp()
-            recomputeLearned()
-        }
-        .onChange(of: store.learningRevision) { recomputeLearned() }
-        .onChange(of: scenePhase) { if scenePhase == .active { recomputeHeadsUp() } }
     }
 
     private var content: some View {

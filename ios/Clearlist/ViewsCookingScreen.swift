@@ -117,49 +117,53 @@ struct CookingScreen: View {
                 }
             }
         }
-        .navigationTitle(state.isShared ? "Cooking Together" : "Cooking")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) { moreMenu(state, plan) }
-        }
-        .onChange(of: overdue) { old, new in
-            // Said once, when a timer runs out.
-            if !Set(new).subtracting(old).isEmpty { AccessibilityNotification.Announcement(CookingText.timeUp).post() }
-        }
-        .confirmationDialog(confirmation?.message ?? "", isPresented: Binding(
-            get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }), titleVisibility: .visible,
-            presenting: confirmation) { asked in
-            Button(asked.button) { tap(asked.kind, asked.step) }
-            Button("Cancel", role: .cancel) {}
-        }
-        .confirmationDialog(state.isShared && state.canTap ? "End cooking for everyone?" : "End cooking?",
-                            isPresented: $confirmEnd, titleVisibility: .visible) {
-            Button(state.isShared && state.canTap ? CookingText.endForAll : CookingText.end, role: .destructive) { end() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Timers stop and their alerts are removed.")
-        }
-        .sheet(isPresented: $showServingTime) { servingSheet }
-        .alert("Cooking", isPresented: Binding(get: { engine.notice != nil }, set: { if !$0 { engine.notice = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(engine.notice ?? "")
-        }
-        .onAppear { keepAwake(true); follow(state) }
-        .onDisappear { keepAwake(false); unfollow() }
-        .task(id: state.sessionID) {
-            // §16.6: about every 30 seconds while the screen is visible, besides taps, the project's row and foreground.
-            while state.isShared && !Task.isCancelled {
-                await refresh()
-                try? await Task.sleep(for: .seconds(30))
+        .stage { $0
+            .navigationTitle(state.isShared ? "Cooking Together" : "Cooking")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) { moreMenu(state, plan) }
             }
+            .onChange(of: overdue) { old, new in
+                // Said once, when a timer runs out.
+                if !Set(new).subtracting(old).isEmpty { AccessibilityNotification.Announcement(CookingText.timeUp).post() }
+            }
+            .confirmationDialog(confirmation?.message ?? "", isPresented: Binding(
+                get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }), titleVisibility: .visible,
+                presenting: confirmation) { asked in
+                Button(asked.button) { tap(asked.kind, asked.step) }
+                Button("Cancel", role: .cancel) {}
+            }
+            .confirmationDialog(state.isShared && state.canTap ? "End cooking for everyone?" : "End cooking?",
+                                isPresented: $confirmEnd, titleVisibility: .visible) {
+                Button(state.isShared && state.canTap ? CookingText.endForAll : CookingText.end, role: .destructive) { end() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Timers stop and their alerts are removed.")
+            }
+            .sheet(isPresented: $showServingTime) { servingSheet }
         }
-        .onChange(of: scenePhase) { _, phase in
-            guard phase == .active else { return }
-            keepAwake(true)
-            Task { await refresh() }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .cookingProjectChanged)) { note in
-            if note.object as? UUID == state.projectID { Task { await refresh() } }
+        .stage { $0
+            .alert("Cooking", isPresented: Binding(get: { engine.notice != nil }, set: { if !$0 { engine.notice = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(engine.notice ?? "")
+            }
+            .onAppear { keepAwake(true); follow(state) }
+            .onDisappear { keepAwake(false); unfollow() }
+            .task(id: state.sessionID) {
+                // §16.6: about every 30 seconds while the screen is visible, besides taps, the project's row and foreground.
+                while state.isShared && !Task.isCancelled {
+                    await refresh()
+                    try? await Task.sleep(for: .seconds(30))
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                keepAwake(true)
+                Task { await refresh() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .cookingProjectChanged)) { note in
+                if note.object as? UUID == state.projectID { Task { await refresh() } }
+            }
         }
     }
 

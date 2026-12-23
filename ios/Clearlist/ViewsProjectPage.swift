@@ -143,47 +143,55 @@ struct ProjectPage: View {
             budgetSection(summary, theme)
             linkSection(rows, theme)
         }
-        .styledList()
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
-        .styledCanvas()
-        .accessibilityIdentifier("project-page")
-        .smartCapture(capture)
-        .navigationTitle("\(project.emoji) \(project.name)")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .toolbar { ToolbarItem(placement: .primaryAction) { moreMenu } }
-        .sheet(isPresented: $showEdit) { ProjectSheet(project: project) }
-        .sheet(isPresented: $showReview) { DinnerReviewSheet(project: project) }
-        .modifier(AskPresenter(home: ask, isOn: true, onOpen: { id in
-            if id != project.id, let list = allLists.first(where: { $0.id == id }) { onOpen(list) }
-        }, onAddAsItem: { _ = ask.addPlain($0, to: project, actions: AskActions(context: modelContext, smartSuggestions: smartSuggestions)) }))
-        .sheet(isPresented: $showShare) { ShareEntrySheet(list: project) }
-        .sheet(isPresented: $showAddLink) { ProjectLinkSheet(project: project) }
-        .sheet(item: $detailItem) { item in
-            ItemDetailSheet(item: item, accentColor: accent, people: people, onAssign: { assign(item, to: $0) })
+        .stage { $0
+            .styledList()
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+            .styledCanvas()
+            .accessibilityIdentifier("project-page")
+            .smartCapture(capture)
         }
-        .navigationDestination(isPresented: $showAsList) { ListDetailView(list: project) }
-        .navigationDestination(item: $opened) { ListDestination(list: $0, onOpen: onOpen) }
-        .navigationDestination(item: $openedRecipe) { row in
-            if let recipe = recipes.first(where: { $0.id == row.recipeID }) {
-                RecipePage(subject: .mine(recipe))
-            } else if let id = row.recipeID {
-                RecipePage(subject: .shared(recipeID: id, name: row.name ?? "Recipe"))
+        .stage { $0
+            .navigationTitle("\(project.emoji) \(project.name)")
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar { ToolbarItem(placement: .primaryAction) { moreMenu } }
+            .sheet(isPresented: $showEdit) { ProjectSheet(project: project) }
+            .sheet(isPresented: $showReview) { DinnerReviewSheet(project: project) }
+            .modifier(AskPresenter(home: ask, isOn: true, onOpen: { id in
+                if id != project.id, let list = allLists.first(where: { $0.id == id }) { onOpen(list) }
+            }, onAddAsItem: { _ = ask.addPlain($0, to: project, actions: AskActions(context: modelContext, smartSuggestions: smartSuggestions)) }))
+        }
+        .stage { $0
+            .sheet(isPresented: $showShare) { ShareEntrySheet(list: project) }
+            .sheet(isPresented: $showAddLink) { ProjectLinkSheet(project: project) }
+            .sheet(item: $detailItem) { item in
+                ItemDetailSheet(item: item, accentColor: accent, people: people, onAssign: { assign(item, to: $0) })
+            }
+            .navigationDestination(isPresented: $showAsList) { ListDetailView(list: project) }
+            .navigationDestination(item: $opened) { ListDestination(list: $0, onOpen: onOpen) }
+            .navigationDestination(item: $openedRecipe) { row in
+                if let recipe = recipes.first(where: { $0.id == row.recipeID }) {
+                    RecipePage(subject: .mine(recipe))
+                } else if let id = row.recipeID {
+                    RecipePage(subject: .shared(recipeID: id, name: row.name ?? "Recipe"))
+                }
             }
         }
-        .task(id: project.isSharedRemotely) {
-            guard store.isShared(project) else { return }
-            await store.uploadPending(project)
-            await store.refresh(project.id)
+        .stage { $0
+            .task(id: project.isSharedRemotely) {
+                guard store.isShared(project) else { return }
+                await store.uploadPending(project)
+                await store.refresh(project.id)
+            }
+            // The project's channel while its page is open: tasks, people and the touch a link change makes.
+            .onAppear {
+                now = .now
+                if project.isSharedRemotely, project.shareRole != "revoked", !subscribed { engine.subscribe(to: project); subscribed = true }
+            }
+            .onDisappear { if subscribed { engine.unsubscribe(from: project.id); subscribed = false } }
         }
-        // The project's channel while its page is open: tasks, people and the touch a link change makes.
-        .onAppear {
-            now = .now
-            if project.isSharedRemotely, project.shareRole != "revoked", !subscribed { engine.subscribe(to: project); subscribed = true }
-        }
-        .onDisappear { if subscribed { engine.unsubscribe(from: project.id); subscribed = false } }
     }
 
     private var moreMenu: some View {

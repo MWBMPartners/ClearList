@@ -80,49 +80,55 @@ struct DashboardView: View {
                     destination(route).styleTabBarVisibility()
                 }
         }
-        .sheet(isPresented: $showSettings) { SettingsView() }
-        .sheet(isPresented: $showCustomise) { CustomiseHomeSheet() }
-        .sheet(isPresented: $showInbox, onDismiss: openListAfterInbox) {
-            InboxSheet(store: InboxStore.shared, openList: { listAfterInbox = $0 }, launchScanner: $launchInboxScanner)
-        }
-        .alert(explained.map { HomeCardText.title($0) } ?? "", isPresented: .init(
-            get: { explained != nil }, set: { if !$0 { explained = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(explained?.kind.why ?? "")
-        }
-        .sheet(item: $ask.session) { session in
-            AskSheet(session: session, onOpen: { open($0) }, onAddAsItem: { addTyped($0) })
-        }
-        .sheet(item: $shareList) { ShareListSheet(list: $0) }
-        .sheet(item: $balancesList) { BalancesView(scope: .list($0)) }
-        .sheet(item: $cookAgain) { recipe in
-            NavigationStack {
-                RecipePage(subject: .mine(recipe))
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { BarButton("Close", systemImage: "xmark") { cookAgain = nil } }
-                    }
+        .stage { $0
+            .sheet(isPresented: $showSettings) { SettingsView() }
+            .sheet(isPresented: $showCustomise) { CustomiseHomeSheet() }
+            .sheet(isPresented: $showInbox, onDismiss: openListAfterInbox) {
+                InboxSheet(store: InboxStore.shared, openList: { listAfterInbox = $0 }, launchScanner: $launchInboxScanner)
             }
-            .appStyled()
+            .alert(explained.map { HomeCardText.title($0) } ?? "", isPresented: .init(
+                get: { explained != nil }, set: { if !$0 { explained = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(explained?.kind.why ?? "")
+            }
+            .sheet(item: $ask.session) { session in
+                AskSheet(session: session, onOpen: { open($0) }, onAddAsItem: { addTyped($0) })
+            }
+            .sheet(item: $shareList) { ShareListSheet(list: $0) }
         }
-        .task(id: supabase.accountScope) {
-            ask.accountChanged(to: supabase.accountScope)
-            await ask.refresh()
+        .stage { $0
+            .sheet(item: $balancesList) { BalancesView(scope: .list($0)) }
+            .sheet(item: $cookAgain) { recipe in
+                NavigationStack {
+                    RecipePage(subject: .mine(recipe))
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { BarButton("Close", systemImage: "xmark") { cookAgain = nil } }
+                        }
+                }
+                .appStyled()
+            }
+            .task(id: supabase.accountScope) {
+                ask.accountChanged(to: supabase.accountScope)
+                await ask.refresh()
+            }
+            .onChange(of: scenePhase) { if scenePhase == .active { Task { await ask.refresh() } } }
+            .onAppear { isOnScreen = true; refresh() }
+            .onDisappear { isOnScreen = false; news = HomeNews() }
         }
-        .onChange(of: scenePhase) { if scenePhase == .active { Task { await ask.refresh() } } }
-        .onAppear { isOnScreen = true; refresh() }
-        .onDisappear { isOnScreen = false; news = HomeNews() }
-        .onChange(of: scenePhase) { if scenePhase == .active { refresh() } }
-        .onChange(of: InboxStore.shared.unresolvedCount) { scheduleRefresh() }
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { _ in scheduleRefresh() }
-        // The next plan, midnight and a snooze ending all change Home without a save.
-        .task(id: now) {
-            let dates = [WidgetTimelines.todayDates(nowNext: facts.nowNext, now: now).first { $0 > now },
-                         HomeFeed.nextChange(facts, now: now)]
-            guard let next = dates.compactMap({ $0 }).min() else { return }
-            try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSince(.now))))
-            if !Task.isCancelled { refresh() }
+        .stage { $0
+            .onChange(of: scenePhase) { if scenePhase == .active { refresh() } }
+            .onChange(of: InboxStore.shared.unresolvedCount) { scheduleRefresh() }
+            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { _ in scheduleRefresh() }
+            // The next plan, midnight and a snooze ending all change Home without a save.
+            .task(id: now) {
+                let dates = [WidgetTimelines.todayDates(nowNext: facts.nowNext, now: now).first { $0 > now },
+                             HomeFeed.nextChange(facts, now: now)]
+                guard let next = dates.compactMap({ $0 }).min() else { return }
+                try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSince(.now))))
+                if !Task.isCancelled { refresh() }
+            }
         }
     }
 

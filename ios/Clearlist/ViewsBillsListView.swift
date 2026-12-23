@@ -135,80 +135,86 @@ struct BillsListView: View {
                 .styledList()
             }
         }
-        .navigationTitle("Bills")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .toolbar {
-            if canCreate {
+        .stage { $0
+            .navigationTitle("Bills")
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                if canCreate {
+                    #if canImport(UIKit)
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showScanner = true } label: { BarIcon("Scan Bill", systemImage: "camera.fill") }
+                            .accessibilityIdentifier("bills-scan")
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showManual = true } label: { BarIcon("Add Bill", systemImage: "plus") }
+                            .accessibilityIdentifier("bills-add")
+                    }
+                    #else
+                    ToolbarItem(placement: .automatic) {
+                        Button { showManual = true } label: { Label("Add Bill", systemImage: "plus") }
+                            .accessibilityIdentifier("bills-add")
+                    }
+                    #endif
+                }
                 #if canImport(UIKit)
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showScanner = true } label: { BarIcon("Scan Bill", systemImage: "camera.fill") }
-                        .accessibilityIdentifier("bills-scan")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showManual = true } label: { BarIcon("Add Bill", systemImage: "plus") }
-                        .accessibilityIdentifier("bills-add")
-                }
+                ToolbarItem(placement: .topBarTrailing) { moreMenu }
                 #else
-                ToolbarItem(placement: .automatic) {
-                    Button { showManual = true } label: { Label("Add Bill", systemImage: "plus") }
-                        .accessibilityIdentifier("bills-add")
-                }
+                ToolbarItem(placement: .automatic) { moreMenu }
                 #endif
             }
-            #if canImport(UIKit)
-            ToolbarItem(placement: .topBarTrailing) { moreMenu }
-            #else
-            ToolbarItem(placement: .automatic) { moreMenu }
-            #endif
-        }
-        .navigationDestination(item: $pushed) { ref in
-            BillClaimView(ref: ref, embedded: true)
-        }
-        .navigationDestination(isPresented: $showRecurring) {
-            if let list { RecurringBillsView(list: list) }
-        }
-        .modifier(BalanceSheets(scope: balanceScope, expenseList: list, routeListIDs: [], showBalances: $showBalances,
-                                showExpense: $showExpense))
-        .sheet(item: $opened) { ref in BillClaimView(ref: ref) }
-        #if canImport(UIKit)
-        .sheet(isPresented: $showScanner, onDismiss: openPending) {
-            ReceiptScannerView(targetList: list, purpose: .bill, onBillSaved: { pending = $0 })
-        }
-        #endif
-        .sheet(isPresented: $showManual, onDismiss: openPending) {
-            NavigationStack {
-                BillEditorView(mode: .new(BillDraft(currency: CurrencyFormat.currencyCode), list: list)) { ref in
-                    pending = ref
-                    showManual = false
-                }
+            .navigationDestination(item: $pushed) { ref in
+                BillClaimView(ref: ref, embedded: true)
             }
+            .navigationDestination(isPresented: $showRecurring) {
+                if let list { RecurringBillsView(list: list) }
+            }
+            .modifier(BalanceSheets(scope: balanceScope, expenseList: list, routeListIDs: [], showBalances: $showBalances,
+                                    showExpense: $showExpense))
         }
-        .alert("Delete This Bill?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("Delete Bill", role: .destructive) {
-                if let deleting {
-                    do { try store.delete(bill: deleting.id) } catch {
-                        errorMessage = ErrorText.message(for: error)
+        .stage { $0
+            .sheet(item: $opened) { ref in BillClaimView(ref: ref) }
+            #if canImport(UIKit)
+            .sheet(isPresented: $showScanner, onDismiss: openPending) {
+                ReceiptScannerView(targetList: list, purpose: .bill, onBillSaved: { pending = $0 })
+            }
+            #endif
+            .sheet(isPresented: $showManual, onDismiss: openPending) {
+                NavigationStack {
+                    BillEditorView(mode: .new(BillDraft(currency: CurrencyFormat.currencyCode), list: list)) { ref in
+                        pending = ref
+                        showManual = false
                     }
                 }
-                deleting = nil
             }
-            Button("Cancel", role: .cancel) { deleting = nil }
-        } message: {
-            Text(isShared ? "It's removed for everyone on the list." : "This can't be undone.")
+            .alert("Delete This Bill?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+                Button("Delete Bill", role: .destructive) {
+                    if let deleting {
+                        do { try store.delete(bill: deleting.id) } catch {
+                            errorMessage = ErrorText.message(for: error)
+                        }
+                    }
+                    deleting = nil
+                }
+                Button("Cancel", role: .cancel) { deleting = nil }
+            } message: {
+                Text(isShared ? "It's removed for everyone on the list." : "This can't be undone.")
+            }
+            .alert("Couldn't Change This Bill", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+            // Refusals of changes made from here (a swipe-delete), or that arrive while the list is showing.
+            .billRefusals(listID: list?.id, billID: nil, enabled: pushed == nil && opened == nil && !showManual && !showScanner) {
+                errorMessage = $0
+            }
         }
-        .alert("Couldn't Change This Bill", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
-        // Refusals of changes made from here (a swipe-delete), or that arrive while the list is showing.
-        .billRefusals(listID: list?.id, billID: nil, enabled: pushed == nil && opened == nil && !showManual && !showScanner) {
-            errorMessage = $0
-        }
-        .task {
-            if let list, list.isSharedRemotely { SharedBills.shared.open(listIDs: lists.map(\.id)) }
+        .stage { $0
+            .task {
+                if let list, list.isSharedRemotely { SharedBills.shared.open(listIDs: lists.map(\.id)) }
+            }
         }
     }
 

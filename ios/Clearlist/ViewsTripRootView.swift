@@ -439,127 +439,137 @@ private struct TripNodeContent: View {
                 TripOverviewView(node: node, lists: lists, access: access, actions: actions, reordering: $reordering)
             }
         }
-        .background(Theme.current.canvas.ignoresSafeArea())
-        .modifier(TripChannelSubscription(node: node, readOnly: readOnly))
-        .modifier(TripNodeBills(node: node, lists: lists, readOnly: readOnly, showScanner: $showBillScanner,
-                                showBills: $showBills, openBill: $openBill))
-        .modifier(BalanceSheets(scope: .trip(rootID: node.treeRootID), expenseList: node,
-                                routeListIDs: node.isSharedRemotely && !readOnly ? TripTree.tree(rootID: node.treeRootID, in: lists).map(\.id) : [],
-                                showBalances: $showTripBalances, showExpense: $showTripExpense))
-        .toolbar { toolbar(children: children, billScope: billScope) }
-        .overlay(alignment: .bottom) {
-            if let undo {
-                TripUndoToast(message: undo.message, systemImage: "lightbulb") {
-                    if let stop = lists.first(where: { $0.id == undo.stopID }) { TripPlanEdits.undo(undo, on: stop) }
-                    dismissUndo()
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 72)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if let nextStay {
-                // F7 §4: a suggestion, never a step: it goes by itself, and Add Stay opens on the trip, which suggests
-                // the next leg with nights left (`TripStay.Pick.opening`).
-                TripUndoToast(message: "Stay added. Next: \(nextStay)", systemImage: "bed.double", action: "Add Next Stay",
-                              actionID: "trip-next-stay") {
-                    dismissNextStay()
-                    sheet = .addStay(stop: root.id)
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 72)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if let toast {
-                TripToast(message: toast, systemImage: toastImage)
+        .stage { $0
+            .background(Theme.current.canvas.ignoresSafeArea())
+            .modifier(TripChannelSubscription(node: node, readOnly: readOnly))
+            .modifier(TripNodeBills(node: node, lists: lists, readOnly: readOnly, showScanner: $showBillScanner,
+                                    showBills: $showBills, openBill: $openBill))
+            .modifier(BalanceSheets(scope: .trip(rootID: node.treeRootID), expenseList: node,
+                                    routeListIDs: node.isSharedRemotely && !readOnly ? TripTree.tree(rootID: node.treeRootID, in: lists).map(\.id) : [],
+                                    showBalances: $showTripBalances, showExpense: $showTripExpense))
+            .toolbar { toolbar(children: children, billScope: billScope) }
+            .overlay(alignment: .bottom) {
+                if let undo {
+                    TripUndoToast(message: undo.message, systemImage: "lightbulb") {
+                        if let stop = lists.first(where: { $0.id == undo.stopID }) { TripPlanEdits.undo(undo, on: stop) }
+                        dismissUndo()
+                    }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 72)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if let nextStay {
+                    // F7 §4: a suggestion, never a step: it goes by itself, and Add Stay opens on the trip, which suggests
+                    // the next leg with nights left (`TripStay.Pick.opening`).
+                    TripUndoToast(message: "Stay added. Next: \(nextStay)", systemImage: "bed.double", action: "Add Next Stay",
+                                  actionID: "trip-next-stay") {
+                        dismissNextStay()
+                        sheet = .addStay(stop: root.id)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 72)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if let toast {
+                    TripToast(message: toast, systemImage: toastImage)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 72)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: undo?.message)
-        .animation(.easeInOut(duration: 0.2), value: nextStay)
-        .animation(.easeInOut(duration: 0.2), value: toast)
+        .stage { $0
+            .animation(.easeInOut(duration: 0.2), value: undo?.message)
+            .animation(.easeInOut(duration: 0.2), value: nextStay)
+            .animation(.easeInOut(duration: 0.2), value: toast)
+        }
         #if canImport(UIKit)
-        .overlay(alignment: .bottom) {
-            if let message = bookingToast {
-                BookingAddedToast(message: message) { bookingToast = nil }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 72)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+        .stage { $0
+            .overlay(alignment: .bottom) {
+                if let message = bookingToast {
+                    BookingAddedToast(message: message) { bookingToast = nil }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 72)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .animation(.easeInOut(duration: 0.2), value: bookingToast)
+            .sheet(isPresented: $showImportBooking) {
+                BookingImportView(target: .trip(root.id), onAdded: { bookingToast = $0 })
+            }
+            .tripCalendarExport($exportScope, root: root, lists: lists)
         }
-        .animation(.easeInOut(duration: 0.2), value: bookingToast)
-        .sheet(isPresented: $showImportBooking) {
-            BookingImportView(target: .trip(root.id), onAdded: { bookingToast = $0 })
-        }
-        .tripCalendarExport($exportScope, root: root, lists: lists)
         #endif
-        .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .addStop(let parentID):
-                if let parent = lists.first(where: { $0.id == parentID }) {
-                    StopDetailsSheet(mode: .add(parent: parent), lists: lists) { result in
-                        if let stop = result.stop, result.parentHadPlansBeforeFirstStop {
-                            firstStopPrompt = FirstStopPrompt(stop: stop, name: stop.name, from: parent)
+        .stage { $0
+            .sheet(item: $sheet) { sheet in
+                switch sheet {
+                case .addStop(let parentID):
+                    if let parent = lists.first(where: { $0.id == parentID }) {
+                        StopDetailsSheet(mode: .add(parent: parent), lists: lists) { result in
+                            if let stop = result.stop, result.parentHadPlansBeforeFirstStop {
+                                firstStopPrompt = FirstStopPrompt(stop: stop, name: stop.name, from: parent)
+                            }
+                        }
+                    }
+                case .editStop(let id):
+                    if let stop = lists.first(where: { $0.id == id }) {
+                        StopDetailsSheet(mode: .edit(node: stop), lists: lists) { result in
+                            if let undo = result.undo { show(undo) }
+                        }
+                    }
+                case .addStay(let id):
+                    if let stop = lists.first(where: { $0.id == id }) {
+                        StopDetailsSheet(mode: .stay(stop: stop), lists: lists) { result in
+                            if let next = result.nextStay { offerNextStay(next) }
                         }
                     }
                 }
-            case .editStop(let id):
-                if let stop = lists.first(where: { $0.id == id }) {
-                    StopDetailsSheet(mode: .edit(node: stop), lists: lists) { result in
-                        if let undo = result.undo { show(undo) }
-                    }
-                }
-            case .addStay(let id):
-                if let stop = lists.first(where: { $0.id == id }) {
-                    StopDetailsSheet(mode: .stay(stop: stop), lists: lists) { result in
-                        if let next = result.nextStay { offerNextStay(next) }
-                    }
-                }
+            }
+            .sheet(isPresented: $showShare) {
+                ShareListSheet(list: root, planCount: TripTree.tree(rootID: root.id, in: lists).reduce(0) { $0 + $1.items.count },
+                               onLeave: { dismiss() })
+            }
+            .sheet(isPresented: $showAI) {
+                TripAISheet(root: root, lists: lists, openedAt: node.isStop ? node : nil)
+            }
+            #if DEBUG
+            .task {
+                guard StyleGallery.screen == "tripai", !node.isStop else { return }
+                try? await Task.sleep(for: .milliseconds(800))
+                showAI = true
+            }
+            #endif
+            .tripAIVisible(trip: root.id)
+            .sheet(isPresented: $showActivity) {
+                ActivityFeedSheet(entries: engine.activityByList[engine.channelRootID(of: node)] ?? [])
             }
         }
-        .sheet(isPresented: $showShare) {
-            ShareListSheet(list: root, planCount: TripTree.tree(rootID: root.id, in: lists).reduce(0) { $0 + $1.items.count },
-                           onLeave: { dismiss() })
+        .stage { $0
+            .confirmationDialog(stopToDelete.map { "Delete “\($0.name)”?" } ?? "", isPresented: .init(
+                get: { stopToDelete != nil }, set: { if !$0 { stopToDelete = nil } }), titleVisibility: .visible) {
+                Button("Delete Stop", role: .destructive) { if let stop = stopToDelete { delete(stop) } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(root.isSharedRemotely ? "Its plans and sub-stops are deleted for everyone on the trip."
+                                           : "Its plans and sub-stops are deleted.")
+            }
+            .alert("Move Out of Trip", isPresented: .init(get: { stopToMoveOut != nil }, set: { if !$0 { stopToMoveOut = nil } })) {
+                Button("Move Out") { if let stop = stopToMoveOut { moveOut(stop) } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("\(stopToMoveOut?.name ?? "The stop") becomes a list of its own.")
+            }
+            .alert("Couldn't Move the Stop", isPresented: .init(get: { moveOutError != nil }, set: { if !$0 { moveOutError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(moveOutError ?? "") }
+            .alert("Move the Trip's Plans into \(firstStopPrompt?.name ?? "")?", isPresented: .init(
+                get: { firstStopPrompt != nil }, set: { if !$0 { firstStopPrompt = nil } })) {
+                Button("Move Plans") { if let prompt = firstStopPrompt { movePlans(into: prompt.stop, from: prompt.from) } }
+                Button("Keep Them in the Trip", role: .cancel) {}
+            }
+            .navigationTitle(node.name)
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
         }
-        .sheet(isPresented: $showAI) {
-            TripAISheet(root: root, lists: lists, openedAt: node.isStop ? node : nil)
-        }
-        #if DEBUG
-        .task {
-            guard StyleGallery.screen == "tripai", !node.isStop else { return }
-            try? await Task.sleep(for: .milliseconds(800))
-            showAI = true
-        }
-        #endif
-        .tripAIVisible(trip: root.id)
-        .sheet(isPresented: $showActivity) {
-            ActivityFeedSheet(entries: engine.activityByList[engine.channelRootID(of: node)] ?? [])
-        }
-        .confirmationDialog(stopToDelete.map { "Delete “\($0.name)”?" } ?? "", isPresented: .init(
-            get: { stopToDelete != nil }, set: { if !$0 { stopToDelete = nil } }), titleVisibility: .visible) {
-            Button("Delete Stop", role: .destructive) { if let stop = stopToDelete { delete(stop) } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(root.isSharedRemotely ? "Its plans and sub-stops are deleted for everyone on the trip."
-                                       : "Its plans and sub-stops are deleted.")
-        }
-        .alert("Move Out of Trip", isPresented: .init(get: { stopToMoveOut != nil }, set: { if !$0 { stopToMoveOut = nil } })) {
-            Button("Move Out") { if let stop = stopToMoveOut { moveOut(stop) } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("\(stopToMoveOut?.name ?? "The stop") becomes a list of its own.")
-        }
-        .alert("Couldn't Move the Stop", isPresented: .init(get: { moveOutError != nil }, set: { if !$0 { moveOutError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(moveOutError ?? "") }
-        .alert("Move the Trip's Plans into \(firstStopPrompt?.name ?? "")?", isPresented: .init(
-            get: { firstStopPrompt != nil }, set: { if !$0 { firstStopPrompt = nil } })) {
-            Button("Move Plans") { if let prompt = firstStopPrompt { movePlans(into: prompt.stop, from: prompt.from) } }
-            Button("Keep Them in the Trip", role: .cancel) {}
-        }
-        .navigationTitle(node.name)
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
     }
 
     /// V2: a trip whose only lists are checklists (a packing list, say) keeps its agenda and add bar; the hub lists them.

@@ -363,90 +363,96 @@ struct ListDetailView: View {
     /// keep each modifier chain small enough to type-check).
     private func collaborationModifiers(_ content: some View, finishedChores: Set<String>) -> some View {
         content
-        // A chores list cheers whoever just finished all their jobs.
-        .onChange(of: finishedChores) { old, new in
-            guard let person = people.first(where: { new.subtracting(old).contains($0.id) }) else { return }
-            showTemplateToast(person.isMe ? "🌟 You finished all your jobs!" : "🌟 \(person.name) finished every job!")
-        }
-        .sheet(isPresented: $showEventSheet) {
-            ListEventSheet(list: list, people: people, replies: $eventReplies)
-        }
-        .sheet(item: $weatherDay) { day in
-            if let request = WeatherRequest.forList(list) {
-                WeatherDaySheet(day: day, request: request, placeName: list.effectivePlace?.name ?? "")
+        .stage { $0
+            // A chores list cheers whoever just finished all their jobs.
+            .onChange(of: finishedChores) { old, new in
+                guard let person = people.first(where: { new.subtracting(old).contains($0.id) }) else { return }
+                showTemplateToast(person.isMe ? "🌟 You finished all your jobs!" : "🌟 \(person.name) finished every job!")
             }
-        }
-        .sheet(isPresented: $showLookSheet) {
-            ListLookSheet(list: list)
-        }
-        .sheet(isPresented: $showAddToTrip) {
-            AddToTripSheet(list: list)
-        }
-        .modifier(BillSheets(list: list, showScanner: $showBillScanner, showBills: $showBills, openBill: $openBill,
-                             pendingBill: $pendingBill, onDismiss: refreshPersonalBillCount))
-        .modifier(BalanceSheets(scope: .list(list), expenseList: list, routeListIDs: list.isSharedRemotely ? [list.id] : [],
-                                showBalances: $showBalances, showExpense: $showExpense,
-                                onDismiss: refreshPersonalBillCount))
-        .task(id: list.id) {
-            refreshPersonalBillCount()
-            if list.isSharedRemotely { SharedBills.shared.open(listID: list.id) }
-        }
-        .task(id: openBillID) { await openRequestedBill() }
-        .task(id: list.id) { await runOpenAction() }
-        #if DEBUG
-        .task {
-            guard StyleGallery.screen != nil else { return }
-            try? await Task.sleep(for: .milliseconds(500))
-            switch StyleGallery.screen {
-            case "item", "emoji": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
-            case "shopping": showShoppingMode = true
-            case "share": showShareListSheet = true
-            case "schedule": showScheduleSheet = true
-            case "event": showEventSheet = true
-            case "shareout": showShareOut = true
-            case "more": showQuickAddMore = true
-            case "combine": showCombineSheet = true
-            case "recipe": showRecipeImport = true
-            case "look": showLookSheet = true
-            default: break
+            .sheet(isPresented: $showEventSheet) {
+                ListEventSheet(list: list, people: people, replies: $eventReplies)
             }
-        }
-        #endif
-        .task(id: list.isSharedRemotely && list.eventDate != nil) {
-            guard list.isSharedRemotely, list.eventDate != nil || list.eventPlace != nil,
-                  let replies = try? await SupabaseManager.shared.fetchRSVPs(listID: list.id) else { return }
-            eventReplies = replies
-        }
-        .sheet(isPresented: $showShareOut) {
-            ShareOutSheet(list: list, people: people) { plan in applyAssignments(plan.mapValues { Optional($0) }) }
-        }
-        .alert("Clear Who's Getting What?", isPresented: $showClearAssignments) {
-            Button("Clear", role: .destructive) {
-                // The list may have been deleted (or made view-only) while the alert was up.
-                guard !isReadOnlyShare else { return }
-                let nobody: [UUID: AssignablePerson?] = Dictionary(
-                    list.items.map { ($0.id, nil) }, uniquingKeysWith: { first, _ in first })
-                applyAssignments(nobody)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Every item goes back to nobody. Items stay on the list.")
-        }
-        .alert("Add Someone", isPresented: .init(
-            get: { itemForNewPerson != nil },
-            set: { if !$0 { itemForNewPerson = nil } }
-        )) {
-            TextField("Name", text: $newPersonName)
-            Button("Add") {
-                if let item = itemForNewPerson,
-                   let person = ListAssignments.addPerson(named: newPersonName, to: people, in: modelContext) {
-                    assign(item, to: person)
+            .sheet(item: $weatherDay) { day in
+                if let request = WeatherRequest.forList(list) {
+                    WeatherDaySheet(day: day, request: request, placeName: list.effectivePlace?.name ?? "")
                 }
-                newPersonName = ""
             }
-            Button("Cancel", role: .cancel) { newPersonName = "" }
-        } message: {
-            Text("For someone without ClearList, like a child. Everyone on the list sees the name.")
+            .sheet(isPresented: $showLookSheet) {
+                ListLookSheet(list: list)
+            }
+            .sheet(isPresented: $showAddToTrip) {
+                AddToTripSheet(list: list)
+            }
+            .modifier(BillSheets(list: list, showScanner: $showBillScanner, showBills: $showBills, openBill: $openBill,
+                                 pendingBill: $pendingBill, onDismiss: refreshPersonalBillCount))
+        }
+        .stage { $0
+            .modifier(BalanceSheets(scope: .list(list), expenseList: list, routeListIDs: list.isSharedRemotely ? [list.id] : [],
+                                    showBalances: $showBalances, showExpense: $showExpense,
+                                    onDismiss: refreshPersonalBillCount))
+            .task(id: list.id) {
+                refreshPersonalBillCount()
+                if list.isSharedRemotely { SharedBills.shared.open(listID: list.id) }
+            }
+            .task(id: openBillID) { await openRequestedBill() }
+            .task(id: list.id) { await runOpenAction() }
+            #if DEBUG
+            .task {
+                guard StyleGallery.screen != nil else { return }
+                try? await Task.sleep(for: .milliseconds(500))
+                switch StyleGallery.screen {
+                case "item", "emoji": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
+                case "shopping": showShoppingMode = true
+                case "share": showShareListSheet = true
+                case "schedule": showScheduleSheet = true
+                case "event": showEventSheet = true
+                case "shareout": showShareOut = true
+                case "more": showQuickAddMore = true
+                case "combine": showCombineSheet = true
+                case "recipe": showRecipeImport = true
+                case "look": showLookSheet = true
+                default: break
+                }
+            }
+            #endif
+            .task(id: list.isSharedRemotely && list.eventDate != nil) {
+                guard list.isSharedRemotely, list.eventDate != nil || list.eventPlace != nil,
+                      let replies = try? await SupabaseManager.shared.fetchRSVPs(listID: list.id) else { return }
+                eventReplies = replies
+            }
+        }
+        .stage { $0
+            .sheet(isPresented: $showShareOut) {
+                ShareOutSheet(list: list, people: people) { plan in applyAssignments(plan.mapValues { Optional($0) }) }
+            }
+            .alert("Clear Who's Getting What?", isPresented: $showClearAssignments) {
+                Button("Clear", role: .destructive) {
+                    // The list may have been deleted (or made view-only) while the alert was up.
+                    guard !isReadOnlyShare else { return }
+                    let nobody: [UUID: AssignablePerson?] = Dictionary(
+                        list.items.map { ($0.id, nil) }, uniquingKeysWith: { first, _ in first })
+                    applyAssignments(nobody)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Every item goes back to nobody. Items stay on the list.")
+            }
+            .alert("Add Someone", isPresented: .init(
+                get: { itemForNewPerson != nil },
+                set: { if !$0 { itemForNewPerson = nil } }
+            )) {
+                TextField("Name", text: $newPersonName)
+                Button("Add") {
+                    if let item = itemForNewPerson,
+                       let person = ListAssignments.addPerson(named: newPersonName, to: people, in: modelContext) {
+                        assign(item, to: person)
+                    }
+                    newPersonName = ""
+                }
+                Button("Cancel", role: .cancel) { newPersonName = "" }
+            } message: {
+                Text("For someone without ClearList, like a child. Everyone on the list sees the name.")
+            }
         }
     }
 
@@ -561,236 +567,254 @@ struct ListDetailView: View {
             }
             .modifier(TintSheet(isOn: theme.style == .tint))
         }
-        // On a wide pane the items keep to a readable column on the list's backdrop.
-        .readableWidth()
-        .background(Self.screenBackground(for: list).ignoresSafeArea())
-        .navigationTitle(list.name)
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        // Pushed over Lists, a list covers the tab bar. Beside Lists it leaves
-        // Native's system tab bar be (the other styles draw theirs in Lists).
-        .toolbar(isBesideLists && theme.usesSystemTabBar ? .automatic : .hidden, for: .tabBar)
-        #endif
-        .toolbar { toolbarContent(people: people) }
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
-        // Outside the add bar, so the rail runs the full height of the list.
-        .styleRail(tabs: railTabs) { railButtons(theme, people: people) }
-        .alert("Set Budget", isPresented: $showBudgetEdit) {
-            TextField("Budget (e.g. 80.00)", text: $budgetEditText)
-                #if canImport(UIKit)
-                .keyboardType(.decimalPad)
-                #endif
-            Button("Save") {
-                guard !isReadOnlyShare else { return }
-                let val = CurrencyFormat.parseInput(budgetEditText)
-                list.budget = (val ?? 0) > 0 ? val : nil
-                list.markAsUpdated()
-            }
-            if list.budget != nil {
-                Button("Remove Budget", role: .destructive) {
+        .stage { $0
+            // On a wide pane the items keep to a readable column on the list's backdrop.
+            .readableWidth()
+            .background(Self.screenBackground(for: list).ignoresSafeArea())
+            .navigationTitle(list.name)
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            // Pushed over Lists, a list covers the tab bar. Beside Lists it leaves
+            // Native's system tab bar be (the other styles draw theirs in Lists).
+            .toolbar(isBesideLists && theme.usesSystemTabBar ? .automatic : .hidden, for: .tabBar)
+            #endif
+            .toolbar { toolbarContent(people: people) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+            // Outside the add bar, so the rail runs the full height of the list.
+            .styleRail(tabs: railTabs) { railButtons(theme, people: people) }
+        }
+        .stage { $0
+            .alert("Set Budget", isPresented: $showBudgetEdit) {
+                TextField("Budget (e.g. 80.00)", text: $budgetEditText)
+                    #if canImport(UIKit)
+                    .keyboardType(.decimalPad)
+                    #endif
+                Button("Save") {
                     guard !isReadOnlyShare else { return }
-                    list.budget = nil
+                    let val = CurrencyFormat.parseInput(budgetEditText)
+                    list.budget = (val ?? 0) > 0 ? val : nil
                     list.markAsUpdated()
                 }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Enter a spending target for this list. Your estimated spend shows against it at the top of the list and in Shopping Mode.")
-        }
-        .alert(list.isTemplate ? "Rename Template" : "Rename List", isPresented: $showRename) {
-            TextField(list.isTemplate ? "Template name" : "List name", text: $renameText)
-            Button("Save") {
-                let name = renameText.trimmingCharacters(in: .whitespaces)
-                guard !isReadOnlyShare, !name.isEmpty else { return }
-                let old = list.name
-                list.name = name
-                ListAboutReader.shared.renamed(list, from: old)
-                list.markAsUpdated()
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .startFromTemplateAlert($templateStart) { openListID = $0.id.uuidString }
-        .linkPresenter($linkTarget)
-        .task(id: links) {
-            await LinkPreviews.shared.prime(links)
-        }
-        .sheet(item: $detailItem, onDismiss: { renameItemID = nil }) { item in
-            if ListViewSafety.isAvailable(item, in: modelContext) {
-                let everyone = people
-                let canAssign = !isReadOnlyShare && !list.isTemplate && ListAssignments.offersAssigning(on: list, people: everyone)
-                ItemDetailSheet(item: item, accentColor: accentColor, people: canAssign ? everyone : [],
-                                onAssign: { assign(item, to: $0) }, startsRenaming: { renameItemID == item.id },
-                                onDelete: { deleteWithUndo($0) })
-            }
-        }
-        .sheet(isPresented: $showQuickAddMore) {
-            QuickAddMoreSheet(
-                listType: list.listType,
-                accentColor: accentColor,
-                seasonalOverride: weatherChipOverride,
-                onAdd: { quickAddFromBank($0) }
-            )
-        }
-        .fullScreenCover(isPresented: $showShoppingMode) {
-            ShoppingModeView(list: list, filter: activeFilter)
-        }
-        .sheet(isPresented: $showCombineSheet) {
-            CombineShoppingSheet(
-                primaryList: list,
-                onStartSolo: { showShoppingMode = true },
-                onStartCombined: { session in
-                    combinedSession = session
+                if list.budget != nil {
+                    Button("Remove Budget", role: .destructive) {
+                        guard !isReadOnlyShare else { return }
+                        list.budget = nil
+                        list.markAsUpdated()
+                    }
                 }
-            )
-        }
-        .fullScreenCover(item: $combinedSession) { session in
-            CombinedShoppingModeView(session: session)
-        }
-        .sheet(isPresented: $showPurpose) { ListPurposeSheet(list: list) }
-        .modifier(KeptForLaterPresentations(model: kept))
-        .task(id: list.items.count) { loadPlaces() }
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in loadPlaces() }
-        .sheet(isPresented: $showShareListSheet) {
-            ShareEntrySheet(list: list, onLeave: { dismiss() })
-        }
-        .sheet(isPresented: $showDateReminders) { ListDateRemindersSheet(list: list) }
-        .sheet(isPresented: $showScheduleSheet) {
-            ListScheduleSheet(list: list)
-        }
-        .smartCapture(capture)
-        .task(id: list.isSharedRemotely) {
-            // A shared list asks once for alert permission: who gave you what,
-            // and who collected what.
-            if list.isSharedRemotely { await ListAlerts.shared.enable(prompting: true) }
-        }
-        .task {
-            guard !hasLoaded, ListViewSafety.isAvailable(list, in: modelContext) else { return }
-            hasLoaded = true
-            if tipShownCount <= 5 { tipShownCount += 1 }
-
-            learnedLayout = ShoppingTrip.learnedLayout(for: list, in: modelContext)
-
-            rebuildChips(override: weatherChipOverride)
-        }
-        .onChange(of: weatherChipOverride?.map(\.name)) {
-            guard hasLoaded else { return }
-            rebuildChips(override: weatherChipOverride)
-        }
-        .onAppear {
-            isOnScreen = true
-            if TripStart.takeFresh(list.id) { focusAddBar = true }
-            // Realtime channel for shared lists (a no-op for personal ones, but held so a
-            // list shared from this screen is released on leave); also reconciles
-            // changes made while closed. Balanced by the unsubscribe in onDisappear.
-            if subscribedListID == nil, ListViewSafety.isAvailable(list, in: modelContext) {
-                subscribedListID = list.id
-                syncEngine.subscribe(to: list)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Enter a spending target for this list. Your estimated spend shows against it at the top of the list and in Shopping Mode.")
+            }
+            .alert(list.isTemplate ? "Rename Template" : "Rename List", isPresented: $showRename) {
+                TextField(list.isTemplate ? "Template name" : "List name", text: $renameText)
+                Button("Save") {
+                    let name = renameText.trimmingCharacters(in: .whitespaces)
+                    guard !isReadOnlyShare, !name.isEmpty else { return }
+                    let old = list.name
+                    list.name = name
+                    ListAboutReader.shared.renamed(list, from: old)
+                    list.markAsUpdated()
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+            .startFromTemplateAlert($templateStart) { openListID = $0.id.uuidString }
+            .linkPresenter($linkTarget)
+            .task(id: links) {
+                await LinkPreviews.shared.prime(links)
+            }
+            .sheet(item: $detailItem, onDismiss: { renameItemID = nil }) { item in
+                if ListViewSafety.isAvailable(item, in: modelContext) {
+                    let everyone = people
+                    let canAssign = !isReadOnlyShare && !list.isTemplate && ListAssignments.offersAssigning(on: list, people: everyone)
+                    ItemDetailSheet(item: item, accentColor: accentColor, people: canAssign ? everyone : [],
+                                    onAssign: { assign(item, to: $0) }, startsRenaming: { renameItemID == item.id },
+                                    onDelete: { deleteWithUndo($0) })
+                }
+            }
+            .sheet(isPresented: $showQuickAddMore) {
+                QuickAddMoreSheet(
+                    listType: list.listType,
+                    accentColor: accentColor,
+                    seasonalOverride: weatherChipOverride,
+                    onAdd: { quickAddFromBank($0) }
+                )
             }
         }
-        .onDisappear {
-            isOnScreen = false
-            // Once: the bar's focus task runs again each time it reappears, so the request ends when this screen first goes.
-            focusAddBar = false
-            hideLinkToast()
-            tapGate.cancel()
-            commitPendingDelete()
-            commitPendingClear()
-            if let id = subscribedListID {
-                syncEngine.unsubscribe(from: id)
-                subscribedListID = nil
+        .stage { $0
+            .fullScreenCover(isPresented: $showShoppingMode) {
+                ShoppingModeView(list: list, filter: activeFilter)
+            }
+            .sheet(isPresented: $showCombineSheet) {
+                CombineShoppingSheet(
+                    primaryList: list,
+                    onStartSolo: { showShoppingMode = true },
+                    onStartCombined: { session in
+                        combinedSession = session
+                    }
+                )
+            }
+            .fullScreenCover(item: $combinedSession) { session in
+                CombinedShoppingModeView(session: session)
+            }
+            .sheet(isPresented: $showPurpose) { ListPurposeSheet(list: list) }
+            .modifier(KeptForLaterPresentations(model: kept))
+            .task(id: list.items.count) { loadPlaces() }
+            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in loadPlaces() }
+        }
+        .stage { $0
+            .sheet(isPresented: $showShareListSheet) {
+                ShareEntrySheet(list: list, onLeave: { dismiss() })
+            }
+            .sheet(isPresented: $showDateReminders) { ListDateRemindersSheet(list: list) }
+            .sheet(isPresented: $showScheduleSheet) {
+                ListScheduleSheet(list: list)
+            }
+            .smartCapture(capture)
+            .task(id: list.isSharedRemotely) {
+                // A shared list asks once for alert permission: who gave you what,
+                // and who collected what.
+                if list.isSharedRemotely { await ListAlerts.shared.enable(prompting: true) }
+            }
+            .task {
+                guard !hasLoaded, ListViewSafety.isAvailable(list, in: modelContext) else { return }
+                hasLoaded = true
+                if tipShownCount <= 5 { tipShownCount += 1 }
+
+                learnedLayout = ShoppingTrip.learnedLayout(for: list, in: modelContext)
+
+                rebuildChips(override: weatherChipOverride)
+            }
+            .onChange(of: weatherChipOverride?.map(\.name)) {
+                guard hasLoaded else { return }
+                rebuildChips(override: weatherChipOverride)
             }
         }
-        .confirmationDialog(
-            "Clear Collected Items?",
-            isPresented: $showClearCollectedConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("Clear \(list.collectedItems.count) Collected", role: .destructive) { clearCollected() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text((list.isSharedRemotely
-                 ? "They're removed for everyone on this list. Items still to get stay put."
-                 : "They're removed from this list. Items still to get stay put.")
-                 + (list.isProject ? " This is a project: they also leave its progress." : ""))   // OWNER REVIEW
+        .stage { $0
+            .onAppear {
+                isOnScreen = true
+                if TripStart.takeFresh(list.id) { focusAddBar = true }
+                // Realtime channel for shared lists (a no-op for personal ones, but held so a
+                // list shared from this screen is released on leave); also reconciles
+                // changes made while closed. Balanced by the unsubscribe in onDisappear.
+                if subscribedListID == nil, ListViewSafety.isAvailable(list, in: modelContext) {
+                    subscribedListID = list.id
+                    syncEngine.subscribe(to: list)
+                }
+            }
+            .onDisappear {
+                isOnScreen = false
+                // Once: the bar's focus task runs again each time it reappears, so the request ends when this screen first goes.
+                focusAddBar = false
+                hideLinkToast()
+                tapGate.cancel()
+                commitPendingDelete()
+                commitPendingClear()
+                if let id = subscribedListID {
+                    syncEngine.unsubscribe(from: id)
+                    subscribedListID = nil
+                }
+            }
+            .confirmationDialog(
+                "Clear Collected Items?",
+                isPresented: $showClearCollectedConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Clear \(list.collectedItems.count) Collected", role: .destructive) { clearCollected() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text((list.isSharedRemotely
+                     ? "They're removed for everyone on this list. Items still to get stay put."
+                     : "They're removed from this list. Items still to get stay put.")
+                     + (list.isProject ? " This is a project: they also leave its progress." : ""))   // OWNER REVIEW
+            }
+            .modifier(ListRulesSheets(list: list, showHistory: $showHistory, showRules: $showRules,
+                                      showPending: $showPendingSheet, toast: { showTemplateToast($0) }))
+            .sheet(isPresented: $showActivityFeed) {
+                ActivityFeedSheet(entries: syncEngine.activityByList[list.id] ?? [])
+            }
+            .onChange(of: addBarHasText) {
+                // The frequently-bought-together strip gives way once the user types.
+                if addBarHasText { fbtSuggestions = [] }
+            }
+            .task(id: list.id) { detailChoice = ListDetailChoice.load(list.id) }
         }
-        .modifier(ListRulesSheets(list: list, showHistory: $showHistory, showRules: $showRules,
-                                  showPending: $showPendingSheet, toast: { showTemplateToast($0) }))
-        .sheet(isPresented: $showActivityFeed) {
-            ActivityFeedSheet(entries: syncEngine.activityByList[list.id] ?? [])
-        }
-        .onChange(of: addBarHasText) {
-            // The frequently-bought-together strip gives way once the user types.
-            if addBarHasText { fbtSuggestions = [] }
-        }
-        .task(id: list.id) { detailChoice = ListDetailChoice.load(list.id) }
-        .onChange(of: detailChoice) { _, choice in choice.save(list.id) }
-        .onChange(of: sortOrder) {
-            if sortOrder != .category { editMode = .inactive }
-        }
-        .sheet(isPresented: $showBulkSheet) {
-            BulkAddSheet(items: $bulkItems, accentColor: accentColor) { names in
-                processBulkAdd(names: names)
+        .stage { $0
+            .onChange(of: detailChoice) { _, choice in choice.save(list.id) }
+            .onChange(of: sortOrder) {
+                if sortOrder != .category { editMode = .inactive }
+            }
+            .sheet(isPresented: $showBulkSheet) {
+                BulkAddSheet(items: $bulkItems, accentColor: accentColor) { names in
+                    processBulkAdd(names: names)
+                }
             }
         }
         #if canImport(UIKit)
-        .sheet(isPresented: $showScanSheet) {
-            OCRScanSheet(accentColor: accentColor) { names in
-                processBulkAdd(names: names)
-            }
-        }
-        .fullScreenCover(isPresented: $showBarcodeScanner) {
-            BarcodeScannerSheet { result in
-                addItem(name: result.name, category: result.category)
-            }
-        }
-        .sheet(isPresented: $showReceiptScanner) {
-            ReceiptScannerView(targetList: list)
-        }
-        .sheet(isPresented: $showInsights) { InsightsSheet(section: .spending) }
-        .modifier(AskPresenter(home: ask, isOn: V2Flags.shell(),
-                               onOpen: { if $0 != list.id { UserDefaults.standard.set($0.uuidString, forKey: "clearlist.openListID") } },
-                               onAddAsItem: { _ = ask.addPlain($0, to: list, actions: AskActions(context: modelContext)) }))
-        .sheet(isPresented: $showRecipeImport) {
-            RecipeImportSheet(list: list)
-        }
-        .sheet(isPresented: $showShakeSuggest, onDismiss: {
-            let added = shakeSuggestions.filter(\.isAdded).count
-            if added == 0 {
-                shakeDismissNoAdd += 1
-            } else {
-                shakeDismissNoAdd = 0
-            }
-            shakeSuggestions = []
-        }) {
-            ShakeSuggestSheet(
-                accentColor: accentColor,
-                items: $shakeSuggestions,
-                isPersonalized: shakeIsPersonalized,
-                onAdd: { suggestion in
-                    addItem(name: suggestion.name, category: suggestion.category)
-                },
-                onDismiss: { showShakeSuggest = false }
-            )
-            .presentationDetents([.medium])
-            .presentationDragIndicator(.hidden)
-        }
-        .onShake { handleShake() }
-        #endif
-        .alert("Microphone Access Required", isPresented: $showMicPermissionAlert) {
-            #if canImport(UIKit)
-            Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(url)
+        .stage { $0
+            .sheet(isPresented: $showScanSheet) {
+                OCRScanSheet(accentColor: accentColor) { names in
+                    processBulkAdd(names: names)
                 }
             }
-            #endif
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Allow microphone access in Settings to add items by voice.")
+            .fullScreenCover(isPresented: $showBarcodeScanner) {
+                BarcodeScannerSheet { result in
+                    addItem(name: result.name, category: result.category)
+                }
+            }
+            .sheet(isPresented: $showReceiptScanner) {
+                ReceiptScannerView(targetList: list)
+            }
+            .sheet(isPresented: $showInsights) { InsightsSheet(section: .spending) }
+            .modifier(AskPresenter(home: ask, isOn: V2Flags.shell(),
+                                   onOpen: { if $0 != list.id { UserDefaults.standard.set($0.uuidString, forKey: "clearlist.openListID") } },
+                                   onAddAsItem: { _ = ask.addPlain($0, to: list, actions: AskActions(context: modelContext)) }))
+            .sheet(isPresented: $showRecipeImport) {
+                RecipeImportSheet(list: list)
+            }
+            .sheet(isPresented: $showShakeSuggest, onDismiss: {
+                let added = shakeSuggestions.filter(\.isAdded).count
+                if added == 0 {
+                    shakeDismissNoAdd += 1
+                } else {
+                    shakeDismissNoAdd = 0
+                }
+                shakeSuggestions = []
+            }) {
+                ShakeSuggestSheet(
+                    accentColor: accentColor,
+                    items: $shakeSuggestions,
+                    isPersonalized: shakeIsPersonalized,
+                    onAdd: { suggestion in
+                        addItem(name: suggestion.name, category: suggestion.category)
+                    },
+                    onDismiss: { showShakeSuggest = false }
+                )
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.hidden)
+            }
         }
-        .onChange(of: scenePhase) { _, phase in
-            // The app may be killed in the background before the undo window ends.
-            if phase != .active { commitPendingDelete() }
+        .stage { $0
+            .onShake { handleShake() }
+        }
+        #endif
+        .stage { $0
+            .alert("Microphone Access Required", isPresented: $showMicPermissionAlert) {
+                #if canImport(UIKit)
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                #endif
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Allow microphone access in Settings to add items by voice.")
+            }
+            .onChange(of: scenePhase) { _, phase in
+                // The app may be killed in the background before the undo window ends.
+                if phase != .active { commitPendingDelete() }
+            }
         }
     }
 

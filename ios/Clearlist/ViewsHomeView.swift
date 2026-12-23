@@ -317,145 +317,155 @@ struct HomeView: View {
                 listContent(sections, lists, firstGroceryList, theme)
             }
         }
-        .styledCanvas()
-        .animation(.easeInOut(duration: 0.2), value: sections.hasAnyLists)
-        .listDeletionUndo(deleter, frontmost: !showArchive)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            bottomBar(theme, hasLists: sections.hasAnyLists)
-        }
-        // Outside the bottom bar, so the rail runs the full height of the screen.
-        .styleRail(tabs: railTabs(hasLists: sections.hasAnyLists)) { listsRailHeader(theme, archivedCount: archivedCount) }
-        .navigationTitle("Lists")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(theme.style == .native ? .large : .inline)
-        #endif
-        .toolbar { homeToolbar(theme, archivedCount: archivedCount) }
-        .styleTabBarVisibility()
-        #if DEBUG
-        .task {
-            guard let screen = StyleGallery.screen else { return }
-            try? await Task.sleep(for: .milliseconds(600))
-            if let name = StyleGallery.listName { selectedList = lists.first { $0.name == name } }
-            switch screen {
-            case "settings": showSettings = true
-            case "newlist": showNewListSheet = true
-            case "archive": showArchive = true
-            case "inbox": showInbox = true
-            case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket", "inboxrules", "inboxhelp", "rangecalendar", "tripaiedit":
-                galleryPage = GalleryPage(id: screen)
-            case _ where GroupGallery.keys.contains(screen):
-                galleryPage = GalleryPage(id: screen)
-            case WidgetGallery.key:
-                galleryPage = GalleryPage(id: screen)
-            default: break
+        .stage { $0
+            .styledCanvas()
+            .animation(.easeInOut(duration: 0.2), value: sections.hasAnyLists)
+            .listDeletionUndo(deleter, frontmost: !showArchive)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                bottomBar(theme, hasLists: sections.hasAnyLists)
             }
+            // Outside the bottom bar, so the rail runs the full height of the screen.
+            .styleRail(tabs: railTabs(hasLists: sections.hasAnyLists)) { listsRailHeader(theme, archivedCount: archivedCount) }
+            .navigationTitle("Lists")
         }
-        .sheet(item: $galleryPage) { page in
-            NavigationStack {
-                switch page.id {
-                case "loyalty": LoyaltyCardsView()
-                case "household": HouseholdView()
-                case "stores": StoreLocationsView()
-                case "aishortcuts": AIShortcutsPackView()
-                case "receipts": ReceiptsHistoryView()
-                case "inboxrules": InboxRulesView()
-                case "inboxhelp": InboxCaptureHelpView()
-                case "rangecalendar": GalleryRangeCalendar()
-                case "tripaiedit": GalleryTripAIEdit()
-                case _ where GroupGallery.keys.contains(page.id): GroupGalleryScreen(key: page.id)
-                case WidgetGallery.key: WidgetGalleryScreen()
-                default: BasketTrackerView()
+        .stage { $0
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(theme.style == .native ? .large : .inline)
+            #endif
+            .toolbar { homeToolbar(theme, archivedCount: archivedCount) }
+            .styleTabBarVisibility()
+            #if DEBUG
+            .task {
+                guard let screen = StyleGallery.screen else { return }
+                try? await Task.sleep(for: .milliseconds(600))
+                if let name = StyleGallery.listName { selectedList = lists.first { $0.name == name } }
+                switch screen {
+                case "settings": showSettings = true
+                case "newlist": showNewListSheet = true
+                case "archive": showArchive = true
+                case "inbox": showInbox = true
+                case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket", "inboxrules", "inboxhelp", "rangecalendar", "tripaiedit":
+                    galleryPage = GalleryPage(id: screen)
+                case _ where GroupGallery.keys.contains(screen):
+                    galleryPage = GalleryPage(id: screen)
+                case WidgetGallery.key:
+                    galleryPage = GalleryPage(id: screen)
+                default: break
                 }
             }
+            .sheet(item: $galleryPage) { page in
+                NavigationStack {
+                    switch page.id {
+                    case "loyalty": LoyaltyCardsView()
+                    case "household": HouseholdView()
+                    case "stores": StoreLocationsView()
+                    case "aishortcuts": AIShortcutsPackView()
+                    case "receipts": ReceiptsHistoryView()
+                    case "inboxrules": InboxRulesView()
+                    case "inboxhelp": InboxCaptureHelpView()
+                    case "rangecalendar": GalleryRangeCalendar()
+                    case "tripaiedit": GalleryTripAIEdit()
+                    case _ where GroupGallery.keys.contains(page.id): GroupGalleryScreen(key: page.id)
+                    case WidgetGallery.key: WidgetGalleryScreen()
+                    default: BasketTrackerView()
+                    }
+                }
+            }
+            #endif
+            .sheet(isPresented: $showNewListSheet) {
+                NewListSheet { selectedList = $0 }
+            }
+            .modifier(GroupHomeModals(listToMove: $listToMoveToGroup, groupToDelete: $groupToDelete, listToRemove: $listToRemoveFromGroup,
+                                      memberCount: { GroupTree.lists(in: $0.id, from: everyList).count },
+                                      groupName: { list in everyList.first { $0.id == list.groupID }?.name ?? "the group" },
+                                      onDelete: { deleteGroup($0, deletingLists: $1) },
+                                      onRemove: { listToRemoveFromGroup = nil; removeFromGroup($0) }))
         }
-        #endif
-        .sheet(isPresented: $showNewListSheet) {
-            NewListSheet { selectedList = $0 }
-        }
-        .modifier(GroupHomeModals(listToMove: $listToMoveToGroup, groupToDelete: $groupToDelete, listToRemove: $listToRemoveFromGroup,
-                                  memberCount: { GroupTree.lists(in: $0.id, from: everyList).count },
-                                  groupName: { list in everyList.first { $0.id == list.groupID }?.name ?? "the group" },
-                                  onDelete: { deleteGroup($0, deletingLists: $1) },
-                                  onRemove: { listToRemoveFromGroup = nil; removeFromGroup($0) }))
-        .sheet(isPresented: $showSettings) {
-            SettingsView()
-        }
-        .sheet(isPresented: $showBuyAgain) {
-            if let groceryList = firstGroceryList {
-                BuyAgainSheet(targetList: groceryList, accentColor: Theme.current.listBaseColor(groceryList.accentColorHex))
+        .stage { $0
+            .sheet(isPresented: $showSettings) {
+                SettingsView()
+            }
+            .sheet(isPresented: $showBuyAgain) {
+                if let groceryList = firstGroceryList {
+                    BuyAgainSheet(targetList: groceryList, accentColor: Theme.current.listBaseColor(groceryList.accentColorHex))
+                }
+            }
+            .sheet(isPresented: $showArchive) {
+                ArchivedListsView(archived: archivedLists, deleter: deleter) { selectedList = $0 }
+            }
+            .sheet(isPresented: $showRecipes) {
+                RecipeLibraryView(openInbox: smartFilingOn ? { showRecipes = false; showInbox = true } : nil)
+            }
+            .sheet(isPresented: $showInbox) {
+                InboxSheet(store: InboxStore.shared, openList: { openListID = $0.uuidString.lowercased() },
+                           launchScanner: $launchInboxScanner)
+            }
+            // "Scan with ClearList" leaves a request; read it at launch and on every foreground, then clear it.
+            .onChange(of: scenePhase, initial: true) {
+                guard scenePhase == .active, InboxCaptureRequest.consumeCamera() else { return }
+                launchInboxScanner = true
+                showInbox = true
             }
         }
-        .sheet(isPresented: $showArchive) {
-            ArchivedListsView(archived: archivedLists, deleter: deleter) { selectedList = $0 }
-        }
-        .sheet(isPresented: $showRecipes) {
-            RecipeLibraryView(openInbox: smartFilingOn ? { showRecipes = false; showInbox = true } : nil)
-        }
-        .sheet(isPresented: $showInbox) {
-            InboxSheet(store: InboxStore.shared, openList: { openListID = $0.uuidString.lowercased() },
-                       launchScanner: $launchInboxScanner)
-        }
-        // "Scan with ClearList" leaves a request; read it at launch and on every foreground, then clear it.
-        .onChange(of: scenePhase, initial: true) {
-            guard scenePhase == .active, InboxCaptureRequest.consumeCamera() else { return }
-            launchInboxScanner = true
-            showInbox = true
-        }
-        .searchable(text: $searchText, prompt: "Search lists and items")
-        .sheet(isPresented: $showInsights) { InsightsSheet() }
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
-            dropUnavailableListReferences()
-            openRequestedList()
-        }
-        // onChange, not only the task: a request made while a list covers this
-        // screen (a list started from a template, a widget tap) must still open.
-        .onChange(of: openListID, initial: true) { openRequestedList() }
-        .onChange(of: openInboxRequest, initial: true) {
-            guard openInboxRequest else { return }
-            _ = InboxNotifyRoute.consume()
-            openInboxRequest = false
-            showInbox = true
-            Task { await InboxStore.shared.refresh() }
-        }
-        .onChange(of: openReceiptScanner, initial: true) {
-            guard openReceiptScanner else { return }
-            openReceiptScanner = false
-            showReceiptScanner = true
-        }
-        .onChange(of: openSettingsRequest, initial: true) {
-            guard openSettingsRequest else { return }
-            openSettingsRequest = false
-            showSettings = true
-        }
-        .task(id: openListID) {
-            // The list may still be arriving (join import, CloudKit): each save
-            // retries, and an unresolved request expires rather than lingering.
-            guard !openListID.isEmpty else { return }
-            try? await Task.sleep(for: .seconds(30))
-            if !Task.isCancelled {
-                openListID = ""
-                ListOpenAction.clear()
+        .stage { $0
+            .searchable(text: $searchText, prompt: "Search lists and items")
+            .sheet(isPresented: $showInsights) { InsightsSheet() }
+            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+                dropUnavailableListReferences()
+                openRequestedList()
+            }
+            // onChange, not only the task: a request made while a list covers this
+            // screen (a list started from a template, a widget tap) must still open.
+            .onChange(of: openListID, initial: true) { openRequestedList() }
+            .onChange(of: openInboxRequest, initial: true) {
+                guard openInboxRequest else { return }
+                _ = InboxNotifyRoute.consume()
+                openInboxRequest = false
+                showInbox = true
+                Task { await InboxStore.shared.refresh() }
+            }
+            .onChange(of: openReceiptScanner, initial: true) {
+                guard openReceiptScanner else { return }
+                openReceiptScanner = false
+                showReceiptScanner = true
             }
         }
-        .task {
-            guard travelEnabled, travelService.hasCalendarAccess() else { return }
-            let trips = await travelService.scanCalendar()
-            guard !Task.isCancelled else { return }
-            for trip in TravelDetectionService.unseenTrips(trips, in: modelContext) {
-                modelContext.insert(trip)
+        .stage { $0
+            .onChange(of: openSettingsRequest, initial: true) {
+                guard openSettingsRequest else { return }
+                openSettingsRequest = false
+                showSettings = true
             }
+            .task(id: openListID) {
+                // The list may still be arriving (join import, CloudKit): each save
+                // retries, and an unresolved request expires rather than lingering.
+                guard !openListID.isEmpty else { return }
+                try? await Task.sleep(for: .seconds(30))
+                if !Task.isCancelled {
+                    openListID = ""
+                    ListOpenAction.clear()
+                }
+            }
+            .task {
+                guard travelEnabled, travelService.hasCalendarAccess() else { return }
+                let trips = await travelService.scanCalendar()
+                guard !Task.isCancelled else { return }
+                for trip in TravelDetectionService.unseenTrips(trips, in: modelContext) {
+                    modelContext.insert(trip)
+                }
+            }
+            #if canImport(UIKit)
+            .task {
+                receiptDetector.scanRecentPhotosIfNeeded()
+            }
+            .onChange(of: autoDetectReceipts) { _, enabled in
+                receiptDetector.preferenceDidChange(isEnabled: enabled)
+            }
+            .sheet(isPresented: $showReceiptScanner) {
+                ReceiptScannerView(initialImage: receiptDetector.detectedImage)
+            }
+            #endif
         }
-        #if canImport(UIKit)
-        .task {
-            receiptDetector.scanRecentPhotosIfNeeded()
-        }
-        .onChange(of: autoDetectReceipts) { _, enabled in
-            receiptDetector.preferenceDidChange(isEnabled: enabled)
-        }
-        .sheet(isPresented: $showReceiptScanner) {
-            ReceiptScannerView(initialImage: receiptDetector.detectedImage)
-        }
-        #endif
     }
 
     // MARK: Toolbar
