@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Which earlier booking each notice of the fourth set was tied to, in per cent: the row score.mjs lacks (README.md).
-//   node supabase/eval/thousand/apart.mjs --from <the fourth set's folder> --runs <run folder>[,<run folder>…]
+// Which earlier booking each notice of the fourth or fifth set was tied to, in per cent: the row score.mjs lacks (README.md).
+//   node supabase/eval/thousand/apart.mjs --from <the set's folder> --runs <run folder>[,<run folder>…]
 // It reads what each capture was tied to as the bench recorded it (`saved.sameAs`), and the right answer where the scene
 // was composed. It prints no ids and nothing of what a page says. Free.
 import { readFileSync } from "node:fs";
@@ -41,8 +41,8 @@ if (linked.length) {
   const cols = [(x) => x.right, finished((x) => x.got !== null && x.got !== x.want), when((x) => x.says !== "repeat", (x) => x.swallowed)];
   table(["", "Tied to its booking", "Tied to another", "A change taken for a repeat"], [["**All of them**", ...cols.map((f) => share(linked, f))]]);
   const a = (k) => (x) => x.s.aim[k];
-  for (const [name, f] of [["What it does", a("what")], ["How it says so", a("said")], ["Where the code is", a("code")], ["What the code looks like", a("looks")], ["What else is on the page", (x) => x.s.aim.beside.length ? x.s.aim.beside : ["nothing else"]], ["What it calls the booking", a("names")], ["The day it was", a("day")], ["Language", (x) => x.s.language === "en" ? "English" : "another"], ["The picture", (x) => x.s.quality]]) {
+  for (const [name, f] of [["What it does", a("what")], ["How it says so", a("said")], ["Where the code is", a("code")], ["What the code looks like", a("looks")], ["What else is on the page", (x) => x.s.aim.beside.length ? x.s.aim.beside : ["nothing else"]], ["What it calls the booking", a("names")], ["The day it was", a("day")], ["No code, and it", (x) => x.s.aim.code === "none" ? x.s.aim.day : []], ["A code broken over a line", (x) => x.s.aim.broken ?? []], ["Language", (x) => x.s.language === "en" ? "English" : "another"], ["The picture", (x) => x.s.quality]]) {
     const keys = [...new Set(linked.flatMap(f))].sort();
-    table([name, "Tied to its booking", "Tied to another"], keys.map((k) => { const of = linked.filter((x) => [f(x)].flat().includes(k)); return [k, share(of, cols[0]), share(of, cols[1])]; }));
+    if (keys.length) table([name, "Tied to its booking", "Tied to another"], keys.map((k) => { const of = linked.filter((x) => [f(x)].flat().includes(k)); return [k, share(of, cols[0]), share(of, cols[1])]; }));
   }
 }

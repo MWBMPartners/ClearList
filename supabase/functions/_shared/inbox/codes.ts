@@ -65,7 +65,8 @@ export function tokensOf(text: string | null): { tokens: string[]; own: string[]
     if (!/\d/.test(plain) || plain.length < 5 || plain.length > 20 || DATE.test(raw.trim()) || /^\d+[.,]\d+$|^\d+(?:[a-z]{1,3}|ML|MG|KG|KM|MM|CM|KWH)$|^\d{1,2}(?:AM|PM)?-\d{1,2}(?:AM|PM)$|[a-z\d]\.[a-z]{2,}(?:[/.]|$)/.test(raw)) return;
     if (taken.some((s) => s.start < to && from < s.end)) return;
     // Its label is before it on its line, or alone on the line above.
-    const before = line.slice(0, at).trim() || (/\d/.test(above) ? "" : above);
+    // Only what stands near it is read, so a page that is one endless line takes no longer than another.
+    const before = line.slice(Math.max(0, at - 200), at).trim() || (/\d/.test(above) ? "" : above.slice(-200));
     (NOT_ITS_OWN.test(before.slice(-40)) || VOUCHER.test(before) || SAVE20.test(raw) ? own : into).add(fold(raw));
   };
   let from = 0;

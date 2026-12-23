@@ -1,5 +1,5 @@
 {
- "about": "What a calendar already holds at the time of a thing to be added (ARCHITECTURE A9). Times are seconds since 1970; an end is the first moment after the event. Two of one name at one start: the first by id is 'already'.",
+ "about": "What a calendar already holds at the time of a thing to be added (ARCHITECTURE A9). Times are seconds since 1970; an end is the first moment after the event. Several of one name at one start: the first by id is 'already', and none of them is a clash.",
  "cases": [
   {
    "name": "nothing at that time",
@@ -571,6 +571,105 @@
     "clashes": [
      "a"
     ]
+   }
+  },
+  {
+   "name": "the same event in two calendars: already there, and neither copy is a clash",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "b",
+     "title": "Eye test",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    },
+    {
+     "id": "a",
+     "title": "Eye Test",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    },
+    {
+     "id": "c",
+     "title": "Swimming",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": "a",
+    "clashes": [
+     "c"
+    ]
+   }
+  },
+  {
+   "name": "names that differ only in a vowel sign are two names",
+   "draft": {
+    "title": "मेला",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "माला",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": [
+     "a"
+    ]
+   }
+  },
+  {
+   "name": "wide letters are the same letters",
+   "draft": {
+    "title": "Eye test 2",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Ｅｙｅ　ｔｅｓｔ　２",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": "a",
+    "clashes": []
    }
   }
  ]

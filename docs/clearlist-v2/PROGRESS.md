@@ -2,6 +2,48 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 10:40: the iPhone calendar merged; every iPhone screen test started; notices tied to their booking 41 → 55% on unseen ones, and why not more
+
+- **Merged:** `v2/calendar-ios` with my fixes (one event in two calendars is one clash and none with itself; the same letters count as on Android; 20
+  shared cases), `v2/thousand-5` (the fifth set) and `v2/b3-server` (the third linking round), then `d5e6ce3eb`: a page that is one endless line no longer
+  takes seconds to read for codes. On both phones an empty inbox now says when it could not load and can be pulled down, and long titles are whole at
+  the largest text sizes.
+- **iPhone unit tests on `ea529d0ab`: 100%** (2,912). The matching rules' server tests: 100% (70).
+- **The fifth set (80 to tie, 40 to keep apart, wording nobody had seen, real Haiku once): 55% tied to their booking**, 41% with the second
+  round's rules on the same readings; tied to a wrong one 0%; of those to keep apart 0% tied wrongly. Short of the 80% aimed for.
+- **Why not more:** in about a third of the misses both pages print the same code and Haiku says changed or cancelled. Traced four: in two the right booking was
+  found and then dropped further on; in two the first page had been kept as a general item, which keeps less to compare. Those are faults, not caution, so the linking agent is fixing the causes on
+  `v2/b3-server`. The fifth set is used up by this; a **sixth** is being made on `v2/thousand-6` in `~/ClearList-v2-trips` for the proof, with real Haiku before 17:13 UTC.
+- **Every iPhone screen test (245) is running**, two simulators at once: `ui-par.sh fin1` on `ea529d0ab`, half on iOS 27.2 and half on iOS 26.5; then the halves are swapped.
+- Disk: 11 GB free. AI testing spend: £7.16 of £20. Nothing is deployed or pushed.
+- Next: read the screen tests as they end; merge the linking fix; the sixth set once; six pictures again through the iPhone app; delete the relay; the final pass.
+
+## 23 December 2026, 10:08: calendar clashes and Undo merged on Android; its whole check passes; the iPhone half read, its tests running
+
+- **Merged:** `v2/calendar-android` (`2118bc0be`). Fixed in review (`f8a466482`): an event with only the same start could be taken for the one ClearList
+  added; Undo now asks first whenever the title and start aren't both the draft's.
+- **Android's whole check on `2118bc0be`: 100%** (12,078 tests over all variants, 0 failed, 34 skipped; 34 minutes). Not run on an emulator or a phone.
+- **iPhone (`v2/calendar-ios`):** read in full before its agent has finished. Added on review: an event's identifier can change when it first syncs, so
+  Undo looks for exactly one identical copy before it says "already gone", and says it couldn't when there are several. What is kept of an added event goes on sign-out, account
+  deletion, Delete Smart Inbox Data and withdrawing the agreement, on both phones, as the privacy page says.
+- **Fifth set:** 252 pictures of 120 scenarios are made and read on the Mac; not yet run on Haiku. The third linking round is being written.
+- **Disk:** 3 GB free again. 2 GB of merged Android build output deleted; old run output (22 GB of scratch) is being copied to
+  `~/ExternalDev/ClearList-builds/v2/scratch`.
+- Next: merge the iPhone calendar and the third linking round; the fifth set once on real Haiku before 17:13 UTC; the six pictures again; delete the relay; the final pass.
+
+## 23 December 2026, 09:28: the second linking round merged; 56% on the unseen half, so a third round with another rule
+
+- **Merged:** `v2/b3-server` (`ddf19a5c2`). Its agent ran 578 tests over 36 files (100%); the whole server suite is owed on the final tip.
+- **The unseen half, scored once: 38 → 56% tied to its booking (of 32), 0% tied wrongly.** The studied half says 100%, so it was fitted to its examples again. Cause and
+  figures: [THOUSAND_SCENARIOS.md](THOUSAND_SCENARIOS.md), "The fourth set". It is one fault, not bad luck, so it gets a last round:
+  the linking agent (`v2/b3-server`, `~/ClearList-uni-images`) compares the two pages instead of sorting each page's strings, on at least 600 free pairs from fresh
+  seeds, half of the seeds kept shut. Files in `~/ExternalDev/ClearList-builds/v2/linking`.
+- **A fifth set** (80 to tie, 40 to keep apart, new wording) is being made on `v2/thousand-5` in `~/ClearList-v2-trips` by an agent that doesn't read the fix; files in
+  `~/ExternalDev/ClearList-builds/v2/fifth`. Real Haiku reads it once, before the relay stops itself at 17:13 UTC.
+- **Disk:** the Mac was down to 3 GB. Deleted 3.75 GB of rebuildable Android build output in five of my own worktrees; 7 GB free.
+- Calendar: both agents have written their parts and are running their tests.
+- Next: as in the entry below.
+
 ## 23 December 2026, 08:55: the owner's answers; calendar clashes and Undo being built; 25 pictures through the app; Ask's month's cap
 
 - **The owner answered (08:45):** the location wording is agreed; "Let the AI See My Lists" and its privacy paragraphs are agreed, before the

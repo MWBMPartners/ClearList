@@ -121,10 +121,13 @@ final class InboxSettingsModel {
 
     @ObservationIgnored private let api: InboxSettingsAPI
     @ObservationIgnored private let setDevice: @MainActor (Bool) -> Void
+    @ObservationIgnored private let forgetCalendar: @MainActor () -> Void
 
-    init(api: InboxSettingsAPI? = nil, setDevice: @escaping @MainActor (Bool) -> Void = { InboxSettingsModel.followOnDevice($0) }) {
+    init(api: InboxSettingsAPI? = nil, setDevice: @escaping @MainActor (Bool) -> Void = { InboxSettingsModel.followOnDevice($0) },
+         forgetCalendar: @escaping @MainActor () -> Void = { InboxStore.shared.forgetKeptCalendar() }) {
         self.api = api ?? .live
         self.setDevice = setDevice
+        self.forgetCalendar = forgetCalendar
     }
 
     /// This phone's switch follows the server's. When that turns it on (by the toggle here, or because it was turned on
@@ -188,6 +191,7 @@ final class InboxSettingsModel {
     func withdrawConsent() async {
         await run {
             self.adopt(try await self.api.revokeConsent())
+            self.forgetCalendar()
             if self.settings.smartFiling { self.adopt(try await self.api.set(["smart_filing": false])) }
         }
     }

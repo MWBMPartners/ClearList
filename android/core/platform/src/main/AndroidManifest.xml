@@ -35,6 +35,12 @@
         asked for when Settings ▸ Calendar Scanning is turned on, as iOS asks (AndroidCalendarEvents).
     -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!--
+        Adding to the calendar (ARCHITECTURE A9; iOS full calendar access): Undo removes the one event a capture added,
+        which is a write. Asked for with READ_CALENDAR at the first tap of Add to Calendar, never before. ClearList never
+        adds or changes an event itself: the calendar app's editor does the adding.
+    -->
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Android 11+ shows an app only the recognisers it declares it looks for (SpeechRecognizer.isRecognitionAvailable). -->
     <queries>
         <intent>

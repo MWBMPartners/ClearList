@@ -142,6 +142,7 @@ internal fun InboxChooser(
     ruleNote: String?,
     correction: () -> Result<kotlinx.serialization.json.JsonElement?>,
     finish: (InboxChoiceOutcome) -> Unit,
+    calendar: InboxCalendar? = null,
     extra: @Composable () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
@@ -159,6 +160,7 @@ internal fun InboxChooser(
         }
     }
     val save: (Destination, UUID?) -> Unit = { destination, inGroup ->
+        if (destination.calendar) calendar?.tapped(action.id)
         correction()
             .onSuccess { payload ->
                 scope.launch {
@@ -212,6 +214,7 @@ internal fun InboxChooser(
             }
         val basis = if (picked == null) basisWords(action, loaded, shown, ruleNote) else null
         SuggestionCard(id, picked == null, loaded.title(context, shown), reason, basis)
+        if (shown.calendar && calendar != null) InboxCalendarClashLine(action, calendar) { host.calendarDrafts(action) }
     }
     Buttons {
         if (shown != null) {
@@ -615,6 +618,7 @@ internal fun InboxChosen(
     ui: RowUi,
     finish: (InboxChoiceOutcome) -> Unit,
     showCalendar: (String, List<CalendarDraft>) -> Unit,
+    calendar: InboxCalendar? = null,
 ) {
     val colors = ClearlistTheme.colors
     val context = LocalContext.current
@@ -649,12 +653,15 @@ internal fun InboxChosen(
             BasicText(stringResource(R.string.inbox_added_elsewhere), style = secondary)
         }
     } else if (destination.calendar) {
-        BasicText(
-            stringResource(InboxDestinationText.calendarStatus(action.calendarOutcome)),
-            Modifier.testTag(inboxCalendarStatusTag(id)),
-            style = secondary,
-        )
-        if (action.calendarOutcome != "saved") {
+        // What this phone knows it added, which may be more than the outcome says (A9).
+        val added = remember(action.id, calendar?.revision) { calendar?.added(action.id).orEmpty() }
+        val entries = if (added.isEmpty()) 0 else host.calendarDrafts(action).size
+        val status =
+            if (added.isEmpty()) InboxDestinationText.calendarStatus(action.calendarOutcome) else R.string.inbox_calendar_saved
+        BasicText(stringResource(status), Modifier.testTag(inboxCalendarStatusTag(id)), style = secondary)
+        val inCalendar = added.size
+        if (action.calendarOutcome != "saved" && (inCalendar == 0 || inCalendar < entries)) {
+            if (calendar != null) InboxCalendarClashLine(action, calendar) { host.calendarDrafts(action) }
             Buttons {
                 PillButton(
                     stringResource(R.string.inbox_add_to_calendar),
@@ -663,6 +670,7 @@ internal fun InboxChosen(
                     tag = inboxAddCalendarTag(id),
                     minHeight = 48.dp,
                     onClick = {
+                        calendar?.tapped(action.id)
                         // A choice left from before is checked again first (§15.3).
                         if (action.state == "applying") {
                             run { host.resume(action) }
@@ -686,7 +694,9 @@ internal fun InboxChosen(
     } else if (action.state == "applying") {
         BasicText(stringResource(R.string.inbox_adding), style = secondary)
     }
-    if (action.state == "applied" && action.calendarStays) {
+    // Not where every entry has its own Undo here.
+    val undoable = calendar?.added(action.id).orEmpty()
+    if (action.state == "applied" && action.calendarStays && (undoable.isEmpty() || undoable.size < host.calendarDrafts(action).size)) {
         BasicText(stringResource(R.string.inbox_calendar_stays), Modifier.testTag(inboxCalendarStaysTag(id)), style = secondary)
     }
 }

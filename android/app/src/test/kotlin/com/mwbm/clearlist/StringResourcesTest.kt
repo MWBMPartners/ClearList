@@ -33,6 +33,7 @@ class StringResourcesTest {
             "strings_list_smart.xml" to "Clearlist/ViewsListPurpose.swift",
             "strings_places.xml" to "Clearlist/ViewsItemPlaces.swift",
             "strings_when_where.xml" to "Clearlist/ViewsWhenWhere.swift",
+            "strings_calendar.xml" to "Clearlist/ServicesInboxCalendar.swift",
         )
 
     private val resources: List<StringResource> by lazy {

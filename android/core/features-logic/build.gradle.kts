@@ -162,3 +162,9 @@ val sensitiveVectors =
 tasks.withType<Test>().configureEach {
     inputs.files(sensitiveVectors).withPropertyName("listAccessVectors").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// CalendarClashVectorsTest runs iOS's calendar clash vectors: an edit there reruns it.
+val calendarClashVectors = rootProject.layout.projectDirectory.file("../ios/ClearlistTests/CalendarClashVectors.json")
+tasks.withType<Test>().configureEach {
+    inputs.file(calendarClashVectors).withPropertyName("calendarClashVectors").withPathSensitivity(PathSensitivity.RELATIVE)
+}

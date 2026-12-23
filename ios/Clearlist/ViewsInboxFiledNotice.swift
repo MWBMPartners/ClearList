@@ -25,6 +25,13 @@ struct InboxFiledNoticeView: View {
     private var shown: InboxFiledNotice? { inSheet || !store.isSheetOpen ? store.filed : nil }
 
     var body: some View {
+        // A view even with no notice, so Undo's calendar question can outlast it.
+        ZStack { content }
+            .inboxCalendarAsk(store, active: !inSheet && !store.isSheetOpen)
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if let notice = shown {
             HStack(spacing: 12) {
                 Text(notice.note ?? "Added to \(notice.place)")

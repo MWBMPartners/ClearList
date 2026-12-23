@@ -5,7 +5,7 @@
 //   node make.mjs --only c014,h003                 remake some pictures of a set and check their hashes
 //   node make.mjs --set t1 --items plan.json       pictures of items composed elsewhere (supabase/eval/thousand): each entry
 //                                                  { id, items, form?, unreadable?, injection?, grade?, how?: [ways to spoil] }
-//   … --look pages | pages3 | pages4               the same, on other page layouts (pages.mjs, pages3.mjs, pages4.mjs)
+//   … --look pages | pages3 | pages4 | pages5               the same, on other page layouts (pages.mjs, pages3.mjs to pages5.mjs)
 //   node make.mjs --truth                          work the truth out again from the pictures already made
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

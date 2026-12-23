@@ -54,7 +54,8 @@ Scope: screens added or substantially changed since `main` on this branch (Smart
 | 45 | Watch complication: List (the ring and the count left) | G G G G G | ✓ ✓ ✓ ✓ ✓ | `ClearlistWatchWidgets/WatchListComplication.swift` (`WatchComplicationLook.swift`); previews only | `wear/.../complication/WatchComplications.kt` (the ring's colour); goldens `complication/list-ring-<progress or done>-<style>.png` |
 | 46 | Watch complication: Next Stop (iOS) and next items (Wear) | — | — | `ClearlistWatchWidgets/WatchNextStopComplication.swift` (system text and colours) | `wear/.../complication/WatchComplications.kt` (`nextItems`, `nextStop`: text only; the goldens are Native only) |
 | 47 | Wear OS tile: home-style tile, chores tile (done, empty, progress, approve, mine, none) | — | ✓ ✓ ✓ ✓ ✓ | watchOS has no tiles (its complications are rows 45 and 46) | `wear/.../tile/ClearlistTileService.kt`, `tile/ChoresTileService.kt`; goldens `android/wear/src/test/screenshots/tile/` (round and square) |
-| Total | | 185 of 220 | 210 of 230 | | |
+| 48 | Smart Inbox calendar: clash line, the question after the tap, what Undo did (ARCHITECTURE A9) | G G G G G | ✓ ✓ ✓ ✓ ✓ | `ViewsInboxCalendar.swift` (`warningText` and an icon, inside the existing card; system alerts) | `feature/inbox/.../InboxCalendarViews.kt`; goldens `feature/inbox/src/test/screenshots/inbox-calendar/` |
+| Total | | 185 of 225 | 215 of 235 | | |
 
 Before this change: iOS 30 of 70 (Native on every row, plus rows 6, 12, 13, 14 in the other four styles); Android 14 of 70 (the inbox toolbar in all five styles, and Native on nine screens; the others had no per-style golden and four drew a fixed 12 dp card).
 
@@ -134,6 +135,7 @@ The Roborazzi pictures were recorded again where the app's drawing had changed, 
 | Recipe editor: step order | all five | all five (light) | not drawn | PantryAndStepsScreenshotTest (`v2-recipe-editor-steps`) |
 | List ▸ Details menu and "Some items are hidden" | all five | all five (light) | not drawn | ListDetailsHiddenScreenshotTest (`details-*`) |
 | Smart Inbox: File by Hand row, nothing-found row | all five | File by Hand only (light) | not drawn | InboxStylesScreenshotTest (`inbox-styles/`) |
+| Smart Inbox: adding to the calendar (the clash line, the two questions, what Undo did) | all five | all five | all five | InboxCalendarScreenshotTest (`inbox-calendar/`) |
 | Home: Kept for Later row | all five | all five (light) | not drawn | DashboardScreenshotTest (`dashboard/home-kept-*`) |
 | Ask sheet, preview, cards, a change that names its list, a booking's move | all five | all five | all five | AskScreenshotTest (`feature/home` `ask/`) |
 

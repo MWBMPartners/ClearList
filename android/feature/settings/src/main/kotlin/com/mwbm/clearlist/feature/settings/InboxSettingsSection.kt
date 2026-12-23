@@ -247,7 +247,11 @@ internal class InboxSettingsViewModel
 
         fun setRetention(days: Int) = op { settings.setRetention(days) }
 
-        fun withdrawConsent() = op { settings.withdrawConsent() }
+        fun withdrawConsent() =
+            op {
+                settings.withdrawConsent()
+                if (settings.message == null) store.forgetCalendarAdditions()
+            }
 
         fun setDigest(on: Boolean) = op { notify.setDigest(on) }
 

@@ -926,6 +926,28 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 - [ ] "That didn't save. Try again." [UtilitiesInboxDestination.swift:226]
 - [ ] "Some values had changed, so they were left as they were." — notice after adding details to an item [ServicesInboxStore.swift:631]
 
+### Phone calendar: clashes and Undo
+
+- [ ] "Already in your calendar" [ServicesInboxCalendar.swift]
+- [ ] "At the same time: {name}, {time}" — more than one are joined with "; " [ServicesInboxCalendar.swift]
+- [ ] "Untitled event" — an event with no name [ServicesInboxCalendar.swift]
+- [ ] "Add to your calendar?" — the question after the tap [ServicesInboxCalendar.swift]
+- [ ] "Add Anyway" [ServicesInboxCalendar.swift]
+- [ ] "Don’t Add" [ServicesInboxCalendar.swift]
+- [ ] "Removed from your calendar." [ServicesInboxCalendar.swift]
+- [ ] "It was already gone from your calendar." [ServicesInboxCalendar.swift]
+- [ ] "This entry repeats, so delete it in Calendar." [ServicesInboxCalendar.swift]
+- [ ] "Other people are invited, so delete it in Calendar." [ServicesInboxCalendar.swift]
+- [ ] "ClearList can’t see your calendar now. Delete the entry in Calendar." [ServicesInboxCalendar.swift]
+- [ ] "ClearList couldn’t remove it. Delete it in Calendar." [ServicesInboxCalendar.swift]
+- [ ] "Changed in your calendar" [ServicesInboxCalendar.swift]
+- [ ] "You’ve changed “{name}” since it was added. Remove it anyway?" [ServicesInboxCalendar.swift]
+- [ ] "Remove" [ServicesInboxCalendar.swift]
+- [ ] "Keep" [ServicesInboxCalendar.swift]
+- [ ] "Left in your calendar." [ServicesInboxCalendar.swift]
+- [ ] "Undone. {what happened to the entry}" — the notice after Undo, such as "Undone. Removed from your calendar." [ServicesInboxStore.swift]
+- [ ] "ClearList checks your calendar for clashes when you add something, removes what it added if you tap Undo and, if you turn on Calendar Scanning, looks for upcoming trips." — the system’s calendar access prompt [Info.plist]
+
 ### "Added to" notice
 
 - [ ] "Added to {place}" [ViewsInboxFiledNotice.swift:28]

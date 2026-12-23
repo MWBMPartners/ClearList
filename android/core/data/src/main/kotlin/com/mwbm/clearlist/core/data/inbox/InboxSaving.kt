@@ -263,6 +263,7 @@ internal fun removeAccountNotes(
     prefs: PreferenceStore,
 ) {
     CaptureLocationStore.forget(prefs, account)
+    InboxCalendarAdditions.removeAll(account, prefs)
     listOf("clearlist.inbox.missing.", "clearlist.inbox.meaning.", "clearlist.inbox.homes.", "clearlist.filing.")
         .forEach { prefs.remove(it + account) }
 }

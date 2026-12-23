@@ -16,16 +16,25 @@
 //  two-night stay, answers `inbox_state_v2` and the choice calls (§15), and puts a list "Days Out" on the device.
 //  `-clearlist.uiTestSeedRepeats YES` adds three more concerts from the same sender, for what is learned from choices.
 //
+//  `-clearlist.uiTestSeedInboxFailsOnceEmpty YES`: the first look at the server after the last item has gone fails, as
+//  with no connection; the next one works.
+//
+//  The calendar is always a fake here, refusing access (so the flow is the system editor alone). With
+//  `-clearlist.uiTestSeedCalendar YES` it has not been asked, grants access, holds "Swimming" at the concert's time, and
+//  a stand-in editor saves into it, so nothing reaches the simulator's calendar (ARCHITECTURE A9).
+//
 //  The store runs as the account `uitest-inbox`; nothing is read from or written to the real inbox cache.
 //
 
 #if DEBUG
 import Foundation
 import SwiftData
+import SwiftUI
 
 enum UITestInboxSeed {
     static let launchKey = "clearlist.uiTestSeedInbox"
     static let nothingFoundKey = "clearlist.uiTestSeedInboxNothingFound"
+    static let failsOnceKey = "clearlist.uiTestSeedInboxFailsOnceEmpty"
     static let scope = "uitest-inbox"
 
     static let linkImport = UUID(uuidString: "11111111-0000-4000-8000-000000000001")!
@@ -36,6 +45,10 @@ enum UITestInboxSeed {
     static let emptyImport = UUID(uuidString: "11111111-0000-4000-8000-000000000003")!
 
     static var isActive: Bool { UserDefaults.standard.bool(forKey: launchKey) }
+    private static var calendarSeeded: Bool { UserDefaults.standard.bool(forKey: "clearlist.uiTestSeedCalendar") }
+    static let calendar = UITestPhoneCalendar(seeded: calendarSeeded)
+    /// The fake calendar, when a test seeded it.
+    static var seededCalendar: UITestPhoneCalendar? { isActive && calendarSeeded ? calendar : nil }
     static var choosing: Bool { UserDefaults.standard.bool(forKey: "clearlist.uiTestSeedDestinations") }
 
     static let concertImport = UUID(uuidString: "11111111-0000-4000-8000-000000000003")!
@@ -74,6 +87,7 @@ enum UITestInboxSeed {
         InboxChoiceJournal.removeAll(scope: scope, defaults: .standard)
         InboxLearningStore.removeAll(scope: scope, defaults: .standard)
         InboxAppliedLedger.removeAll(scope: scope, defaults: .standard)
+        InboxCalendarKept.removeAll(scope: scope, defaults: .standard)
     }
 
     fileprivate static func bookings() -> [(importID: UUID, actionID: UUID, title: String, payload: [String: Any], apply: [String: Any], details: [String: Any])] {
@@ -111,11 +125,88 @@ enum UITestInboxSeed {
     }
 }
 
+/// A calendar in memory.
+nonisolated final class UITestPhoneCalendar: InboxPhoneCalendar, @unchecked Sendable {
+    private let lock = NSLock()
+    private var granted: InboxCalendarAccess
+    private var saved: [String: InboxKeptEvent] = [:]
+    private let others: [CalendarClashEvent]
+
+    nonisolated init(seeded: Bool) {
+        granted = seeded ? .notAsked : .refused
+        // 19:00 UTC on 12 March 2027; the concert starts at 19:30.
+        let start = 1_804_878_000
+        others = seeded ? [CalendarClashEvent(id: "swimming", title: "Swimming", start: start, end: start + 3600,
+                                              allDay: false, busy: true, declined: false, cancelled: false)] : []
+    }
+
+    nonisolated private func locked<T>(_ work: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return work()
+    }
+
+    nonisolated func access() -> InboxCalendarAccess { locked { granted } }
+    nonisolated func requestAccess() async -> Bool { locked { granted = .full; return true } }
+
+    nonisolated func events(from: Int, to: Int) async -> [CalendarClashEvent] {
+        locked {
+            (others + saved.values.map {
+                CalendarClashEvent(id: $0.id, title: $0.title, start: $0.start, end: $0.end, allDay: $0.allDay, busy: true,
+                                   declined: false, cancelled: false)
+            }).filter { $0.start < to && $0.end > from }
+        }
+    }
+
+    nonisolated func event(id: String) async -> InboxFoundEvent? {
+        locked { saved[id].map { InboxFoundEvent(event: $0, repeats: false, hasGuests: false) } }
+    }
+
+    nonisolated func found(from: Int, to: Int) async -> [InboxFoundEvent] {
+        locked {
+            saved.values.filter { $0.start < to && $0.end > from }.map { InboxFoundEvent(event: $0, repeats: false, hasGuests: false) }
+        }
+    }
+
+    nonisolated func remove(id: String) async -> Bool { locked { saved.removeValue(forKey: id) != nil } }
+
+    nonisolated func add(_ draft: CalendarDraft) -> String {
+        locked {
+            let id = UUID().uuidString
+            saved[id] = InboxKeptEvent(id: id, title: draft.title, start: draft.eventKitStart, end: draft.eventKitEnd,
+                                       allDay: draft.allDay)
+            return id
+        }
+    }
+}
+
+#if canImport(EventKitUI) && canImport(UIKit)
+/// Stands in for the system's event editor with the seeded calendar.
+struct UITestCalendarEditor: View {
+    let calendar: UITestPhoneCalendar
+    let draft: CalendarDraft
+    let onFinish: (CalendarEventEditor.Outcome, String?) -> Void
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text(draft.title)
+            Button("Add") { onFinish(.saved, calendar.add(draft)) }
+                .accessibilityIdentifier("uitest-calendar-add")
+            Button("Cancel") { onFinish(.cancelled, nil) }
+                .accessibilityIdentifier("uitest-calendar-cancel")
+        }
+        .frame(minHeight: 44)
+        .padding()
+    }
+}
+#endif
+
 /// `inbox_state`, `inbox_decide` and `inbox_undo` over a handful of rows, as JSON the real decoder reads.
 @MainActor
 final class FakeInboxServer: InboxTransport {
     private var imports: [UUID: [String: Any]] = [:]
     private var actions: [UUID: [String: Any]] = [:]
+    private var failsOnceEmpty = UserDefaults.standard.bool(forKey: UITestInboxSeed.failsOnceKey)
 
     init() {
         if UITestInboxSeed.choosing {
@@ -168,6 +259,10 @@ final class FakeInboxServer: InboxTransport {
         if UITestInboxSeed.choosing, let reply = choiceCall(name, body) { return reply }
         switch name {
         case "inbox_state":
+            if failsOnceEmpty, unresolved == 0 {
+                failsOnceEmpty = false
+                throw URLError(.notConnectedToInternet)
+            }
             return json(["cursor": "1", "more": false, "unresolved": unresolved, "counts": [:] as [String: Int],
                          "imports": Array(imports.values), "actions": Array(actions.values)])
         case "inbox_decide":

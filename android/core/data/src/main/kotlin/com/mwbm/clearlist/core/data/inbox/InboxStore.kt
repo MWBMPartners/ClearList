@@ -197,6 +197,8 @@ public data class InboxFiledNotice(
     /** Offered only while the server would take it. */
     val canUndo: Boolean,
     val note: InboxFiledNote? = null,
+    /** What the Undo did in the calendar, said after [note]. */
+    val calendar: List<InboxCalendarUndo> = emptyList(),
 )
 
 /** A confirmation about a booking already on a trip, for the Booking Changes sheet. Nothing is written by asking. */
@@ -248,6 +250,9 @@ public data class InboxStoreState(
     val filed: InboxFiledNotice? = null,
     /** The inbox sheet covers the app, so it shows the notice itself and the app's copy waits. */
     val sheetOpen: Boolean = false,
+    /** What an Undo did in the calendar, by action id in lower case. */
+    val calendarNotes: Map<String, List<InboxCalendarUndo>> = emptyMap(),
+    val calendarAsk: InboxCalendarAsk? = null,
 )
 
 /** Why a choice wasn't made or filed (the screen words it). */
@@ -305,6 +310,8 @@ public class InboxStore(
     private val noteUniversal: suspend (Boolean) -> Unit = {},
     private val clock: () -> Instant = Instant::now,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** What was added to the phone's calendar, which Undo takes back (ARCHITECTURE A9). */
+    private val calendar: InboxCalendarAdditions? = null,
 ) : InboxStateForgetter {
     private val mutable = MutableStateFlow(InboxStoreState())
 
@@ -389,6 +396,12 @@ public class InboxStore(
         cancelUploads(account)
     }
 
+    /** Consent withdrawn: the calendar events kept for Undo go, with their copies (ARCHITECTURE A9). */
+    public fun forgetCalendarAdditions() {
+        InboxCalendarAdditions.removeAll(scopeProvider(), prefs)
+        mutable.update { it.copy(calendarNotes = emptyMap(), calendarAsk = null) }
+    }
+
     /**
      * After "Delete Smart Inbox Data" succeeded on the server (iOS `forgetCurrentAccount`): forgets the signed-in account's inbox data on
      * this device. Local only; nothing happens for a guest.
@@ -445,6 +458,8 @@ public class InboxStore(
         mutable.update {
             it.copy(
                 keptByUndo = emptyMap(),
+                calendarNotes = emptyMap(),
+                calendarAsk = null,
                 suggestionsByAction = emptyMap(),
                 lastError = null,
                 canChoose = false,
@@ -718,7 +733,48 @@ public class InboxStore(
         saveCache()
         reconcileOutbox(account)
         rebuild()
+        takeBackFromCalendar(action.id.lowercase(), account)
         return InboxDecisionOutcome.Done(actions[action.id] ?: result.action)
+    }
+
+    private suspend fun takeBackFromCalendar(
+        action: String,
+        account: String,
+    ) {
+        val results = calendar?.takeBack(account, action).orEmpty()
+        if (results.isEmpty() || scopeProvider() != account) return
+        val changed = results.mapNotNull { (added, result) -> (result as? InboxCalendarUndo.Changed)?.let { added to it.title } }
+        val said = results.map { it.second }.filterNot { it is InboxCalendarUndo.Changed }.distinct()
+        mutable.update {
+            it.copy(
+                calendarNotes = it.calendarNotes + (action to said),
+                calendarAsk =
+                    if (changed.isEmpty()) {
+                        it.calendarAsk
+                    } else {
+                        InboxCalendarAsk(action, changed.map { pair -> pair.first }, changed.map { pair -> pair.second })
+                    },
+            )
+        }
+    }
+
+    /** The answer about the first changed entry: remove it, or keep it. */
+    public suspend fun answerCalendarAsk(remove: Boolean) {
+        val ask = mutable.value.calendarAsk ?: return
+        val added = ask.events.firstOrNull() ?: return
+        val additions = calendar ?: return
+        val account = scopeProvider()
+        val rest = ask.copy(events = ask.events.drop(1), titles = ask.titles.drop(1)).takeIf { it.events.isNotEmpty() }
+        mutable.update { it.copy(calendarAsk = null) }
+        val result = if (remove) additions.remove(added, evenIfChanged = true) else InboxCalendarUndo.Left
+        if (scopeProvider() != account) return
+        additions.keep(account, ask.action, additions.added(account, ask.action).filterNot { it == added })
+        mutable.update {
+            it.copy(
+                calendarNotes = it.calendarNotes + (ask.action to (it.calendarNotes[ask.action].orEmpty() + result).distinct()),
+                calendarAsk = rest,
+            )
+        }
     }
 
     /**
@@ -1265,7 +1321,10 @@ public class InboxStore(
                 kept.isNotEmpty() -> InboxFiledNote.Kept(kept.size)
                 else -> InboxFiledNote.Undone
             }
-        mutable.update { it.copy(filed = notice.copy(serial = notice.serial + 1, canUndo = false, note = note)) }
+        mutable.update {
+            val calendar = it.calendarNotes[action.id.lowercase()].orEmpty()
+            it.copy(filed = notice.copy(serial = notice.serial + 1, canUndo = false, note = note, calendar = calendar))
+        }
     }
 
     // MARK: Bookings (V2 G1)
