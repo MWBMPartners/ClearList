@@ -43,6 +43,10 @@
     <string name="ask_is_this">Is this the one you mean?</string>
     <!-- ViewsAskSheet.swift:115 -->
     <string name="ask_about_what">What is this about?</string>
+    <!-- ViewsAskSheet.swift:170 -->
+    <string name="ask_include_private">Include this private list?</string>
+    <!-- ServicesListAbout.swift:758 ListAboutText.askPrivate -->
+    <string name="ask_private">That list is private. Choose it to include it.</string>
     <!-- ViewsAskSheet.swift:116 -->
     <string name="ask_other_words">It holds other people\'s words too.</string>
     <!-- ViewsAskSheet.swift:118 -->

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -184,14 +185,16 @@ public fun HomeScreen(
                 onDismissGroupMessage = viewModel::dismissGroupMessage,
             )
         }
-    HomeScreen(
-        state,
-        actions,
-        tabBar,
-        modifier,
-        archiveShown = archiveShown,
-        onArchiveClosed = { archiveShown = false },
-    )
+    CompositionLocalProvider(LocalPrivateLists provides privateListIds()) {
+        HomeScreen(
+            state,
+            actions,
+            tabBar,
+            modifier,
+            archiveShown = archiveShown,
+            onArchiveClosed = { archiveShown = false },
+        )
+    }
 }
 
 /**

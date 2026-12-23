@@ -425,10 +425,12 @@ private fun Choosing(
                     AskContext.Ask.SAME -> R.string.ask_which_mean
                     AskContext.Ask.UNSURE -> R.string.ask_is_this
                     AskContext.Ask.NONE -> R.string.ask_about_what
+                    AskContext.Ask.PRIVATE_LIST -> R.string.ask_include_private
                 },
             ),
         )
         if (stage.why == AskContext.Ask.SHARED) Body(stringResource(R.string.ask_other_words))
+        if (stage.why == AskContext.Ask.PRIVATE_LIST) Body(stringResource(R.string.ask_private))
         stage.options.forEachIndexed { index, option ->
             val word = kindWord(option.kind)
             var title = stringResource(if (option.shared) R.string.ask_option_shared else R.string.ask_option, option.title, word)

@@ -29,6 +29,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.data.inbox.ListAboutState
+import com.mwbm.clearlist.core.designsystem.component.ListAccessNotice
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -88,7 +89,7 @@ internal data class InboxSettingsState(
     val levels: List<InboxAutonomy> = emptyList(),
     val forgotten: Boolean = false,
     val levelsFailed: Boolean = false,
-    /** "Learn What My Lists Are For". */
+    /** "Let the AI See My Lists". */
     val about: ListAboutState = ListAboutState(),
 )
 
@@ -109,6 +110,7 @@ internal class InboxSettingsActions(
     val forgetLearned: () -> Unit = {},
     val setAbout: (Boolean) -> Unit = {},
     val readAgain: () -> Unit = {},
+    val openPrivate: () -> Unit = {},
 )
 
 /** The section's view model over the three models (iOS `InboxSettingsModel`, `InboxNotifyModel`, `InboxDataModel`). */
@@ -129,7 +131,7 @@ internal class InboxSettingsViewModel
         private val notify = InboxNotifyModel(notifyApi)
         private val data =
             InboxDataModel(exportApi, null, File(context.cacheDir, ExportFileProvider.DIRECTORY), {
-                reader.turnOff()
+                reader.forget()
                 store.forgetCurrentAccount()
             }) {
                 store.stopCurrentUploads()
@@ -204,6 +206,13 @@ internal class InboxSettingsViewModel
 
         fun readAgain() {
             reader.launch { run(byHand = true) }
+        }
+
+        fun setPrivate(
+            list: String,
+            locked: Boolean,
+        ) {
+            reader.launch { setPrivate(list, locked) }
         }
 
         fun setLevel(
@@ -281,6 +290,7 @@ internal fun rememberInboxSettingsSection(
     var showLevels by rememberSaveable { mutableStateOf(false) }
     val about by viewModel.about.collectAsStateWithLifecycle()
     var askAbout by rememberSaveable { mutableStateOf(false) }
+    var showPrivate by rememberSaveable { mutableStateOf(false) }
     val actions =
         InboxSettingsActions(
             setSmartFiling = { on ->
@@ -305,9 +315,11 @@ internal fun rememberInboxSettingsSection(
             forgetLearned = { confirmForget = true },
             setAbout = { on -> if (on) askAbout = true else viewModel.turnOffAbout() },
             readAgain = viewModel::readAgain,
+            openPrivate = { showPrivate = true },
         )
+    if (showPrivate && about.isOn) PrivateListsSheet(about.lists, viewModel::setPrivate) { showPrivate = false }
     if (askAbout) {
-        ListAboutNotice({ askAbout = false }) {
+        ListAccessNotice({ askAbout = false }) {
             askAbout = false
             viewModel.turnOnAbout()
         }
@@ -552,7 +564,7 @@ internal fun inboxSettingsSection(
             }
         state.notifyMessage?.let { rows += note(it, "inbox-notify-note", true) }
     }
-    if (state.choices) rows += listAboutRows(state.about, settings.smartFiling, actions.setAbout, actions.readAgain)
+    if (state.choices) rows += listAboutRows(state.about, settings.smartFiling, actions.setAbout, actions.readAgain, actions.openPrivate)
     if (state.loaded) {
         val keepTitle = stringResource(R.string.inbox_settings_keep_originals)
         rows +=

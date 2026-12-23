@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one suggestion to let the AI see the lists (ClearList V2 A13). OWNER REVIEW: every word here. -->
+<resources>
+    <!-- ServicesListAbout.swift:752 -->
+    <string name="lists_offer_suggested">Suggested</string>
+    <!-- ServicesListAbout.swift:753 -->
+    <string name="lists_offer">ClearList can suggest the right list more often if the AI can see your list names. You choose which lists stay private.</string>
+    <!-- ServicesListAbout.swift:754 -->
+    <string name="lists_offer_accept">See What\'s Shared</string>
+    <!-- ServicesListAbout.swift:755 -->
+    <string name="lists_offer_dismiss">Dismiss</string>
+</resources>

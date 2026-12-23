@@ -105,6 +105,8 @@ import com.mwbm.clearlist.core.network.inbox.InboxOriginalError
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalException
 import com.mwbm.clearlist.core.network.inbox.InboxRulesText
 import com.mwbm.clearlist.core.platform.calendarInsertIntent
+import com.mwbm.clearlist.core.data.inbox.ListAboutState
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import java.io.File
@@ -224,6 +226,18 @@ public interface InboxHost {
 
     /** The web addresses this device read from codes (§19). */
     public fun codeLinks(): List<String> = emptyList()
+
+    /** "Let the AI See My Lists" (A13), for its one suggestion; null where it isn't there. */
+    public val listAccess: StateFlow<ListAboutState>? get() = null
+
+    public fun checkListOffer() {}
+
+    /** A capture for which no list was offered, or the person chose one that wasn't. */
+    public fun noteListMiss() {}
+
+    public fun dismissListOffer() {}
+
+    public fun letTheAiSeeLists() {}
 
     /** Where an `item.save` might go, ranked with why. */
     public suspend fun saveModel(action: InboxActionRow): InboxSaveModel? = null
@@ -446,6 +460,9 @@ public fun InboxSheetContent(
         learned = host.learnedNews()
         places = if (learned.isEmpty()) emptyList() else host.learnedPlaces()
     }
+    val listAccess = host.listAccess?.collectAsStateWithLifecycle()?.value
+    val offersLists = listAccess?.isOfferDue == true && listAccess.isAvailable == true
+    LaunchedEffect(host) { host.checkListOffer() }
     DisposableEffect(host) {
         host.setSheetOpen(true)
         onDispose { host.setSheetOpen(false) }
@@ -473,7 +490,7 @@ public fun InboxSheetContent(
                     style = appText(13f, WarningText.color()),
                 )
             }
-            if (groups.isEmpty() && headsUp.isEmpty() && learned.isEmpty()) {
+            if (groups.isEmpty() && headsUp.isEmpty() && learned.isEmpty() && !offersLists) {
                 InboxEmptyState(Modifier.weight(1f))
             } else {
                 PullToRefreshBox(
@@ -509,6 +526,11 @@ public fun InboxSheetContent(
                                 scope.launch { headsUp = host.headsUp() }
                             },
                         )
+                        if (offersLists) {
+                            item(key = "lists-about-offer") {
+                                InboxListOffer(host::letTheAiSeeLists, host::dismissListOffer)
+                            }
+                        }
                         if (learned.isNotEmpty()) {
                             item(key = "learned-card") {
                                 InboxLearnedCardView(

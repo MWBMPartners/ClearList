@@ -1,5 +1,15 @@
 package com.mwbm.clearlist.feature.settings
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.mwbm.clearlist.core.data.ListExtras
+import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.inbox.ListAboutReader
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.sync.PreferenceStore
+import kotlinx.coroutines.flow.first
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -70,7 +80,18 @@ internal class InboxLearnedViewModel
         private val store: InboxStore,
         appSettings: AppSettings,
         private val v2: V2Switch,
+        private val reader: ListAboutReader,
+        private val lists: ListStore,
+        repository: ListRepository,
+        prefs: PreferenceStore,
+        private val auth: AuthClient,
     ) : ViewModel() {
+        private val extras = ListExtras(lists, repository, prefs) { auth.accountScope }
+
+        /** The list whose own words are being written, over the page. */
+        var editing by mutableStateOf<ClearList?>(null)
+            private set
+
         private val model = InboxSettingsModel(api) { on -> InboxSmartFiling.setEnabled(appSettings, on) }
         private val mutable = MutableStateFlow(InboxLearnedState())
         val state: StateFlow<InboxLearnedState> = mutable.asStateFlow()
@@ -106,7 +127,16 @@ internal class InboxLearnedViewModel
                     keptUnder = emptyList()
                     publish()
                 },
-                changeAbout = { store.filing().changeAbout(it).also { publish() } },
+                changeAbout = {
+                    store.filing().changeAbout(it)
+                    publish()
+                    reader.launch { run() }
+                },
+                editAbout = { id ->
+                    viewModelScope.launch {
+                        editing = lists.activeLists(auth.accountScope).first().firstOrNull { it.id.toString() == id }
+                    }
+                },
                 forgetWords = { items ->
                     store.filing().forgetKeptUnder(items)
                     keptUnder = keptUnder.filterNot { it.items == items }
@@ -138,6 +168,21 @@ internal class InboxLearnedViewModel
                 publish()
                 model.loadWithLearned()
                 publish()
+            }
+        }
+
+        fun stopEditing() {
+            editing = null
+        }
+
+        fun say(
+            list: ClearList,
+            words: String,
+        ) {
+            editing = null
+            viewModelScope.launch {
+                extras.setPurpose(list, words, false)
+                reader.launch { run() }
             }
         }
 
@@ -174,6 +219,9 @@ internal fun inboxLearnedSections(
     val viewModel = pageViewModel<InboxLearnedViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.load() }
+    viewModel.editing?.let { list ->
+        ListWordsDialog(list.name, list.purpose.orEmpty(), { viewModel.say(list, it) }, viewModel::stopEditing)
+    }
     val learned = inboxLearnedSections(state, { viewModel.setFiling(it, changed) }, viewModel::forget)
     return if (state.shown) learned + filingSections(state.filing, viewModel.filingActions) else learned
 }

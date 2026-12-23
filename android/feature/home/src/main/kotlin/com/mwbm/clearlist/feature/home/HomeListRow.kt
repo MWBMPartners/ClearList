@@ -83,15 +83,18 @@ private fun Name(
     size: Float,
     weight: FontWeight,
     modifier: Modifier = Modifier,
-) = BasicText(
-    list.name,
-    modifier,
-    style = appText(size, ClearlistTheme.colors.text, weight),
-    // Two lines for a name of several words; a single word can't wrap between words, so it ends in "…" rather than
-    // splitting ("Grocerie / s") at the largest text sizes.
-    maxLines = if (list.name.trim().any { it.isWhitespace() }) 2 else 1,
-    overflow = TextOverflow.Ellipsis,
-)
+) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+    BasicText(
+        list.name,
+        Modifier.weight(1f, fill = false),
+        style = appText(size, ClearlistTheme.colors.text, weight),
+        // Two lines for a name of several words; a single word can't wrap between words, so it ends in "…" rather than
+        // splitting ("Grocerie / s") at the largest text sizes.
+        maxLines = if (list.name.trim().any { it.isWhitespace() }) 2 else 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    PrivateListMark(list.id.toString())
+}
 
 @Composable
 private fun NativeRow(

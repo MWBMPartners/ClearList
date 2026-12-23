@@ -25,6 +25,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxCaptureTemp
 import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxUploader
+import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.network.AuthClient
@@ -44,6 +45,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -89,6 +91,8 @@ class ClearlistApp : Application() {
 
     @Inject lateinit var inboxOriginals: Lazy<InboxOriginals>
 
+    @Inject lateinit var listStore: Lazy<ListStore>
+
     @Inject lateinit var auth: AuthClient
 
     @Inject lateinit var v2Switch: V2Switch
@@ -133,8 +137,8 @@ class ClearlistApp : Application() {
                     // Off, only the outbox is sent (iOS `foregroundIfEnabled`).
                     scope.launch {
                         inboxStore.get().foreground(smartFilingOn = InboxSmartFiling.isEnabled(settings))
-                        // Nothing unless the person turned on Learn What My Lists Are For.
-                        listAbout.get().run()
+                        // Nothing unless the person turned on Let the AI See My Lists.
+                        listAbout.get().comeForward()
                     }
                     // A timer whose alarm Android held back is announced, and a day-old session goes.
                     cooking.get().restore()
@@ -143,6 +147,12 @@ class ClearlistApp : Application() {
         )
         // Before any screen or worker reads data restored from a backup or another phone.
         restoreAtLaunch.start()
+        // Lists, their names and what is on them: the menu the server holds follows, once the person has let the AI see them.
+        listAbout.get().follow(
+            auth.account.map { it.lease.scope }.distinctUntilChanged().flatMapLatest { account ->
+                combine(listStore.get().activeLists(account), listStore.get().visibleItems(account)) { _, _ -> }
+            },
+        )
         followCooking()
         // The step in hand away from the cooking screen, and what was cooked.
         cookingSurface.follow()
