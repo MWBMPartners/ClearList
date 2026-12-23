@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -84,9 +85,10 @@ internal fun RunningLowCards(
     onDismiss: (HomeCard) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
+    val locale = LocalLocale.current.platformLocale
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         cards.forEach { card ->
-            val name = card.name.replaceFirstChar { it.titlecase(Locale.getDefault()) }
+            val name = card.name.replaceFirstChar { it.titlecase(locale) }
             Row(
                 Modifier
                     .padding(start = 16.dp, end = 16.dp, top = 8.dp)

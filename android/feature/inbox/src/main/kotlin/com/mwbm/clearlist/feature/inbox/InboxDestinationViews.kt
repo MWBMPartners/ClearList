@@ -379,7 +379,6 @@ internal fun InboxDestinationPicker(
     onCancel: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
-    val context = LocalContext.current
     // Where the person asked to be asked, nothing starts chosen, the calendar included (§15.5).
     var calendar by remember { mutableStateOf(start?.calendar ?: (model.level != "ask" && model.calendarAvailable)) }
     var choice by remember { mutableStateOf(start?.kind?.let { it to start.id }) }
@@ -456,9 +455,9 @@ internal fun InboxDestinationPicker(
                         val name = model.newTripName
                         PlaceRow(
                             if (name == null) {
-                                context.getString(R.string.inbox_new_trip)
+                                stringResource(R.string.inbox_new_trip)
                             } else {
-                                context.getString(R.string.inbox_new_trip_named, name)
+                                stringResource(R.string.inbox_new_trip_named, name)
                             },
                             null,
                             choice?.first == "newTrip",
