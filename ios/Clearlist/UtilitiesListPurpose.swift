@@ -388,7 +388,7 @@ nonisolated enum ListPurpose {
     private static func whole(_ text: String?) -> String { DestinationSuggest.words(text).joined(separator: " ") }
 
     /// Words that say nothing of what a list is for. English, the app's own language; in another the lists' own spread tells.
-    private static let vague: Set<String> = [
+    static let vague: Set<String> = [
         "thing", "stuff", "item", "idea", "every", "everything", "anything", "something", "other", "with", "from", "that", "thi", "this",
         "these", "those", "when", "there", "what", "where", "which", "who", "how", "about", "into", "out", "off", "over", "after", "before",
         "not", "all", "any", "some", "more", "per", "are", "was", "will", "can", "might", "you", "your", "her", "his", "their", "its",

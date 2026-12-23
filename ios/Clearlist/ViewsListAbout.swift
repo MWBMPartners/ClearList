@@ -3,10 +3,11 @@
 //  Clearlist
 //
 //  "Learn What My Lists Are For" on screen (ServicesListAbout.swift): the switch with its notice and state in Settings ▸ Smart
-//  Inbox, and the words it learned in Learned Rules, each removable. Android: `ListAboutSettings.kt`.
+//  Inbox, and the words it learned in Learned Rules, each removable. Where the phone's own model does it there is no notice, since
+//  nothing is sent. Android: `ListAboutSettings.kt`.
 //
-//  Identifiers: `lists-about`, `lists-about-note`, `lists-about-again`, `lists-about-words-<id>`, `lists-about-remove-<id>`,
-//  `lists-about-remove-all`.
+//  Identifiers: `lists-about`, `lists-about-phone`, `lists-about-note`, `lists-about-hint`, `lists-about-again`,
+//  `lists-about-words-<id>`, `lists-about-remove-<id>`, `lists-about-remove-all`.
 //
 
 import SwiftUI
@@ -18,6 +19,29 @@ struct ListAboutSettingsRows: View {
     @State private var asks = false
 
     var body: some View {
+        if reader.onPhone {
+            if isOffered {
+                Toggle(isOn: Binding(get: { reader.isOn }, set: { on in
+                    reader.setOnPhone(on)
+                    if on { ListAboutWatch.shared.start() }
+                })) {
+                    Label(ListAboutText.title, systemImage: "text.magnifyingglass")
+                }
+                .accessibilityIdentifier("lists-about-phone")
+                Text(ListAboutText.phoneState(isOn: reader.isOn, isPreparing: reader.phone == .preparing, isReading: reader.isReading,
+                                              read: reader.counts.read, waiting: reader.counts.waiting))
+                    .sectionNote()
+                    .accessibilityIdentifier("lists-about-note")
+            }
+        } else {
+            haiku
+            if isOffered, reader.phone == .switchedOff {
+                Text(ListAboutText.switchedOff).sectionNote().accessibilityIdentifier("lists-about-hint")
+            }
+        }
+    }
+
+    @ViewBuilder private var haiku: some View {
         if reader.isOn || isOffered && (reader.isAvailable == true || reader.stopped == "offline" || reader.message != nil) {
             Toggle(isOn: Binding(get: { reader.isOn }, set: { on in
                 if on { asks = true } else { Task { await reader.turnOff() } }
@@ -60,9 +84,11 @@ struct ListAboutWordsSection: View {
     let lists: [(id: String, name: String)]
     let change: ((inout FilingMemory) -> Void) -> Void
 
-    private var found: [(id: String, name: String, words: [String])] {
+    private var found: [(id: String, name: String, line: String?, words: [String])] {
         lists.compactMap { list in
-            memory.about?.words(for: list.id, named: list.name).flatMap { $0.isEmpty ? nil : (list.id, list.name, $0) }
+            memory.about?.words(for: list.id, named: list.name).flatMap {
+                $0.isEmpty ? nil : (list.id, list.name, memory.about?.lists[list.id]?.line, $0)
+            }
         }
     }
 
@@ -73,6 +99,7 @@ struct ListAboutWordsSection: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: list.name).appFont(size: 17, weight: .semibold)
+                            if let line = list.line { Text(verbatim: line).appFont(size: 15) }
                             Text(verbatim: list.words.joined(separator: ", ")).sectionNote()
                         }
                         .fixedSize(horizontal: false, vertical: true)
@@ -98,7 +125,10 @@ struct ListAboutWordsSection: View {
                 // OWNER REVIEW: this section's words. One wording on both phones (strings_list_about.xml).
                 StyleSectionTitle(title: "What Your Lists Are For")
             } footer: {
-                Text("Learned by reading your lists. These words only help suggest a list, and yours count for more. Lists you remove words from aren't read again.").sectionNote()
+                Text(memory.about?.onPhone == true
+                     ? "Learned on this iPhone from what's on your lists. These words only help suggest a list, and yours count for more. Words you remove don't come back."
+                     : "Learned by reading your lists. These words only help suggest a list, and yours count for more. Lists you remove words from aren't read again.")
+                    .sectionNote()
             }
             .styledRow()
         }

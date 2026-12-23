@@ -19,6 +19,7 @@ xcrun swiftc -parse-as-library -swift-version 5 -default-isolation MainActor -O 
   "$ios_root/Clearlist/UtilitiesDestinationLearning.swift" \
   "$ios_root/Clearlist/UtilitiesListPurpose.swift" \
   "$ios_root/Clearlist/UtilitiesListTypeWords.swift" \
+  "$ios_root/Clearlist/UtilitiesListDescription.swift" \
   "$ios_root/Clearlist/UtilitiesFilingMemory.swift" \
   "$ios_root/ClearlistTests/FilingLearningRunner.swift" \
   "$ios_root/scripts/FilingLearningCheck.swift" \

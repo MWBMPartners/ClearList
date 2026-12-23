@@ -183,7 +183,8 @@ private struct StyleTourHost: View {
         case "inbox-item": sheet { TourItemCard(kind: "item.save", target: s.boots) }
         case "inbox-details": sheet { TourItemCard(kind: "item.set_details", target: s.boots) }
 
-        case "lists-about": sheet { TourListAbout(list: s.groceries) }
+        case "lists-about": sheet { TourListAbout(list: s.groceries, phone: .switchedOff) }
+        case "lists-about-phone": sheet { TourListAbout(list: s.groceries, phone: .ready) }
 
         default: Text("No tour page called \(key)")
         }
@@ -300,7 +301,17 @@ private struct StyleTourHost: View {
     }
 }
 
-/// "Learn What My Lists Are For": the setting, over a stand-in for the server, and the words in Learned Rules.
+/// A stand-in for the phone's own model.
+private struct TourListDescriber: ListDescribing {
+    let phone: PhoneModelState
+
+    func state(_ locale: Locale) -> PhoneModelState { phone }
+    func describe(_ list: ListToDescribe, locale: Locale) async throws -> (line: String, words: [String]) {
+        ("Everyday things for the kitchen", ["weekly shop", "supermarket", "household"])
+    }
+}
+
+/// "Learn What My Lists Are For": the setting, over stand-ins for the server and the phone's own model, and the words in Learned Rules.
 private struct TourListAbout: View {
     static let scope = "tour-lists-about"
 
@@ -309,7 +320,7 @@ private struct TourListAbout: View {
     @State private var memory = FilingMemory()
     private let store: FilingMemoryStore
 
-    init(list: ClearList) {
+    init(list: ClearList, phone: PhoneModelState) {
         self.list = list
         list.backupAccountScope = Self.scope
         FilingMemoryStore.removeAll(scope: Self.scope, defaults: .standard)
@@ -318,7 +329,7 @@ private struct TourListAbout: View {
         _reader = State(initialValue: ListAboutReader(
             client: AskClient(transport: UITestAskService.shared),
             places: { InboxPlaces(lists: [list], scope: Self.scope, canAdd: { _ in true }) },
-            store: { store }, isAllowed: { true }))
+            store: { store }, isAllowed: { true }, describer: TourListDescriber(phone: phone)))
     }
 
     var body: some View {
@@ -334,7 +345,10 @@ private struct TourListAbout: View {
             .styledList()
         }
         .appStyled()
-        .task { await reader.load() }
+        .task {
+            await reader.load()
+            await reader.describe()
+        }
         .onChange(of: reader.counts.read) { memory = store.memory }
     }
 }

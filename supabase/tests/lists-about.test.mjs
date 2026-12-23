@@ -3,11 +3,13 @@
 // security and sensitive-word check. Only the provider is made up, and it can reach no network, so nothing here costs anything.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import test, { after, before, beforeEach } from "node:test";
 import { LISTS_INSTRUCTION, listsInstruction } from "../functions/_shared/ai/about.ts";
 import { anthropicAdapter } from "../functions/_shared/ai/anthropic.ts";
 import { LIST_LIMITS, mayRead, readWords } from "../functions/_shared/ai/lists.ts";
 import { cannedMessage, mockClient } from "../functions/_shared/ai/mock.ts";
+import { scanSensitive } from "../functions/_shared/inbox/classify.ts";
 import { createAssistantHandler } from "../functions/assistant/handler.ts";
 import { A, D, GE, groupsFixture, id, LE, M, NAMES, O, P, Q, X } from "./groups-fixture.mjs";
 import { captureConsole } from "./gdpr/capture.mjs";
@@ -157,6 +159,12 @@ test("a list of a sensitive matter is left out before anything is reserved, and 
   assert.equal(JSON.stringify(w.sent).includes("Clinic"), false);
   assert.equal(mayRead({ name: "Papers", kind: "general", items: ["Power of attorney"] }), false);
   assert.equal(mayRead({ name: "Papers", kind: "general", items: ["Boat licence"] }), true);
+});
+
+test("the phone's own check of a sensitive list (iOS SensitiveWords) holds what the server's does", async () => {
+  const { cases } = JSON.parse(await readFile(new URL("../../ios/ClearlistTests/SensitiveWordsVectors.json", import.meta.url), "utf8"));
+  assert.ok(cases.length >= 25);
+  for (const { text, held } of cases) assert.equal(scanSensitive(text) !== null, held, text);
 });
 
 test("personal values and members' names go as placeholders, and a word that repeats one is dropped", async () => {
