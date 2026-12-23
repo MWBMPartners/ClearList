@@ -486,3 +486,201 @@ test("two bookings that print one code are two bookings, each saved in one run",
     assert.deepEqual((await w.actions(e.import_id)).map((a) => a.kind), ["trip.add_plans"]);
   }, { [BOOKED]: { helper: "booking", subjects: [clay({ fields })] }, [second]: { helper: "booking", subjects: [subject({ title: "Glaze workshop", type: "workshop", fields, dates: [date("2027-07-04T10:00", "4 July 2027 at 10:00")] })] } });
 });
+
+// ---------------------------------------------------------------- a booking by every name its first capture gave it
+
+/** Captures `pages` ([text, reading, bookings]) one after another; what the last one comes to, and which of the others it is about. */
+async function story(...pages) {
+  const said = {};
+  pages.forEach(([text, reading, seats], i) => { const own = `Page ${"one two three four five six".split(" ")[i]} of the story\n${text}`; pages[i][0] = own; said[own] = reading; bookings[own] = seats ?? []; });
+  let out;
+  await withReaders(async ({ w, capture }) => {
+    const first = [];
+    for (const [text] of pages.slice(0, -1)) first.push((await capture(text)).rows);
+    const e = await w.submitText(owner, pages.at(-1)[0]);
+    const runs = await toTheEnd(w, e.import_id), rows = await w.actions(e.import_id), target = rows.map((a) => a.payload.target?.action ?? a.payload.target?.item).find(Boolean), row = await w.importRow(e.import_id);
+    out = { kinds: rows.map((a) => a.kind), open: rows.every((a) => a.policy === "review" && a.state === "proposed"), status: row.status, runs,
+      about: target ? first.findIndex((r) => r.some((a) => a.id === target || a.payload.new_ids?.item === target)) : row.duplicate_of ? "repeat" : null };
+  }, said);
+  for (const [text] of pages) delete bookings[text];
+  return out;
+}
+const reading = (title, type, dates, { fields = [], change, helper = "none" } = {}) => ({ helper, subjects: [subject({ title, type, fields, dates })], ...(change ? { change: { reference: "", ...change } } : {}) });
+const off = (said, reference = "") => ({ what: "cancelled", said, reference });
+/** The room, which its reader calls by its kind, and the reading by its name (or the other way round). */
+const room = (code, { name = "Attic studio, mornings", day = ["2027-05-11T10:00", "11 May 2027 at 10:00"], line = `Code ${code}`, fields = [], change } = {}) => [`${name}\nRoom hire\n${day[1]}\n${line}`,
+  reading("Room hire", "room hire", [date(...day)], { fields, change, helper: "booking" }), [seat({ title: "Room hire", start: end({ date: day[0].slice(0, 10), time: day[0].slice(11), quote: day[1] }) })]];
+const called = (name, words, change, dates = [], fields = []) => [`${name}\n${words}`, reading(name, "message", dates, { change, fields })];
+
+test("a notice that prints another of the names its booking's page did, with its code, is about that booking; another name isn't", async () => {
+  const about = async (name) => (await story(room("RT-552K"), called(name, "It is off\nBooking ID: RT-552K", off("It is off", "RT-552K")))).about;
+  assert.equal(await about("Attic studio, mornings"), 0);
+  assert.equal(await about("Cellar studio, evenings"), null);
+});
+
+test("a short code or one of only letters, called the reference, needs the name, the kind or the day as well", async () => {
+  for (const code of ["4471", "QVXWKT"]) {
+    const first = () => room(code, { change: { what: "none", said: "", reference: code } });
+    const about = async (...a) => (await story(first(), called(...a))).about;
+    assert.equal(await about("Attic studio, mornings", `It is off\nSheet ${code}`, off("It is off", `Sheet ${code}`)), 0, code);
+    assert.equal(await about("Our van broke down", `It is off, 11 May 2027\nSheet ${code}`, off("It is off", code), [date("2027-05-11", "11 May 2027")]), 0, `${code}, the day`);
+    assert.equal(await about("Our van broke down", `It is off\nSheet ${code}`, off("It is off", code)), null, `${code} alone`);
+    assert.equal(await about("Our van broke down", `It is off, 12 May 2027\nSheet ${code}`, off("It is off", code), [date("2027-05-12", "12 May 2027")]), null, `${code}, another day`);
+  }
+});
+
+test("with no code, the name and the day it was are enough, and nothing less is", async () => {
+  const day = date("2027-05-11", "11 May 2027"), other = date("2027-05-18", "18 May 2027");
+  const about = async (name, words, change, dates, ...more) => { const s = await story(room("RT-552K"), ...more, called(name, words, change, dates)); assert.ok(s.open); return s.about; };
+  assert.equal(await about("Attic studio, mornings", "It is off\n11 May 2027", off("It is off"), [day]), 0);
+  const moved = await story(room("RT-552K"), called("Attic studio, mornings", "11 May 2027\nNow on 20 May 2027 at 09:00", { what: "changed", said: "Now on 20 May 2027 at 09:00" }, [{ ...day, role: "past" }, date("2027-05-20T09:00", "20 May 2027 at 09:00")]));
+  assert.deepEqual([moved.about, moved.kinds, moved.open], [0, ["trip.update_plans"], true]);
+  assert.equal(await about("Attic studio, mornings", "It is off\n11 May 2027\nCall +44 1632 960 118", off("It is off"), [day]), 0, "a phone number is no code");
+  assert.equal(await about("Attic studio, mornings", "It is off", off("It is off"), []), null, "no day");
+  assert.equal(await about("Attic studio, mornings", "It is off\n18 May 2027", off("It is off"), [other]), null, "another day");
+  assert.equal(await about("Attic studio, mornings", "It is off\n11 May 2028", off("It is off"), [date("2028-05-11", "11 May 2028")]), null, "another year");
+  assert.equal(await about("Room hire", "It is off\n11 May 2027", off("It is off"), [day]), null, "only its kind");
+  assert.equal(await about("Attic studio, mornings", "See you there\n11 May 2027", { what: "none", said: "" }, [day]), null, "nothing happened");
+  assert.equal(await about("Attic studio, mornings", "It is off\n11 May 2027\nFolder PL-9034", off("It is off"), [day]), null, "a code that is nothing of theirs");
+  assert.equal(await about("Attic studio, mornings", "It is off\n11 May 2027\nSheet 4471", off("It is off", "4471"), [day]), null, "a short one too");
+  // Two that are called the same on one day: which one isn't said.
+  assert.equal(await about("Attic studio, mornings", "It is off\n11 May 2027", off("It is off"), [day], room("RT-880K", { day: ["2027-05-11T15:00", "11 May 2027 at 15:00"] })), null, "two that day");
+  // Every week: the day tells them apart, until as many have the name as may.
+  const week = (n) => room(`RT-88${n}K`, { day: [`2027-06-0${n}T10:00`, `${n} June 2027 at 10:00`] });
+  assert.equal(await about("Attic studio, mornings", "It is off\n1 June 2027", off("It is off"), [date("2027-06-01", "1 June 2027")], week(1)), 1);
+  assert.equal(await about("Attic studio, mornings", "It is off\n11 May 2027", off("It is off"), [day], week(1), week(2), week(3)), null, "a name of many");
+});
+
+test("a code two bookings print is about the one the notice names, whichever came first", async () => {
+  const code = [field("Venue code", "WK310")], page = (name, day) => room("", { name, day, line: "Venue code: WK310", fields: code });
+  const both = () => [page("Attic studio, mornings", ["2027-05-11T10:00", "11 May 2027 at 10:00"]), page("Cellar studio, evenings", ["2027-05-20T19:00", "20 May 2027 at 19:00"])];
+  const about = async (name, day) => (await story(...both(), called(name, `It is off\n${day[1]}\nVenue code: WK310`, off("It is off", "WK310"), [date(...day)], code))).about;
+  assert.equal(await about("Attic studio, mornings", ["2027-05-11", "11 May 2027"]), 0);
+  assert.equal(await about("Cellar studio, evenings", ["2027-05-20", "20 May 2027"]), 1);
+  assert.equal(await about("Garden studio, afternoons", ["2027-05-25", "25 May 2027"]), null, "a third one");
+});
+
+test("a change is suggested for the booking it names though one reading calls it an event and the other a stay", async () => {
+  const stay = ["Lantern House\nBunk room\nFrom 11 May 2027\nBooking reference: RT-552K", reading("Bunk room", "stay", [date("2027-05-11", "11 May 2027")], { helper: "booking" }),
+    [seat({ kind: "hotel", title: "Lantern House", reference: "RT-552K", start: end({ date: "2027-05-11", quote: "11 May 2027" }) })]];
+  const notice = (name) => [`${name}\nMoved to 18 May 2027\nBooking reference: RT-552K`, reading(name, "notice", [date("2027-05-18", "18 May 2027")], { helper: "booking", change: { what: "changed", said: "Moved to 18 May 2027", reference: "RT-552K" } }),
+    [seat({ title: name, reference: "RT-552K", start: end({ date: "2027-05-18", quote: "18 May 2027" }) })]];
+  const same = await story(stay, notice("Bunk room"));
+  assert.deepEqual([same.about, same.kinds, same.open], [0, ["trip.update_plans"], true]);
+  assert.equal((await story(stay, notice("Pedal boats"))).about, null);
+});
+
+test("the same page again under a short code is the same booking only with its name and its start", async () => {
+  const change = { what: "none", said: "", reference: "4471" };
+  const again = async (over) => (await story(room("4471", { change }), room("4471", { change, line: "Code 4471\nSent again", ...over }))).status;
+  assert.equal(await again({}), "duplicate");
+  assert.equal(await again({ day: ["2027-05-11T11:00", "11 May 2027 at 11:00"] }), "needs_review", "another hour");
+  assert.equal(await again({ name: "Cellar studio, evenings", day: ["2027-05-13T10:00", "13 May 2027 at 10:00"] }), "needs_review", "another booking");
+});
+
+test("a booking kept without its day, because no year is printed, can be cancelled by its reference", async () => {
+  const first = ["Harbour swim\nTue 11 May, 10:00\nBooking reference: RT-552K", reading("Harbour swim", "swim", [date("--05-11T10:00", "Tue 11 May, 10:00")], { helper: "booking" }), [seat({ title: "Harbour swim", reference: "RT-552K", start: end({ time: "10:00", quote: "Tue 11 May, 10:00" }) })]];
+  assert.equal((await story(first, called("Harbour swim", "It is off\nTue 11 May\nBooking reference: RT-552K", off("It is off", "RT-552K"), [date("--05-11", "Tue 11 May")]))).about, 0);
+});
+
+test("a code printed in groups is one code; hours, words in capitals and numbers that aren't codes are none", () => {
+  for (const [text, codes] of [["Locker\n518 224 903", ["518224903"]], ["quote QD4 7RX please", ["QD47RX"]], ["Slip 61 K 2208", ["61K2208"]]]) assert.deepEqual(pageCodes(text), codes, text);
+  for (const text of ["OPEN 10 AM 12 PM", "3 AUG 2027", "Row 14 B2", "+44 1632 960 118", "Customer 518 224 903", "1 250 000 €", "12 34 5678"]) assert.deepEqual(pageCodes(text), [], text);
+});
+
+test("an earlier item is found by a short or all-letter code only when it is the same thing by name, kind or day", () => {
+  const visit = saved("Sheet 4471", { type: "garden visit", fields: [text("Job", "Hedge trimming"), text("Order", "QVXWKT")], dates: [on("2027-04-02T09:00")] });
+  const by = (title, f, weak) => savedBefore(title, facts(f), [visit], { weak }).map((x) => x.by);
+  for (const code of ["4471", "QVXWKT"]) {
+    assert.deepEqual(by("Hedge trimming", {}, [code]), ["reference"], "its name is a detail there");
+    assert.deepEqual(by("Your garden visit", { type: "notice" }, [code]), ["reference"], "its kind");
+    assert.deepEqual(by("Moved", { dates: [on("2027-04-02")] }, [code]), ["reference"], "its day");
+    assert.deepEqual(by("Pond cleaning", { type: "repair" }, [code]), [], "nothing else");
+  }
+  assert.deepEqual(by("Hedge trimming", {}, ["447"]), [], "part of a code");
+  const named = saved("Hedge trimming", { type: "garden visit", fields: [text("Order", "QVXWKT")], dates: [on("2027-04-02T09:00")] }), again = facts({ type: "garden visit", dates: [on("2027-04-02T09:00")] });
+  assert.deepEqual(savedBefore("Hedge trimming", again, [named]).map((x) => x.by), ["name"]);
+  assert.deepEqual(savedBefore("Hedge trimming", again, [named], { weak: ["RWYXLV"] }), [], "the same name under another code");
+  const locker = saved("Harbour lockers", { type: "locker", fields: [text("Code", "61 K 2208")] });
+  assert.deepEqual(savedBefore("Your locker", facts({}), [locker], { told: ["61 K 2208"] }).map((x) => x.by), ["reference"], "a code in groups");
+});
+
+test("a short or all-letter code that only the page of a notice prints is held against those that a booking goes by", async () => {
+  for (const code of ["4471", "QVXWKT"]) {
+    const first = () => room(code, { change: { what: "none", said: "", reference: code } });
+    const about = async (name, words, dates = []) => (await story(first(), called(name, words, off("It is off"), dates))).about;
+    assert.equal(await about("Attic studio, mornings", `It is off\nSay ${code} at the desk`), 0, code);
+    assert.equal(await about("Pedal boats", `It is off\nSay ${code} at the desk`), null, `${code}, another name`);
+    const theirs = code === "4471" ? "5582" : "RWYXLV";
+    assert.equal(await about("Attic studio, mornings", `It is off, 11 May 2027\nSay ${theirs} at the desk`, [date("2027-05-11", "11 May 2027")]), null, `${theirs} is somebody else's`);
+  }
+});
+
+test("the day a message was sent is passed over for a booking known by another of its names", async () => {
+  const notice = (name) => called(name, "16 December\nIt is off\nBooking ID: RT-552K", off("It is off", "RT-552K"), [date("--12-16", "16 December")]);
+  assert.equal((await story(room("RT-552K"), notice("Attic studio, mornings"))).about, 0);
+  assert.equal((await story(room("RT-552K"), notice("Pedal boats"))).about, null);
+});
+
+test("two bookings with the same names read at the same moment are both saved at once, and each is found afterwards", async () => {
+  const pages = [room("RT-552K", { day: ["2027-05-11T10:00", "11 May 2027 at 10:00"] }), room("RT-880K", { day: ["2027-05-18T10:00", "18 May 2027 at 10:00"] })]
+    .map(([text, says, seats], i) => { const own = `Morning mail ${"one two".split(" ")[i]}\n${text}`; bookings[own] = seats; return [own, says]; });
+  const notice = "Evening mail\nAttic studio, mornings\nIt is off\n18 May 2027";
+  await withReaders(async ({ w, capture }) => {
+    const both = [];
+    for (const [text] of pages) both.push(await w.submitText(owner, text));
+    await w.run();
+    for (const e of both) assert.deepEqual([(await w.job(e.import_id)).state, (await w.job(e.import_id)).attempts], ["done", 1]);
+    const [, second] = await Promise.all(both.map((e) => w.actions(e.import_id)));
+    assert.equal((await capture(notice)).rows[0].payload.target?.action, second[0].id);
+  }, { ...Object.fromEntries(pages), [notice]: reading("Attic studio, mornings", "message", [date("2027-05-18", "18 May 2027")], { change: off("It is off") }) });
+});
+
+// ---------------------------------------------------------------- one reference, and which booking isn't said
+
+/** `store` that counts what is looked up and what is kept, and refuses more lookups than any capture needs. */
+const counting = (w, most = 60) => {
+  const seen = { lookups: 0, asked: 0, kept: [] };
+  const store = new WorkerStore({ ...w.client, rpc: (name, args) => {
+    if (name === "inbox_reconcile_lookup") { seen.asked = Math.max(seen.asked, args.p_refs.length); if (++seen.lookups > most) return Promise.resolve({ data: null, error: { code: "22023", hint: "invalid_request", message: "too many lookups" } }); }
+    if (name === "inbox_reconcile_record") seen.kept.push(args.p_record.refs.length);
+    return w.client.rpc(name, args);
+  } });
+  return { store, seen };
+};
+
+test("a change under a reference that two bookings print, naming neither, ends at once and goes to a person", async () => {
+  const code = "RT-552K", first = room(code, { line: `Booking reference: ${code}`, fields: [field("Booking reference", code)] });
+  // The other's reader took no reference, so it keeps the code as one that is another's already.
+  const other = room(code, { name: "Cellar studio, evenings", day: ["2027-05-20T19:00", "20 May 2027 at 19:00"], line: `Desk ${code}`, fields: [field("Desk", code)] });
+  const notice = ["Your booking is now on 9 June 2027 at 15:00\nBooking reference: RT-552K", reading("Your booking", "notice", [date("2027-06-09T15:00", "9 June 2027 at 15:00")], { helper: "booking", change: { what: "changed", said: "is now on 9 June 2027 at 15:00", reference: code } }),
+    [seat({ title: "Your booking", reference: code, start: end({ date: "2027-06-09", time: "15:00", quote: "9 June 2027 at 15:00" }) })]];
+  const pages = [first, other, notice].map(([text, says, seats], i) => { const own = `Letter ${"one two three".split(" ")[i]}\n${text}`; bookings[own] = seats; return [own, says]; });
+  await withReaders(async ({ w, capture }) => {
+    for (const [text] of pages.slice(0, 2)) assert.deepEqual((await capture(text)).rows.map((a) => a.kind), ["trip.add_plans"]);
+    const count = async () => (await w.db.query("SELECT count(*)::int AS n FROM inbox_entities")).rows[0].n;
+    const entities = await count(), { store, seen } = counting(w), e = await w.submitText(owner, pages[2][0]);
+    await w.run({ store });
+    assert.ok(seen.lookups < 20, `${seen.lookups} lookups`);
+    assert.deepEqual([(await w.job(e.import_id)).state, (await w.job(e.import_id)).attempts, (await w.db.query("SELECT status FROM inbox_imports WHERE id = $1", [e.import_id])).rows[0].status], ["done", 1, "needs_review"]);
+    const rows = await w.actions(e.import_id);
+    assert.ok(rows.length > 0 && rows.every((a) => a.policy === "review" && a.state === "proposed" && !a.payload.target), "shown, and tied to neither");
+    assert.ok(JSON.stringify(rows.map((a) => a.match)).includes("several_entities"));
+    assert.equal(await count(), entities, "no booking of its own under a reference in use");
+  }, Object.fromEntries(pages));
+});
+
+test("the fullest page keeps 40 keys at most, which is what the database takes, and asks for 50 at most at once", async () => {
+  const words = "amber birch cedar delta ember fjord grove heath inlet jetty knoll larch".split(" ");
+  const fields = [field("Seat", "QVXWKT"), field("Row", "RWYXLV"), ...Array.from({ length: 10 }, (_, i) => field(`Locker ${"abcdefghij"[i]}`, `ZX-${7000 + i}K`))];
+  const text = ["Fullest page", "Harbour swim club", "Tue 11 May, 10:00", ...Array.from({ length: 20 }, (_, i) => `Booking reference: RT-${552 + i}K`), ...words.map((x) => `${x} garden walk`), ...fields.map((f) => `${f.label} ${f.value}`), "Desk 4471"].join("\n");
+  bookings[text] = [seat({ title: "Harbour swim club", reference: "RT-552K", start: end({ time: "10:00", quote: "Tue 11 May, 10:00" }) })];
+  await withReaders(async ({ w }) => {
+    const { store, seen } = counting(w), e = await w.submitText(owner, text);
+    await w.run({ store });
+    assert.equal((await w.job(e.import_id)).state, "done");
+    assert.ok(seen.asked <= 50, `${seen.asked} at once`);
+    assert.equal(seen.kept.length, 1, JSON.stringify([(await w.actions(e.import_id)).map((a) => a.kind), await w.events(e.import_id)]));
+    assert.equal(seen.kept[0], 40, "every sort full");
+  }, { [text]: { helper: "booking", subjects: [subject({ title: "Harbour swim club", type: "swim", fields, dates: [date("--05-11T10:00", "Tue 11 May, 10:00")] })], change: { what: "none", said: "", reference: "4471" } } });
+});

@@ -9,10 +9,10 @@ import type { InboxActionPayload } from "../_shared/inbox/contract.ts";
 import { validateActionPayload } from "../_shared/inbox/contract.ts";
 import { detailParts, type ItemFacts } from "../_shared/inbox/facts.ts";
 import { pageCodes } from "../_shared/inbox/codes.ts";
-import { toldReference } from "../_shared/inbox/happened.ts";
+import { toldReference, toldWeakly } from "../_shared/inbox/happened.ts";
 import { matchRecord } from "../_shared/inbox/match.ts";
 import { UNDERSTAND_PROMPT_VERSION } from "../_shared/inbox/prompts.ts";
-import { bookedBefore } from "../_shared/inbox/reconcile.ts";
+import { bookedBefore, normalizeReference } from "../_shared/inbox/reconcile.ts";
 import type { GeneralReading, GeneralSoFar, OvernightState, RouteResult } from "../_shared/inbox/router.ts";
 import { UNDERSTAND_SCHEMA_VERSION } from "../_shared/inbox/schemas.ts";
 import { savedBefore, type SavedBefore } from "../_shared/inbox/same.ts";
@@ -129,7 +129,7 @@ export function detailsForSaved(u: Understanding, g: General, loaded: Loaded, re
   const rows: ActionRow[] = [], taken = new Set<string>();
   if (g.item) return rows;
   // Of several things, which one the page's number is for isn't said.
-  const by = u.subjects.length === 1 ? { told: toldReference(u), codes: g.codes } : {};
+  const by = u.subjects.length === 1 ? { told: toldReference(u), weak: toldWeakly(u).map(normalizeReference), codes: g.codes } : {};
   u.subjects.forEach((subject, i) => {
     for (const fit of savedBefore(subject.title, subject.facts, g.saved ?? [], by)) {
       if (taken.has(fit.item) || from + rows.length >= MAX_ROWS || (numbered && fit.by !== "reference")) continue;

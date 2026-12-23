@@ -21,7 +21,10 @@ function references(title: string | null, facts: ItemFacts | null, more: string[
   const texts = [title ?? "", ...(facts?.fields ?? []).flatMap((f: FactField) => f.kind === "text" ? [f.text] : f.kind === "number" && !f.unit ? [f.number] : []), ...more];
   const out = new Set<string>();
   for (const t of texts) {
-    for (const run of joined(t.normalize("NFKC")).match(/[\p{L}\p{N}][\p{L}\p{N}\-/]{3,}/gu) ?? []) {
+    const whole = t.normalize("NFKC").trim();
+    // One code printed in groups ("QD4 7RX"): the whole detail is capitals and digits, and nothing in it is a word, an hour or a month.
+    if (/^(?:[A-Z0-9]{1,5} ){1,3}[A-Z0-9]{2,5}$/.test(whole) && (whole.match(/\d/g) ?? []).length > 1 && whole.length > 6 && !/(?<![A-Z0-9])(?:[A-Z]{3,}|\d*[AP]M)(?![A-Z0-9])/.test(whole)) out.add(whole.replaceAll(" ", ""));
+    for (const run of joined(whole).match(/[\p{L}\p{N}][\p{L}\p{N}\-/]{3,}/gu) ?? []) {
       if (/^\d{1,4}[-/]\d{1,2}([-/]\d{1,4})?$/.test(run)) continue;
       const plain = run.replace(/[-/]/g, "").toUpperCase();
       if (plain.length >= 5 && /\d/.test(plain) && (/\p{L}/u.test(plain) || plain.length >= 6)) out.add(plain);
@@ -31,6 +34,13 @@ function references(title: string | null, facts: ItemFacts | null, more: string[
 }
 /** What everything a capture was read as is numbered by. */
 export const printedNumbers = (u: { subjects: { title: string | null; facts: ItemFacts }[] }): string[] => [...new Set(u.subjects.flatMap((s) => references(s.title, s.facts)))];
+
+/** Whether a detail of it, or its name, is or has in it the short or all-letter code `code`, as a word of its own. */
+const saysCode = (s: SavedBefore, code: string) => [s.title ?? "", ...(s.facts?.fields ?? []).flatMap((f) => f.kind === "text" ? [f.text] : f.kind === "number" ? [f.number] : [])]
+  .some((t) => t.normalize("NFKC").split(/[^\p{L}\p{N}/-]+/u).some((w) => w.replace(/[/-]/g, "") === code));
+
+/** Its details that are nothing but a short code or one word in capitals. */
+const shortCodes = (f: ItemFacts | null) => (f?.fields ?? []).flatMap((x) => x.kind === "text" && /^(?:[A-Z]{5,12}|(?=.*\d)[A-Z0-9]{3,4})$/.test(x.text.trim()) ? [x.text.trim()] : []);
 
 const places = (f: ItemFacts | null) => (f?.places ?? []).map((p) => norm(p.name ?? "")).filter((n) => n.length > 2);
 const values = (f: ItemFacts | null) => (f?.fields ?? []).flatMap((x: FactField) => x.kind === "text" || x.kind === "place" || x.kind === "choice" ? [norm(x.text)] : []).filter((v) => v.length > 3);
@@ -60,28 +70,33 @@ const days = (f: ItemFacts | null) => (f?.dates ?? []).map((d) => d.start.slice(
  * somewhere else: when both say where and neither place is within the other, they are two things. Unless they print the same
  * reference and either start at the same minute or one names the other's place among its details: then two readings took
  * another line of the page for the place. `told`: the number the reading says the capture goes by, as good as one in its details.
+ * `weak`: such a number that is short or only letters: it counts when one is named in the other too, or both are the same kind of thing.
  * `codes`: what the page prints that only looks like one (codes.ts): it counts when most of the name or the start is the same too.
  */
-export function savedBefore(title: string | null, facts: ItemFacts, saved: SavedBefore[], { told = [], codes = [] }: { told?: string[]; codes?: string[] } = {}): Fit[] {
+export function savedBefore(title: string | null, facts: ItemFacts, saved: SavedBefore[], { told = [], weak = [], codes = [] }: { told?: string[]; weak?: string[]; codes?: string[] } = {}): Fit[] {
   const refs = references(title, facts, told), name = words(title), where = places(facts), kind = words(facts.type), said = values(facts), on = days(facts);
   const fits: Fit[] = [];
   for (const s of saved) {
     if (!s.item || fits.some((f) => f.item === s.item)) continue;
     const theirs = places(s.facts);
-    const their = references(s.title, s.facts), seen = !meet(refs, their) && meet(codes, their) && (mostOf(name, new Set(words(s.title))) || mostOf(words(s.title), new Set(name)) || sameMoment(facts, s.facts)), numbered = seen || meet(refs, their);
+    const their = references(s.title, s.facts), theirKind = words(s.facts?.type);
+    // A page heads one thing several ways, and a reading keeps one as its name and the others among its details.
+    const named = mostOf(name, new Set(words(s.title))) || mostOf(words(s.title), new Set(name)) || (name.length > 1 && (s.facts?.fields ?? []).some((f) => f.kind === "text" && sameSet(name, words(f.text))));
+    const alike = theirKind.length > 1 && [name, kind].some((w) => theirKind.every((x) => w.includes(x)));
+    const numbered = meet(refs, their) || (meet(codes, their) && (named || sameMoment(facts, s.facts))) || (weak.some((c) => saysCode(s, c)) && (named || alike || meet(on, days(s.facts))));
     if (where.length && theirs.length && !where.some((a) => theirs.some((b) => a.includes(b) || b.includes(a)))
       && !(numbered && (sameMoment(facts, s.facts) || saidIn(where, s.facts) || saidIn(theirs, facts)))) continue;
     if (numbered) { fits.push({ item: s.item, import: s.import, by: "reference" }); continue; }
-    if (refs.length && their.length) continue;
-    const theirKind = words(s.facts?.type);
+    // Each goes by a code, and not by the same one.
+    if (refs.length + weak.length && their.length + shortCodes(s.facts).length) continue;
     // A name of one word is a heading as often as a name ("Rota"): then only where or when it is says it is the same one.
     const firm = meet(where, theirs) || meet(on, days(s.facts));
     const more = firm || (new Set(name).size > 1 && (meet(kind, theirKind) || meet(said, values(s.facts))));
     // Against both kinds together: "Gym membership renewal", a gym membership to one reading and a renewal notice to the
     // other, says what kind of thing they are and no more. Then only where or when it is, or a detail of it, joins them.
     const generic = name.every((w) => kind.includes(w) || theirKind.includes(w));
-    const named = (firm || !generic || meet(said, values(s.facts))) && name.some((w) => !kind.includes(w)) && name.some((w) => !theirKind.includes(w)) && printed(facts) && printed(s.facts);
-    if (named && sameSet(name, words(s.title)) && more && !differs(facts, s.facts)) fits.push({ item: s.item, import: s.import, by: "name" });
+    const same = (firm || !generic || meet(said, values(s.facts))) && name.some((w) => !kind.includes(w)) && name.some((w) => !theirKind.includes(w)) && printed(facts) && printed(s.facts);
+    if (same && sameSet(name, words(s.title)) && more && !differs(facts, s.facts)) fits.push({ item: s.item, import: s.import, by: "name" });
   }
   const numbered = fits.filter((f) => f.by === "reference");
   return (numbered.length ? numbered : fits).slice(0, 3);
