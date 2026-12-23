@@ -27,10 +27,11 @@
 - **Test faults put right, not the app's:** a quick add tapped a row under the bottom bar; a swiped-open Delete slid shut as it was read; five test files had a scroll helper that only went up and passed what it wanted. The tour's coffee had no list on its made-up
   purchases, so "running low" never showed. One failure on iOS 27.2 (a new project, 19:21) was a test script of mine closing the app on both simulators; it now closes only its own.
   Three inbox tests failed on a simulator with 25 lists left over from other tests, and pass from a clean install on both versions.
-- **Shown on this code:** Android's whole check, 12,095 tests, 0 failed, 34 skipped (21:35). The iPhone's style tests, 16 of 16. The style tour's older forms (an archived
+- **Shown on this code:** Android's whole check, 12,095 tests, 0 failed, 34 skipped (21:35). Every iPhone unit test, 2,945 of 2,945, on iOS 27.2 and on 26.5 (21:39).
+  The style tour's older forms (an archived
   list, booking import and its review, a scanned bill's line) on iOS 27.2 and 26.5, and the item page on 26.5; the forms' pictures were looked at in all five styles.
 - **Shown on the build before the stepper fix:** nine bill tests, three on splitting groceries and the booking import, on 27.2.
-- **Not shown yet:** the whole iPhone suite, unit and screen tests, on both versions: started at 21:36. Android's background read on a real device.
+- **Not shown yet:** every iPhone screen test on both versions: running since 21:39. Android's background read on a real device.
 - **Unsteady:** Android's picture of Shopping at large text was one pixel off once with the computer very busy, and passes alone.
 
 ## 23 December 2026, 17:44: Ask answered by the real Haiku for the first time
