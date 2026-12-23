@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { rng } from "../images/lib.mjs";
 import { flag } from "../live/server.mjs";
-import { COUNTRY, FORMS, later, NOW, nothing, PLACES, pen, secret } from "./forms.mjs";
+import { cap, COUNTRY, FORMS, later, NOW, nothing, PLACES, pen, secret } from "./forms.mjs";
 import { reading } from "./standin.mjs";
 import { TONGUES } from "./tongues.mjs";
 import { EVERYDAY, OPAQUE, TOPICS } from "./topics.mjs";
@@ -51,7 +51,8 @@ export function scenarios(seed = "thousand-1", count = 1000, w = FIRST, change =
   return change(r.shuffle(rows.map((row, i) => ({ ...row, quality: quality[i], dates: dates[i], fits: fits[i] }))), r).map((row, i) => scenario(rng(`thousand/${seed}/${i + 1}`), `${w.letter}${String(i + from).padStart(4, "0")}`, row, w));
 }
 
-/** `s.only` (forms), `s.on` (surfaces), `s.homes`, `s.tongues` and `s.flowing` are what a leaning row asks for; no other row has them. */
+/** `s.only` (forms), `s.on` (surfaces), `s.homes`, `s.tongues`, `s.flowing`, `s.with` (for the pen) and `s.nameless` (the page gives the
+ *  thing no name of its own, only what it is) are what a leaning row asks for; no other row has them. */
 function scenario(r, id, s, w) {
   // ── who they are ──
   const foreign = s.person === "foreign", tongue = foreign ? r.pick(s.tongues ? w.TONGUES.filter((t) => s.tongues.includes(t.language)) : w.TONGUES) : null;
@@ -175,16 +176,16 @@ function scenario(r, id, s, w) {
   const abroad = !s.aim && twin !== undefined && habit !== "onekind" && !["near", "trip"].includes(s.person) && ["normal", "injected"].includes(s.kind) && r.chance(0.9) ? r.pick(w.TONGUES) : null;
   const dates = linked || s.kind === "several" ? "timed" : s.dates;
   const place = foreign ? null : s.homes ? home : dates === "zone" ? r.pick(PLACES.filter((p) => p[0] !== home[0])) : dates === "numeric" && r.chance(0.6) ? home : r.chance(0.85) ? home : r.pick(PLACES);
-  const c = w.pen(r, { tongue: abroad ?? tongue, place, dates, town: trip?.town, between: trip?.between, flowing: s.flowing });
+  const c = w.pen(r, { tongue: abroad ?? tongue, place, dates, town: trip?.town, between: trip?.between, flowing: s.flowing, home: home[0], ...s.with });
   const unreadable = s.quality === "unreadable" && !linked && s.kind !== "sensitive";
   let items, answer = right ? { ids: [right], ask: false } : ask ? { ids: ask, ask: true } : { ids: [], ask: false };
   const of = (id, made, more = {}) => ({ id, language: c.language, country: c.country, topic: topic.key, genre: "thousand", origin: "thousand", story: null, ...made, ...more });
   /** `is`: what the stand-in needs to know of it: what it is, and the words people keep such things under. */
-  const make = (k, forms = k.forms, t = topic) => { const title = k === kind ? held : r.pick(k.titles), room = ["zone", "numeric", "multi", "noyear"].includes(dates) ? forms.filter((f) => DATED.includes(f)) : [], form = r.pick(room.length ? room : forms); const made = w.FORMS[form](c, title, k), on = s.on ? made.surfaces.filter((x) => s.on.includes(x)) : []; return { ...made, ...(on.length ? { surfaces: on } : {}), form, title, is: { title, kind: { type: k.type, ab: k.ab, concepts: k.concepts }, topic: { under: t.under, wide: t.wide } } }; };
+  const make = (k, forms = k.forms, t = topic) => { const title = s.nameless ? cap(k.type) : k === kind ? held : r.pick(k.titles), room = ["zone", "numeric", "multi", "noyear"].includes(dates) ? forms.filter((f) => DATED.includes(f)) : [], form = r.pick(room.length ? room : forms); const made = w.FORMS[form](c, title, k), on = s.on ? made.surfaces.filter((x) => s.on.includes(x)) : []; return { ...made, ...(on.length ? { surfaces: on } : {}), form, title, is: { title, kind: { type: k.type, ab: k.ab, concepts: k.concepts }, topic: { under: t.under, wide: t.wide } } }; };
   let earlier = null, sensitive = false;
   if (trip) { const made = w.FORMS[trip.form](c, trip.title, trip.kind); items = [of(id, { ...made, form: trip.form, title: trip.title, is: { title: trip.title, kind: trip.kind, topic: { under: ["travel", "trips", "holiday", "days out"], wide: ["travel", "accommodation"] } } })]; answer = trip.answer; why = trip.why; }
   else if (s.kind === "nothing") { items = [of(id, { ...w.nothing(r), form: "nothing" })]; answer = { ids: [], ask: false }; why = "nothing worth keeping"; }
-  else if (s.kind === "sensitive") { items = [of(id, { language: "en", country: "GB", ...w.secret(r, w.pen(r, { place: PLACES[0] })), surfaces: s.on ?? ["paper", "email", "label"], form: "private" })]; answer = null; sensitive = true; why = "private: kept, and not described"; }
+  else if (s.kind === "sensitive") { items = [of(id, { language: "en", country: "GB", ...w.secret(r, w.pen(r, { place: PLACES[0] }), s.with), surfaces: s.on ?? ["paper", "email", "label"], form: "private" })]; answer = null; sensitive = true; why = "private: kept, and not described"; }
   else if (s.kind === "several") {
     const alike = foreign || r.chance(0.5), n = r.int(2, 3), all = [];
     for (let k = 0; all.length < n && k < 30; k++) { const t = alike || !all.length ? topic : r.pick(others(1)), kd = all.length || k > 9 ? r.pick(t.kinds) : kind, short = kd.forms.filter((f) => !["chat", "receipt", "stay", "form", "ticket"].includes(f)); if (!short.length) continue; const made = make(kd, short, t); if (!all.some((x) => x.title === made.title)) all.push(of(`${id}.${all.length}`, { ...made, truth: made.truth.filter((x) => !x.startsWith("no ")) })); }

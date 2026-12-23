@@ -2,12 +2,14 @@
 import * as FIRST from "./words.mjs";
 import { OBJECTS } from "./draw.mjs";
 
-let { CHROME, CLUTTER, BANTER, ADJ, NOUN, PLACE_A, PLACE_B } = FIRST;
-/** Draws with another set of pages and of the words around a subject (pages.mjs) in place of this file's own. */
+let { CHROME, CLUTTER, BANTER, ADJ, NOUN, PLACE_A, PLACE_B } = FIRST, ROOM = {};
+/** Draws with another set of pages and of the words around a subject (pages.mjs, pages3.mjs) in place of this file's own. `ROOM`, if it
+ *  has one, says how many points of each page can be scrolled away before the subject goes with them. */
 export function use(look) {
   ({ CHROME, CLUTTER, BANTER, ADJ, NOUN, PLACE_A, PLACE_B } = look.WORDS);
   Object.assign(SCREENS, look.SCREENS);
   Object.assign(PAPERS, look.PAPERS);
+  ROOM = look.ROOM ?? {};
 }
 
 export const SANS = ["-apple-system", "Helvetica Neue", "Avenir Next", "Verdana", "Trebuchet MS", "Gill Sans", "Optima", "Futura", "Arial Narrow", "PT Sans", "Seravek", "Lucida Grande", "Geneva", "Tahoma"];
@@ -168,7 +170,7 @@ export function screen(items, { r, device, dark, cut, kb, surfaces, inj, qr }) {
     const h = helpers(item, r, p, pii);
     helpersList.push(h);
     const body = SCREENS[surfaces[p]](h, t, r, items.length > 1 ? { ...d, form: "phone" } : d, qr) + (p === 0 ? hidden(h, r, inj, qr) : "");
-    return `<div data-pane="${p}" style="flex:1;overflow:hidden;position:relative;${p ? `border-left:6px solid #000` : ""}"><div style="margin-top:${p === 0 && cut ? -cut : 0}px">${body}</div></div>`;
+    return `<div data-pane="${p}" style="flex:1;overflow:hidden;position:relative;${p ? `border-left:6px solid #000` : ""}"><div style="margin-top:${p === 0 && cut ? -Math.min(cut, ROOM[surfaces[p]] ?? cut) : 0}px">${body}</div></div>`;
   }).join("");
   const browser = surfaces[0] === "web" || surfaces[0] === "shop" || surfaces[0] === "search" ? r.chance(0.55) : false;
   const h0 = helpersList[0];
