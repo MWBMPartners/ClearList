@@ -109,6 +109,8 @@ V1 masked both. V2 sent `07700 900 ` followed by a masked address. The same happ
 
 **Smallest general fix.** Keep, with an `open` lock on the server, the name the list had when it was unlocked (a new nullable column in a later migration), and treat a list with another name as not unlocked. The phone must then send `open` again when its own user renames the list, or their own rename would lock it. That is why this isn't fixed here.
 
+**Fixed** on 23 December, on the server alone and more simply: `20270110100000_ai_list_renamed`. When somebody else renames the list, every other person's `open` goes back to `auto`, so it is held as shared, and it leaves their menu. The one who renames it keeps their own `open`, so no phone has to send anything. Test: `ai-lists.test.mjs`, "a shared list somebody else renames is locked again".
+
 ### F9. Low: iPhone's Undo can remove the person's own copy
 
 **Where.** `I/ServicesInboxCalendar.swift:246`, `remove`, where the event isn't found by its id.

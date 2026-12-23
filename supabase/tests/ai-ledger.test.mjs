@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { AI_GATEWAY_VERSION, LIST_ABOUT_VERSION, AI_LISTS_VERSION, MONTH_CAP_VERSION, other, owner, pending, PENNY, queueFixture, stranger } from "./inbox-fixture.mjs";
+import { AI_GATEWAY_VERSION, LIST_ABOUT_VERSION, AI_LISTS_VERSION, AI_LIST_RENAMED_VERSION, MONTH_CAP_VERSION, other, owner, pending, PENNY, queueFixture, stranger } from "./inbox-fixture.mjs";
 
 const HAIKU = "claude-haiku-5-5";
 const LIMITS = { monthly_tasks: 20, task_ceiling_pence: 1, monthly_spend_cap_pence: 20, daily_cap_pence: 100, max_concurrent: 2, tasks_per_minute: 10, calls_per_task: 2 };
@@ -226,7 +226,7 @@ test("the inbox's ledger answers the same with and without the file", async () =
       return out;
     } finally { await f.db.close(); }
   };
-  const [without, withIt] = [await run(await queueFixture({ skip: [AI_GATEWAY_VERSION, LIST_ABOUT_VERSION, AI_LISTS_VERSION, MONTH_CAP_VERSION] })), await run(await queueFixture())];
+  const [without, withIt] = [await run(await queueFixture({ skip: [AI_GATEWAY_VERSION, LIST_ABOUT_VERSION, AI_LISTS_VERSION, AI_LIST_RENAMED_VERSION, MONTH_CAP_VERSION] })), await run(await queueFixture())];
   assert.deepEqual(withIt, without);
   const said = JSON.stringify(withIt);
   for (const r of ["quota_exhausted", "task_ceiling", "task_not_reserved", "consent_required", "global_daily_cap", "ai_disabled", "invalid_request", "account_unavailable"]) assert.ok(said.includes(r), `the script reaches ${r}`);

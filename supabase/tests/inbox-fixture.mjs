@@ -807,6 +807,9 @@ FLAGS.push(AI_LISTS_FLAG);
 /** 20270109100000_ai_feature_month_cap: a feature's own cap for the month. It edits the gateway file's function, so a database
  *  without that file leaves it out too. */
 export const MONTH_CAP_VERSION = "20270109100000";
+/** 20270110100000_ai_list_renamed: a shared list somebody else renames is locked again. It needs the lists' file, so a database
+ *  without that leaves it out too. */
+export const AI_LIST_RENAMED_VERSION = "20270110100000";
 /** 20270105100000_inbox_paused_reason: edits inbox_defer_job, so a database without the queue's files leaves it out too. */
 export const PAUSED_REASON_VERSION = "20270105100000";
 TRIGGER_FUNCTIONS.push(...UNIVERSAL_TRIGGER_FUNCTIONS);

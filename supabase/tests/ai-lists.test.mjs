@@ -260,6 +260,38 @@ test("a list shared, archived or deleted since the menu was sent isn't on it, an
   assert.equal(await service("clearlist_ai_list_menu_purge", []), 2);
 });
 
+test("a shared list somebody else renames is locked again for everybody but them, and a private one stays private", async () => {
+  await agree(); await agree(other);
+  await lock(SHARED, "open"); await lock(SHARED, "open", other);
+  const shared = (name) => [entry(BOAT, "Narrowboat"), entry(SHARED, name, [], { shared: true })];
+  assert.equal((await sendMenu(shared("Quokka Club"))).kept, 2);
+  const locks = async (uid) => (await post(uid, { op: "lists_status" }))[1].private;
+  const rename = (uid, name, id = SHARED) => w.as(uid, "UPDATE grocery_lists SET name = $2 WHERE id = $1 RETURNING name", [id, name]);
+
+  // An upload that writes the same name again, as an app sending the whole list does, changes nothing.
+  assert.deepEqual((await rename(other, "Quokka Club")).map((r) => r.name), ["Quokka Club"]);
+  assert.deepEqual(await locks(owner), [{ id: SHARED, state: "open" }]);
+  assert.deepEqual((await rename(other, "Dad chemotherapy rota")).map((r) => r.name), ["Dad chemotherapy rota"]);
+  assert.deepEqual([await locks(owner), await locks(other)], [[], [{ id: SHARED, state: "open" }]]);
+  await read();
+  assert.equal(document(), 'L1 (general) "Narrowboat"');
+  assert.deepEqual((await sendMenu(shared("Dad chemotherapy rota"))).left_out, [{ id: SHARED, why: "shared" }]);
+  assert.equal(bytes().includes("chemotherapy"), false);
+
+  // The person's own new name is their own word, and a private list is private under any name, whoever gives it.
+  await lock(SHARED, "open");
+  await rename(owner, "Quokka Club");
+  assert.deepEqual([await locks(owner), await locks(other)], [[{ id: SHARED, state: "open" }], []]);
+  await lock(SHARED, "private");
+  await rename(other, "Wombat Club");
+  assert.deepEqual(await locks(owner), [{ id: SHARED, state: "private" }]);
+  // The service role is nobody in particular.
+  await lock(BOAT, "open");
+  await db("UPDATE grocery_lists SET name = 'Boat' WHERE id = $1", [BOAT]);
+  assert.deepEqual(await locks(owner), [{ id: SHARED, state: "private" }]);
+  await db("UPDATE grocery_lists SET name = CASE id WHEN $1 THEN 'Narrowboat' ELSE 'Quokka Club' END WHERE id IN ($1, $2)", [BOAT, SHARED]);
+});
+
 test("a withdrawn agreement sends no menu on the very next reading, which is then byte for byte today's; the locks stay", async () => {
   const text = `${THING}\nThe same words`;
   /** The body of a reading of `text` on a day the import isn't a repeat. */

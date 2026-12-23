@@ -18,7 +18,7 @@ gets a short menu of their lists and says which one fits. Habits and rules still
   every list with its lock. A private list's name, description and items are never sent to the AI provider.
   It starts locked when the list is shared (it holds other people's words), looks sensitive (the existing check: health,
   identity, bank or legal matters), or is kept only on this phone. The person may unlock the first two; a list kept only on
-  the phone stays out.
+  the phone stays out. A shared list they unlocked is locked again when somebody else renames it.
 - **A private list still gets suggestions**: from what the person files there, worked out on the phone.
 - **A description of each list that isn't private**, made once when it has three items, and again after a rename. Shown in the
   list's settings and in Learned Rules, where it can be corrected or removed. On an iPhone with Apple's on-device model the

@@ -512,6 +512,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20270107100000_list_about
 #   20270108100000_ai_lists
 #   20270109100000_ai_feature_month_cap
+#   20270110100000_ai_list_renamed
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2853,6 +2854,9 @@ BEGIN
      OR EXISTS (SELECT 1 FROM public.clearlist_ai_consents WHERE feature = 'lists' AND version > 1) THEN
     RAISE EXCEPTION 'Somebody has used it: turn it off instead';
   END IF;
+  IF to_regprocedure('public.clearlist_ai_list_renamed()') IS NOT NULL THEN
+    RAISE EXCEPTION 'Undo the renamed lists first';
+  END IF;
   IF position(a IN d) = 0 OR position(b IN e) = 0 THEN
     RAISE EXCEPTION 'A function it edited has changed: undo it by hand';
   END IF;
@@ -2918,6 +2922,25 @@ ALTER TABLE public.clearlist_ai_feature_limits DROP COLUMN monthly_total_cap_pen
 ```
 
 Then `supabase migration repair --status reverted 20270109100000 --linked`.
+
+## A renamed list is locked again (`20270110100000_ai_list_renamed`)
+
+**Not applied to any database.** One trigger on `grocery_lists`, its function and one index. When somebody else renames a shared
+list that a person had opened to the AI, that person's `open` goes back to nothing said and the list leaves their menu, so it's held
+as shared until they open it again. A rename itself is never refused, and only an update that changes a name does anything. It needs
+`20270108100000_ai_lists`; apply it with that file, before `lists_menu` is turned on. No function has to be deployed with it.
+
+Undo, at any time (`supabase/tests/v2-rollback.test.mjs` runs it as written; no save is needed). It comes out before
+`20270108100000_ai_lists`:
+
+```sql
+-- undo: ai list renamed
+DROP TRIGGER grocery_lists_ai_renamed ON public.grocery_lists;
+DROP FUNCTION public.clearlist_ai_list_renamed();
+DROP INDEX public.clearlist_ai_list_locks_open;
+```
+
+Then `supabase migration repair --status reverted 20270110100000 --linked`. Evidence: `supabase/tests/ai-lists.test.mjs`.
 
 ## Smart Inbox task-based lanes (`20261221100000_inbox_smart_lanes`)
 

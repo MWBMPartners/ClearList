@@ -3928,6 +3928,7 @@ An older server answers without `agreed`, `menu` and `private` and with `consent
 - **Works without an agreement, and while the feature is off**: a lock is never refused for either. Only the ids named change; `set: []` reads the set.
 - **Show a lock as on only once the server has answered.** The change and the removal of the list from the menu are one step.
 - `private` and `auto` take the list out of the kept menu. After `open` or `auto`, send `lists_menu` again.
+- **A shared list that somebody else renames goes from `open` to `auto` by itself** (`20270110100000_ai_list_renamed`), and leaves the menu: it was opened under another name. The person who renames it keeps their own `open`. The next `lists_status` no longer has it: show it as locked, and never send `open` again without the person's tap.
 - An id need not be a list the server knows. It is kept for this account only. At most 2,000 are kept; over it, nothing is changed and the answer is `too_large`.
 - A list kept only on the phone has no lock to open: don't offer it, and never send it.
 

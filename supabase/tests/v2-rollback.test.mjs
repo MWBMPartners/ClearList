@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { AI_GATEWAY_VERSION, LIST_ABOUT_VERSION, AI_LISTS_VERSION, MONTH_CAP_VERSION, REVIEWED_VERSION, UNIVERSAL_VERSION } from "./inbox-fixture.mjs";
+import { AI_GATEWAY_VERSION, LIST_ABOUT_VERSION, AI_LISTS_VERSION, AI_LIST_RENAMED_VERSION, MONTH_CAP_VERSION, REVIEWED_VERSION, UNIVERSAL_VERSION } from "./inbox-fixture.mjs";
 import { A, a1, J, O, P, PROJECTS, projectsFixture, R } from "./projects-fixture.mjs";
 import { patch, sqlForPglite } from "./schema-fixture.mjs";
 
@@ -38,7 +38,7 @@ const refuses = (f, name, message) => assert.rejects(f.db.exec(block(name)), mes
 
 /** The world before both files, taken through steps 1 and 2. */
 async function applied() {
-  const f = await projectsFixture({ skip: [PROJECTS, AI_GATEWAY_VERSION, MEALS, COOKING, LIST_ABOUT_VERSION, AI_LISTS_VERSION, MONTH_CAP_VERSION] });
+  const f = await projectsFixture({ skip: [PROJECTS, AI_GATEWAY_VERSION, MEALS, COOKING, LIST_ABOUT_VERSION, AI_LISTS_VERSION, AI_LIST_RENAMED_VERSION, MONTH_CAP_VERSION] });
   await f.db.exec("UPDATE grocery_lists SET layout = NULL WHERE layout = 'project'");
   const before = await shape(f.db);
   await f.db.exec(block("save: projects"));
@@ -179,7 +179,7 @@ test("the inbox's reviewed changes, quotes and learned filing come out again as 
 });
 
 test("reading the lists comes out again as written, needs no save, and not once anybody has agreed to it", async () => {
-  const f = await projectsFixture({ skip: [LIST_ABOUT_VERSION, AI_LISTS_VERSION] });
+  const f = await projectsFixture({ skip: [LIST_ABOUT_VERSION, AI_LISTS_VERSION, AI_LIST_RENAMED_VERSION] });
   try {
     const before = await shape(f.db);
     await apply(f, LIST_ABOUT_VERSION);
@@ -196,7 +196,7 @@ test("reading the lists comes out again as written, needs no save, and not once 
 });
 
 test("the lists the AI may see come out again as written, before reading the lists does, and not once anybody has used it", async () => {
-  const f = await projectsFixture({ skip: [AI_LISTS_VERSION] });
+  const f = await projectsFixture({ skip: [AI_LISTS_VERSION, AI_LIST_RENAMED_VERSION] });
   try {
     const before = await shape(f.db);
     await apply(f, AI_LISTS_VERSION);
@@ -213,6 +213,20 @@ test("the lists the AI may see come out again as written, before reading the lis
     assert.deepEqual(await shape(f.db), before);
     assert.equal((await f.db.query("SELECT consent_version AS v FROM clearlist_ai_feature_limits WHERE feature = 'lists'")).rows[0].v, 1);
     await apply(f, AI_LISTS_VERSION);
+    assert.deepEqual(await shape(f.db), applied);
+  } finally { await f.db.close(); }
+});
+
+test("locking a renamed list again comes out as written, before the lists the AI may see do, and needs no save", async () => {
+  const f = await projectsFixture({ skip: [AI_LIST_RENAMED_VERSION] });
+  try {
+    const before = await shape(f.db);
+    await apply(f, AI_LIST_RENAMED_VERSION);
+    const applied = await shape(f.db);
+    await refuses(f, "undo: ai lists", /Undo the renamed lists first/);
+    await f.db.exec(block("undo: ai list renamed"));
+    assert.deepEqual(await shape(f.db), before);
+    await apply(f, AI_LIST_RENAMED_VERSION);
     assert.deepEqual(await shape(f.db), applied);
   } finally { await f.db.close(); }
 });
