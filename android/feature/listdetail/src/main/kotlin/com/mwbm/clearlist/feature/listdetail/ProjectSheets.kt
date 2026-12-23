@@ -46,10 +46,12 @@ import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
@@ -78,6 +80,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.mwbm.clearlist.feature.groups.R as GroupsR
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -85,7 +88,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
-import com.mwbm.clearlist.feature.groups.R as GroupsR
 
 /** What the New Project and Edit Project form starts from. */
 public data class ProjectForm(

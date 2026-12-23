@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
@@ -43,8 +45,6 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.feature.listdetail.BillListName
-import com.mwbm.clearlist.feature.listdetail.ContextMenu
-import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import com.mwbm.clearlist.feature.receipts.BillReview
 import com.mwbm.clearlist.feature.receipts.ReceiptScanner
 import com.mwbm.clearlist.feature.receipts.ScanPurpose

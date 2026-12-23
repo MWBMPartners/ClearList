@@ -42,9 +42,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
@@ -64,8 +66,6 @@ import com.mwbm.clearlist.core.featureslogic.RecurrenceDraft
 import com.mwbm.clearlist.core.featureslogic.RecurrenceSnapshot
 import com.mwbm.clearlist.core.model.RecurringInterval
 import com.mwbm.clearlist.core.network.ErrorText
-import com.mwbm.clearlist.feature.listdetail.ContextMenu
-import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject

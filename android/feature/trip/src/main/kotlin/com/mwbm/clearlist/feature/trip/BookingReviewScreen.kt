@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
@@ -60,6 +61,7 @@ import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -75,10 +77,8 @@ import com.mwbm.clearlist.core.featureslogic.BookingKind
 import com.mwbm.clearlist.core.featureslogic.BookingReview
 import com.mwbm.clearlist.core.featureslogic.BookingTarget
 import com.mwbm.clearlist.core.featureslogic.TripText
-import com.mwbm.clearlist.feature.listdetail.ContextMenu
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_CENTRE
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_HEIGHT
-import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import kotlinx.coroutines.launch
 import java.util.Locale
 
