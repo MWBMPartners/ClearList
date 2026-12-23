@@ -655,6 +655,16 @@ test("an item is no other's for its name: not under a code it doesn't hold, not 
   assert.deepEqual(by(firm, "Wexcombe Gardens", { ...day, fields: [text("From", "Wexcombe Gardens")] }), ["name"], "and its day");
 });
 
+test("a name joins no two pages whose details each hold a code of their own, nor one of another day under a code the item doesn't hold", () => {
+  const by = (item, f, more) => savedBefore("Hedge trimming", facts({ type: "garden visit", ...f }), [item], more).map((x) => x.by);
+  const held = saved("Hedge trimming", { type: "garden visit", fields: [text("Slip", "PB-64.463")], dates: [on("2027-04-02T09:00")] }), day = [on("2027-04-02")];
+  assert.deepEqual(by(held, { fields: [text("Say at the door", "DN-11.566")], dates: day }, { codes: [], had: ["04-02"] }), [], "a code only its details show");
+  assert.deepEqual(by(held, { fields: [text("Say at the door", "64.463")], dates: day }, { codes: [], had: ["04-02"] }), ["name"], "part of the same code");
+  const bare = saved("Hedge trimming", { type: "garden visit", dates: [on("--04-02T09:00")], places: [{ role: "event", name: "Quarry Lane", basis: "printed" }] }), where = { places: [{ role: "event", name: "Quarry Lane", basis: "printed" }] };
+  assert.deepEqual(by(bare, { ...where, dates: [on("--05-11T09:00")] }, { told: ["RT-552K"], codes: ["RT552K"] }), [], "another day, another code");
+  assert.deepEqual(by(bare, { ...where, dates: [on("--04-02T09:00")] }, { told: ["RT-552K"], codes: ["RT552K"] }), ["name"], "the same day");
+});
+
 test("a code two items print is about the one whose day a notice gives", () => {
   const one = (id, name, day) => ({ ...saved("Surf lesson", { type: "surf lesson", fields: [text("What", name), text("Venue code", "YR710")], dates: [on(day)] }), item: id });
   const both = [one("b", "Slack tide paddle", "2027-01-02T13:30"), one("a", "Kayak to the caves", "2027-02-17T20:00")];

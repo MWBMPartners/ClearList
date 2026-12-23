@@ -39,7 +39,8 @@ function references(title: string | null, facts: ItemFacts | null, more: string[
 export const printedNumbers = (u: { subjects: { title: string | null; facts: ItemFacts }[] }): string[] => [...new Set(u.subjects.flatMap((s) => references(s.title, s.facts)))];
 
 /** Every distinctive run among its details, as a page's are found: under its label, so that one of the person's own is none. */
-const runsOf = (s: SavedBefore) => tokensOf([s.title ?? "", ...(s.facts?.fields ?? []).flatMap((f) => f.kind === "text" ? [`${f.label}: ${f.text}`] : f.kind === "number" && !f.unit ? [`${f.label}: ${f.number}`] : [])].join("\n"));
+const detailsOf = (title: string | null, facts: ItemFacts | null) => [title ?? "", ...(facts?.fields ?? []).flatMap((f) => f.kind === "text" ? [`${f.label}: ${f.text}`] : f.kind === "number" && !f.unit ? [`${f.label}: ${f.number}`] : [])].join("\n");
+const runsOf = (s: SavedBefore) => tokensOf(detailsOf(s.title, s.facts));
 /** The days of the year it prints, but for those `but`. */
 const yearDays = (f: ItemFacts | null, but: string[] = []) => (f?.dates ?? []).filter((d) => d.basis !== "guessed").map((d) => d.start.startsWith("--") ? d.start.slice(2, 7) : d.start.slice(5, 10)).filter((d) => d.length === 5 && !but.includes(d));
 
@@ -87,6 +88,7 @@ const days = (f: ItemFacts | null) => (f?.dates ?? []).map((d) => d.start.slice(
  */
 export function savedBefore(title: string | null, facts: ItemFacts, saved: SavedBefore[], { told = [], weak = [], codes = [], loose = codes, words: short = [], page = new Set(), had }: { told?: string[]; weak?: string[]; codes?: string[]; loose?: string[]; words?: string[]; page?: ReadonlySet<string>; had?: string[] } = {}): Fit[] {
   const refs = references(title, facts, told), name = words(title), where = places(facts), kind = words(facts.type), said = values(facts), on = days(facts);
+  const mine = tokensOf(detailsOf(title, facts)).tokens;
   const fits: (Fit & { on: boolean })[] = [];
   for (const s of saved) {
     if (!s.item || fits.some((f) => f.item === s.item)) continue;
@@ -103,12 +105,15 @@ export function savedBefore(title: string | null, facts: ItemFacts, saved: Saved
     if (where.length && theirs.length && !where.some((a) => theirs.some((b) => a.includes(b) || b.includes(a)))
       && !(numbered && (sameMoment(facts, s.facts) || saidIn(where, s.facts) || saidIn(theirs, facts)))) continue;
     if (numbered) { fits.push({ item: s.item, import: s.import, on: onOne, by: "reference" }); continue; }
+    // Each goes by a code, and not by the same one.
+    if (mine.length > 0 && runs.length > 0 && !mine.some((c) => runs.some((r) => r === c || partOf(c, r)))) continue;
     if (onOne && named && !another && strange.length === 0 && short.every((c) => saysCode(s, c))) { fits.push({ item: s.item, import: s.import, on: onOne, by: "name", day: true }); continue; }
     // The same page in other words: one kind of thing at one minute, with a detail in common.
     if (!had && alike && detail && !another && strange.length === 0 && sameMoment(facts, s.facts)) { fits.push({ item: s.item, import: s.import, on: onOne, by: "name" }); continue; }
     // Something happened to a thing of another day, or to one that goes by a code nothing says is this one's.
     if (had && ((!onOne && theirDays.length > 0) || known.length + strange.length > 0)) continue;
-    // Each goes by a code, and not by the same one.
+    // Of another day, and under a code that nothing says is this one's.
+    if (known.length > 0 && !known.some((c) => runs.includes(c)) && yearDays(facts).length > 0 && theirDays.length > 0 && !meet(yearDays(facts), theirDays)) continue;
     if (another || refs.length + weak.length && their.length + shortCodes(s.facts).length) continue;
     // A name of one word is a heading as often as a name ("Rota"): then only where or when it is says it is the same one.
     // Nor is the name of who it is from: everything they send has it.
