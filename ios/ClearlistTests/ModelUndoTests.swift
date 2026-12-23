@@ -4,6 +4,7 @@ import Testing
 @testable import Clearlist
 
 /// A save that fails takes back what is on screen as well as what was to be stored, on every iOS version.
+@MainActor
 struct ModelUndoTests {
     @Test func anEditAnAdditionAndADeletionAreAllTakenBack() throws {
         let container = try ModelContainer(
