@@ -52,6 +52,7 @@ export function judge(c, out) {
       if (w.risk && p.risk !== w.risk) wrong.push(`risk ${p.risk}, wanted ${w.risk}`);
       for (const want of w.items ?? []) if (!(p.params.items ?? []).some((i) => low(i).includes(want))) wrong.push(`${want} isn't among the items`);
       if ((w.items ?? []).length && (p.params.items ?? []).length !== w.items.length) wrong.push(`${(p.params.items ?? []).length} items for ${w.items.length} asked`);
+      for (const key of w.filled ?? []) if (!p.params[key]?.length) wrong.push(`${key} is empty`);
       for (const [key, value] of Object.entries(w.param ?? {})) if (p.params[key] !== value) wrong.push(`${key} is ${p.params[key]}, wanted ${value}`);
     }
   }

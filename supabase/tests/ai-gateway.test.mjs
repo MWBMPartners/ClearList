@@ -204,6 +204,22 @@ test("a fact without its words in the document it names is left out and listed a
   assert.equal((await world(reply({ fields: [field({ source: "E2" })] })).ask(raw())).error, "invalid_output");
 });
 
+test("the person's own words are a source: never shown as a fact from their data, and no cover for one they didn't say", async () => {
+  const said = over => ({ name: "eggs", value: "eggs", source: "Request", quote: "Add eggs", ...over }), raw = () => request({ command: "Add eggs to the shop on 12 January" });
+  // A proposal may read a value out of them, and its sources keep only what the app can show.
+  const add = plan({ proposals: [{ ...ADD, sources: ["Request", "L1"] }], fields: [said(), said({ name: "day", value: "2027-01-12", quote: "on 12 January" }), said({ name: "today", value: "2026-12-22", source: "Today is 2026-12-22", quote: "Today is 2026-12-22 in Europe/London" })] });
+  const r = await world(add).ask(raw());
+  assert.deepEqual([r.ok, r.result?.fields, r.result?.missing, r.result?.proposals.map(p => p.sources), r.result?.sources], [true, [], [], [["L1"]], ["L1"]]);
+  // In an answer the value has to be in them too.
+  const answer = (...fields) => world(reply({ text: "You want eggs. They cost £3.", fields })).ask(raw());
+  assert.equal((await answer(said())).result.text, "You want eggs. They cost £3.");
+  for (const field of [said({ name: "price", value: "£3" }), said({ name: "price", value: "£3", quote: "eggs for £3" })]) {
+    const doubted = await answer(said(), field);
+    assert.deepEqual([doubted.result.text, doubted.result.fields, doubted.result.missing], ["You want eggs.", [], ["price"]]);
+  }
+  assert.equal((await answer(said({ source: "L9", quote: "eggs for £3" }))).error, "invalid_output", "a label nobody gave");
+});
+
 test("malformed provider output is never an answer: not JSON, another shape, cut off, refused, a tool call, too long", async () => {
   const cases = {
     invalid_output: [message("I think you should"), message({ ...reply(), text: 5 }), message([]), message("null"), message(reply(), { stop_reason: "max_tokens" }), message(reply(), { stop_reason: "tool_use" }), message(reply(), { stop_reason: null }),

@@ -72,7 +72,8 @@ test("targets are only the labels handed out, of the right type; an id or an inv
   for (const target of ["L9", "list-1", "l1", "", null, { id: "list-1" }, ["L1"], "I1", "E1"]) assert.equal(issue(make("item.add", { target })), "unknown_target", JSON.stringify(target));
   assert.equal(issue(make("assignment.propose", { assignee: "L1" })), "unknown_target");
   assert.equal(issue(make("filing.propose", { destination: "R1" })), "unknown_target");
-  for (const sources of [["E2"], ["the web"], [null]]) assert.equal(issue(make("item.add", { sources })), "unknown_source");
+  assert.deepEqual(read(make("item.add", { sources: ["Request", "E1"] })).value[0].sources, ["E1"], "the person's own words are a source, and no record");
+  for (const sources of [["E2"], ["the web"], [null], ["request"]]) assert.equal(issue(make("item.add", { sources })), "unknown_source");
   assert.equal(issue(make("item.add", { sources: "E1" })), "shape");
   assert.equal(issue(written({ action: "item.add", target: "L1", sources: [] })), "shape", "a field left out");
 });

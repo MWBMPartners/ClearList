@@ -23,6 +23,9 @@ export const MAX_PROPOSALS = 8;
 
 export const TARGET_TYPES = ["list", "item", "project", "group", "trip", "recipe", "person", "capture"] as const;
 export type TargetType = (typeof TARGET_TYPES)[number];
+/** How a reply names the person's own words: the title of the document that holds them (purposes.ts `command`). It is a source like
+ *  a label, but not a record the app could show, so it is never passed on. */
+export const REQUEST_LABEL = "Request";
 /** Something the request is allowed to name. `revision` is what the server or the device read it at. */
 export type Target = { ref: string; type: TargetType; id: string; revision: string; shared: boolean };
 export type Bound = Pick<Target, "type" | "id" | "revision" | "shared">;
@@ -188,7 +191,7 @@ function spread(raw: unknown): { ok: true; value: Record<string, unknown> } | { 
     value[v.name] = fields[v.name].is === "lines" || said.length > 1 ? said : said[0] ?? "";
   }
   for (const [name, f] of Object.entries(fields)) if ("optional" in f && f.optional && !Object.hasOwn(value, name)) value[name] = "";
-  return { ok: true, value: { action: raw.action, ...(target ? { target: raw.target } : {}), ...value, sources: raw.sources } };
+  return { ok: true, value: { action: raw.action, ...(target ? { target: raw.target } : {}), ...value, sources: Array.isArray(raw.sources) ? raw.sources.filter((s) => s !== REQUEST_LABEL) : raw.sources } };
 }
 
 /** The model's proposals, all of them valid, or the first problem. One bad proposal rejects the whole reply: a plan with a
