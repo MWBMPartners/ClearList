@@ -14,11 +14,13 @@ import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
 import com.mwbm.clearlist.core.featureslogic.FilingRule
 import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
+import com.mwbm.clearlist.core.featureslogic.Habit
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.ListPurpose
 import com.mwbm.clearlist.core.featureslogic.MeaningLearningState
 import com.mwbm.clearlist.core.featureslogic.NamedId
 import com.mwbm.clearlist.core.featureslogic.PurposeItem
+import com.mwbm.clearlist.core.featureslogic.ReadingChoice
 import com.mwbm.clearlist.core.featureslogic.everydayWords
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -77,12 +79,14 @@ internal fun saveModel(
     learned: MeaningLearningState?,
     belongs: List<String> = emptyList(),
     rules: List<FilingRule> = emptyList(),
-    /** Items the person chose the list for themselves (lower-case ids). */
+    /** Items the person chose the list for themselves (lower-case ids), the oldest choice first. */
     chosen: Set<String> = emptySet(),
     /** What each of [chosen] is kept under ([PurposeItem.belongs]). */
     keptUnder: Map<String, List<String>> = emptyMap(),
     /** What the lists were read to be for, while the person has that on. */
     about: ListsAbout? = null,
+    /** Which list the reading said this fits, when the lists were shown to it. */
+    choice: ReadingChoice? = null,
 ): InboxSaveModel {
     // "Kept for later" is offered by itself, never as a place among the lists.
     val kept = keptListId(account).toString()
@@ -90,6 +94,7 @@ internal fun saveModel(
     val places = DestinationSuggest.eligible(everywhere)
     val byId = places.associateBy { it.id }
     val facts = factsOf(JsonObject(save.facts - "source").toString()) ?: ItemFacts()
+    val since = Habit.since(chosen)
     val profiles =
         lists.filter { it.id.toString() in byId }.map { list ->
             ListPurpose.profile(
@@ -99,7 +104,7 @@ internal fun saveModel(
                 items(list).sortedByDescending { it.createdAt }.map { item ->
                     val own = factsOf(item.factsJson)
                     val id = item.id.toString()
-                    PurposeItem(item.name, own?.type, own?.concepts.orEmpty(), id in chosen, keptUnder[id].orEmpty())
+                    PurposeItem(item.name, own?.type, own?.concepts.orEmpty(), id in since, keptUnder[id].orEmpty(), since[id])
                 },
                 list.listType.everydayWords,
                 about?.words(list.id.toString(), list.name),
@@ -126,6 +131,7 @@ internal fun saveModel(
                         account = account,
                         learned = learned,
                         rules = rules,
+                        choice = choice,
                     ),
             ),
         )
@@ -167,15 +173,23 @@ internal fun readTitle(
     return if (titles.size == 1) first else "$first and ${titles.size - 1} more"
 }
 
+/** The reading's subject that these [facts] are from. */
+internal fun subjectOf(
+    understanding: JsonElement?,
+    facts: JsonObject?,
+): JsonObject? {
+    val subjects = ((understanding as? JsonObject)?.get("subjects") as? JsonArray).orEmpty()
+    val index = ((facts?.get("source") as? JsonObject)?.get("subject") as? JsonPrimitive)?.intOrNull ?: 0
+    return subjects.getOrNull(index) as? JsonObject
+}
+
 /** A list of words the reading gave about the subject these [facts] are from. */
 internal fun subjectWords(
     understanding: JsonElement?,
     facts: JsonObject?,
     key: String,
 ): List<String> {
-    val subjects = ((understanding as? JsonObject)?.get("subjects") as? JsonArray).orEmpty()
-    val index = ((facts?.get("source") as? JsonObject)?.get("subject") as? JsonPrimitive)?.intOrNull ?: 0
-    val subject = subjects.getOrNull(index) as? JsonObject ?: return emptyList()
+    val subject = subjectOf(understanding, facts) ?: return emptyList()
     return (subject[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.take(6)
 }
 

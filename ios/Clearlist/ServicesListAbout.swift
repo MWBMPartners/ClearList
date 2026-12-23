@@ -26,22 +26,10 @@ nonisolated struct ListToRead: Equatable, Sendable {
     var name: String
     var own: Own?
 
-    static let maxItems = 12, maxLength = 120
-
-    /// At most `maxLength` UTF-16 units, as the server counts them, never in the middle of a character.
-    static func cut(_ text: String) -> String {
-        guard text.utf16.count > maxLength else { return text }
-        var out = "", count = 0
-        for character in text {
-            count += character.utf16.count
-            if count > maxLength { break }
-            out.append(character)
-        }
-        return out
-    }
+    static let maxItems = 12
 
     var json: [String: Any] {
-        ["id": id, "own": own.map { ["name": Self.cut(name), "kind": $0.kind, "items": $0.items.map(Self.cut)] as [String: Any] } ?? NSNull()]
+        ["id": id, "own": own.map { ["name": MenuList.cut(name), "kind": $0.kind, "items": $0.items.map(MenuList.cut)] as [String: Any] } ?? NSNull()]
     }
 }
 
@@ -246,9 +234,13 @@ final class ListAboutReader {
         let open = readable(places).filter { !lock($0.list, id: $0.id, scope: places.scope, memory: memory).isLeftOut }
             .sorted { $0.list.updatedAt > $1.list.updatedAt }.prefix(MenuList.maxLists)
         return open.map { id, list in
+            let items = written(list).sorted { $0.createdAt > $1.createdAt }.map { item in
+                let belongs = [item.id, item.sameItemID].compactMap { $0?.uuidString.lowercased() }.first { memory.belongs?[$0] != nil }.flatMap { memory.belongs?[$0] }
+                return PurposeItem(title: item.name, chosen: belongs != nil, belongs: belongs)
+            }
             return MenuList(id: id, name: list.name, kind: MenuList.kinds.contains(list.listType.rawValue) ? list.listType.rawValue : "general",
-                            words: MenuList.words(purpose: list.purpose, about: memory.about?.words(for: id, named: list.name) ?? [],
-                                                  learned: learnedWords(list, memory)),
+                            words: ListMenu.words(name: list.name, purpose: list.purpose, about: memory.about?.words(for: id, named: list.name) ?? [],
+                                                  items: items, language: Locale.current.language.languageCode?.identifier ?? "en"),
                             shared: list.isSharedRemotely)
         }
     }
@@ -422,6 +414,14 @@ final class ListAboutReader {
         let store = store()
         guard let access = store.memory.ai, access.isOn else { return false }
         return Self.lock(list, id: list.id.uuidString.lowercased(), scope: store.scope, memory: store.memory).isLeftOut
+    }
+
+    /// Which list a reading said its subject fits, as filing may use it (API_CONTRACT §20.6): nil with the switch off, and only of lists that
+    /// are still here, can be added to and aren't private now.
+    func choice(_ said: InboxJSON?, _ places: InboxPlaces) -> ReadingChoice? {
+        guard let said, let fit = said["fit"]?.string, let access = store().memory.ai, access.isOn else { return nil }
+        let open = Self.readable(places).filter { !Self.lock($0.list, id: $0.id, scope: places.scope, memory: store().memory).isLeftOut }.map(\.id)
+        return ReadingChoice(list: said["list"]?.string?.lowercased(), also: said["also"]?.array?.compactMap { $0.string?.lowercased() }, fit: fit, menu: open)
     }
 
     /// The person's tap on a list's lock. It shows as on once the server has it.

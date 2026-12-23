@@ -1438,6 +1438,7 @@ public class InboxStore(
             filing(account).chosen,
             filing(account).keptUnder,
             filing(account).about,
+            ListAboutReader.choice(subjectOf(understanding, save.facts)?.get("choice"), places, items, filing(account)),
         ).copy(
             missing = missingLabels(understanding, save.facts),
             contradictions = subjectWords(understanding, save.facts, "contradictions"),

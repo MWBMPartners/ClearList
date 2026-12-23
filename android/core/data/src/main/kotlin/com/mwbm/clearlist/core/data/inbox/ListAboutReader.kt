@@ -4,7 +4,9 @@ import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.ListLock
 import com.mwbm.clearlist.core.featureslogic.ListLockReason
 import com.mwbm.clearlist.core.featureslogic.ListMatter
-import com.mwbm.clearlist.core.featureslogic.MenuWords
+import com.mwbm.clearlist.core.featureslogic.ListMenu
+import com.mwbm.clearlist.core.featureslogic.PurposeItem
+import com.mwbm.clearlist.core.featureslogic.ReadingChoice
 import com.mwbm.clearlist.core.featureslogic.SensitiveWords
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -27,6 +29,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -718,6 +725,25 @@ public class ListAboutReader(
             }
         }
 
+        /**
+         * Which list a reading said its subject fits, as filing may use it (API_CONTRACT §20.6): null with the switch off, and only
+         * of lists that are still here, can be added to and aren't private now.
+         */
+        internal fun choice(
+            said: JsonElement?,
+            places: InboxPlaces,
+            items: Map<ListKey, List<ListItem>>,
+            memory: FilingMemory,
+        ): ReadingChoice? {
+            val known = Known(memory)
+            val told = (said as? JsonObject)?.takeIf { known.access.isOn } ?: return null
+
+            fun text(json: JsonElement?) = (json as? JsonPrimitive)?.takeIf { it.isString }?.content?.lowercase()
+            val fit = text(told["fit"]) ?: return null
+            val open = readable(places).filterNot { (_, list) -> lockOf(list, places, items, known).isLeftOut }.map { it.first }
+            return ReadingChoice(text(told["list"]), (told["also"] as? JsonArray).orEmpty().mapNotNull(::text), fit, open)
+        }
+
         /** The menu: what the server is to hold of each list that isn't private. Never an item's name. */
         internal fun menu(
             places: InboxPlaces,
@@ -730,11 +756,17 @@ public class ListAboutReader(
                 .sortedByDescending { it.second.updatedAt }
                 .take(MenuList.MAX_LISTS)
                 .map { (id, list) ->
+                    val placed =
+                        items[list.key].orEmpty().sortedByDescending { it.createdAt }.map { item ->
+                            val under = listOfNotNull(item.id, item.sameItemId).firstNotNullOfOrNull { known.keptUnder[it.toString()] }
+                            PurposeItem(item.name, chosen = under != null, belongs = under.orEmpty())
+                        }
+                    val said = known.about?.words(id, list.name).orEmpty()
                     MenuList(
                         id,
                         list.name,
                         list.listType.raw.takeIf { it in MenuList.KINDS } ?: "general",
-                        MenuWords.of(list.purpose, known.about?.words(id, list.name).orEmpty(), learnedWords(list, items, known)),
+                        ListMenu.words(list.name, list.purpose, said, placed, Locale.getDefault().language),
                         list.isSharedRemotely,
                     )
                 }

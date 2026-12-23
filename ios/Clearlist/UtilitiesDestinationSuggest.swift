@@ -42,11 +42,11 @@ nonisolated struct DestinationSuggestion: Codable, Equatable, Sendable {
     var kind: String?
     var id: String?
     /// learned, datesInTrip, newTrip, dated, nameMatch, groupMatch, typeMatch, tripNearby or recent. With a `capture` also
-    /// startedHere, rule, related and purpose, and never typeMatch.
+    /// startedHere, rule, related, purpose and fits (the reading chose it from the lists it may see), and never typeMatch.
     var reason: String
     /// `learned`: how many times in a row. `purpose`: how many of the list's items share what fits.
     var count: Int?
-    /// `learned`: sender, type, what or concept. `rule`: written or accepted.
+    /// `learned`: sender, type, what or concept. `rule`: written or accepted. `fits`: well or loosely.
     var by: String?
     /// `nameMatch`: sender, title or place. `purpose`: chosen, contents, purpose, name or about.
     var field: String?
@@ -239,24 +239,42 @@ nonisolated enum DestinationSuggest {
         }
         func isOpen(_ id: String) -> Bool { inTime(id) && !isOver(id) }
 
-        var ranked = ListPurpose.rank(meaning, (capture.profiles ?? []).filter { byID[$0.id] != nil && isOpen($0.id) })
-        // Of two lists that fit about as well, where they put things like this now comes before where they used to, or where the
-        // wider kind goes.
-        for alike in [true, false] {
-            guard let today, let latest = MeaningLearning.latest(capture.learned, account: capture.account, meaning, alike: alike, today: today),
-                  let first = ranked.first, let at = ranked.firstIndex(where: { $0.id == latest.id }),
-                  ListPurpose.isClose(first, ranked[at]), alike || latest.before.contains(first.id) else { continue }
-            ranked.insert(ranked.remove(at: at), at: 0)
-            break
+        let profiles = (capture.profiles ?? []).filter { byID[$0.id] != nil && isOpen($0.id) }
+        var ranked = ListPurpose.rank(meaning, profiles)
+        // Where they put things like this themselves, newest first, goes before what the reading chose, and that before what the lists
+        // are called and hold.
+        let votes = Habit.votes(meaning, profiles), habit = Habit.lead(votes, ranked, meaning, profiles)
+        let open = Set(profiles.map(\.id))
+        /// Only lists that were in the menu and are still there. `isShared`: those other people see, which the reading alone never puts
+        /// before the person's own.
+        func chosen(isShared: Bool) -> ReadingChoice? {
+            guard var choice = capture.choice, choice.fit == "well" || choice.fit == "loosely" else { return nil }
+            func isKept(_ id: String) -> Bool { choice.menu.contains(id) && open.contains(id) && (byID[id]!.shared == true) == isShared }
+            // Without its first list the rest says nothing.
+            if let list = choice.list, !(choice.menu.contains(list) && open.contains(list)) { return nil }
+            choice.also = (choice.also ?? []).filter { $0 != choice.list && isKept($0) }
+            if let list = choice.list, !isKept(list) { choice.list = nil }
+            return choice.list == nil && choice.also!.isEmpty ? nil : choice
+        }
+        let choice = chosen(isShared: false)
+        /// The first without the reading: only that may be chosen for them.
+        let own = (habit.isEmpty ? ranked : habit).first?.id
+        let led = Habit.lead(votes, ranked, meaning, profiles, choice: choice)
+        if !led.isEmpty { ranked = led }
+        let isDivided = choice.map { choice in ([choice.list].compactMap { $0 } + choice.also!).contains { $0 != own } } == true && !votes.contains { $0.alike > 0 }
+        /// Their last choices about things like this were all this list: only then may it be chosen for them.
+        func holds(_ id: String?) -> Bool {
+            let made = votes.reduce(0) { $0 + $1.like }
+            return made == 0 || votes.first { $0.id == id }.map { $0.run >= min(made, 3) } ?? false
         }
         let strong = ranked.filter(\.strong)
         /// What they usually do is only chosen when nothing else fits well.
         func agrees(_ target: Destination) -> Bool { strong.allSatisfy { $0.id == target.id } }
         let usual = today.map { MeaningLearning.rules(capture.learned, account: capture.account, meaning, today: $0) } ?? []
         for rule in usual {
-            guard let target = usable(rule.choice), target.id.map(isOpen) ?? true else { continue }
+            guard let target = usable(rule.choice), target.id.map(isOpen) ?? true, votes.isEmpty || target.id == nil || target.id == habit[0].id else { continue }
             add(DestinationSuggestion(calendar: target.calendar, kind: target.kind, id: target.id, reason: "learned", count: rule.count, by: rule.by),
-                "learned", may: usual.count == 1 && meaning.isClear && agrees(target))
+                "learned", may: usual.count == 1 && meaning.isClear && agrees(target) && holds(target.id) && (habit.count < 2 || !ListPurpose.isClose(habit[0], habit[1])))
         }
         if let learned = learned(input, type, byID, dated: dated, trips: trips) {
             // "The last three events" is too wide to go on by itself.
@@ -265,7 +283,11 @@ nonisolated enum DestinationSuggest {
 
         let named = matches(input, type, containers).filter { $0.tier != Match.hint && $0.isTelling && isOpen($0.container.id) }
         let whole = named.filter { $0.tier == Match.whole }
+        func fits(_ id: String, _ fit: String, _ word: String) {
+            add(DestinationSuggestion(calendar: calendar, kind: byID[id]!.kind, id: id, reason: "fits", by: fit), word, may: false)
+        }
         func purpose(_ match: ListPurpose.Match, _ word: String, may: Bool) {
+            if match.from == "fits" { return fits(match.id, choice?.list == match.id ? choice!.fit : "loosely", word) }
             add(DestinationSuggestion(calendar: calendar, kind: byID[match.id]!.kind, id: match.id, reason: "purpose", count: match.items,
                                       field: match.from, words: match.words), word, may: may)
         }
@@ -274,11 +296,12 @@ nonisolated enum DestinationSuggest {
                                       field: match.field), "weak", may: false)
         }
         if calendar && shape?.decision == "newTrip" { offer("newTrip", here("newTrip", nil), "weak", may: false) }
-        let lead = ranked.prefix { $0.strong }.prefix(2)
+        let lead = led.isEmpty ? ranked.prefix { $0.strong }.prefix(2)
+            : ranked.prefix(1) + ranked.dropFirst().prefix(1).filter { $0.strong || ListPurpose.isClose(ranked[0], $0) || choice?.also?.contains($0.id) == true }
         if let best = lead.first {
             // Another list fits about as well, or the capture names another list in its own words: then the person says which.
             let rival = ListPurpose.isDoubted(ranked) || named.contains { $0.container.id != best.id }
-            purpose(best, rival ? "close" : "strong", may: !rival && meaning.isClear && evidence.isFirm)
+            purpose(best, rival ? "close" : best.from == "fits" ? "fits" : "strong", may: best.strong && holds(best.id) && best.id == own && !isDivided && !rival && meaning.isClear && evidence.isFirm)
             lead.dropFirst().forEach { purpose($0, "strong", may: false) }
         }
         whole.prefix(2).forEach(name)
@@ -287,9 +310,27 @@ nonisolated enum DestinationSuggest {
         named.filter { $0.tier != Match.whole }.prefix(maxSuggestions).forEach(name)
         trips.prefix(2).forEach { offer("tripNearby", here("trip", $0), "weak", may: false) }
         if dated && !calendar && type.goesInCalendar { offer("dated", Destination(calendar: true), "weak", may: false) }
+        let isFound = out.contains { $0.id != nil }
         if !calendar { recent(containers).forEach { offer("recent", here("list", $0), "none", may: false) } }
-
         out = Array(out.prefix(maxSuggestions))
+        // Behind everything else, in the last places there are: a list other people see that the reading chose, or where nothing was
+        // found, those whose words mean about the same.
+        var last: [(id: String, reason: String, by: String?)] = []
+        if let other = chosen(isShared: true) {
+            let ids = ([other.list].compactMap { $0 } + other.also!).filter { id in !out.contains { $0.id == id } }
+            last = ids.prefix(1).map { ($0, "fits", $0 == other.list ? other.fit : "loosely") }
+        } else if !isFound {
+            let near = (capture.alike ?? []).filter { $0.score >= ListAlike.floor && open.contains($0.id) && byID[$0.id]!.shared != true }
+                .sorted { $0.score != $1.score ? $0.score > $1.score : $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
+            last = near.prefix(2).filter { one in near[0].score - one.score <= ListAlike.near && !out.contains { $0.id == one.id } }.map { ($0.id, "means", nil) }
+        }
+        if !last.isEmpty {
+            out = Array(out.prefix(maxSuggestions - last.count))
+            seen = Set(out.map(\.destination))
+            for one in last {
+                add(DestinationSuggestion(calendar: calendar, kind: byID[one.id]!.kind, id: one.id, reason: one.reason, by: one.by), one.reason == "fits" ? "fits" : "weak", may: false)
+            }
+        }
         // Saving to something shared shows it to other people: that is always asked.
         if out.first?.id.flatMap({ byID[$0] })?.shared == true { check.risk = "shared" }
         return DestinationResult(suggestions: out, preselect: may && check.risk == "none", check: check)

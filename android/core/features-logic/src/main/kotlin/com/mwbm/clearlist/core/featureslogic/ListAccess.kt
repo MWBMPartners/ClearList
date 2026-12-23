@@ -1,7 +1,7 @@
 package com.mwbm.clearlist.core.featureslogic
 
 // Lists the AI may see (ClearList V2 A13, docs/clearlist-v2/AI_LISTS.md; iOS UtilitiesListAccess.swift): which lists are
-// private and why, and what a list's entry in the menu says. Pure: no I/O, no clock.
+// private and why. Pure: no I/O, no clock.
 
 /** Why a list is private. */
 public enum class ListLockReason { PERSON, SHARED, SENSITIVE, ONLY_HERE, RENAMED }
@@ -66,34 +66,5 @@ public data class ListLock(
                 shared || sensitive -> OPEN
                 else -> AUTO
             }
-    }
-}
-
-/** The words that go with a list in the menu. */
-public object MenuWords {
-    public const val MAX: Int = 6
-    private const val MAX_LENGTH = 40
-    private val spaces = Regex("[\\s\\u00A0\\u2000-\\u200A\\u202F\\u3000]+")
-
-    /**
-     * The person's own words for the list first, then what a reading said, then what filing has taught: each once, short,
-     * and none the sensitive check holds.
-     */
-    public fun of(
-        purpose: String?,
-        about: List<String>,
-        learned: List<String>,
-    ): List<String> {
-        val seen = HashSet<String>()
-        return (listOf(purpose.orEmpty()) + about + learned)
-            .asSequence()
-            .map { words -> words.split(spaces).filter { it.isNotEmpty() }.joinToString(" ") }
-            .filter {
-                it.isNotEmpty() &&
-                    it.codePointCount(0, it.length) <= MAX_LENGTH &&
-                    !SensitiveWords.isHeld(it) &&
-                    seen.add(it.lowercase())
-            }.take(MAX)
-            .toList()
     }
 }

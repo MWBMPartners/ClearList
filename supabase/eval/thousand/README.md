@@ -12,6 +12,8 @@ One scenario is one made-up person, what they have filed so far, one picture the
 | `marking.mjs` | Answers found unfair after the freeze, put right for every scenario they touch when it is marked |
 | `Filing.swift`, `score.mjs` | Earlier filings through the apps' learning code and storage, then where the capture would go; the tables |
 | `AppFiling.swift`, `real.mjs` | The same, but as the app would really file it: a booking, a link or shopping by the app's booking code, a receipt nowhere |
+| `curve.mjs`, `Curve.swift` | The learning curve: the right list first after 0, 1, 2, 3 and 5 filings, from readings already paid for |
+| `combined.mjs` | The reading's own choice of a list put through the phone's rules with what the person taught it (MENU.md) |
 | `topics2.mjs`, `second.mjs`, `../images/pages.mjs` | The second set: its own topics, people, wording and page layouts |
 | `topics3.mjs`, `third.mjs`, `../images/pages3.mjs` | The third set, for the final proof: the same again, new against both |
 
@@ -82,3 +84,11 @@ node supabase/eval/thousand/score.mjs --from $P/leaning --runs $P/real-third --a
 ```
 
 Making the pictures needs macOS, Chrome and Python with Pillow and NumPy, as the picture bank does. Allow half an hour for all of them.
+
+## The learning curve
+
+```sh
+node supabase/eval/thousand/curve.mjs --from $T --runs $T/real-b0,$T/real-b1 --topics tune --calibration
+```
+
+Every stored reading of one known thing is asked about as the next thing somebody keeps, after other readings were filed in an order made for the question: always in one place, in a new place after an old one, moved, once somewhere odd, one kind apart from the rest, in one of two near-identical lists. Free, and no picture is opened. The topics fall in two halves: change a rule on `--topics tune`, believe it on `--topics check`. `--misses <words of a row>` shows what went wrong. Where a kind has too few readings, the stand-in's fill in.

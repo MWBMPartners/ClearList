@@ -40,9 +40,14 @@ public object SensitiveWords {
         ).map { group -> group.map { (pattern, score) -> UnicodeRegex.compile(pattern) to score } }
 
     /** The text is of such a matter: a class of it scores two. */
-    public fun isHeld(text: String): Boolean {
+    public fun isHeld(text: String): Boolean = most(text) >= 2
+
+    /** It has any word of one at all. */
+    public fun mentions(text: String): Boolean = most(text) > 0
+
+    private fun most(text: String): Int {
         val folded = fold(text)
-        return rules.any { group -> group.sumOf { (rule, score) -> if (rule.containsMatchIn(folded)) score else 0 } >= 2 }
+        return rules.maxOf { group -> group.sumOf { (rule, score) -> if (rule.containsMatchIn(folded)) score else 0 } }
     }
 
     private val marks = UnicodeRegex.compile("""\p{M}+""")

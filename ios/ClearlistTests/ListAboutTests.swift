@@ -551,7 +551,7 @@ private final class Rig {
             #expect(lock.isOn == row.isOn && lock.reason == row.reason && lock.isLeftOut == row.isLeftOut, "\(row.name)")
         }
         for row in file.words {
-            #expect(MenuList.words(purpose: row.purpose, about: row.about, learned: row.learned) == row.words, "\(row.name)")
+            #expect(ListMenu.words(name: "", purpose: row.purpose, about: row.about + row.learned, items: [], language: "en") == row.words, "\(row.name)")
         }
     }
 

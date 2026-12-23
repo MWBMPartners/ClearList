@@ -3,7 +3,7 @@
 //  Clearlist
 //
 //  Lists the AI may see (ClearList V2 A13, docs/clearlist-v2/AI_LISTS.md): which lists are private and why, what this device
-//  keeps of the switch, and what a list's entry in the menu says. Pure: no I/O, no clock. Android runs the same cases,
+//  keeps of the switch, and a list's entry in the menu (its words: `ListMenu`). Pure: no I/O, no clock. Android runs the same cases,
 //  ClearlistTests/ListAccessVectors.json.
 //
 
@@ -84,21 +84,20 @@ nonisolated struct MenuList: Codable, Equatable, Sendable {
     var words: [String]
     var shared: Bool
 
-    static let maxLists = 60, maxWords = 6, maxWordLength = 40, resendAfter = 30
+    static let maxLists = 60, maxName = 120, resendAfter = 30
     static let kinds: Set<String> = ["grocery", "todo", "packing", "gift", "general"]
 
-    /// The person's own words for the list first, then what a reading said, then what filing has taught: each once, short,
-    /// and none the sensitive check holds.
-    static func words(purpose: String?, about: [String], learned: [String]) -> [String] {
-        var seen: Set<String> = [], kept: [String] = []
-        for text in [purpose ?? ""] + about + learned {
-            let word = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            guard kept.count < maxWords, !word.isEmpty, word.unicodeScalars.count <= maxWordLength, !SensitiveWords.isHeld(word),
-                  seen.insert(word.lowercased()).inserted else { continue }
-            kept.append(word)
-        }
-        return kept
-    }
+    var json: [String: Any] { ["id": id, "name": Self.cut(name), "kind": kind, "words": words, "shared": shared] }
 
-    var json: [String: Any] { ["id": id, "name": ListToRead.cut(name), "kind": kind, "words": words, "shared": shared] }
+    /// A name as the server takes it: at most `maxName` UTF-16 units, never cut in the middle of a character.
+    static func cut(_ text: String) -> String {
+        guard text.utf16.count > maxName else { return text }
+        var out = "", count = 0
+        for character in text {
+            count += character.utf16.count
+            if count > maxName { break }
+            out.append(character)
+        }
+        return out
+    }
 }

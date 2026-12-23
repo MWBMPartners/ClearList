@@ -196,3 +196,83 @@ nonisolated enum SensitiveWords {
         return String(out).precomposedStringWithCompatibilityMapping.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }
+
+/// The few general words that say what a list is for, when the person lets the AI see their lists (A13): what is sent of a list beside
+/// its name. Pure; nothing is sent from here. Android: `ListMenu.kt`, on ClearlistTests/ListMenuVectors.json.
+nonisolated enum ListMenu {
+    static let maxWords = 6, maxLength = 40
+
+    /// Best first: the person's own purpose, then its description, then what at least two of the things they placed there
+    /// (`PurposeItem.chosen`) were to be kept under, by the reading. A phrase with a word of anything on the list, a name, a number or
+    /// a sensitive word is left out. `items` newest first; `language`: the phone's, "en".
+    static func words(name: String, purpose: String?, about: [String], items: [PurposeItem], language: String) -> [String] {
+        let read = items.prefix(ListPurpose.maxItems)
+        guard !SensitiveWords.isHeld(([name, purpose ?? ""] + read.map(\.title)).joined(separator: "\n")) else { return [] }
+        let things = read.flatMap { ListPurpose.words($0.title) }.filter { !ListPurpose.wide.contains($0) && !ListPurpose.vague.contains($0) }
+        let own = ListDescription.forms(name).union(ListDescription.forms(purpose ?? ""))
+        let specific = Set(things.map(ListPurpose.form)).subtracting(own).union(names(name)).union(names(purpose ?? ""))
+        var under: [(phrase: String, forms: Set<String>, times: Int)] = []
+        for item in read where item.chosen == true {
+            var seen: Set<Set<String>> = []
+            for phrase in (item.belongs ?? []).prefix(ListPurpose.maxBelongs) {
+                let forms = ListDescription.forms(phrase)
+                guard !forms.isEmpty, seen.insert(forms).inserted else { continue }
+                if let at = under.firstIndex(where: { $0.forms == forms }) { under[at].times += 1 } else { under.append((phrase, forms, 1)) }
+            }
+        }
+        // The first seen stays first among those given as often.
+        let often = under.enumerated().filter { $0.element.times >= 2 }
+            .sorted { $0.element.times != $1.element.times ? $0.element.times > $1.element.times : $0.offset < $1.offset }.map(\.element.phrase)
+        let said = (purpose ?? "").unicodeScalars.split { breaks.contains($0) }.map { String($0) }
+        var out: [String] = []
+        for raw in said + about + often where out.count < maxWords {
+            let phrase = raw.split(whereSeparator: \.isWhitespace).joined(separator: " "), forms = ListDescription.forms(phrase)
+            guard phrase.unicodeScalars.count <= maxLength, isPlain(phrase), !ListPurpose.words(phrase).allSatisfy(ListPurpose.vague.contains), forms.isDisjoint(with: specific),
+                  nouns.contains(language) || !hasCapitalInside(phrase), !SensitiveWords.mentions(phrase),
+                  !out.contains(where: { ListDescription.forms($0) == forms }) else { continue }
+            out.append(phrase)
+        }
+        return out
+    }
+
+    private static let breaks = Set(",;.:()\n\r\t/&+".unicodeScalars)
+    /// Languages that write every noun with a capital.
+    private static let nouns: Set<String> = ["de", "lb"]
+
+    /// Letters only, as the server asks of these words: so no number, amount, link or markup.
+    private static func isPlain(_ text: String) -> Bool {
+        func isLetter(_ scalar: Unicode.Scalar) -> Bool {
+            switch scalar.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter: true
+            default: false
+            }
+        }
+        guard let first = text.unicodeScalars.first, isLetter(first) else { return false }
+        return text.unicodeScalars.allSatisfy { scalar in
+            switch scalar.properties.generalCategory {
+            case .nonspacingMark, .spacingMark, .enclosingMark: true
+            default: isLetter(scalar) || " '\u{2019}-".unicodeScalars.contains(scalar)
+            }
+        }
+    }
+
+    private static func isUpper(_ scalar: Unicode.Scalar?) -> Bool { scalar?.properties.generalCategory == .uppercaseLetter }
+    private static func isLower(_ scalar: Unicode.Scalar) -> Bool { scalar.properties.generalCategory == .lowercaseLetter }
+
+    /// "gifts for Hannah", but not "DIY jobs" or "Garden".
+    private static func hasCapitalInside(_ text: String) -> Bool {
+        text.split(separator: " ").dropFirst().contains { isUpper($0.unicodeScalars.first) && $0.unicodeScalars.contains(where: isLower) }
+    }
+
+    /// The words of what the person wrote that a capital in the middle of a sentence, or "Sam's", says are a name.
+    private static func names(_ text: String) -> Set<String> {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        let isSentence = words.contains { $0.unicodeScalars.count > 3 && $0.unicodeScalars.first.map(isLower) == true }
+        var found: Set<String> = []
+        for (index, word) in words.enumerated() where isUpper(word.unicodeScalars.first) {
+            if let own = word.firstIndex(where: { $0 == "'" || $0 == "\u{2019}" }) { found.formUnion(ListDescription.forms(String(word[..<own]))) }
+            if isSentence, index > 0 { found.formUnion(ListDescription.forms(String(word))) }
+        }
+        return found
+    }
+}

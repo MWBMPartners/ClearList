@@ -35,12 +35,12 @@ public data class DestinationSuggestion(
     val id: String? = null,
     /**
      * learned, datesInTrip, newTrip, dated, nameMatch, groupMatch, typeMatch, tripNearby or recent. With a `capture` also
-     * startedHere, rule, related and purpose, and never typeMatch.
+     * startedHere, rule, related, purpose and fits (the reading chose it from the lists it may see), and never typeMatch.
      */
     val reason: String,
     /** `learned`: how many times in a row. `purpose`: how many of the list's items share what fits. */
     val count: Int? = null,
-    /** `learned`: sender, type, what or concept. `rule`: written or accepted. */
+    /** `learned`: sender, type, what or concept. `rule`: written or accepted. `fits`: well or loosely. */
     val by: String? = null,
     /** `nameMatch`: sender, title or place. `purpose`: chosen, contents, purpose, name or about. */
     val field: String? = null,
@@ -268,16 +268,42 @@ public object DestinationSuggest {
 
         fun isOpen(id: String): Boolean = inTime(id) && !isOver(id)
 
-        var ranked = ListPurpose.rank(meaning, capture.profiles.filter { it.id in byId && isOpen(it.id) })
-        // Of two lists that fit about as well, where they put things like this now comes before where they used to, or where the
-        // wider kind goes.
-        for (alike in listOf(true, false)) {
-            val latest = today?.let { MeaningLearning.latest(capture.learned, capture.account, meaning, alike, it) } ?: continue
-            val match = ranked.firstOrNull { it.id == latest.id } ?: continue
-            val first = ranked.first()
-            if (!ListPurpose.isClose(first, match) || !alike && first.id !in latest.before) continue
-            ranked = listOf(match) + (ranked - match)
-            break
+        val profiles = capture.profiles.filter { it.id in byId && isOpen(it.id) }
+        val plain = ListPurpose.rank(meaning, profiles)
+        // Where they put things like this themselves, newest first, goes before what the reading chose, and that before what the lists
+        // are called and hold.
+        val votes = Habit.votes(meaning, profiles)
+        val habit = Habit.lead(votes, plain, meaning, profiles)
+        val open = profiles.map { it.id }.toSet()
+
+        /**
+         * Only lists that were in the menu and are still there. [isShared]: those other people see, which the reading alone never
+         * puts before the person's own.
+         */
+        fun chosen(isShared: Boolean): ReadingChoice? {
+            val said = capture.choice?.takeIf { it.fit == "well" || it.fit == "loosely" } ?: return null
+
+            // Without its first list the rest says nothing.
+            if (said.list != null && (said.list !in said.menu || said.list !in open)) return null
+
+            fun isKept(id: String) = id in said.menu && id in open && byId.getValue(id).shared == isShared
+            return said
+                .copy(list = said.list?.takeIf(::isKept), also = said.also.filter { it != said.list && isKept(it) })
+                .takeIf { it.list != null || it.also.isNotEmpty() }
+        }
+        val choice = chosen(isShared = false)
+
+        /** The first without the reading: only that may be chosen for them. */
+        val own = habit.ifEmpty { plain }.firstOrNull()?.id
+        val led = Habit.lead(votes, plain, meaning, profiles, choice)
+        val ranked = led.ifEmpty { plain }
+        val isDivided =
+            choice != null && (listOfNotNull(choice.list) + choice.also).any { it != own } && votes.none { it.alike > 0 }
+
+        /** Their last choices about things like this were all this list: only then may it be chosen for them. */
+        fun holds(id: String?): Boolean {
+            val made = votes.sumOf { it.like }
+            return made == 0 || (votes.firstOrNull { it.id == id }?.run ?: -1) >= minOf(made, 3)
         }
 
         val strong = ranked.filter { it.strong }
@@ -288,10 +314,12 @@ public object DestinationSuggest {
             today?.let { MeaningLearning.rules(capture.learned, capture.account, meaning, it) }.orEmpty()
         for (rule in usual) {
             val target = usable(rule.choice)?.takeIf { it.id == null || isOpen(it.id) } ?: continue
+            if (votes.isNotEmpty() && target.id != null && target.id != habit[0].id) continue
             add(
                 DestinationSuggestion(target.calendar, target.kind, target.id, "learned", count = rule.count, by = rule.by),
                 "learned",
-                usual.size == 1 && meaning.isClear && agrees(target),
+                usual.size == 1 && meaning.isClear && agrees(target) && holds(target.id) &&
+                    (habit.size < 2 || !ListPurpose.isClose(habit[0], habit[1])),
             )
         }
         learned(input, type, byId, dated, trips)?.let {
@@ -302,11 +330,26 @@ public object DestinationSuggest {
         val named = matches(input, type, containers).filter { it.tier != HINT && it.isTelling && isOpen(it.container.id) }
         val whole = named.filter { it.tier == WHOLE }
 
+        fun fits(
+            id: String,
+            fit: String?,
+            word: String,
+        ) = add(DestinationSuggestion(calendar, byId.getValue(id).kind, id, Habit.FITS, by = fit), word)
+
+        /** How well the reading said a list fits; one it only named beside another fits loosely. */
+        fun fitOf(
+            id: String,
+            of: ReadingChoice?,
+        ): String = of?.fit?.takeIf { id == of.list } ?: "loosely"
+
         fun purpose(
             fit: ListPurpose.Match,
             word: String,
             choose: Boolean = false,
-        ) = add(
+        ) = if (fit.from == Habit.FITS) {
+            fits(fit.id, fitOf(fit.id, choice), word)
+        } else {
+            add(
             DestinationSuggestion(
                 calendar,
                 byId.getValue(fit.id).kind,
@@ -318,12 +361,21 @@ public object DestinationSuggest {
             ),
             word,
             choose,
-        )
+            )
+        }
 
         fun name(fit: Match) =
             add(DestinationSuggestion(calendar, fit.container.kind, fit.container.id, fit.reason, field = fit.field), "weak")
         if (calendar && shape?.decision == "newTrip") offer("newTrip", Destination(true, "newTrip"), "weak")
-        val lead = ranked.takeWhile { it.strong }.take(2)
+        val lead =
+            if (led.isEmpty()) {
+                ranked.takeWhile { it.strong }.take(2)
+            } else {
+                led.take(1) +
+                    led.drop(1).take(1).filter {
+                        it.strong || ListPurpose.isClose(led[0], it) || it.id in choice?.also.orEmpty()
+                    }
+            }
         lead.firstOrNull()?.let { best ->
             // Another list fits about as well, or the capture names another list in its own words: then the person says which.
             val rival =
@@ -331,8 +383,8 @@ public object DestinationSuggest {
                     named.any { it.container.id != best.id }
             purpose(
                 best,
-                if (rival) "close" else "strong",
-                !rival && meaning.isClear && evidence.isFirm,
+                if (rival) "close" else if (best.from == Habit.FITS) Habit.FITS else "strong",
+                best.strong && holds(best.id) && best.id == own && !isDivided && !rival && meaning.isClear && evidence.isFirm,
             )
             lead.getOrNull(1)?.let { purpose(it, "strong") }
         }
@@ -342,8 +394,29 @@ public object DestinationSuggest {
         named.filter { it.tier != WHOLE }.take(MAX_SUGGESTIONS).forEach(::name)
         trips.take(2).forEach { offer("tripNearby", Destination(calendar, "trip", it), "weak") }
         if (dated && !calendar && type.goesInCalendar) offer("dated", Destination(true), "weak")
+        val isFound = out.any { it.id != null }
         if (!calendar) recent(containers).forEach { offer("recent", Destination(false, "list", it), "none") }
 
+        // Behind everything else, in the last places there are: a list other people see that the reading chose, or where nothing was
+        // found, those whose words mean about the same.
+        val behind = chosen(isShared = true)
+        val shown = out.take(MAX_SUGGESTIONS).map { it.id }
+        val last =
+            when {
+                behind != null -> (listOfNotNull(behind.list) + behind.also).filter { it !in shown }.take(1)
+                isFound -> emptyList()
+                else -> near(capture.alike.filter { it.id in open && !byId.getValue(it.id).shared }).filter { it !in shown }
+            }
+        if (last.isNotEmpty()) {
+            while (out.size > MAX_SUGGESTIONS - last.size) seen -= out.removeAt(out.lastIndex).destination
+            for (id in last) {
+                if (behind != null) {
+                    fits(id, fitOf(id, behind), Habit.FITS)
+                } else {
+                    offer("means", Destination(calendar, byId.getValue(id).kind, id), "weak")
+                }
+            }
+        }
         val top = out.take(MAX_SUGGESTIONS)
         // Saving to something shared shows it to other people: that is always asked.
         if (top
@@ -356,6 +429,16 @@ public object DestinationSuggest {
         }
         val check = DestinationCheck(if (meaning.isClear) "clear" else "thin", meaning.evidence, match, risk)
         return DestinationResult(top, may && risk == "none", check)
+    }
+
+    /** The nearest in meaning, and one about as near. */
+    private fun near(alike: List<ListAlike>): List<String> {
+        val best =
+            alike
+                .filter { it.score >= ListAlike.FLOOR }
+                .sortedWith(compareByDescending<ListAlike> { it.score }.thenBy(codePointOrder) { it.id })
+                .take(2)
+        return best.filter { best[0].score - it.score <= ListAlike.NEAR }.map { it.id }
     }
 
     /** The targets of the rules that hold and ask for the most, each once. */

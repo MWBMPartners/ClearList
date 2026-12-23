@@ -59,10 +59,18 @@ An older app ignores it.
 ## Choosing, in order
 
 1. Where it was started, a rule the person wrote or accepted, a certain relation (unchanged).
-2. A habit that holds: what they did with this kind of thing, the newest choices counting most.
-3. The reading's choice when it fits well and the list is still there and open.
+2. A habit: where they put things like this themselves, the most alike and the newest counting most (`Habit`). Once there is one,
+   the reading's choice only settles what is about even, and is otherwise offered behind it.
+3. With no habit, the reading's choice: ahead of everything when it fits well; when it fits loosely, only where little else does.
 4. What fits by words, as before.
-Two that fit about equally are both offered and none is chosen. A list is preselected only on strong evidence; the person confirms.
+5. Where nothing was found: the lists used last, then up to two whose words mean about the same (`WordMeaning`, iPhone only so
+   far; Android has the input, `CaptureContext.alike`, with nothing behind it).
+The reading's choice orders and never preselects. A shared list it chose, with no habit or rule behind it, is offered last.
+Two that fit about equally are both offered and none is chosen. A list is preselected only on strong evidence: the last three
+things like it (or all there are) went there, and so did the last thing with any word of it. The person confirms.
+
+The words a list has in the menu come from `ListMenu.words` on both phones: at most six, from the person's purpose, the list's
+description and what at least two things they put there are kept under. Never a word of an item's name.
 
 What the person does teaches both sides: the habit on the phone, and the general words the menu carries for that list.
 
