@@ -459,3 +459,30 @@ test("the number a reading says a capture goes by, or a code its page prints, fi
   assert.deepEqual(by("Pond cleaning", { dates: [on("2027-04-09T09:00")] }, { codes: ["HQ2217B"] }), [], "a code by its shape needs more");
   assert.deepEqual(by("Hedge trimming", { type: "garden visit", dates: [on("2027-04-02T09:00")] }, { told: ["HQ/2218/B"] }), [], "another number is another visit");
 });
+
+test("a code known only by its shape joins a notice that gives it as its reference only to the booking the notice names", async () => {
+  // The first page's reading wrote no number down, so its code is kept for what it is: a shape. The later one says "reference".
+  const notice = (name) => `${name}\nIt is off\nBooking reference: RT-552K`;
+  assert.deepEqual((await follow(notice("Clay for beginners"), told("cancelled", "It is off", {}, "RT-552K"))).kinds, ["trip.cancel_plans"]);
+  assert.deepEqual((await follow(notice("Glaze workshop"), told("cancelled", "It is off", { title: "Glaze workshop", type: "workshop" }, "RT-552K"))).kinds, ["item.save"]);
+});
+
+test("the day a message was sent is passed over only for the booking it names", async () => {
+  const labelled = { [BOOKED]: { helper: "booking", subjects: [clay({ fields: [field("Booking reference", "RT-552K")] })] } };
+  const off = (name, more) => follow(`16 December\n${name}\nIt is off\nBooking reference: RT-552K`, told("cancelled", "It is off", { ...more, dates: [date("--12-16", "16 December")] }, "RT-552K"), labelled);
+  assert.deepEqual((await off("Clay for beginners", {})).kinds, ["trip.cancel_plans"]);
+  assert.deepEqual((await off("Glaze workshop", { title: "Glaze workshop", type: "workshop" })).kinds, ["item.save"]);
+});
+
+test("two bookings that print one code are two bookings, each saved in one run", async () => {
+  const second = "Glaze workshop is arranged\nSunday 4 July 2027 at 10:00\nWe have you down as RT-552K";
+  bookings[BOOKED] = [seat({ title: "Clay for beginners", start: end({ date: "2027-06-12", time: "14:00", quote: "Saturday 12 June 2027 at 14:00" }) })];
+  bookings[second] = [seat({ title: "Glaze workshop", start: end({ date: "2027-07-04", time: "10:00", quote: "Sunday 4 July 2027 at 10:00" }) })];
+  for (const fields of [[], [field("Down as", "RT-552K")]]) await withReaders(async ({ w, capture }) => {
+    await capture(BOOKED);
+    const e = await w.submitText(owner, second);
+    assert.equal(await toTheEnd(w, e.import_id), 1);
+    assert.equal((await w.importRow(e.import_id)).status === "failed", false);
+    assert.deepEqual((await w.actions(e.import_id)).map((a) => a.kind), ["trip.add_plans"]);
+  }, { [BOOKED]: { helper: "booking", subjects: [clay({ fields })] }, [second]: { helper: "booking", subjects: [subject({ title: "Glaze workshop", type: "workshop", fields, dates: [date("2027-07-04T10:00", "4 July 2027 at 10:00")] })] } });
+});
