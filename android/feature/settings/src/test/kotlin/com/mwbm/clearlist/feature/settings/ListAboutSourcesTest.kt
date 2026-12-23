@@ -31,7 +31,7 @@ class ListAboutSourcesTest {
 
     @Test
     fun `every string is iOS's text`() {
-        val ios = service + views
+        val ios = service + views + IosSources.swift("ViewsListPurpose.swift")
         val problems =
             strings.filterNot { (name, _) -> name in composed }.filterNot { (name, text) ->
                 val swift = values[name]?.let { text.replace("%1\$s", it) } ?: text
