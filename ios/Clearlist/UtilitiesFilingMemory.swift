@@ -3,7 +3,8 @@
 //  Clearlist
 //
 //  What this device remembers about where a person puts things of any kind (ClearList V2 A12, UNI-03): their own choices,
-//  the rules they wrote or accepted, and the suggestions they turned down. Per account, on this device only, never sent.
+//  the rules they wrote or accepted, and the suggestions they turned down. Per account, on this device. Only
+//  general words and locks leave it, while the person lets the AI see their lists (`ListAboutReader`).
 //  Only a choice the person made themselves is recorded: nothing filed for them and nothing merely suggested.
 //
 

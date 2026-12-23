@@ -160,6 +160,7 @@ struct FilingRuleSections: View {
     private func change(_ body: (inout FilingMemory) -> Void) {
         store.filingMemory.change(body)
         reload()
+        ListAboutWatch.shared.start()   // the menu carries these words
     }
 }
 

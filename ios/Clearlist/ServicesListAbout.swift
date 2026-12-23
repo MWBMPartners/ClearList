@@ -742,7 +742,11 @@ nonisolated enum ListAboutText {
     static let forTitle = "What This List Is For" // OWNER REVIEW
     static let ownWords = "Say It in Your Words" // OWNER REVIEW
     static let remove = "Remove" // OWNER REVIEW
-    static let nothingLearned = "Nothing learned yet. Write it above to say it yourself." // OWNER REVIEW
+
+    static func purposeSeen(shared: Bool) -> String {
+        "Used to suggest where new things go. It may be shared with Anthropic with this list's name." // OWNER REVIEW
+            + (shared ? " Everyone on the list can read it." : "") // OWNER REVIEW
+    }
 
     // The one suggestion.
     static let suggested = "Suggested" // OWNER REVIEW

@@ -89,7 +89,9 @@ struct ListPurposeSheet: View {
                         .accessibilityIdentifier("list-purpose-suggestion")
                     }
                 } footer: {
-                    Text(list.isSharedRemotely
+                    // While the AI may see the list, these words go with its name: say so.
+                    Text(reader.isOn && !reader.isPrivate(list) ? ListAboutText.purposeSeen(shared: list.isSharedRemotely)
+                         : list.isSharedRemotely
                          ? "Used on this iPhone to suggest where new things go. Everyone on the list can read it."
                          : "Used on this iPhone to suggest where new things go.").sectionNote()
                 }
