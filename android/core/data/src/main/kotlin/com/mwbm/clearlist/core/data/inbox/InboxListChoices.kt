@@ -2,10 +2,9 @@ package com.mwbm.clearlist.core.data.inbox
 
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.sync.JsonMap
 import com.mwbm.clearlist.core.sync.PreferenceStore
-import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 import java.util.UUID
 
 /*
@@ -15,25 +14,18 @@ import java.util.UUID
  */
 
 public class InboxListChoices(
-    private val prefs: PreferenceStore,
+    prefs: PreferenceStore,
 ) {
-    private val map = MapSerializer(String.serializer(), String.serializer())
+    private val choices = JsonMap(prefs, KEY, String.serializer())
 
-    private fun load(): Map<String, String> =
-        prefs.getString(KEY)?.let { runCatching { Json.decodeFromString(map, it) }.getOrNull() } ?: emptyMap()
-
-    private fun save(all: Map<String, String>) {
-        if (all.isEmpty()) prefs.remove(KEY) else prefs.putString(KEY, Json.encodeToString(map, all))
-    }
-
-    public fun choice(action: UUID): UUID? = Ids.parse(load()[action.toString().lowercase()])
+    public fun choice(action: UUID): UUID? = Ids.parse(choices[action.toString().lowercase()])
 
     public fun set(
         list: UUID,
         action: UUID,
-    ): Unit = save(load() + (action.toString().lowercase() to list.toString().lowercase()))
+    ): Unit = choices.put(action.toString().lowercase(), list.toString().lowercase())
 
-    public fun clear(action: UUID): Unit = save(load() - action.toString().lowercase())
+    public fun clear(action: UUID): Unit = choices.put(action.toString().lowercase(), null)
 
     public companion object {
         public const val KEY: String = "clearlist.inbox.listChoices"

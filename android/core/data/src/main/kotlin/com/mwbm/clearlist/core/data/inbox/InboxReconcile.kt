@@ -14,12 +14,11 @@ import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.sync.JsonMap
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.sync.string
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.MapSerializer
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -420,23 +419,16 @@ public class InboxReconcileReports(
     private val prefs: PreferenceStore,
     public val scope: String,
 ) {
-    private val serializer = MapSerializer(kotlinx.serialization.serializer<String>(), InboxReconcileReport.serializer())
+    private val reports = JsonMap(prefs, key(scope), InboxReconcileReport.serializer())
 
-    private fun load(): Map<String, InboxReconcileReport> =
-        prefs.getString(key(scope))?.let { runCatching { Json.decodeFromString(serializer, it) }.getOrNull() } ?: emptyMap()
-
-    private fun save(all: Map<String, InboxReconcileReport>) {
-        if (all.isEmpty()) prefs.remove(key(scope)) else prefs.putString(key(scope), Json.encodeToString(serializer, all))
-    }
-
-    public fun report(action: UUID): InboxReconcileReport? = load()[action.toString().lowercase()]
+    public fun report(action: UUID): InboxReconcileReport? = reports[action.toString().lowercase()]
 
     public fun set(
         report: InboxReconcileReport,
         action: UUID,
-    ): Unit = save(load() + (action.toString().lowercase() to report))
+    ): Unit = reports.put(action.toString().lowercase(), report)
 
-    public fun clear(action: UUID): Unit = save(load() - action.toString().lowercase())
+    public fun clear(action: UUID): Unit = reports.put(action.toString().lowercase(), null)
 
     public companion object {
         private fun key(scope: String) = "clearlist.inbox.reconcileReports.$scope"

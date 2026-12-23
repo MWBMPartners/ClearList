@@ -1,6 +1,8 @@
 package com.mwbm.clearlist.core.sync
 
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 /**
@@ -45,6 +47,46 @@ public fun <T> PreferenceStore.putJson(
     json: Json = Json,
 ) {
     if (value == null) remove(key) else putString(key, json.encodeToString(serializer, value))
+}
+
+/** A map by name in one preference, as iOS keeps it in `UserDefaults`; an empty one leaves no key. */
+public class JsonMap<V>(
+    private val prefs: PreferenceStore,
+    private val key: String,
+    value: KSerializer<V>,
+    private val json: Json = Json,
+    /** When set, only the newest so many stay, and the one just put is the newest. */
+    private val limit: Int? = null,
+) {
+    private val serializer = MapSerializer(String.serializer(), value)
+
+    public fun load(): Map<String, V> = prefs.json(key, serializer, json).orEmpty()
+
+    public operator fun get(name: String): V? = load()[name]
+
+    /** Keeps [value] under [name]; null takes the name out. */
+    public fun put(
+        name: String,
+        value: V?,
+    ) {
+        val all = load()
+        var next =
+            if (value == null) {
+                all - name
+            } else if (limit == null) {
+                all + (name to value)
+            } else {
+                (all - name) + (name to value)
+            }
+        if (limit != null) {
+            next =
+                next.entries
+                    .toList()
+                    .takeLast(limit)
+                    .associate { it.toPair() }
+        }
+        prefs.putJson(key, serializer, next.ifEmpty { null }, json)
+    }
 }
 
 public class InMemoryPreferenceStore : PreferenceStore {
