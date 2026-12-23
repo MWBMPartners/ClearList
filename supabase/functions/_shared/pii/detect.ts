@@ -2055,6 +2055,8 @@ function brokenLines(c: Ctx, by: "" | " ") {
     const edge = () => fullLine(c, n);
     const alone = () => edge() && restAlone(c, n + 1, v.text.slice(second, f.end));
     // Known by its shape or its check digits alone: digits by themselves pass one time in ten by chance.
+    // A year ends a line as often as a number does, and a code that begins with its letters is a code of its own.
+    if (f.label === undefined && (YEAR.test(/\d*$/.exec(v.text.slice(f.start, inside))![0]) || (f.kind === "number" && /^\p{L}/u.test(v.text.slice(second, second + 1))))) return 0;
     if (f.label === undefined) return f.kind !== "phone" && f.kind !== "number" && f.kind !== "keep" && /[A-Za-z]/.test(value) || alone() ? f.end : 0;
     // The value takes the groups its second line begins with until it is seven long: what follows may be a number of its own.
     const word = /^[A-Za-z0-9-]+/.exec(v.text.slice(second, f.end))?.[0] ?? "";

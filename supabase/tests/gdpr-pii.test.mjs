@@ -748,6 +748,11 @@ test("numbers that only stand under each other stay", () => {
     ["Total 1,240.00\n36.50\n12.99", "1,240.00", "36.50", "12.99"],
     ["Sort code 30\n\n94 57 21", "94 57 21"],
   ]) keeps(text, ...stay);
+  // The general reading takes a long code by its shape: broken where the line ran to its edge, never a year and the code under it.
+  const codes = (text) => detect(text, { codes: true }).map((s) => s.value);
+  assert.deepEqual(codes("Könyvtárjegy 7714\n0362\nKöszönjük"), ["7714\n0362"]);
+  assert.deepEqual(codes("We set off again on 4 March 2027\nQXV-7718\nCheers"), []);
+  assert.deepEqual(codes("The shelf has numbers up to 1500\nQXV-7718\nCheers"), []);
 });
 
 // ---------------------------------------------------------------- the ReDoS bound
