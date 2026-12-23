@@ -12,7 +12,7 @@
     <string name="item_name_placeholder">Item name</string>
     <string name="item_rename">Rename</string>
 
-    <!-- Photo (:238-293). -->
+    <!-- Photo (ViewsItemDetailSheet.swift:347). -->
     <string name="item_add_photo">Add Photo</string>
     <string name="item_remove_photo">Remove Photo</string>
 
