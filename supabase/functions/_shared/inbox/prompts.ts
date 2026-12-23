@@ -17,8 +17,9 @@ export const PROMPT_VERSION = "inbox-prompts-v4";
  *  stored understanding is reused only while this, the schema, the model and the policy stay the same (understand.ts).
  *  v8 (22 December 2026): what a capture is of comes first, so what surrounds or carries it is no subject even when it is
  *  all that can be made out; a kind is what the content shows, not a likely one; no line of a subject's own part is left out.
- *  v9 (23 December 2026): a title says which thing it is, not who it is from or what sort of page it is on. */
-export const UNDERSTAND_PROMPT_VERSION = "understand-prompt-v9";
+ *  v9 (23 December 2026): a title says which thing it is, not who it is from or what sort of page it is on.
+ *  v10 (23 December 2026): says whether the capture tells of a change or a cancellation, and of which booking. */
+export const UNDERSTAND_PROMPT_VERSION = "understand-prompt-v10";
 /** classify: the domain from a minimal text excerpt; a domain: extraction; combined: both in one pass, for a file with no
  *  text (an image or a PDF), so the file is read once, not twice; combined_<domain> (S2-09): both in one pass for a text
  *  the rules couldn't settle but guessed a domain for, with only that domain's fields; change: what a notice about
@@ -133,6 +134,7 @@ Fields:
 ${GENERAL_SENSITIVE}
 - helper: the reader that fits the content as a whole, only when one clearly does: booking (a confirmed booking or a ticket), receipt (proof of what was paid), recipe, shopping_list (things to buy, with no prices), invoice (an amount still to pay), link (a web page kept for itself). Otherwise none, which is a normal answer.
 - country: where the content is from. code: its two-letter code, only when something in the content shows it, such as an address, a country's name or a telephone code; never from the language or a currency sign alone. said: the quote that shows it. Both "" when nothing does.
+- change: whether the content tells the person that something already booked, ordered or arranged is different now. what: changed (another day, time or place, or anything else about it), cancelled (it is off, whoever called it off), else none. Go by what it means, however it is worded. A first confirmation, a reminder, and what may be changed or cancelled or until when, are none. said: the quote that tells it, else "". reference: the number or code that the content gives the booking, the order or the ticket, whole and exactly as printed, wherever it stands and whatever it is called, also when what is none; never one that is the person's own (a customer's, a member's); else "". When something has changed, starts and ends in dates are the new ones, and those it had before are past.
 - subjects: what the capture is of: the separate things a person would keep as separate items, the main one first, at most 5. A thing you can name is a subject, photographed, drawn or written, with or without words, however little there is to say about it. When there are words but they are about no one thing, the one subject is the content as a whole. One thing with many details is one subject; things that only share a page or a screen are separate subjects, and each detail goes to its own. An empty line marks a new block of the page; go by what fits together. What only surrounds a thing (menus, buttons, adverts, the app's or the site's own name, remarks under it, a phone's status bar, legal small print), lies behind or beside what a picture is of (what it stands on, the room, the sky), or only carries words nobody can read (a screen, a page, a message) is neither a subject nor a detail, even when it is all you can make out: then subjects is [], never a guess from how a picture looks, from a layout or from a stray word.
 
 For each subject:
