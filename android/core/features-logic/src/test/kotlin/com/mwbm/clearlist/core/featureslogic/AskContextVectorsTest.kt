@@ -73,6 +73,7 @@ class AskContextVectorsTest {
             name = p.text("name")!!,
             revision = p.text("revision") ?: "1",
             shared = p.flag("shared"),
+                    isPrivate = p.flag("private"),
             parentId = p.text("parent"),
             start = p.text("start"),
             end = p.text("end"),

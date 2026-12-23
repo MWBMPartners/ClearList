@@ -6,63 +6,63 @@
   needs a new `ListAboutReader.NOTICE_VERSION` and the server's `consent_version`. Keep it in step with web/src/pages/Legal.tsx.
 -->
 <resources>
-    <!-- ServicesListAbout.swift:694 -->
+    <!-- ServicesListAbout.swift:762 -->
     <string name="lists_about_title">Let the AI See My Lists</string>
-    <!-- ServicesListAbout.swift:698 -->
+    <!-- ServicesListAbout.swift:773 -->
     <string name="lists_about_off">Off by default. Turn it on so ClearList can suggest the right list for what you capture.</string>
-    <!-- ServicesListAbout.swift:700 -->
+    <!-- ServicesListAbout.swift:775 -->
     <string name="lists_about_ended">This was turned off, because your agreement is no longer in place. What was learned was removed.</string>
-    <!-- ServicesListAbout.swift:768 -->
+    <!-- ServicesListAbout.swift:852 -->
     <string name="lists_about_not_offline">ClearList couldn\'t be reached, so this stays off. Check your connection and try again.</string>
-    <!-- ServicesListAbout.swift:769 -->
+    <!-- ServicesListAbout.swift:853 -->
     <string name="lists_about_not_update">Update ClearList to turn this on.</string>
-    <!-- ServicesListAbout.swift:770 -->
+    <!-- ServicesListAbout.swift:854 -->
     <string name="lists_about_not_available">This isn\'t available on your account yet.</string>
-    <!-- ServicesListAbout.swift:771 -->
+    <!-- ServicesListAbout.swift:855 -->
     <string name="lists_about_not_on">ClearList couldn\'t turn this on. Try again.</string>
-    <!-- ServicesListAbout.swift:699 -->
+    <!-- ServicesListAbout.swift:774 -->
     <string name="lists_about_unreachable">ClearList can\'t be reached. Check your connection.</string>
-    <!-- ServicesListAbout.swift:783 -->
+    <!-- ServicesListAbout.swift:869 -->
     <string name="lists_about_limit">This month\'s readings are used up. The rest are read later.</string>
-    <!-- ServicesListAbout.swift:784 -->
+    <!-- ServicesListAbout.swift:870 -->
     <string name="lists_about_paused">AI reading is paused. ClearList tries again another day.</string>
-    <!-- ServicesListAbout.swift:785 -->
+    <!-- ServicesListAbout.swift:871 -->
     <string name="lists_about_unavailable">Reading isn\'t available just now.</string>
-    <!-- ServicesListAbout.swift:786 -->
+    <!-- ServicesListAbout.swift:872 -->
     <string name="lists_about_failed">Some lists couldn\'t be read. ClearList tries again another day.</string>
-    <!-- ServicesListAbout.swift:702 -->
+    <!-- ServicesListAbout.swift:777 -->
     <string name="lists_about_again">Try Again</string>
-    <!-- ViewsListAbout.swift:302 -->
+    <!-- ViewsListAbout.swift:356 -->
     <string name="lists_about_words">What Your Lists Are For</string>
-    <!-- ViewsListAbout.swift:306 -->
+    <!-- ViewsListAbout.swift:360 -->
     <string name="lists_about_words_footer">Learned by reading your lists. These words only help suggest a list, and yours count for more. Lists you remove words from aren\'t read again.</string>
-    <!-- ViewsListAbout.swift:287 -->
+    <!-- ViewsListAbout.swift:341 -->
     <string name="lists_about_remove_word">Remove “%1$s”</string>
-    <!-- ViewsListAbout.swift:289 -->
+    <!-- ViewsListAbout.swift:343 -->
     <string name="lists_about_remove_list">Remove All of These</string>
-    <!-- ViewsListAbout.swift:293 -->
+    <!-- ViewsListAbout.swift:347 -->
     <string name="lists_about_remove_spoken">Remove words for %1$s</string>
-    <!-- ViewsListAbout.swift:297 -->
+    <!-- ViewsListAbout.swift:351 -->
     <string name="lists_about_remove_all">Remove All</string>
-    <!-- ServicesListAbout.swift:701 -->
+    <!-- ServicesListAbout.swift:776 -->
     <string name="lists_about_replaced">This replaces an earlier setting, so it is off until you turn it on. What was learned was removed.</string>
-    <!-- ServicesListAbout.swift:778 -->
+    <!-- ServicesListAbout.swift:864 -->
     <string name="lists_about_unsaved">On. ClearList couldn\'t reach the server, so your latest changes aren\'t saved yet.</string>
-    <!-- ServicesListAbout.swift:779 -->
+    <!-- ServicesListAbout.swift:865 -->
     <string name="lists_about_sees_one">The AI can see 1 list.</string>
-    <!-- ServicesListAbout.swift:779 -->
+    <!-- ServicesListAbout.swift:865 -->
     <string name="lists_about_sees_many">The AI can see %1$s lists.</string>
-    <!-- ServicesListAbout.swift:780 -->
+    <!-- ServicesListAbout.swift:866 -->
     <string name="lists_about_kept_one">1 is private.</string>
-    <!-- ServicesListAbout.swift:780 -->
+    <!-- ServicesListAbout.swift:866 -->
     <string name="lists_about_kept_many">%1$s are private.</string>
-    <!-- ServicesListAbout.swift:780 -->
+    <!-- ServicesListAbout.swift:866 -->
     <string name="lists_about_on">On. %1$s %2$s</string>
-    <!-- ServicesListAbout.swift:763 -->
+    <!-- ServicesListAbout.swift:847 -->
     <string name="lists_about_reading">Reading your lists…</string>
-    <!-- ServicesListAbout.swift:743 -->
+    <!-- ServicesListAbout.swift:827 -->
     <string name="lists_about_own_words">Say It in Your Words</string>
-    <!-- ViewsListAbout.swift:283 -->
+    <!-- ViewsListAbout.swift:337 -->
     <string name="lists_about_edit_spoken">Say It in Your Words: %1$s</string>
     <!-- ViewsListPurpose.swift:110 -->
     <string name="lists_about_save">Save</string>

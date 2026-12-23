@@ -27,19 +27,31 @@ class ListAboutSourcesTest {
         )
 
     /** Put together in iOS's code from parts: each is checked on the screen instead. */
-    private val composed = setOf("lists_about_on", "list_unlock_shared", "list_unlock_sensitive", "lists_about_edit_spoken")
+    private val composed =
+        setOf("lists_about_notice", "lists_about_on", "list_unlock_shared", "list_unlock_sensitive", "lists_about_edit_spoken")
 
     @Test
     fun `every string is iOS's text`() {
         val ios = service + views + IosSources.swift("ViewsListPurpose.swift")
         val problems =
             strings.filterNot { (name, _) -> name in composed }.filterNot { (name, text) ->
-                val swift = values[name]?.let { text.replace("%1\$s", it) } ?: text
+                val named = values[name]?.let { text.replace("%1\$s", it) } ?: text
+                // Where iOS says "this iPhone", Android says "this phone".
+                val swift = if (name == "list_private_footer") named.replace("this phone", "this iPhone") else named
                 // iOS puts the space before what follows the counts inside its text.
                 "\"$swift\"" in ios || "\" $swift\"" in ios
             }
         assertEquals(emptyMap<String, String>(), problems)
-        assertEquals(51, strings.size)
+        assertEquals(56, strings.size)
+    }
+
+    @Test
+    fun `the notice is iOS's three parts, item names included`() {
+        val parts =
+            listOf("noticeStart", "noticeItems", "noticeEnd").map {
+                Regex("static let $it = \"([^\"]*)\"").find(service)!!.groupValues[1]
+            }
+        assertEquals(parts.joinToString(""), strings.getValue("lists_about_notice"))
     }
 
     @Test

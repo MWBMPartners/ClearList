@@ -431,6 +431,8 @@ class StringResourcesTest {
         val ASSEMBLED: Map<String, String> =
             mapOf(
                 "list_unlock_shared" to "Other people's words are on this list too. ",
+                // Three parts in Swift, the middle one only where item names are sent; ListAboutSourcesTest joins them.
+                "lists_about_notice" to "To suggest the right list, ClearList shares the names of your lists, ",
                 "list_unlock_sensitive" to "It looks like it is about health, identity, bank or legal matters. ",
                 "purpose_note_seen_everyone" to " Everyone on the list can read it.",
                 "lists_about_limit" to " This month's readings are used up. The rest are read later.",
@@ -466,6 +468,9 @@ class StringResourcesTest {
                 // is "this phone" (AppIntentsShowTodayIntent.swift:42).
                 "watch_cooking" to "Cooking · \\(cooking.position)",
                 "shortcut_gone" to "That list isn't on this iPhone any more.",
+                "list_private_footer" to
+                    "A private list's name and items are left out when the AI suggests a list. " +
+                    "It still gets suggestions from what you file there, worked out on this iPhone.",
                 // iOS joins the estimate's two sentences with +, and lists the names inside the interpolation.
                 "kitchen_estimate_detail" to "ingredients have a price on your receipts, one of each as last paid. ",
                 "kitchen_uses" to "Uses more of the \\(shared.formatted",
