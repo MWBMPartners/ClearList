@@ -73,7 +73,7 @@ struct ShareOutSheet: View {
                 }
                 .padding(20)
             }
-            .background(Theme.current.canvas)
+            .styledCanvas()
             .navigationTitle("Share Out")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)

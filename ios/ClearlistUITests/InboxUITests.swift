@@ -46,16 +46,6 @@ final class InboxUITests: XCTestCase {
         return condition()
     }
 
-    /// Swipes up (opening the sheet to its large height, then scrolling) until `target` can be tapped.
-    @MainActor
-    private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<6 {
-            if app.canTap(target) { return }
-            app.swipeUp()
-        }
-        XCTAssertTrue(app.canTap(target), "\(target) can be reached")
-    }
-
     /// The icon's VoiceOver value, empty when nothing waits. Native's bar reads its own badge: "2 items".
     private func badge(_ app: XCUIApplication) -> String {
         // The bar words its own badge: "2 items" on iOS 27, "2" on iOS 26.
@@ -100,7 +90,7 @@ final class InboxUITests: XCTestCase {
         openSheet(app)
         element(app, "inbox-confirm-\(linkAction)").tap()
         // Another finding can sit above the row, so the row's buttons may be below the fold of the half-height sheet.
-        reveal(element(app, "inbox-undo-\(linkAction)"), in: app)
+        app.revealInSheet(element(app, "inbox-undo-\(linkAction)"))
         XCTAssertFalse(element(app, "inbox-confirm-\(linkAction)").exists)
         XCTAssertEqual(status(app, linkImport).label, "Organised")
         element(app, "inbox-done").tap()
@@ -112,7 +102,7 @@ final class InboxUITests: XCTestCase {
         let app = launch(seeded: true)
         openSheet(app)
         let dismiss = element(app, "inbox-dismiss-\(receiptAction)")
-        reveal(dismiss, in: app)
+        app.revealInSheet(dismiss)
         dismiss.tap()
         XCTAssertTrue(waitUntil { !self.element(app, "inbox-row-\(self.receiptImport)").exists }, "A dismissed item leaves the inbox")
         XCTAssertTrue(element(app, "inbox-row-\(linkImport)").exists)
@@ -125,7 +115,7 @@ final class InboxUITests: XCTestCase {
         openSheet(app)
         for id in [linkAction, receiptAction] {
             let dismiss = element(app, "inbox-dismiss-\(id)")
-            reveal(dismiss, in: app)
+            app.revealInSheet(dismiss)
             dismiss.tap()
             XCTAssertTrue(waitUntil { !dismiss.exists })
         }
@@ -150,7 +140,7 @@ final class InboxUITests: XCTestCase {
         let app = launch(seeded: true, nothingFound: true)
         openSheet(app)
         let dismiss = element(app, "inbox-dismiss-capture-\(empty)")
-        reveal(dismiss, in: app)
+        app.revealInSheet(dismiss)
         XCTAssertTrue(app.staticTexts["Nothing to add was found."].exists)
         XCTAssertEqual(dismiss.label, "Dismiss Page.png")
         XCTAssertGreaterThanOrEqual(dismiss.frame.height, 44)
@@ -164,7 +154,7 @@ final class InboxUITests: XCTestCase {
         let empty = "11111111-0000-4000-8000-000000000003"
         let app = launch(seeded: true, nothingFound: true)
         openSheet(app)
-        reveal(element(app, "inbox-dismiss-capture-\(empty)"), in: app)
+        app.revealInSheet(element(app, "inbox-dismiss-capture-\(empty)"))
         element(app, "inbox-status-\(empty)").swipeLeft()
         let swiped = element(app, "inbox-swipe-dismiss-\(empty)")
         if swiped.waitForExistence(timeout: 5) { swiped.tap() }
@@ -177,7 +167,7 @@ final class InboxUITests: XCTestCase {
         openSheet(app)
         element(app, "inbox-confirm-\(linkAction)").tap()
         let undo = element(app, "inbox-undo-\(linkAction)")
-        reveal(undo, in: app)
+        app.revealInSheet(undo)
         undo.tap()
         XCTAssertTrue(waitUntil { !self.element(app, "inbox-row-\(self.linkImport)").exists }, "An undone item leaves the inbox")
         XCTAssertTrue(element(app, "inbox-row-\(receiptImport)").exists, "The other item is untouched")
@@ -190,7 +180,7 @@ final class InboxUITests: XCTestCase {
         XCTAssertFalse(element(app, "inbox-rules-always-\(linkAction)").exists, "Nothing to make a rule from until the item is confirmed")
         element(app, "inbox-confirm-\(linkAction)").tap()
         let always = element(app, "inbox-rules-always-\(linkAction)")
-        reveal(always, in: app)
+        app.revealInSheet(always)
         always.tap()
         XCTAssertTrue(element(app, "inbox-rules-saved-\(linkAction)").waitForExistence(timeout: 20), "The rule's explanation shows")
         XCTAssertFalse(always.exists, "The offer goes once the rule is made")

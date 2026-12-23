@@ -226,7 +226,7 @@ struct ShareChoiceContent: View {
         let theme = Theme.current
         return Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: symbol).appFont(size: 18).foregroundStyle(theme.accent).frame(width: 28)
+                Image(systemName: symbol).appFont(size: 18).foregroundStyle(theme.accent).iconColumn(28)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(LocalizedStringKey(title)).appFont(size: 16, weight: .semibold).foregroundStyle(theme.text)
                     Text(LocalizedStringKey(detail)).appFont(size: 12).foregroundStyle(theme.textSecondary)

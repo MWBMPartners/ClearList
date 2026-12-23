@@ -24,23 +24,26 @@ struct BookingReviewView: View {
     var body: some View {
         if let review = model.review {
             Form {
-                Section {
-                    Text("Read by AI from what you shared. Check times and places before you travel.")
-                        .font(.app(.footnote)).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("booking-note")
-                    if model.read?.truncated == true {
-                        Text("Only the first 20 bookings were read.")
+                Group {
+                    Section {
+                        Text("Read by AI from what you shared. Check times and places before you travel.")
                             .font(.app(.footnote)).foregroundStyle(.secondary)
-                            .accessibilityIdentifier("booking-truncated")
+                            .accessibilityIdentifier("booking-note")
+                        if model.read?.truncated == true {
+                            Text("Only the first 20 bookings were read.")
+                                .font(.app(.footnote)).foregroundStyle(.secondary)
+                                .accessibilityIdentifier("booking-truncated")
+                        }
                     }
+                    if isShared { targetSection }
+                    if let dates = review.tripDates { tripDatesSection(review, dates) }
+                    if !review.stops.isEmpty { stopsSection(review) }
+                    plansSection(review)
                 }
-                if isShared { targetSection }
-                if let dates = review.tripDates { tripDatesSection(review, dates) }
-                if !review.stops.isEmpty { stopsSection(review) }
-                plansSection(review)
+                .styledRow()
             }
+            .styledList()
             .accessibilityIdentifier("booking-review")
-            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action: onAdd) { Text(verbatim: review.addLabel).bold() }
@@ -125,7 +128,7 @@ struct BookingReviewView: View {
             Button { model.mutate { $0.setIncluded(draft.key, !draft.included) } } label: {
                 Image(systemName: draft.included ? "checkmark.circle.fill" : "circle")
                     .font(.app(size: 22))
-                    .foregroundStyle(draft.included ? Color.accentColor : .secondary)
+                    .foregroundStyle(draft.included ? Theme.current.accent : .secondary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -138,7 +141,7 @@ struct BookingReviewView: View {
 
             Button { editing = draft.key } label: {
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: BookingText.symbol(draft.kind)).foregroundStyle(.secondary).frame(width: 24)
+                    Image(systemName: BookingText.symbol(draft.kind)).foregroundStyle(.secondary).iconColumn(24)
                         .accessibilityHidden(true)
                     BookingRowWords(draft: draft, target: target, index: index, nearStop: near?.name)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -215,49 +218,52 @@ struct BookingRowEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Name") {
-                    TextField("Name", text: $name)
-                        .onChange(of: name) { _, new in
-                            let cut = ServerBounds.text(new, limit: ServerBounds.nameLength)
-                            if cut != new { name = cut }
-                            model.mutate { $0.rename(key, to: cut) }
-                        }
-                        .accessibilityIdentifier("booking-edit-name")
-                }
-                if let review = model.review {
-                    Section {
-                        Picker("Stop", selection: Binding(get: { draft?.target ?? .notInStop },
-                                                          set: { target in model.mutate { $0.retarget(key, to: target) } })) {
-                            ForEach(review.choices, id: \.target) { choice in
-                                Text(verbatim: choice.target == .notInStop ? "\(choice.name) · not in a stop" : choice.name)
-                                    .tag(choice.target)
+                Group {
+                    Section("Name") {
+                        TextField("Name", text: $name)
+                            .onChange(of: name) { _, new in
+                                let cut = ServerBounds.text(new, limit: ServerBounds.nameLength)
+                                if cut != new { name = cut }
+                                model.mutate { $0.rename(key, to: cut) }
+                            }
+                            .accessibilityIdentifier("booking-edit-name")
+                    }
+                    if let review = model.review {
+                        Section {
+                            Picker("Stop", selection: Binding(get: { draft?.target ?? .notInStop },
+                                                              set: { target in model.mutate { $0.retarget(key, to: target) } })) {
+                                ForEach(review.choices, id: \.target) { choice in
+                                    Text(verbatim: choice.target == .notInStop ? "\(choice.name) · not in a stop" : choice.name)
+                                        .tag(choice.target)
+                                }
+                            }
+                            .accessibilityIdentifier("booking-edit-stop")
+                            // F8 §2: the hotel's stop by where it is, one tap away; its check-in and check-out move together.
+                            if let draft, let near = review.nearStop(draft) {
+                                Button { model.mutate { $0.moveToNearStop(key) } } label: { Text(verbatim: "Move to \(near.name)") }
+                                    .accessibilityIdentifier("booking-edit-near-stop")
+                            }
+                        } header: {
+                            Text("Stop")
+                        } footer: {
+                            if let draft, let near = review.nearStop(draft) {
+                                Text(verbatim: "The hotel is near \(near.name), not the stop its dates are in.")
                             }
                         }
-                        .accessibilityIdentifier("booking-edit-stop")
-                        // F8 §2: the hotel's stop by where it is, one tap away; its check-in and check-out move together.
-                        if let draft, let near = review.nearStop(draft) {
-                            Button { model.mutate { $0.moveToNearStop(key) } } label: { Text(verbatim: "Move to \(near.name)") }
-                                .accessibilityIdentifier("booking-edit-near-stop")
-                        }
-                    } header: {
-                        Text("Stop")
-                    } footer: {
-                        if let draft, let near = review.nearStop(draft) {
-                            Text(verbatim: "The hotel is near \(near.name), not the stop its dates are in.")
-                        }
+                    }
+                    Section {
+                        Toggle("Include", isOn: Binding(get: { draft?.included ?? false },
+                                                        set: { on in model.mutate { $0.setIncluded(key, on) } }))
+                            .accessibilityIdentifier("booking-edit-include")
                     }
                 }
-                Section {
-                    Toggle("Include", isOn: Binding(get: { draft?.included ?? false },
-                                                    set: { on in model.mutate { $0.setIncluded(key, on) } }))
-                        .accessibilityIdentifier("booking-edit-include")
-                }
+                .styledRow()
             }
+            .styledList()
             .navigationTitle("Edit Plan")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }.bold().accessibilityIdentifier("booking-edit-done")

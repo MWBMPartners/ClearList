@@ -53,7 +53,7 @@ struct BookingImportView: View {
                 case .review: BookingReviewView(model: model, lists: lists, onAdd: add)
                 }
             }
-            .background(Theme.current.canvas.ignoresSafeArea())
+            .styledCanvas()
             .navigationTitle(model.phase == .review ? "Review Booking" : "Import Booking")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
@@ -163,58 +163,62 @@ struct BookingImportView: View {
 
     private var sourceForm: some View {
         Form {
-            Section {
-                Text("Paste a booking email, or scan a ticket or PDF. ClearList reads it with AI and shows you the plans before adding anything.")
-                    .font(.app(.subheadline))
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("booking-intro")
-            }
-            Section {
-                if let file = model.file {
-                    fileRow(file)
-                } else {
-                    textArea
-                    if model.textIsCut {
-                        note("The text is long, so only the start will be read.", id: "booking-text-cut")
+            Group {
+                Section {
+                    Text("Paste a booking email, or scan a ticket or PDF. ClearList reads it with AI and shows you the plans before adding anything.")
+                        .font(.app(.subheadline))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("booking-intro")
+                }
+                Section {
+                    if let file = model.file {
+                        fileRow(file)
+                    } else {
+                        textArea
+                        if model.textIsCut {
+                            note("The text is long, so only the start will be read.", id: "booking-text-cut")
+                        }
+                    }
+                    if let file = model.file {
+                        if file.locked {
+                            Text("This PDF is locked or damaged, so it can't be read.")
+                                .font(.app(.footnote)).foregroundStyle(Color.warningText)
+                                .accessibilityIdentifier("booking-pdf-locked")
+                        } else if file.firstPageOnly {
+                            note("This PDF is long, so only its first page will be read.", id: "booking-pdf-first-page")
+                        }
                     }
                 }
-                if let file = model.file {
-                    if file.locked {
-                        Text("This PDF is locked or damaged, so it can't be read.")
-                            .font(.app(.footnote)).foregroundStyle(Color.warningText)
-                            .accessibilityIdentifier("booking-pdf-locked")
-                    } else if file.firstPageOnly {
-                        note("This PDF is long, so only its first page will be read.", id: "booking-pdf-first-page")
-                    }
-                }
-            }
-            Section { sourceButtons }
-            Section {
-                if model.isSignedIn {
-                    if let balance = scanAllowance.current {
-                        Label(ScanBalanceText.scannerLine(balance), systemImage: "sparkles")
+                Section { sourceButtons }
+                Section {
+                    if model.isSignedIn {
+                        if let balance = scanAllowance.current {
+                            Label(ScanBalanceText.scannerLine(balance), systemImage: "sparkles")
+                                .font(.app(.footnote)).foregroundStyle(.secondary)
+                                .accessibilityIdentifier("booking-allowance")
+                        }
+                    } else {
+                        Text("Sign in to import bookings.")
                             .font(.app(.footnote)).foregroundStyle(.secondary)
-                            .accessibilityIdentifier("booking-allowance")
+                            .accessibilityIdentifier("booking-signed-out")
                     }
-                } else {
-                    Text("Sign in to import bookings.")
+                    Text("Reading a booking uses one of your free AI scans. What you share is sent to Anthropic to read it. ClearList does not keep the booking text or photo.")
                         .font(.app(.footnote)).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("booking-signed-out")
+                        .accessibilityIdentifier("booking-footnote")
                 }
-                Text("Reading a booking uses one of your free AI scans. What you share is sent to Anthropic to read it. ClearList does not keep the booking text or photo.")
-                    .font(.app(.footnote)).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("booking-footnote")
-            }
-            Section {
-                Button { model.startReading(lists: lists) } label: {
-                    Text("Read Booking").frame(maxWidth: .infinity)
+                Section {
+                    Button { model.startReading(lists: lists) } label: {
+                        Text("Read Booking").frame(maxWidth: .infinity)
+                    }
+                    .prominentButton()
+                    .disabled(!model.canRead)
+                    .accessibilityHint(model.canRead ? "" : (model.isSignedIn ? "Paste the whole confirmation email." : "Sign in first."))
+                    .accessibilityIdentifier("booking-read")
                 }
-                .prominentButton()
-                .disabled(!model.canRead)
-                .accessibilityHint(model.canRead ? "" : (model.isSignedIn ? "Paste the whole confirmation email." : "Sign in first."))
-                .accessibilityIdentifier("booking-read")
             }
+            .styledRow()
         }
+        .styledList()
         .scrollDismissesKeyboard(.interactively)
     }
 
@@ -277,17 +281,10 @@ struct BookingImportView: View {
             Label("Choose PDF", systemImage: "doc.richtext").frame(maxWidth: .infinity)
         }
         .accessibilityIdentifier("booking-pdf")
-        ViewThatFits {
-            HStack(spacing: 8) {
-                if BookingBackend.cameraAvailable { scan }
-                photo
-                pdf
-            }
-            VStack(spacing: 8) {
-                if BookingBackend.cameraAvailable { scan }
-                photo
-                pdf
-            }
+        AdaptiveButtons(spacing: 8) {
+            if BookingBackend.cameraAvailable { scan }
+            photo
+            pdf
         }
         .buttonStyle(.bordered)
         .controlSize(.regular)

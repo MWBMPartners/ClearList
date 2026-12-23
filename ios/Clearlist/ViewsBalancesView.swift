@@ -443,7 +443,7 @@ struct BalancesView: View {
                         if row.canDismiss { Button("Dismiss") { sharedStore.dismissDeclined(row.rows.map(\.id)) } }
                     }
                     .accessibilityIdentifier("balances-pending-\(index)")
-                    HStack(spacing: 12) {
+                    AdaptiveButtons(spacing: 12) {
                         if row.canConfirm {
                             Button("Confirm") { run { toast(try actions.confirm(row)) } }
                                 .prominentButton()

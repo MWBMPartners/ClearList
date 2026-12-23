@@ -273,6 +273,7 @@ struct BillEditorView: View {
                         .accessibilityIdentifier("bill-line-quantity-\(index)")
                     Stepper("Quantity", value: Binding(
                         get: { line.wrappedValue.quantity }, set: { line.wrappedValue.quantity = $0 }), in: 1...999)
+                        .styledStepper()
                         .labelsHidden()
                         .accessibilityIdentifier("bill-line-stepper-\(index)")
                 }

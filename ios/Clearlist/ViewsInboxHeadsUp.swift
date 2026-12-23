@@ -77,7 +77,7 @@ struct InboxHeadsUpRow: View {
             Image(systemName: InboxHeadsUp.symbol(finding))
                 .appFont(size: 16)
                 .foregroundStyle(finding.isUrgent ? Color.warningText : Color.secondary)
-                .frame(width: 24)
+                .iconColumn(24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(finding.message)

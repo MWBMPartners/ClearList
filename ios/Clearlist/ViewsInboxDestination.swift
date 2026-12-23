@@ -16,18 +16,6 @@
 
 import SwiftUI
 
-/// Buttons side by side, or stacked when the text is too large for that.
-private struct AdaptiveButtons<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack { content }
-            VStack(alignment: .leading) { content }
-        }
-    }
-}
-
 // MARK: - Proposed
 
 /// A proposed item whose place the person chooses.

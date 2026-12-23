@@ -91,6 +91,13 @@ nonisolated struct RGB: Equatable {
     /// 4.6:1 or more (the two cross at 4.58:1).
     var textOnFill: RGB { Self.whiteReads(onLuminance: luminance) ? .white : .black }
 
+    /// How much of a colour of this relative luminance to keep (the rest is black) for Apple's white switch knob to show on
+    /// it at 3:1, WCAG's bar for a control. 1 where it shows already. The share is of linear light.
+    static func shareUnderWhiteKnob(ofLuminance luminance: Double) -> Double {
+        let most = 1.05 / 3.1 - 0.05
+        return luminance <= most ? 1 : most / luminance
+    }
+
     /// Whether white text reads at 4.5:1 on a fill of this relative luminance.
     static func whiteReads(onLuminance luminance: Double) -> Bool { 1.05 / (luminance + 0.05) >= 4.5 }
 }

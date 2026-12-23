@@ -39,6 +39,7 @@ private struct MealServingsStepper: View {
         Stepper(value: $servings, in: 0...Int(RecipeMath.maxServings)) {
             Text(servings == 0 ? "Servings: as written" : "Servings: \(servings)").appFont(size: 16)
         }
+        .styledStepper()
         .frame(minHeight: 44)
         .accessibilityIdentifier("meal-servings")
     }

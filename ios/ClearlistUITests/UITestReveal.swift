@@ -39,6 +39,29 @@ extension XCUIApplication {
                 file: file, line: line)
     }
 
+    /// The same in a sheet, at whatever height it stands: short, held drags, either way, until a tap on `target` lands on it.
+    /// A swipe flings a half-height sheet's content past the target, and only ever swiping up never came back to one above.
+    /// One that isn't built yet is looked for further down, then back up; held, a drag down doesn't close the sheet.
+    @MainActor
+    func revealInSheet(_ target: XCUIElement, drags: Int = 16, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(dragsIntoReachInSheet(target, drags: drags), "\(target) can be reached", file: file, line: line)
+    }
+
+    /// `revealInSheet` for a caller that says itself what went wrong.
+    @MainActor
+    func dragsIntoReachInSheet(_ target: XCUIElement, drags: Int = 16) -> Bool {
+        var looked = 0
+        for _ in 0..<drags {
+            if canTap(target) { return true }
+            let up: Bool
+            if target.exists { up = target.frame.midY > frame.midY } else { up = looked < drags / 2; looked += 1 }
+            let from = coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.85 : 0.6))
+            from.press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.6 : 0.85)),
+                       withVelocity: .default, thenHoldForDuration: 0.2)
+        }
+        return canTap(target)
+    }
+
     /// Taps a button of the alert on screen once the alert has stopped moving. An alert with a text field slides as the keyboard
     /// comes and goes; tapped on the way, XCTest takes the alert for something in the button's way and cancels it.
     @MainActor

@@ -104,7 +104,7 @@ struct PlanAddBar<Trailing: View>: View {
             Image(systemName: "plus")
                 .appFont(size: 17, weight: .semibold)
                 .foregroundStyle(theme.style == .ledger ? theme.textSecondary : theme.listBaseColor(accentHex))
-                .frame(width: 28)
+                .iconColumn(28)
                 .accessibilityHidden(true)
             TextField(placeholder, text: $text)
                 .appFont(size: theme.style == .compact ? 15 : 16)

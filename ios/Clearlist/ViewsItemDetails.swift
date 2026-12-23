@@ -386,47 +386,50 @@ struct DetailEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                switch form {
-                case .field: fieldRows
-                case .date:
-                    Picker("Kind of Date", selection: $role) {
-                        ForEach(ItemFacts.DateRole.allCases.filter { $0 != .past }, id: \.self) {
-                            Text(ItemDetailText.role($0)).tag($0)
+                Group {
+                    switch form {
+                    case .field: fieldRows
+                    case .date:
+                        Picker("Kind of Date", selection: $role) {
+                            ForEach(ItemFacts.DateRole.allCases.filter { $0 != .past }, id: \.self) {
+                                Text(ItemDetailText.role($0)).tag($0)
+                            }
+                        }
+                        dateRows
+                    case .place:
+                        TextField("Name", text: $text).accessibilityIdentifier("detail-value")
+                        TextField("Address", text: $second)
+                    case .link:
+                        TextField("Link", text: $text)
+                        #if canImport(UIKit)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                        #endif
+                            .autocorrectionDisabled()
+                            .accessibilityIdentifier("detail-value")
+                    case .status:
+                        Picker("Status", selection: $status) {
+                            ForEach(ItemFacts.Status.allCases, id: \.self) { Text(ItemDetailText.status($0)).tag($0) }
                         }
                     }
-                    dateRows
-                case .place:
-                    TextField("Name", text: $text).accessibilityIdentifier("detail-value")
-                    TextField("Address", text: $second)
-                case .link:
-                    TextField("Link", text: $text)
-                        #if canImport(UIKit)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                        .autocorrectionDisabled()
-                        .accessibilityIdentifier("detail-value")
-                case .status:
-                    Picker("Status", selection: $status) {
-                        ForEach(ItemFacts.Status.allCases, id: \.self) { Text(ItemDetailText.status($0)).tag($0) }
+                    if let problem = model.problem {
+                        Text(problem).foregroundStyle(.red)
+                    }
+                    if !part.isEmpty {
+                        Button(role: .destructive) {
+                            model.change(item, String(localized: "Detail removed")) { $0.setDetails($0.details.remove(part)) }
+                            dismiss()
+                        } label: { Label("Remove", systemImage: "trash") }
+                        .accessibilityIdentifier("detail-remove")
                     }
                 }
-                if let problem = model.problem {
-                    Text(problem).foregroundStyle(.red)
-                }
-                if !part.isEmpty {
-                    Button(role: .destructive) {
-                        model.change(item, String(localized: "Detail removed")) { $0.setDetails($0.details.remove(part)) }
-                        dismiss()
-                    } label: { Label("Remove", systemImage: "trash") }
-                    .accessibilityIdentifier("detail-remove")
-                }
+                .styledRow()
             }
+            .styledList()
             .navigationTitle(part.isEmpty ? Text("Add Detail") : Text("Edit Detail"))
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.problem = nil; dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

@@ -109,6 +109,80 @@ import UIKit
         }
     }
 
+    /// A switch that is on shows its knob, which Apple paints white, and shows against the card it is on: in every style, and in every list colour
+    /// an item's page gives its switches.
+    @Test func aSwitchThatIsOnShowsItsKnob() {
+        for theme in [Theme.native, .ledger, .tint, .soft, .compact] {
+            for scheme in [ColorScheme.light, .dark] {
+                var environment = EnvironmentValues()
+                environment.colorScheme = scheme
+                func luminance(_ color: Color) -> Double {
+                    let c = color.resolve(in: environment)
+                    return 0.2126 * Double(c.linearRed) + 0.7152 * Double(c.linearGreen) + 0.0722 * Double(c.linearBlue)
+                }
+                let card = luminance(theme.surface)
+                let lists = AppTheme.presetColors.map { ($0.label, ListColors(hex: $0.hex, style: theme.style).base) }
+                for (name, color) in [("accent", theme.accent)] + lists {
+                    let track = luminance(color.underWhiteKnob)
+                    #expect(1.05 / (track + 0.05) >= 3, "\(theme.style) \(scheme) \(name): the knob, \(1.05 / (track + 0.05))")
+                    guard name == "accent" else { continue }
+                    let onCard = (max(track, card) + 0.05) / (min(track, card) + 0.05)
+                    #expect(onCard >= 3, "\(theme.style) \(scheme): the card, \(onCard)")
+                }
+            }
+        }
+        // One that shows it already is left alone.
+        let black = Color.black.underWhiteKnob.resolve(in: EnvironmentValues())
+        #expect([black.red, black.green, black.blue, black.opacity] == [0, 0, 0, 1])
+    }
+
+    /// Each page with a switch sets the switches' look itself: a sheet doesn't always take it from the page that opened it.
+    @Test func everyPageWithASwitchSetsItsLook() throws {
+        // Shown inside another file's page, or in a menu, where a toggle is a ticked item.
+        let parts: Set = ["ViewsComponentsListAlertsSection.swift", "ViewsInboxItemReview.swift", "ViewsInboxLearned.swift",
+                          "ViewsInboxSettingsSection.swift", "ViewsPlanDetailsSection.swift", "ViewsListDetailsMenu.swift",
+                          "ViewsTripRootView.swift"]
+        let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Clearlist")
+        var pages = 0
+        for file in try FileManager.default.contentsOfDirectory(at: app, includingPropertiesForKeys: nil)
+        where file.lastPathComponent.hasPrefix("Views") && !parts.contains(file.lastPathComponent) {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            guard source.contains(/\bToggle[({]/) else { continue }
+            pages += 1
+            #expect(source.contains(/\.(styledList|styledCanvas|appStyled|styledSwitches)\(/), "\(file.lastPathComponent)")
+        }
+        #expect(pages > 20, "The pages were read")
+    }
+
+    /// Every stepper takes one text level (`styledStepper`), or its stopped − vanishes into the track.
+    @Test func everyStepperTakesTheStylesLook() throws {
+        let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Clearlist")
+        var steppers = 0
+        for file in try FileManager.default.contentsOfDirectory(at: app, includingPropertiesForKeys: nil)
+        where file.lastPathComponent.hasPrefix("Views") && file.pathExtension == "swift" {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            let found = source.matches(of: /\bStepper\(/).count
+            steppers += found
+            #expect(source.matches(of: /\.styledStepper\(\)/).count == found, "\(file.lastPathComponent)")
+        }
+        #expect(steppers > 10, "The pages were read")
+    }
+
+    /// Every form sits on the style's canvas, and no page uses the app's own purple in place of the style's accent.
+    @Test func everyFormIsOnTheStyle() throws {
+        let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Clearlist")
+        var forms = 0
+        for file in try FileManager.default.contentsOfDirectory(at: app, includingPropertiesForKeys: nil)
+        where file.lastPathComponent.hasPrefix("Views") && file.pathExtension == "swift" {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            let found = source.matches(of: /\bForm \{\n/).count
+            forms += found
+            #expect(source.matches(of: /\.styledList\(\)/).count >= found, "\(file.lastPathComponent)")
+            #expect(!source.contains("Color.accentColor"), "\(file.lastPathComponent)")
+        }
+        #expect(forms > 20, "The pages were read")
+    }
+
     /// Apple's prominent button writes white on any fill, so on a near-white dark accent it was a blank pill: every one is a
     /// `prominentButton()`, or sets the ink for its own colour in the same run of modifiers.
     @Test func noMainButtonLeavesItsInkToApple() throws {

@@ -251,6 +251,7 @@ private struct ReminderTimingRows: View {
             Stepper(value: $other, in: 2...365) {
                 Text("Another: \(Self.words(other))")
             }
+            .styledStepper()
             Button("Add \(Self.words(other))") { if !days.contains(other) { days = (days + [other]).sorted() } }
                 .disabled(days.contains(other) || days.count >= ItemDates.maxDaysBefore)
                 .frame(minHeight: 44)

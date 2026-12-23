@@ -448,6 +448,7 @@ struct SettingsView: View {
                     ForEach(StartScreen.allCases) { Text($0.title).tag($0.rawValue) }
                 }
                 .accessibilityIdentifier("v2-start")
+                .redrawnWithStyle()
             }
         } header: {
             Text("ClearList V2 Preview")
@@ -889,6 +890,7 @@ struct SettingsView: View {
                 Label("Temperature", systemImage: "thermometer.medium")
             }
             .accessibilityIdentifier("temperature-unit")
+            .redrawnWithStyle()
             #endif
 
             Toggle("Shift Later Plans", isOn: $shiftLaterPlans)
@@ -898,6 +900,7 @@ struct SettingsView: View {
                 ForEach(TravelMode.allCases, id: \.rawValue) { Label(TravelText.modeName($0), systemImage: TravelText.symbol($0)).tag($0.rawValue) }
             }
             .accessibilityIdentifier("settings-travel-mode")
+            .redrawnWithStyle()
 
             Toggle("Leave Reminders", isOn: $leaveReminders)
                 .accessibilityIdentifier("settings-leave-reminders")
@@ -934,6 +937,7 @@ struct SettingsView: View {
                         .tag(type.rawValue)
                 }
             }
+            .redrawnWithStyle()
 
             Toggle("Smart Quantity Suggestions", isOn: $smartSuggestions)
 
@@ -941,6 +945,7 @@ struct SettingsView: View {
                 ForEach(CrossOutGesture.allCases) { Text($0.label).tag($0.rawValue) }
             }
             .accessibilityIdentifier("cross-out-gesture")
+            .redrawnWithStyle()
         } header: {
             Text("Lists")
         } footer: {

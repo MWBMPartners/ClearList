@@ -28,7 +28,7 @@ struct ArchivedListDetailView: View {
                     .barsStayPut()
                     .toolbar {
                         ToolbarItemGroup(placement: .primaryAction) {
-                            Button(role: .destructive, action: onDelete) { Label("Delete", systemImage: "trash") }
+                            deleteButton
                             BarButton("Restore", systemImage: "arrow.uturn.backward", action: onRestore)
                         }
                     }
@@ -38,6 +38,12 @@ struct ArchivedListDetailView: View {
         } else {
             Color.clear
         }
+    }
+
+    /// `BarIcon`: a plain label's bin was black on the dark bar.
+    private var deleteButton: some View {
+        Button(role: .destructive, action: onDelete) { BarIcon("Delete", systemImage: "trash") }
+            .accessibilityLabel("Delete")
     }
 
     private var content: some View {
@@ -60,6 +66,7 @@ struct ArchivedListDetailView: View {
                 Section {
                     ForEach(group.items) { item in
                         ArchivedItemRow(item: item, accentColor: accentColor)
+                            .listRowBackground(Color.clear)
                     }
                 } header: {
                     CategorySectionHeader(category: group.category)
@@ -68,17 +75,15 @@ struct ArchivedListDetailView: View {
             }
         }
         .listStyle(.plain)
+        .styledList()
         .scrollIndicators(.hidden)
         .navigationTitle(list.name)
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .barsStayPut()
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button(role: .destructive, action: onDelete) {
-                    Label("Delete", systemImage: "trash")
-                }
+                deleteButton
                 BarButton("Restore", systemImage: "arrow.uturn.backward", action: onRestore)
             }
         }

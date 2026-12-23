@@ -10,11 +10,13 @@ import XCTest
 /// `StyleTourHost`.
 final class V2StyleTourUITests: XCTestCase {
     private enum Step {
-        /// Tap the button (or element) with this identifier or label, swiping up to it if need be.
+        /// Tap the button (or element) with this identifier or label, scrolling to it if need be; a switch is flipped.
         case tap(String)
         /// Type into the first text field, then Return.
         case type(String)
-        /// Swipe up until this can be seen.
+        /// Type into the field with this identifier.
+        case write(String, String)
+        /// Scroll until this can be seen.
         case reveal(String)
     }
 
@@ -34,6 +36,7 @@ final class V2StyleTourUITests: XCTestCase {
     private static let ask = ["-clearlist.uiTestAsk", "YES", "-clearlist.v2.startScreen", "home"]
     private static let home = ["-clearlist.v2.startScreen", "home"]
     private static let concert = "11111111-0000-4000-8000-0000000000a3"
+    private static let daysOut = "33333333-0000-4000-8000-000000000001"
 
     override func setUpWithError() throws {
         // One page that won't open doesn't stop the rest.
@@ -171,11 +174,15 @@ final class V2StyleTourUITests: XCTestCase {
     func testInbox() {
         let id = Self.concert
         tour([
-            Page(name: "inbox-suggestion", key: "inbox", marker: "inbox-suggestion-\(id)", arguments: Self.inbox),
-            Page(name: "inbox-picker", key: "inbox", marker: "inbox-picker", steps: [.tap("inbox-change-\(id)")], arguments: Self.inbox),
-            Page(name: "inbox-saved", key: "inbox", marker: "inbox-saved-to-\(id)", steps: [.tap("inbox-save-to-\(id)")],
+            // The sheet opens at half height, with the Save button below its edge.
+            Page(name: "inbox-suggestion", key: "inbox", marker: "inbox-suggestion-\(id)", steps: [.reveal("inbox-save-to-\(id)")],
                  arguments: Self.inbox),
-            Page(name: "inbox-levels", key: "settings", marker: "inbox-levels-note", steps: [.tap("inbox-levels-link")],
+            Page(name: "inbox-picker", key: "inbox", marker: "inbox-picker", steps: [.tap("inbox-change-\(id)")], arguments: Self.inbox),
+            // To a list alone: with the calendar on, Save opens the system's event editor, which isn't ours to look at.
+            Page(name: "inbox-saved", key: "inbox", marker: "inbox-saved-to-\(id)",
+                 steps: [.tap("inbox-change-\(id)"), .tap("inbox-picker-calendar"), .tap("inbox-picker-place-\(Self.daysOut)"),
+                         .tap("inbox-picker-save"), .tap("inbox-filed-close"), .reveal("inbox-undo-\(id)")], arguments: Self.inbox),
+            Page(name: "inbox-levels", key: "inbox-choices", marker: "inbox-levels-note", steps: [.tap("inbox-levels-link")],
                  arguments: Self.inbox),
         ])
     }
@@ -199,6 +206,19 @@ final class V2StyleTourUITests: XCTestCase {
         ])
     }
 
+    /// V1's pages that kept Apple's own form whatever the style, until 23 December.
+    @MainActor
+    func testOlderForms() {
+        let booking = Self.trip + ["-clearlist.uiTestSeedPlaces", "YES", "-clearlist.uiTestSeedBooking", "spring-tour"]
+        let read: [Step] = [.write("booking-text", "Hotel in London, check-in 15:00, check-out 11:00, reference ZT4821."), .tap("booking-read")]
+        tour([
+            Page(name: "booking-import", key: "booking-import", marker: "booking-intro", arguments: booking),
+            Page(name: "booking-review", key: "booking-import", marker: "booking-review", steps: read, arguments: booking),
+            Page(name: "bill-line", key: "bill-line", marker: "bill-edit-line-name"),
+            Page(name: "archived-list", key: "archived-list", marker: "Restore"),
+        ])
+    }
+
     // MARK: The tour
 
     @MainActor
@@ -211,7 +231,7 @@ final class V2StyleTourUITests: XCTestCase {
                     for (index, style) in Self.styles.enumerated() {
                         for (scheme, first) in [("light", 1), ("dark", 6)] {
                             look(style, scheme, app: app, page: page)
-                            capture(page, String(format: "%02d-%@-%@", first + index, style, scheme))
+                            capture(page, String(format: "%02d-%@-%@", first + index, style, scheme), app: app)
                         }
                     }
                     app.terminate()
@@ -240,12 +260,18 @@ final class V2StyleTourUITests: XCTestCase {
             switch step {
             case .tap(let id):
                 guard let target = find(id, in: app, page: page) else { return nil }
-                target.tap()
+                // A tap on the middle of a switch's row does nothing: the switch itself is at its end.
+                let inner = target.switches.firstMatch
+                if target.elementType == .switch, inner.exists { inner.tap() } else { target.tap() }
             case .type(let text):
                 let field = app.textFields.firstMatch
                 guard field.waitForExistence(timeout: 30) else { XCTFail("\(page.name): no text field"); return nil }
                 field.tap()
                 field.typeText(text + "\n")
+            case .write(let id, let text):
+                guard let field = find(id, in: app, page: page) else { return nil }
+                field.tap()
+                field.typeText(text)
             case .reveal(let id):
                 guard find(id, in: app, page: page) != nil else { return nil }
             }
@@ -268,12 +294,12 @@ final class V2StyleTourUITests: XCTestCase {
     private func find(_ id: String, in app: XCUIApplication, page: Page) -> XCUIElement? {
         let button = app.buttons[id].firstMatch
         let other = element(id, in: app)
-        _ = other.waitForExistence(timeout: 8)
-        for _ in 0..<14 {
-            let target = button.exists ? button : other
-            if target.exists, target.isHittable { return target }
-            app.swipeUp()
-        }
+        _ = button.waitForExistence(timeout: 1) || other.waitForExistence(timeout: 8)
+        let flip = app.switches[id].firstMatch
+        let target = button.exists ? button : flip.exists ? flip : other
+        // With the keyboard up, the sheet's drags would start on the keys; `reveal`'s stay above it.
+        if app.keyboards.firstMatch.exists { app.reveal(target) }
+        if app.dragsIntoReachInSheet(target, drags: 26) { return target }
         XCTFail("\(page.name): can't reach \(id)")
         capture(page, "00-did-not-open")
         app.terminate()
@@ -294,10 +320,39 @@ final class V2StyleTourUITests: XCTestCase {
     }
 
     @MainActor
-    private func capture(_ page: Page, _ look: String) {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot(), quality: .medium)
+    private func capture(_ page: Page, _ look: String, app: XCUIApplication? = nil) {
+        let screen = XCUIScreen.main.screenshot()
+        if let app, look.hasSuffix("dark") { checkSwitches(app, on: screen, "\(page.name) \(look)") }
+        let shot = XCTAttachment(screenshot: screen, quality: .medium)
         shot.name = "\(page.name)__\(look)"
         shot.lifetime = .keepAlways
         add(shot)
+    }
+
+    /// Apple's knob is white: every switch that is on needs a track it shows on (3:1, less a little for the drawing). On a
+    /// style's bare dark accent it was a blank pill.
+    @MainActor
+    private func checkSwitches(_ app: XCUIApplication, on screen: XCUIScreenshot, _ look: String) {
+        guard let image = screen.image.cgImage else { return XCTFail("\(look): no picture") }
+        let scale = Double(image.width) / app.frame.width
+        for control in app.switches.allElementsBoundByIndex where control.exists && control.value as? String == "1" {
+            // A row's switch holds the control itself at its end.
+            guard control.switches.count == 0, control.frame.width < 80, control.isHittable else { continue }
+            // The knob is at the end when it is on, so the track shows near its start.
+            let point = CGRect(x: ((control.frame.minX + control.frame.width * 0.22) * scale).rounded(),
+                               y: (control.frame.midY * scale).rounded(), width: 1, height: 1)
+            var pixel = [UInt8](repeating: 0, count: 4)
+            guard let dot = image.cropping(to: point),
+                  let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { continue }
+            context.draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let linear = pixel.prefix(3).map { value -> Double in
+                let part = Double(value) / 255
+                return part <= 0.04045 ? part / 12.92 : pow((part + 0.055) / 1.055, 2.4)
+            }
+            let contrast = 1.05 / (0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2] + 0.05)
+            XCTAssertGreaterThan(contrast, 2.8, "\(look): the knob of \(control.identifier) on its track \(pixel.prefix(3))")
+        }
     }
 }

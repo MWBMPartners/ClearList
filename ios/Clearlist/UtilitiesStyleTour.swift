@@ -172,12 +172,32 @@ private struct StyleTourHost: View {
         case "cooking": CookingEntry(request: CookingRequest()).appStyled()
 
         case "inbox": sheet { InboxSheet(store: InboxStore.shared, openList: { _ in }, launchScanner: .constant(false)) }
+        // Settings shows these rows only to someone signed in, which the tour never is.
+        case "inbox-choices":
+            sheet {
+                NavigationStack {
+                    Form {
+                        Section { InboxChoiceSettingsRows() } header: { StyleSectionTitle(title: "Smart Inbox") }.styledRow()
+                    }
+                    .styledList()
+                    .navigationTitle("Settings")
+                    .navigationBarTitleDisplayMode(.inline)
+                }
+            }
 
         case "trip": pushed { if let trip = s.trip { TripRootView(rootID: trip.id) } }
         case "trip-stay": sheet { if let trip = s.trip { StaySheet(rootID: trip.id, canEdit: true) } }
         case "trip-copy": sheet { if let trip = s.trip { TripCopySheet(rootID: trip.id) } }
         case "booking-change": sheet { if let request = s.bookingChange { BookingChangeSheet(request: request) } }
         case "booking-rows": sheet { if let museum = s.museum { ItemDetailSheet(item: museum, accentColor: .teal) } }
+
+        case "booking-import": sheet { if let trip = s.trip { BookingImportView(target: .trip(trip.id)) } }
+        case "bill-line":
+            sheet {
+                BillEditLineSheet(line: .init(id: UUID(), name: "Test pizza", quantity: 2, unitPriceMinor: 950, totalMinor: 1900, position: 0),
+                                  currency: "GBP") { _ in }
+            }
+        case "archived-list": pushed { ArchivedListDetailView(list: s.groceries, onRestore: {}, onDelete: {}) }
 
         case "item-details": sheet { if let boots = s.boots { ItemDetailSheet(item: boots, accentColor: .teal) } }
         case "inbox-item": sheet { TourItemCard(kind: "item.save", target: s.boots) }
@@ -236,7 +256,8 @@ private struct StyleTourHost: View {
         // Coffee bought every week, last ten days ago: running low.
         for week in 0..<5 {
             modelContext.insert(PurchaseHistory(itemName: "coffee", quantity: 1, unit: "each",
-                                                purchasedAt: Date(timeIntervalSinceNow: -Double(10 + week * 7) * 86_400)))
+                                                purchasedAt: Date(timeIntervalSinceNow: -Double(10 + week * 7) * 86_400),
+                                                listName: groceries.name))
         }
 
         let project = ProjectEdits.create(name: "Summer party", type: .general, date: Date(timeIntervalSinceNow: 12 * 86_400),
