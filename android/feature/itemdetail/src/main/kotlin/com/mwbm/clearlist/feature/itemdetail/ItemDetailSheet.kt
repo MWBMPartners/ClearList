@@ -41,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -902,6 +903,7 @@ private fun DueDateDialog(
 }
 
 /** Android's time picker for "Due by", on the device's 12- or 24-hour clock, in the list's colour: the time picked keeps the day. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DueTimeDialog(
     due: Instant,

@@ -27,10 +27,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -545,6 +543,7 @@ public fun EventDateDialog(
 }
 
 /** Android's time picker for "Starts", on the device's 12- or 24-hour clock, in the style's accent: the time picked keeps the day. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 public fun EventTimeDialog(
     date: Instant,

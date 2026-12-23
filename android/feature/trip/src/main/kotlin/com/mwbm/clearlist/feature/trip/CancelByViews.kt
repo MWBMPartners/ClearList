@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -237,6 +238,7 @@ private fun CancelByDateDialog(
     })
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CancelByTimeDialog(
     minute: Int,

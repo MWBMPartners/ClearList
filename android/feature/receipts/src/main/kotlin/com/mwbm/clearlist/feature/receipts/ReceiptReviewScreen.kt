@@ -33,7 +33,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
@@ -400,7 +399,7 @@ private fun DateButton(
             selectable =
                 object : SelectableDates {
                     override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= today.utcMillis()
-    
+
                     override fun isSelectableYear(year: Int): Boolean = year <= today.year
                 },
         )

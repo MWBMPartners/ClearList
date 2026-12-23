@@ -99,7 +99,11 @@ internal fun ActivityFeedSheet(
                 FEED_BAR_HEIGHT,
                 FEED_BAR_CENTRE,
                 trailing = {
-                    SheetButton(stringResource(R.string.share_done), appText(17f, colors.text, FontWeight.Normal), onClick = rememberSheetClose(sheet::hide, finish))
+                    SheetButton(
+                        stringResource(R.string.share_done),
+                        appText(17f, colors.text, FontWeight.Normal),
+                        onClick = rememberSheetClose(sheet::hide, finish),
+                    )
                 },
             )
             if (sorted.isEmpty()) {

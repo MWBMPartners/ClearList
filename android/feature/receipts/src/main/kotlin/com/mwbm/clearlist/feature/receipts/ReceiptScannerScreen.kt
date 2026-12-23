@@ -291,7 +291,12 @@ internal fun ReceiptScannerFrame(
             },
         )
     }
-    LocalSheetWindow.current.Show(sheet, { if (!closing.value) dismissed() }, showsGrabber = false, containerColor = systemSheetBackground()) {
+    LocalSheetWindow.current.Show(
+        sheet,
+        { if (!closing.value) dismissed() },
+        showsGrabber = false,
+        containerColor = systemSheetBackground(),
+    ) {
         val inPlace = LocalSheetsInPlace.current
         Column(Modifier.fillMaxSize()) {
             if (!reviewing) {

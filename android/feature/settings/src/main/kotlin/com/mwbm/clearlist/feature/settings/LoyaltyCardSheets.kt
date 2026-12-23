@@ -299,7 +299,11 @@ internal fun LoyaltyCardDetailSheet(
                 BAR_HEIGHT,
                 BAR_CENTRE,
                 trailing = {
-                    SheetButton(stringResource(R.string.settings_done), sheetButtonText(), onClick = rememberSheetClose(sheetState::hide, onDismiss))
+                    SheetButton(
+                        stringResource(R.string.settings_done),
+                        sheetButtonText(),
+                        onClick = rememberSheetClose(sheetState::hide, onDismiss),
+                    )
                 },
             )
             Column(
