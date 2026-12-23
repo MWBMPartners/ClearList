@@ -46,6 +46,9 @@ public interface ListStore {
      */
     public fun scheduledLists(scope: String): Flow<List<Pair<ClearList, List<ListItem>>>>
 
+    /** The items with details on [scope]'s Home lists and the lists below them, each with its list: what date reminders read. */
+    public fun datedItems(scope: String): Flow<List<Pair<ListItem, ClearList>>>
+
     /** A trip's lists as [scope] sees them, the root and every stop (iOS `@Query` of `id == rootID || rootListID == rootID`; M5 design §6.3). */
     public fun observeTree(
         rootId: UUID,

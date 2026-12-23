@@ -115,6 +115,12 @@ public class RoomListStore(
             lists.map { list -> list to items[list.key].orEmpty() }
         }
 
+    override fun datedItems(scope: String): Flow<List<Pair<ListItem, ClearList>>> =
+        combine(listDao.observeHomeTreeLists(scope), itemDao.observeDatedItems(scope)) { rows, itemRows ->
+            val lists = rows.map { it.toDomain() }.associateBy { it.key }
+            itemRows.mapNotNull { row -> lists[row.listKey]?.let { row.toDomain() to it } }
+        }.flowOn(compute)
+
     override fun householdMeName(): Flow<String?> = householdDao.observeCurrentUsers().map { it.firstOrNull()?.name }
 
     override fun householdMembers(): Flow<List<HouseholdMember>> = householdDao.observeAll().map { rows -> rows.map { it.toDomain() } }

@@ -270,4 +270,31 @@ class RoomObserversTest : DatabaseTest() {
                 linked.mapValues { (_, rows) -> rows.map { it.name } },
             )
         }
+
+    @Test
+    fun `date reminders read the items with details on Home's lists and below them`() =
+        runTest {
+            val home = list("Home")
+            val holiday = trip("Holiday")
+            val holidayStop = stop(holiday)
+            val old = trip("Old trip", archived = true)
+
+            fun dated(name: String) = item(name).copy(factsJson = "{}")
+            store.insertList(home, listOf(dated("voucher"), item("milk", order = 1)))
+            store.insertList(holiday, emptyList())
+            store.insertList(holidayStop, listOf(dated("museum")))
+            store.insertList(old, emptyList())
+            store.insertList(stop(old), listOf(dated("gone")))
+            store.insertList(list("Template", template = true), listOf(dated("template")))
+            store.insertList(list("Archived", archived = true), listOf(dated("archived")))
+            store.insertList(list("Theirs", shared = ACCOUNT_B), listOf(dated("theirs")))
+
+            val read = store.datedItems(ACCOUNT_A).first()
+
+            assertEquals(
+                setOf("voucher" to "Home", "museum" to "Holiday stop"),
+                read.map { (item, list) -> item.name to list.name }.toSet(),
+            )
+            assertEquals(2, read.size)
+        }
 }
