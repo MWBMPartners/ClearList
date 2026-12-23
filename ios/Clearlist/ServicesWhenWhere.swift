@@ -203,10 +203,12 @@ enum ItemReminders {
     }
 
     static func pending(_ thing: UUID, copies: [ListItem], in context: ModelContext, now: Int, zone: TimeZone,
-                        myUserID: String?, store: DateReminderStore) -> Pending? {
+                        myUserID: String?, store: DateReminderStore,
+                        stored: (since: [String: DateReminderStore.Since], ledger: [String: Int])? = nil) -> Pending? {
         guard let item = speaker(thing, copies: copies, in: context, store: store), let list = item.list else { return nil }
         let mark = ReminderPlan.mark(item.details, on: true)
-        let since = store.since[thing.uuidString].flatMap { $0.mark == mark ? $0 : nil } ?? .init(mark: mark, at: now)
+        let stored = stored ?? (store.since, store.ledger)
+        let since = stored.since[thing.uuidString].flatMap { $0.mark == mark ? $0 : nil } ?? .init(mark: mark, at: now)
         var reminders = wanted(for: item, store: store, since: since.at, now: now, zone: zone, myUserID: myUserID)
         reminders = ReminderPlan.without(reminders, others: others(for: item, now: now, myUserID: myUserID),
                                          hasCancelBy: item.cancelByText != nil, zone: zone)
@@ -214,7 +216,7 @@ enum ItemReminders {
         // A snoozed one waits only while the item could still be reminded of at all.
         let end = hold.snooze.flatMap { open(item, $0, now: now, zone: zone, myUserID: myUserID) }
         reminders = ReminderPlan.held(reminders, hold: hold, end: end, now: now)
-        return Pending(item: item, list: list, reminders: ReminderPlan.undelivered(reminders, ledger: store.ledger, now: now),
+        return Pending(item: item, list: list, reminders: ReminderPlan.undelivered(reminders, ledger: stored.ledger, now: now),
                        since: since)
     }
 
@@ -236,8 +238,11 @@ enum ItemReminders {
         let now = Int(date.timeIntervalSince1970)
         var seen: [String: DateReminderStore.Since] = [:]
         var out: [(reminder: ItemReminder, request: UNNotificationRequest)] = []
+        // Read once: nothing in the loop writes either.
+        let stored = (since: store.since, ledger: store.ledger)
         for (thing, copies) in Dictionary(grouping: items, by: \.reminderID) {
-            guard let found = pending(thing, copies: copies, in: context, now: now, zone: zone, myUserID: myUserID, store: store)
+            guard let found = pending(thing, copies: copies, in: context, now: now, zone: zone, myUserID: myUserID, store: store,
+                                      stored: stored)
             else { continue }
             seen[thing.uuidString] = found.since
             for reminder in found.reminders {
