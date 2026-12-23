@@ -24,7 +24,7 @@ struct TripNowNextEntry: TimelineEntry {
 
 struct TripNowNextProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> TripNowNextEntry {
-        TripNowNextEntry(date: .now, current: Self.sample, following: nil)
+        TripNowNextEntry(date: .now, current: .sample, following: nil)
     }
 
     func snapshot(for configuration: WidgetLookConfigurationIntent, in context: Context) async -> TripNowNextEntry {
@@ -46,15 +46,6 @@ struct TripNowNextProvider: AppIntentTimelineProvider {
 
     private static func entry(_ slot: NowNextTimeline.Slot) -> TripNowNextEntry {
         TripNowNextEntry(date: slot.date, current: slot.entry, following: slot.following)
-    }
-
-    static var sample: NowNextEntry {
-        let start = Date.now.addingTimeInterval(3_600)
-        return NowNextEntry(tripID: "00000000-0000-0000-0000-000000000000", tripName: "Spring tour", tripEmoji: "🧭",
-                            accentColorHex: "#2DD4BF", stopID: "00000000-0000-0000-0000-000000000001", day: "2026-06-02",
-                            planID: "00000000-0000-0000-0000-000000000002", planName: "Tower of London", start: start,
-                            leaveBy: start.addingTimeInterval(-840), caption: "Next · Tower of London · 11:00",
-                            startText: "11:00", journey: "14 min walking", modeSymbol: "figure.walk")
     }
 }
 
@@ -146,7 +137,7 @@ private struct TripNowNextWidgetView: View {
 // MARK: - Previews
 
 private func tripEntry(_ style: WidgetStyleChoice) -> TripNowNextEntry {
-    var entry = TripNowNextEntry(date: .now, current: TripNowNextProvider.sample, following: TripNowNextProvider.sample)
+    var entry = TripNowNextEntry(date: .now, current: .sample, following: .sample)
     entry.style = style
     return entry
 }
