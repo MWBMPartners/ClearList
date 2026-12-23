@@ -31,12 +31,18 @@ final class TripHubUITests: XCTestCase {
                                "-clearlist.uiTestMapStub", "YES"] + extra
         app.launch()
         if tallRow {
-            // At the largest text the row is taller than the band `listRow` asks for: search and tap it.
+            // At the largest text the row is taller than the band `listRow` asks for: search and tap it. iOS 27 keeps the search
+            // field out of sight at this size until Lists is pulled down, and the row is then in plain sight: tap it as it is.
             let search = app.searchFields["Search lists and items"]
-            XCTAssertTrue(search.waitForExistence(timeout: 60))
-            search.tap()
-            search.typeText("Spring tour\n")
-            app.buttons["list-Spring tour"].firstMatch.tap()
+            let row = app.buttons["list-Spring tour"].firstMatch
+            let deadline = Date().addingTimeInterval(60)
+            while !search.exists && !app.canTap(row) && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
+            if search.exists {
+                search.tap()
+                search.typeText("Spring tour\n")
+            }
+            XCTAssertTrue(row.waitForExistence(timeout: 20))
+            row.tap()
         } else {
             app.listRow("Spring tour").tap()
         }
