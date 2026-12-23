@@ -2,7 +2,7 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
-## 23 December 2026, 10:50: the iPhone calendar merged; every iPhone screen test started; notices tied to their booking 41 → 55% on unseen ones, and why not more
+## 23 December 2026, 10:40: the iPhone calendar merged; every iPhone screen test started; notices tied to their booking 41 → 55% on unseen ones, and why not more
 
 - **Merged:** `v2/calendar-ios` with my fixes (one event in two calendars is one clash and none with itself; the same letters count as on Android; 20
   shared cases), `v2/thousand-5` (the fifth set) and `v2/b3-server` (the third linking round), then `d5e6ce3eb`: a page that is one endless line no longer
