@@ -277,7 +277,7 @@ private struct ListWidgetHeader: View {
             if snapshot.canAdd == true {
                 Link(destination: addURL(snapshot)) {
                     // 44 × 44 to touch, drawn at `plusSize`; the negative padding keeps the header's own height.
-                    WidgetPlus(look: look, size: plusSize)
+                    WidgetGlyph(systemName: "plus", look: look, size: plusSize)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }

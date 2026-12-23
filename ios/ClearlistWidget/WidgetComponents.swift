@@ -108,43 +108,16 @@ struct WidgetChip: View {
     }
 }
 
-// MARK: - "+" button
+// MARK: - "+" and Approve buttons
 
-/// The "+" glyph on its style's button. It draws only; the widget wraps it in a `Link` (phase 2).
-struct WidgetPlus: View {
+/// The "+" glyph, or Approve's check, on its style's button. It draws only; the widget wraps it in a `Link` (phase 2).
+struct WidgetGlyph: View {
+    let systemName: String
     let look: WidgetLook
     var size: CGFloat = 26
 
     var body: some View {
-        let glyph = Image(systemName: "plus").font(.system(size: size * 0.5, weight: .bold))
-        Group {
-            if !look.fills {
-                glyph.foregroundStyle(.primary).widgetAccentable()
-            } else {
-                switch look.style {
-                case .native: glyph.foregroundStyle(look.list.onBase).background(Circle().fill(look.list.base).frame(width: size, height: size))
-                case .ledger:
-                    glyph.foregroundStyle(look.theme.text)
-                        .background(Rectangle().strokeBorder(look.theme.rule, lineWidth: 1).frame(width: size, height: size))
-                case .tint: glyph.foregroundStyle(look.list.widgetFill).background(Circle().fill(Color.white).frame(width: size, height: size))
-                case .soft: glyph.foregroundStyle(look.list.ink).background(Circle().fill(look.list.pastel).frame(width: size, height: size))
-                case .compact:
-                    glyph.foregroundStyle(look.theme.onAccentFill)
-                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(look.theme.accentFill).frame(width: size, height: size))
-                }
-            }
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-/// The Approve glyph (Chores, phase 2): the "+" button's twin with a check.
-struct WidgetApproveGlyph: View {
-    let look: WidgetLook
-    var size: CGFloat = 26
-
-    var body: some View {
-        let glyph = Image(systemName: "checkmark").font(.system(size: size * 0.5, weight: .bold))
+        let glyph = Image(systemName: systemName).font(.system(size: size * 0.5, weight: .bold))
         Group {
             if !look.fills {
                 glyph.foregroundStyle(.primary).widgetAccentable()
