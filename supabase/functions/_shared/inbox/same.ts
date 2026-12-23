@@ -41,6 +41,11 @@ function differs(a: ItemFacts | null, b: ItemFacts | null): boolean {
 }
 /** Whether anything of it was read from its own words. A picture of a kettle prints nothing: its name is the reader's. */
 const printed = (f: ItemFacts | null) => [...(f?.fields ?? []), ...(f?.dates ?? []), ...(f?.places ?? [])].some((x) => x.basis === "printed" || x.basis === "checked" || x.basis === "you");
+/** Whether both print the same moment, to the minute. */
+const sameMoment = (a: ItemFacts, b: ItemFacts | null) =>
+  meet(...([a, b].map((f) => (f?.dates ?? []).filter((d) => d.role === "starts" && (d.time || d.start.length > 10)).map((d) => `${d.start}|${d.time ?? ""}`)) as [string[], string[]]));
+/** Whether one of `named` is said in the other's details: who a booking is with is a place to one reading and a detail to another. */
+const saidIn = (named: string[], f: ItemFacts | null) => values(f).some((v) => named.some((n) => v.includes(n)));
 const days = (f: ItemFacts | null) => (f?.dates ?? []).map((d) => d.start.slice(0, 10)).filter((d) => d.length === 10);
 
 /**
@@ -51,7 +56,9 @@ const days = (f: ItemFacts | null) => (f?.dates ?? []).map((d) => d.start.slice(
  * thing it is ("Note" for a note) names nothing, and two of those are not the same thing for it. A name of a single word
  * needs the same place or day, not just the same kind or a line in common. Nor is a name the reader gave to something
  * that prints nothing enough (two photographs of a green umbrella are two umbrellas, for all it can tell). Never one that is
- * somewhere else: when both say where and neither place is within the other, they are two things.
+ * somewhere else: when both say where and neither place is within the other, they are two things. Unless they print the same
+ * reference and either start at the same minute or one names the other's place among its details: then two readings took
+ * another line of the page for the place.
  */
 export function savedBefore(title: string | null, facts: ItemFacts, saved: SavedBefore[]): Fit[] {
   const refs = references(title, facts), name = words(title), where = places(facts), kind = words(facts.type), said = values(facts), on = days(facts);
@@ -59,9 +66,10 @@ export function savedBefore(title: string | null, facts: ItemFacts, saved: Saved
   for (const s of saved) {
     if (!s.item || fits.some((f) => f.item === s.item)) continue;
     const theirs = places(s.facts);
-    if (where.length && theirs.length && !where.some((a) => theirs.some((b) => a.includes(b) || b.includes(a)))) continue;
-    const their = references(s.title, s.facts);
-    if (meet(refs, their)) { fits.push({ item: s.item, import: s.import, by: "reference" }); continue; }
+    const their = references(s.title, s.facts), numbered = meet(refs, their);
+    if (where.length && theirs.length && !where.some((a) => theirs.some((b) => a.includes(b) || b.includes(a)))
+      && !(numbered && (sameMoment(facts, s.facts) || saidIn(where, s.facts) || saidIn(theirs, facts)))) continue;
+    if (numbered) { fits.push({ item: s.item, import: s.import, by: "reference" }); continue; }
     if (refs.length && their.length) continue;
     const theirKind = words(s.facts?.type);
     // A name of one word is a heading as often as a name ("Rota"): then only where or when it is says it is the same one.

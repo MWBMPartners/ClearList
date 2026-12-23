@@ -27,7 +27,7 @@ import { type GuidedTask, norm, type PromptTask, suspectLine, unwrappedLines } f
 /** v3 (S2-09): receipts read adjustments and a kind, places a category, and the shopping-list and invoice schemas. */
 export const SCHEMA_VERSION = "inbox-schemas-v3";
 /** The general reading's own (prompts.ts `UNDERSTAND_PROMPT_VERSION` says why). */
-export const UNDERSTAND_SCHEMA_VERSION = "understand-schema-v2";
+export const UNDERSTAND_SCHEMA_VERSION = "understand-schema-v3";
 /** A reply longer than this is refused unread. */
 export const MAX_REPLY_CHARS = 64_000;
 export const LIMITS = { bookings: 20, receiptItems: 200, recipeLines: 200, quoteChars: 300, adjustments: 10, listItems: 100 } as const;
@@ -44,6 +44,12 @@ const objWith = (properties: Record<string, Schema>, later: Record<string, Schem
   const schema = obj({ ...properties, ...later });
   LATER_KEYS.set(schema, new Set(Object.keys(later)));
   return schema;
+};
+/** `schema` with `over` in place of its own, its later keys still later ones. */
+export const extended = (schema: Schema, over: Schema): Schema => {
+  const out = { ...schema, ...over }, later = LATER_KEYS.get(schema);
+  if (later) LATER_KEYS.set(out, later);
+  return out;
 };
 const orNull = (schema: Schema): Schema => ({ anyOf: [schema, { type: "null" }] });
 const STR: Schema = { type: "string" };
@@ -128,6 +134,8 @@ export const UNDERSTAND_SCHEMA = objWith({
 }, {
   // The country the content shows, and the words that show it: it settles a date's order and a sign several countries share.
   country: obj({ code: STR, said: STR }),
+  // Whether it is a notice that something booked is different now, and the number that says which (happened.ts).
+  change: obj({ what: enumOf(["none", "changed", "cancelled"]), said: STR, reference: STR }),
 });
 const DOMAIN_SCHEMAS: Readonly<Record<ExtractDomain, Schema>> = {
   booking: BOOKING_SCHEMA, receipt: RECEIPT_SCHEMA, recipe: RECIPE_SCHEMA, link: LINK_SCHEMA, shopping_list: SHOPPING_LIST_SCHEMA,

@@ -4,7 +4,7 @@
 // which reads them from here: change none without measuring again. Pure data: no logs.
 
 import { SYSTEM_PROMPTS } from "../inbox/prompts.ts";
-import { SCHEMAS } from "../inbox/schemas.ts";
+import { extended, SCHEMAS } from "../inbox/schemas.ts";
 
 /** The version of the three constants below. */
 export const MENU_VERSION = "understand-menu-v1";
@@ -41,13 +41,12 @@ export const MENU_SYSTEM = `${before}\n\n${MENU_RULES}${RULES}${after}\n${MENU_F
 
 type Node = Record<string, unknown> & { properties: Record<string, Record<string, unknown>>; required: string[] };
 const base = SCHEMAS.understand as Node, subject = base.properties.subjects.items as Node;
-export const MENU_SCHEMA: Record<string, unknown> = {
-  ...base,
+export const MENU_SCHEMA: Record<string, unknown> = extended(base, {
   properties: {
     ...base.properties,
-    subjects: { ...base.properties.subjects, items: { ...subject, required: [...subject.required, "choice"], properties: { ...subject.properties, choice: CHOICE_SCHEMA } } },
+    subjects: { ...base.properties.subjects, items: extended(subject, { required: [...subject.required, "choice"], properties: { ...subject.properties, choice: CHOICE_SCHEMA } }) },
   },
-};
+});
 
 /** What a subject of a reply that conforms to MENU_SCHEMA chose, still as codes. */
 export const choiceSaid = (subject: Record<string, unknown>): { list: string; also: string[]; fit: Fit } => subject.choice as { list: string; also: string[]; fit: Fit };

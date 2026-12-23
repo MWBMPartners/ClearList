@@ -412,7 +412,8 @@ test("egress: a menu goes only with the one purpose that declares it, in its own
 
 test("what goes is what the bench measured: the same prompt and schema (understand-menu-v1), and the same request for the same lists", () => {
   const hash = (v) => createHash("sha256").update(v).digest("hex");
-  assert.deepEqual([hash(MENU_SYSTEM), hash(JSON.stringify(MENU_SCHEMA))], ["a640735b3f370b32d2fd595536468e6c612ff65d4564037da685be3fd3aa9f7b", "100c3cfe02aa79b479333b743245ac074d32dcfec2db41d11bf2e097783d8f65"]);
+  // The menu's own words are as measured, on understand-prompt-v9; v10's one line about changes came after that.
+  assert.deepEqual([hash(MENU_SYSTEM), hash(JSON.stringify(MENU_SCHEMA))], ["dc3b72b9d3e27ceff56d3f3de68ce89a1cf665c890368b8e6219defb246c28c3", "20c3c3792736cbed7d37ee245367c5facb68e28b89f65bb6ada745135c6464b1"]);
   const lists = [list("Narrowboat", ["boat", "engine  repairs"]), list('Say "hi", twice', ["a phrase longer than twenty-four characters"], "gift"), list("Ring 07700 900318", ["ana@example.test"]), list(`${"Long ".repeat(20)}`, [])];
   const [ours, theBench] = [menuOf(lists), benchMenu(lists.map((l) => ({ ...l, key: l.id })), { words: true })];
   assert.deepEqual([ours.text, ours.ids], [theBench.text, theBench.keys]);
