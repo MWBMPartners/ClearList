@@ -883,7 +883,11 @@ async function bookingsOf(input: ReconcileInput, deps: ReconcileDeps, route: Rou
   const strong = (e: EntityView) => hits(e, by.refs).some((r) => labelled || wrote.has(r));
   const its = (e: EntityView) => hits(e, all.refs).some((r) => known.has(fold(r))), another = (e: EntityView) => known.size > 0 && !its(e);
   const agrees = (e: EntityView) => +named(e) + +(dated(e) || started(e)), alike = (e: EntityView) => agrees(e) > 0 || hits(e, kinds).length > 0;
+  // Called something else and of another day: another booking, whatever code the two print. A sender's own name is on everything they send.
+  const titled = told && drafts.length === 1 ? nameOf(drafts[0].title) : null;
+  const elsewhere = (e: EntityView) => titled !== null && !hits(e, names).includes(titled) && !legsOf(e).some((l) => mostOf(wordsOf(l.title), new Set(wordsOf(drafts[0].title)))) && days.had.length > 0 && legsOf(e).length > 0 && legsOf(e).every((l) => !!day(l)) && !on(e, days.had);
   const fits = (e: EntityView) => {
+    if (elsewhere(e)) return false;
     if (agrees(e) === 0 && (several || (told && days.had.length > 0 && (hits(e, kinds).length === 0 || legsOf(e).some((l) => day(l)))))) return false;
     if (strong(e)) return labelled || (e.snapshot?.kind === "booking" && (told || legsOf(e).some((l) => prints(page, l.title) || prints(page, l.place))));
     if (!told || e.snapshot?.kind !== "booking" || another(e)) return false;

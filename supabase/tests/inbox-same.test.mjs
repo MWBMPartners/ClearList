@@ -642,6 +642,27 @@ test("an earlier item is found by a number like a day that the reading says it g
   assert.equal(savedBefore("Council collection", { ...twice, dates: [on("2026-12-31T12:45")] }, [rug]).length, 0, "another hour");
 });
 
+test("an item is no other's for its name: not under a code it doesn't hold, not for the sender's name, not when the day a change gives is another or none", () => {
+  const by = (item, title, f, more) => savedBefore(title, facts(f), [item], more).map((x) => x.by), day = { type: "garden visit", dates: [on("2027-04-02")] };
+  const bare = saved("Hedge trimming", { type: "garden visit", dates: [on("2027-04-02T09:00")] });
+  assert.deepEqual(by(bare, "Hedge trimming", day, { codes: ["RT552K"], had: ["04-02"] }), [], "a code that nothing says is this one's");
+  assert.deepEqual(by(bare, "Hedge trimming", day, { codes: [], had: ["04-02"] }), ["name"]);
+  assert.deepEqual(by(bare, "Hedge trimming", { type: "garden visit", dates: [on("2027-05-09")] }, { codes: [], had: [] }), [], "moved, and from which day isn't said");
+  const held = saved("Hedge trimming", { type: "garden visit", fields: [text("Number", "75_32545")] });
+  assert.deepEqual(by(held, "Hedge trimming", day, { told: ["40_03093"], codes: ["4003093"] }), [], "each has its own number, however it is written");
+  const firm = saved("Wexcombe Gardens", { type: "garden visit", fields: [text("What", "Hedge trimming")], dates: [on("2027-04-02T09:00")] });
+  assert.deepEqual(by(firm, "Wexcombe Gardens", { type: "garden visit", fields: [text("From", "Wexcombe Gardens")] }), [], "who it is from");
+  assert.deepEqual(by(firm, "Wexcombe Gardens", { ...day, fields: [text("From", "Wexcombe Gardens")] }), ["name"], "and its day");
+});
+
+test("a code two items print is about the one whose day a notice gives", () => {
+  const one = (id, name, day) => ({ ...saved("Surf lesson", { type: "surf lesson", fields: [text("What", name), text("Venue code", "YR710")], dates: [on(day)] }), item: id });
+  const both = [one("b", "Slack tide paddle", "2027-01-02T13:30"), one("a", "Kayak to the caves", "2027-02-17T20:00")];
+  const about = (day) => savedBefore("Your lesson", facts({ type: "surf lesson", dates: [on(day)] }), both, { told: ["YR710"], codes: ["YR710"], had: [day.slice(5)] }).map((x) => x.item);
+  assert.deepEqual([about("2027-02-17"), about("2027-01-02")], [["a"], ["b"]]);
+  assert.equal(about("2027-03-03").length, 2, "neither's day: both are offered");
+});
+
 test("the day a booking had counts when the page prints it, though the reading left it out", async () => {
   const about = async (words) => (await story(room("RT-552K"), called("Attic studio, mornings", `It is off\n${words}`, off("It is off")))).about;
   assert.equal(await about("Tuesday, May 11,\n2027"), 0);
@@ -666,6 +687,15 @@ test("a code two bookings print is about the one the notice names, whichever cam
   assert.equal(await about("Attic studio, mornings", ["2027-05-11", "11 May 2027"]), 0);
   assert.equal(await about("Cellar studio, evenings", ["2027-05-20", "20 May 2027"]), 1);
   assert.equal(await about("Garden studio, afternoons", ["2027-05-25", "25 May 2027"]), null, "a third one");
+});
+
+test("a code that two print is not the other booking's when only the sender's name joins them and the notice names another thing and day", async () => {
+  const code = [field("Venue code", "WK310")], line = "Venue code: WK310\nApplejack & Rowe";
+  const only = room("", { name: "Cellar studio, evenings", day: ["2027-05-20T19:00", "20 May 2027 at 19:00"], line, fields: code });
+  const notice = (name, day) => [`${name}, ${day[1]}\n${line}\nIt is off`, reading("Applejack & Rowe", "cancellation notice", [], { helper: "booking", change: off("It is off"), fields: code }),
+    [seat({ title: name, reference: "WK310", start: end({ date: day[0], quote: day[1] }) })]];
+  assert.equal((await story(only, notice("Attic studio, mornings", ["2027-05-11", "11 May 2027"]))).about, null);
+  assert.equal((await story(only, notice("Cellar studio, evenings", ["2027-05-20", "20 May 2027"]))).about, 0);
 });
 
 test("a change is suggested for the booking it names though one reading calls it an event and the other a stay", async () => {
