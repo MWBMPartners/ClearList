@@ -5,62 +5,62 @@
   needs a new `ListAboutReader.NOTICE_VERSION` and the server's `consent_version`. Keep it in step with web/src/pages/Legal.tsx.
 -->
 <resources>
-    <!-- ServicesListAbout.swift: ListAboutText.title -->
+    <!-- ServicesListAbout.swift:427 ListAboutText.title -->
     <string name="lists_about_title">Learn What My Lists Are For</string>
-    <!-- ServicesListAbout.swift: ListAboutText.noticeTitle -->
+    <!-- ServicesListAbout.swift:428 ListAboutText.noticeTitle -->
     <string name="lists_about_notice_title">Let ClearList Read Your Lists?</string>
-    <!-- ServicesListAbout.swift: ListAboutText.notice -->
+    <!-- ServicesListAbout.swift:429 ListAboutText.notice -->
     <string name="lists_about_notice">ClearList sends the name of each of your lists and up to 12 of its item names to Anthropic, our AI provider, to learn what the list is for. It does this once for each list, and again if you rename it. For a shared list, that is its name and items you added. What they say may be shared with Anthropic, including any health or other sensitive details. By continuing, you consent to this. You can turn it off here at any time, and what was learned is then removed.</string>
-    <!-- ViewsListAbout.swift: ListAboutSettingsRows -->
+    <!-- ViewsListAbout.swift:54 ListAboutSettingsRows -->
     <string name="lists_about_continue">Continue</string>
-    <!-- ViewsListAbout.swift: ListAboutSettingsRows -->
+    <!-- ViewsListAbout.swift:60 ListAboutSettingsRows -->
     <string name="lists_about_cancel">Cancel</string>
-    <!-- ServicesListAbout.swift: ListAboutText.off -->
+    <!-- ServicesListAbout.swift:430 ListAboutText.off -->
     <string name="lists_about_off">Off by default. It helps ClearList suggest the right list for what you save.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.endedElsewhere -->
+    <!-- ServicesListAbout.swift:431 ListAboutText.endedElsewhere -->
     <string name="lists_about_ended">This was turned off, because your agreement is no longer in place. What was learned was removed.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.notTurnedOn -->
+    <!-- ServicesListAbout.swift:446 ListAboutText.notTurnedOn -->
     <string name="lists_about_not_offline">ClearList couldn\'t be reached, so this stays off. Check your connection and try again.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.notTurnedOn -->
+    <!-- ServicesListAbout.swift:447 ListAboutText.notTurnedOn -->
     <string name="lists_about_not_update">Update ClearList to turn this on.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.notTurnedOn -->
+    <!-- ServicesListAbout.swift:448 ListAboutText.notTurnedOn -->
     <string name="lists_about_not_available">This isn\'t available on your account yet.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.notTurnedOn -->
+    <!-- ServicesListAbout.swift:449 ListAboutText.notTurnedOn -->
     <string name="lists_about_not_on">ClearList couldn\'t turn this on. Try again.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.state -->
+    <!-- ServicesListAbout.swift:454 ListAboutText.state -->
     <string name="lists_about_unreachable">ClearList can\'t be reached. Check your connection.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.state -->
+    <!-- ServicesListAbout.swift:455 ListAboutText.state -->
     <string name="lists_about_reading">Reading your lists… You can carry on using ClearList.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.state -->
+    <!-- ServicesListAbout.swift:457 ListAboutText.state -->
     <string name="lists_about_offline">You\'re offline. ClearList reads the rest when you\'re back.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.state -->
+    <!-- ServicesListAbout.swift:458 ListAboutText.state -->
     <string name="lists_about_limit">This month\'s readings are used up. The rest are read later.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.state -->
+    <!-- ServicesListAbout.swift:459 ListAboutText.state -->
     <string name="lists_about_paused">AI reading is paused. ClearList tries again another day.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.state -->
+    <!-- ServicesListAbout.swift:460 ListAboutText.state -->
     <string name="lists_about_unavailable">This isn\'t available just now. What was learned still helps.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.state -->
+    <!-- ServicesListAbout.swift:461 ListAboutText.state -->
     <string name="lists_about_failed">Some lists couldn\'t be read. ClearList tries again another day.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.state -->
+    <!-- ServicesListAbout.swift:468 ListAboutText.state -->
     <string name="lists_about_none">Nothing learned yet.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.state -->
+    <!-- ServicesListAbout.swift:468 ListAboutText.state -->
     <string name="lists_about_one">Learned what 1 list is for.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.state -->
+    <!-- ServicesListAbout.swift:468 ListAboutText.state -->
     <string name="lists_about_many">Learned what %1$s lists are for.</string>
-    <!-- ServicesListAbout.swift: ListAboutText.state (after one of the three above and a space) -->
+    <!-- ServicesListAbout.swift:469 ListAboutText.state (after one of the three above and a space) -->
     <string name="lists_about_more">More to read: %1$s.</string>
-    <!-- ViewsListAbout.swift: ListAboutSettingsRows -->
+    <!-- ViewsListAbout.swift:72 ListAboutSettingsRows -->
     <string name="lists_about_again">Try Again</string>
-    <!-- ViewsListAbout.swift: ListAboutWordsSection -->
+    <!-- ViewsListAbout.swift:126 ListAboutWordsSection -->
     <string name="lists_about_words">What Your Lists Are For</string>
-    <!-- ViewsListAbout.swift: ListAboutWordsSection -->
+    <!-- ViewsListAbout.swift:130 ListAboutWordsSection -->
     <string name="lists_about_words_footer">Learned by reading your lists. These words only help suggest a list, and yours count for more. Lists you remove words from aren\'t read again.</string>
-    <!-- ViewsListAbout.swift: ListAboutWordsSection -->
+    <!-- ViewsListAbout.swift:111 ListAboutWordsSection -->
     <string name="lists_about_remove_word">Remove “%1$s”</string>
-    <!-- ViewsListAbout.swift: ListAboutWordsSection -->
+    <!-- ViewsListAbout.swift:113 ListAboutWordsSection -->
     <string name="lists_about_remove_list">Remove All of These</string>
-    <!-- ViewsListAbout.swift: ListAboutWordsSection -->
+    <!-- ViewsListAbout.swift:117 ListAboutWordsSection -->
     <string name="lists_about_remove_spoken">Remove words for %1$s</string>
-    <!-- ViewsListAbout.swift: ListAboutWordsSection -->
+    <!-- ViewsListAbout.swift:121 ListAboutWordsSection -->
     <string name="lists_about_remove_all">Remove All</string>
 </resources>

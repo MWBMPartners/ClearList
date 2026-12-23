@@ -146,6 +146,8 @@ For a shared target the server makes the change itself, as the person, once. For
 No question, answer, proposal or approval. An approved change is an ordinary edit, with the usual activity line. The undo token holds what is needed to put it back and stays on the device.
 
 ## What each list is for
+**On an iPhone with Apple's on-device model** the phone reads the lists itself, on by default. The names and items go to the model on the phone and nowhere else; the words and the line stay in the app's own storage, aren't synced, logged or put in any request, and go when the switch is turned off. A list the sensitive check would hold is skipped there too (`SensitiveWords`, held to the server's rules by shared cases; it doesn't have the server's list of medicines). The rest of this section is about the other phones.
+
 Optional, off by default and with a consent of its own (feature `lists`). The person turns it on after a notice that says what is sent, that it may be shared with Anthropic, and that continuing means agreeing. Turning it off withdraws the consent and removes the words from the phone.
 
 - **What goes:** the list's name, its built-in kind, and up to 12 item names. No id, date, note, price, person or link. The kind is one of five fixed words. It passes the same detector, placeholders and final check as Ask.
@@ -154,7 +156,7 @@ Optional, off by default and with a consent of its own (feature `lists`). The pe
 - **A list the phone calls private is checked:** the server refuses one it doesn't have, and one that is really shared.
 - **What comes back** is data: up to 6 short words for each list. Links, markup, numbers and placeholders are dropped, and an answer about a list that wasn't asked about is refused whole. The words can only help order and offer lists; they can't choose one.
 - **What is stored:** on the server, the ledger's counts and costs and when the person agreed. No name and no word. On the phone, the words, with the list's id and the name they were read under. They are in Download My Data (the file from this device), and go at sign-out, with the account, and with "Delete Smart Inbox Data".
-- **Evidence:** `supabase/tests/lists-about.test.mjs`.
+- **Evidence:** `supabase/tests/lists-about.test.mjs`, `ios/ClearlistTests/ListAboutTests.swift`.
 
 ## Known gaps
 - **Deleted items of a list that was private: closed (22 Dec 2026).** The backup prunes them only on its next run (API_CONTRACT §8.1), so a share soon after a delete could show them. Before a private list is shared, joins a shared group or moves into a shared trip or project, both phones now delete its server rows for items they no longer show, with the same `clearlist_backup_prune` call (the server refuses a list anyone else can read); nothing moves until that lands. Rows someone else wrote are kept. An item another of the person's devices holds and this one hasn't received is deleted with them and sent again by that device's first pull. Left: a device holding a stale copy of a deleted item can send it back, as with any late iCloud delivery.

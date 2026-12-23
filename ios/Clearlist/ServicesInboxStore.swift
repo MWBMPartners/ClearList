@@ -254,7 +254,11 @@ final class InboxStore {
         InboxReconcileReports.removeAll(scope: scope, defaults: .standard)
         InboxAppliedLedger.removeAll(scope: scope, defaults: applier.defaults)
         InboxChoiceJournal.removeAll(scope: scope, defaults: applier.defaults)
+        let filing = FilingMemoryStore(defaults: applier.defaults, scope: scope)
+        let offOnPhone = keepSwitch && filing.memory.offOnPhone == true
         InboxLearningStore.removeAll(scope: scope, defaults: applier.defaults)
+        // Like that switch, this one stays as the person has it: what was deleted isn't made again by itself.
+        if offOnPhone { filing.change { $0.offOnPhone = true } }
         InboxBookingAnswers.removeAll(scope: scope, defaults: applier.defaults)
         InboxDetailJournal.removeAll(scope: scope, defaults: applier.defaults)
         CaptureLocationStore.forget(scope: scope, defaults: applier.defaults)

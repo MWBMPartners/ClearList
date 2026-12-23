@@ -57,7 +57,8 @@ enum DeviceExport {
                 purposes.append(["list_id": id(list.id), "list": list.name, "purpose": purpose])
             }
             if let entry = about?.lists[id(list.id)] {
-                readings.append(["list_id": id(list.id), "list": list.name, "read_as": entry.name, "words": entry.words])
+                readings.append(["list_id": id(list.id), "list": list.name, "read_as": entry.name, "words": entry.words]
+                    .merging(entry.line.map { ["line": $0] } ?? [:]) { first, _ in first })
             }
             if let draft = list.stayDraftJSON {
                 stays.append(["trip_id": id(list.id), "trip": list.name, "draft": value(draft)])

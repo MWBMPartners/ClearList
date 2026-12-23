@@ -24,4 +24,23 @@ final class ListAboutUITests: XCTestCase {
         toggle.switches.firstMatch.tap()
         XCTAssertTrue(app.staticTexts["lists-about-note"].label.hasPrefix("Off by default"))
     }
+
+    /// Where the phone's own model does it: on from the start, without a notice, and off with one tap.
+    @MainActor
+    func testOnAPhoneThatCanItIsOnWithoutANoticeAndCanBeTurnedOff() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ClearlistTour", "YES", "-ClearlistTourPage", "lists-about-phone", "-ClearlistGallery", "tour",
+                               "-clearlist.v2.shell", "YES", "-clearlist.skippedAuth", "YES"]
+        app.launch()
+
+        let toggle = app.switches["lists-about-phone"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.switches["lists-about"].exists)
+        let all = app.buttons["lists-about-remove-all"]
+        XCTAssertTrue(all.waitForExistence(timeout: 10))
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(all.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["lists-about-note"].label.hasPrefix("Off."))
+        XCTAssertFalse(app.buttons["Continue"].exists)
+    }
 }

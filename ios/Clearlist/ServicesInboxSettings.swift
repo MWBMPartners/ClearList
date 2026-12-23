@@ -211,6 +211,7 @@ extension InboxStore {
         Task {
             await shared.foreground(scope: scope)
             await ListAboutReader.shared.run()   // nothing unless the person turned it on
+            if V2Flags.shell() { ListAboutWatch.shared.start() }   // where the phone's own model can do it
         }
     }
 }

@@ -70,6 +70,7 @@ final class V2StyleTourUITests: XCTestCase {
                  arguments: Self.inbox),
             Page(name: "inbox-item-details", key: "inbox-details", marker: "inbox-accept-22222222-0000-4000-8000-000000000002",
                  arguments: Self.inbox),
+            Page(name: "lists-about-phone", key: "lists-about-phone", marker: "lists-about-phone"),
             Page(name: "lists-about", key: "lists-about", marker: "lists-about", steps: [.tap("lists-about"), .tap("Continue")]),
         ])
     }

@@ -242,6 +242,7 @@ struct ContentView: View {
             SharedListSyncEngine.shared.handleScenePhaseActive()
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in
+            ListAboutWatch.shared.isFront = newPhase == .active
             if newPhase == .background {
                 linkGate.cancel()
             }

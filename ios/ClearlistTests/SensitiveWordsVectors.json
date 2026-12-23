@@ -1,0 +1,109 @@
+{
+ "about": "Which lists the inbox's sensitive check holds, by their name and items. Read by ListAboutTests (iOS SensitiveWords) and lists-about.test.mjs (the server's scanSensitive): one answer.",
+ "cases": [
+  {
+   "text": "Weekend walk\nBoots\nMap\nSnacks",
+   "held": false
+  },
+  {
+   "text": "Garden\nPatient about the seedlings\nWatering can",
+   "held": false
+  },
+  {
+   "text": "NHS number\nCall the surgery",
+   "held": true
+  },
+  {
+   "text": "Hospital bag\nPrescription for Mum\nSlippers",
+   "held": true
+  },
+  {
+   "text": "Clínic\nMedication\nCrutches",
+   "held": false
+  },
+  {
+   "text": "Clinic opening times\nParking\nCafe",
+   "held": false
+  },
+  {
+   "text": "Blood test\nFast from midnight",
+   "held": true
+  },
+  {
+   "text": "Things to ask\nSymptoms\nDosage",
+   "held": false
+  },
+  {
+   "text": "Passport no: AB1234567\nPhotos",
+   "held": true
+  },
+  {
+   "text": "Passport\nPassport photos\nTravel adaptor",
+   "held": false
+  },
+  {
+   "text": "P<GBRMADEUP<<PERSON",
+   "held": true
+  },
+  {
+   "text": "National Insurance number\nPayslips",
+   "held": true
+  },
+  {
+   "text": "QQ123456C\nDate of birth",
+   "held": false
+  },
+  {
+   "text": "AB 12 34 56 C\nDate of birth",
+   "held": true
+  },
+  {
+   "text": "Date of birth\nNationality",
+   "held": false
+  },
+  {
+   "text": "Sort code 00‑00‑00",
+   "held": true
+  },
+  {
+   "text": "IBAN: GB00MADE00000000000000",
+   "held": true
+  },
+  {
+   "text": "Bank statement\nTick off",
+   "held": true
+  },
+  {
+   "text": "Overdraft\nDirect debits to move",
+   "held": false
+  },
+  {
+   "text": "Swift\nSwallow\nHouse martin",
+   "held": false
+  },
+  {
+   "text": "Power of attorney\nSign it",
+   "held": true
+  },
+  {
+   "text": "Solicitor\nTenancy agreement",
+   "held": false
+  },
+  {
+   "text": "COUNTY   COURT\nBring papers",
+   "held": true
+  },
+  {
+   "text": "Without   prejudice",
+   "held": true
+  },
+  {
+   "text": "",
+   "held": false
+  },
+  {
+   "text": "Clínic\nMedical records\nCrutches",
+   "held": true
+  }
+ ]
+}

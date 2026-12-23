@@ -430,6 +430,8 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
+                // iOS adds this after the sentence before it, with the space in the same literal (ServicesListAbout.swift `learned`).
+                "lists_about_more" to "\" More to read: \\(waiting).\"",
                 // Ask ClearList and dinner words iOS builds from a table of labels, a ternary or two pieces (UtilitiesAskCards.swift:287-292,
                 // ServicesAskBooking.swift:40-83, ViewsDinnerReview.swift:205-246). "ClearList" is what Android's settings call the app.
                 "ask_dinner_on" to "On \\(AskDays.day(day, locale: locale))",

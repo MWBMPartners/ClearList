@@ -3577,6 +3577,8 @@ Only what is named, picked or on screen goes. Notes, booking references, prices,
 
 The V2 setting "Learn what my lists are for": off until the person turns it on. It has its own switch (`purpose:lists`), limits, consent and use record (feature `lists`), apart from Ask's. V1 never calls these ops.
 
+**An iPhone with Apple's on-device model doesn't call them either.** It reads the lists itself, and nothing of a list or of the answer is sent (ARCHITECTURE A12). These ops are for the other phones. An iPhone that had agreed and becomes able withdraws the consent (`lists_consent`, `version: null`) and stops asking.
+
 | `op` | Other keys | Answer (200, all with `v: 1`) |
 |---|---|---|
 | `lists_status` | none | `available`, `consent`, `consent_version`, as `status` |
@@ -3600,7 +3602,7 @@ The V2 setting "Learn what my lists are for": off until the person turns it on. 
 | `sensitive` | it has a health, identity, bank or legal matter; it was not sent | leaves it |
 
 - Refusals are §17.6's: `ask_unavailable`, `consent_required`, `limit_reached`, `rate_limited`, `paused`, `cannot_send`, `no_answer`, `try_again`, `already_answered`, `in_progress`, `invalid_request`, `too_large`. The server makes one call and never repeats it. **The app stops at the first refusal**, and tries again another day or when the person taps. No connection isn't a refusal: the app tries again when it is next opened. A batch refused for its own reasons (`no_answer`, `try_again`, `too_large`, `cannot_send`, `invalid_request`) counts as one of its lists' 3 readings.
-- **On the device:** the words are kept with what filing has learned, never on the server. A list is read once, and once more if it is renamed (at most 3 readings of one list). Never sent: a list kept on this device, "Kept for later", archived lists, templates, groups, and a trip's stops. Turning the setting off, signing out, deleting the account and "Delete Smart Inbox Data" remove the words; turning it off also withdraws the consent. An app whose `lists` is answered `consent_required` turns its own setting off. A withdrawal the server couldn't be told is sent again when the app is next opened. Words the person removes stay removed, and that list isn't read again. The words are in Download My Data: `list_readings` in `clearlist-device-export.json`, `[{list_id, list, read_as, words}]`.
+- **On the device:** the words are kept with what filing has learned, never on the server. A list is read once, and once more if it is renamed (at most 3 readings of one list). Never sent: a list kept on this device, "Kept for later", archived lists, templates, groups, and a trip's stops. Turning the setting off, signing out, deleting the account and "Delete Smart Inbox Data" remove the words; turning it off also withdraws the consent. An app whose `lists` is answered `consent_required` turns its own setting off. A withdrawal the server couldn't be told is sent again when the app is next opened. Words the person removes stay removed, and that list isn't read again. The words are in Download My Data: `list_readings` in `clearlist-device-export.json`, `[{list_id, list, read_as, words}]`, with a `line` where the phone's own model wrote one.
 - `clearlist_lists_to_read(p_lists uuid[])` (authenticated, SECURITY INVOKER, at most 20 ids) is the function's; apps don't call it. The use record and the consent are in §12's export (`ai_tasks`, `ai_spend`, `ai_consents`, `feature: "lists"`) and go with the account.
 
 ## 18. The trip hub (ClearList V2; migration `20261228100000`, NOT applied to any database)
