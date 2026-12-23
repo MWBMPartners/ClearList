@@ -49,10 +49,10 @@ final class InboxUITests: XCTestCase {
     @MainActor
     private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<6 {
-            if target.exists, target.isHittable { return }
+            if app.canTap(target) { return }
             app.swipeUp()
         }
-        XCTAssertTrue(target.exists && target.isHittable, "\(target) can be reached")
+        XCTAssertTrue(app.canTap(target), "\(target) can be reached")
     }
 
     /// The icon's VoiceOver value, empty when nothing waits. Native's bar reads its own badge: "2 items".

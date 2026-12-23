@@ -39,6 +39,13 @@ extension XCUIApplication {
                 file: file, line: line)
     }
 
+    /// Whether a tap on `target`'s middle lands on it: hittable, and clear of the screen's foot. A button half past the edge of a
+    /// half-height sheet counts as hittable, and on iOS 26 a tap there falls outside the sheet and closes it.
+    @MainActor
+    func canTap(_ target: XCUIElement) -> Bool {
+        target.exists && target.isHittable && target.frame.midY <= frame.maxY - 50
+    }
+
     /// A menu's button, by identifier or by title. On iOS 27 a menu item inside a `Section` loses its accessibility identifier
     /// (an item outside one keeps it), on every screen size, so a menu's rows are also looked up by the words a person reads.
     @MainActor

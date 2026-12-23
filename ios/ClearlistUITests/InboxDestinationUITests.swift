@@ -26,13 +26,13 @@ final class InboxDestinationUITests: XCTestCase {
     @MainActor
     private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<12 {
-            if target.exists, target.isHittable { return }
+            if app.canTap(target) { return }
             let up = !target.exists || target.frame.midY > app.frame.midY
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.85 : 0.65))
             from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.65 : 0.85)),
                        withVelocity: .slow, thenHoldForDuration: 0.2)
         }
-        XCTAssertTrue(target.exists && target.isHittable, "\(target) can be reached")
+        XCTAssertTrue(app.canTap(target), "\(target) can be reached")
     }
 
     @MainActor
