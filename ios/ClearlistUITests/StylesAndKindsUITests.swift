@@ -321,16 +321,24 @@ final class StylesAndKindsUITests: XCTestCase {
         let navBottom = app.navigationBars["Item Details"].frame.maxY
         let ceiling = keyboardCeiling(app)
         XCTAssertGreaterThan(ceiling - navBottom, 260, "The sheet is at full height with the keyboard up (bar's foot \(navBottom), keyboard's top \(ceiling))")
-        for _ in 0..<8 where !(header.exists && header.frame.minY > navBottom + 8 && header.frame.minY < ceiling - 200) {
+        // Short, slow drags that end held still, until the header is where the assertion below wants it. A quick drag coasts:
+        // on iOS 27 it carried the sheet past the header to its top, where the next press opened the emoji picker.
+        let bar = app.navigationBars["Item Details"]
+        let inPlace = { header.exists && header.frame.minY > navBottom + 8 && header.frame.maxY + 60 < ceiling }
+        for _ in 0..<14 where !inPlace() {
+            // The top of the sheet: nothing further up, and a press there is on a button.
+            if app.buttons["Add Photo"].exists && app.buttons["Add Photo"].isHittable { break }
             let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: navBottom + 40))
-            let to = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: navBottom + 160))
-            from.press(forDuration: 0.1, thenDragTo: to)
-            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+            let to = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: navBottom + 130))
+            from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
         }
         app.waitForKeyboardToSettle()
         XCTAssertTrue(header.exists && header.frame.minY > navBottom + 8 && header.frame.maxY + 60 < keyboardCeiling(app),
                       "The Notes header is back on screen, with the field's first lines above the keyboard")
-        let headerBefore = header.frame.minY
+        // Where the header stands under the sheet's own bar: the sheet itself moves when the keyboard comes or goes (the
+        // simulator hides it while a test types), and that is no jump of what is in it.
+        let headerBefore = header.frame.minY - bar.frame.maxY
 
         // Tap the second line of the field (just under its header), then type.
         let tapY = header.frame.maxY + 40
@@ -338,9 +346,11 @@ final class StylesAndKindsUITests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
         app.typeText("x")
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        app.waitForKeyboardToSettle()
 
-        XCTAssertEqual(header.frame.minY, headerBefore, accuracy: 2,
-                       "Editing near the top left the sheet where it was (\(headerBefore) -> \(header.frame.minY))")
+        let headerAfter = header.frame.minY - bar.frame.maxY
+        XCTAssertEqual(headerAfter, headerBefore, accuracy: 2,
+                       "Editing near the top left the sheet's contents where they were (\(headerBefore) -> \(headerAfter) under the bar)")
     }
 
     /// The top edge of the keyboard or of its Done accessory bar, whichever is higher.
