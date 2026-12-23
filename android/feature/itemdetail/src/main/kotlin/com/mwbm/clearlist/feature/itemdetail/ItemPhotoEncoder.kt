@@ -4,10 +4,11 @@ import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.net.Uri
 import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
+import com.mwbm.clearlist.core.designsystem.component.exifMatrix
+import com.mwbm.clearlist.core.designsystem.component.jpegWithin
 import com.mwbm.clearlist.core.featureslogic.ItemPhoto
 import dagger.Binds
 import dagger.Module
@@ -16,7 +17,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import javax.inject.Inject
 
@@ -76,7 +76,7 @@ public class JpegItemPhotoEncoder
                 } ?: return null
             val upright = upright(decoded, orientation, width, height)
             return try {
-                compressed(upright)
+                upright.jpegWithin(ItemPhoto.qualities, ItemPhoto.MAX_BYTES)
             } finally {
                 if (upright !== decoded) upright.recycle()
                 decoded.recycle()
@@ -90,22 +90,7 @@ public class JpegItemPhotoEncoder
             width: Int,
             height: Int,
         ): Bitmap {
-            val matrix = Matrix()
-            when (orientation) {
-                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
-                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
-                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
-                ExifInterface.ORIENTATION_TRANSPOSE -> {
-                    matrix.setRotate(90f)
-                    matrix.postScale(-1f, 1f)
-                }
-                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
-                ExifInterface.ORIENTATION_TRANSVERSE -> {
-                    matrix.setRotate(-90f)
-                    matrix.postScale(-1f, 1f)
-                }
-                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
-            }
+            val matrix = exifMatrix(orientation)
             val turned = orientation in TURNED
             val sourceWidth = if (turned) bitmap.height else bitmap.width
             val sourceHeight = if (turned) bitmap.width else bitmap.height
@@ -118,18 +103,6 @@ public class JpegItemPhotoEncoder
             } else {
                 drawn.scale(width, height).also { if (it !== drawn) drawn.recycle() }
             }
-        }
-
-        /** The first of [ItemPhoto.qualities] whose JPEG fits [ItemPhoto.MAX_BYTES]; the lowest whatever its size. */
-        private fun compressed(bitmap: Bitmap): ByteArray? {
-            var data: ByteArray? = null
-            for (quality in ItemPhoto.qualities) {
-                val out = ByteArrayOutputStream()
-                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)) continue
-                data = out.toByteArray()
-                if (data.size <= ItemPhoto.MAX_BYTES) return data
-            }
-            return data
         }
 
         private companion object {

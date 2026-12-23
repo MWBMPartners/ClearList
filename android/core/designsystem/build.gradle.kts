@@ -25,6 +25,8 @@ dependencies {
     // The view model stores of a sheet's showings (LocalActivity, LocalViewModelStoreOwner); both are on every screen's classpath.
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    // A photo's EXIF turn (exifMatrix).
+    implementation(libs.androidx.exifinterface)
     // A sheet's dialog window draws the status bar's icons for the theme (WindowCompat).
     implementation(libs.androidx.core.ktx)
 }
