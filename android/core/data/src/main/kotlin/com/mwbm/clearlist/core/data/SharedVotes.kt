@@ -128,8 +128,7 @@ public class VoteOutbox(
 ) {
     public fun read(scope: String): List<VoteOp>? {
         if (scope == ClearList.GUEST_SCOPE) return null
-        val json = readJson(file) ?: return null
-        if (BillWire.int64(json["v"]) != VERSION || BillWire.string(json["scope"]) != scope) return null
+        val json = ScopedJsonFile.read(file, scope, VERSION) ?: return null
         return (json["ops"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(VoteOp::from) }
     }
 
@@ -137,14 +136,7 @@ public class VoteOutbox(
         scope: String,
         ops: List<VoteOp>,
     ) {
-        if (scope == ClearList.GUEST_SCOPE) return
-        val json =
-            buildJsonObject {
-                put("v", VERSION)
-                put("scope", scope)
-                put("ops", JsonArray(ops.map(VoteOp::json)))
-            }
-        writeAtomically(file, json.toString())
+        ScopedJsonFile.write(file, scope, VERSION) { put("ops", JsonArray(ops.map(VoteOp::json))) }
     }
 
     public fun delete() {
@@ -176,15 +168,10 @@ public class VoteCache(
         fetchedAt: Long,
         rows: List<JsonObject>,
     ) {
-        if (scope == ClearList.GUEST_SCOPE) return
-        val json =
-            buildJsonObject {
-                put("v", VERSION)
-                put("scope", scope)
-                put("fetchedAt", fetchedAt)
-                put("rows", JsonArray(rows))
-            }
-        writeAtomically(file(listId), json.toString())
+        ScopedJsonFile.write(file(listId), scope, VERSION) {
+            put("fetchedAt", fetchedAt)
+            put("rows", JsonArray(rows))
+        }
     }
 
     public fun read(
@@ -192,8 +179,7 @@ public class VoteCache(
         scope: String,
     ): List<JsonObject>? {
         if (scope == ClearList.GUEST_SCOPE) return null
-        val json = readJson(file(listId)) ?: return null
-        if (BillWire.int64(json["v"]) != VERSION || BillWire.string(json["scope"]) != scope) return null
+        val json = ScopedJsonFile.read(file(listId), scope, VERSION) ?: return null
         return (json["rows"] as? JsonArray)?.mapNotNull { it as? JsonObject }
     }
 

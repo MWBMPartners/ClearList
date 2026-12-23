@@ -35,7 +35,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 import java.time.Instant
@@ -179,15 +178,10 @@ public class TripAiCache(
         fetchedAt: Long,
         state: TripAiState,
     ) {
-        if (scope == ClearList.GUEST_SCOPE) return
-        val json =
-            buildJsonObject {
-                put("v", VERSION)
-                put("scope", scope)
-                put("fetchedAt", fetchedAt)
-                put("state", state.toJson())
-            }
-        writeAtomically(file(scope, trip), json.toString())
+        ScopedJsonFile.write(file(scope, trip), scope, VERSION) {
+            put("fetchedAt", fetchedAt)
+            put("state", state.toJson())
+        }
     }
 
     public fun read(
@@ -195,8 +189,7 @@ public class TripAiCache(
         trip: UUID,
     ): TripAiState? {
         if (scope == ClearList.GUEST_SCOPE) return null
-        val json = readJson(file(scope, trip)) ?: return null
-        if (BillWire.int64(json["v"]) != VERSION || BillWire.string(json["scope"]) != scope) return null
+        val json = ScopedJsonFile.read(file(scope, trip), scope, VERSION) ?: return null
         val state = json["state"] as? JsonObject ?: return null
         return try {
             TripAiState.from(state).takeIf { it.tripId == trip }

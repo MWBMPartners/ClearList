@@ -917,8 +917,7 @@ public class BillOutbox(
 ) {
     public fun read(scope: String): List<BillOp>? {
         if (scope == ClearList.GUEST_SCOPE) return null
-        val json = readJson(file) ?: return null
-        if (BillWire.int64(json["v"]) != VERSION || BillWire.string(json["scope"]) != scope) return null
+        val json = ScopedJsonFile.read(file, scope, VERSION) ?: return null
         return (json["ops"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(BillOp::from) }
     }
 
@@ -926,14 +925,7 @@ public class BillOutbox(
         scope: String,
         ops: List<BillOp>,
     ) {
-        if (scope == ClearList.GUEST_SCOPE) return
-        val json =
-            buildJsonObject {
-                put("v", VERSION)
-                put("scope", scope)
-                put("ops", JsonArray(ops.map(BillOp::json)))
-            }
-        writeAtomically(file, json.toString())
+        ScopedJsonFile.write(file, scope, VERSION) { put("ops", JsonArray(ops.map(BillOp::json))) }
     }
 
     public fun delete() {
@@ -961,8 +953,7 @@ public class BillDismissed(
 ) {
     public fun read(scope: String): Set<UUID> {
         if (scope == ClearList.GUEST_SCOPE) return emptySet()
-        val json = readJson(file) ?: return emptySet()
-        if (BillWire.int64(json["v"]) != VERSION || BillWire.string(json["scope"]) != scope) return emptySet()
+        val json = ScopedJsonFile.read(file, scope, VERSION) ?: return emptySet()
         return (json["ids"] as? JsonArray).orEmpty().mapNotNull { BillWire.uuid(it) }.toSet()
     }
 
@@ -970,14 +961,7 @@ public class BillDismissed(
         scope: String,
         ids: Set<UUID>,
     ) {
-        if (scope == ClearList.GUEST_SCOPE) return
-        val json =
-            buildJsonObject {
-                put("v", VERSION)
-                put("scope", scope)
-                put("ids", JsonArray(ids.map { Ids.wire(it) }.sorted().map(::JsonPrimitive)))
-            }
-        writeAtomically(file, json.toString())
+        ScopedJsonFile.write(file, scope, VERSION) { put("ids", JsonArray(ids.map { Ids.wire(it) }.sorted().map(::JsonPrimitive))) }
     }
 
     public fun delete() {
@@ -1007,23 +991,17 @@ public class BillCache(
         fetchedAt: Long,
         tables: BillTables,
     ) {
-        if (scope == ClearList.GUEST_SCOPE) return
-        val json =
-            buildJsonObject {
-                put("v", VERSION)
-                put("scope", scope)
-                put("fetchedAt", fetchedAt)
-                put("rows", tables.json())
-            }
-        writeAtomically(file(listId), json.toString())
+        ScopedJsonFile.write(file(listId), scope, VERSION) {
+            put("fetchedAt", fetchedAt)
+            put("rows", tables.json())
+        }
     }
 
     public fun read(
         listId: UUID,
         scope: String,
     ): BillTables? {
-        val json = readJson(file(listId)) ?: return null
-        if (BillWire.int64(json["v"]) != VERSION || BillWire.string(json["scope"]) != scope) return null
+        val json = ScopedJsonFile.read(file(listId), scope, VERSION) ?: return null
         return (json["rows"] as? JsonObject)?.let(BillTables::from)
     }
 
