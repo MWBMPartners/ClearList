@@ -119,7 +119,7 @@ struct TripAIDraftRow: View {
                     }
                     Button(TripAIText.cancel, role: .cancel) { unchecked = nil }
                 } message: { Text(TripAIText.checksNeededBody) }
-                .alert(TripAIText.couldntDecide, isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+                .alert(TripAIText.couldntDecide, isPresented: $failure.isPresent()) {
                     Button(TripAIText.ok, role: .cancel) {}
                 } message: { Text(verbatim: failureMessage) }
         }
@@ -424,7 +424,7 @@ struct TripAIDayActions: View {
                     Button(TripAIText.acceptAnyway) { acceptDay(live, acknowledge: true) }
                     Button(TripAIText.cancel, role: .cancel) {}
                 } message: { Text(TripAIText.checksNeededBody) }
-                .alert(TripAIText.couldntDecide, isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+                .alert(TripAIText.couldntDecide, isPresented: $failure.isPresent()) {
                     Button(TripAIText.ok, role: .cancel) {}
                 } message: { Text(verbatim: message(state)) }
             }
@@ -543,18 +543,10 @@ struct TripAIDraftEditSheet: View {
             .styledList()
             .environment(\.timeZone, zone)
             .navigationTitle(TripAIText.editTitle)
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .barsStayPut()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton(LocalizedStringKey(TripAIText.save), systemImage: "checkmark") { commit() }
-                        .disabled(form.changes == nil || saving)
-                        .accessibilityIdentifier("trip-ai-edit-save")
-                }
-            }
+            .sheetButtons(LocalizedStringKey(TripAIText.save), disabled: form.changes == nil || saving,
+                          confirmID: "trip-ai-edit-save", cancel: { dismiss() }) { commit() }
         }
     }
 

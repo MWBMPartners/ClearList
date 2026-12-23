@@ -89,9 +89,7 @@ struct BuyAgainSheet: View {
                 }
             }
             .navigationTitle("Buy Again")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") { dismiss() }

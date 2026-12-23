@@ -112,6 +112,24 @@ struct BarButton: View {
     }
 }
 
+extension View {
+    /// A sheet's two bar buttons: Cancel, and the one that confirms.
+    func sheetButtons(_ title: LocalizedStringKey, disabled: Bool = false, cancelID: String? = nil, confirmID: String? = nil,
+                      cancel: @escaping () -> Void, confirm: @escaping () -> Void) -> some View {
+        toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                BarButton("Cancel", systemImage: "xmark", action: cancel)
+                    .accessibilityIdentifier(cancelID ?? "", isEnabled: cancelID != nil)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                BarButton(title, systemImage: "checkmark", action: confirm)
+                    .disabled(disabled)
+                    .accessibilityIdentifier(confirmID ?? "", isEnabled: confirmID != nil)
+            }
+        }
+    }
+}
+
 /// A toolbar icon button's face. From iOS 27 it is an icon with a title, which
 /// a bar standing down the side needs (it shows only items with both) and a
 /// bar across the top draws as the icon; on iOS 26 the bare icon, drawn exactly

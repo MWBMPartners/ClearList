@@ -63,9 +63,7 @@ struct BillShareAmongSheet: View {
             }
             .styledList()
             .navigationTitle("Share Among")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") { dismiss() }

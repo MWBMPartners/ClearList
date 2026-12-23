@@ -80,19 +80,9 @@ struct RecipeEditorSheet: View {
             }
             .styledList()
             .navigationTitle(recipe == nil ? "New Recipe" : "Edit Recipe")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("recipe-form-cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Save", systemImage: "checkmark") { save() }
-                        .disabled(form.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("recipe-form-save")
-                }
-            }
+            .inlineTitle()
+            .sheetButtons("Save", disabled: form.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                          cancelID: "recipe-form-cancel", confirmID: "recipe-form-save", cancel: { dismiss() }) { save() }
         }
         .tint(theme.accent)
         .appStyled()
@@ -117,9 +107,7 @@ struct RecipeEditorSheet: View {
 
     private func numberField(_ label: String, _ text: Binding<String>, _ identifier: String) -> some View {
         TextField("Optional", text: text)
-            #if canImport(UIKit)
-            .keyboardType(.numberPad)
-            #endif
+            .numberKeyboard()
             .accessibilityLabel(label)
             .accessibilityIdentifier(identifier)
     }

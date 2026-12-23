@@ -78,9 +78,7 @@ struct ArchivedListDetailView: View {
         .styledList()
         .scrollIndicators(.hidden)
         .navigationTitle(list.name)
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 deleteButton

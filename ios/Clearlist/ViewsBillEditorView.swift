@@ -114,9 +114,7 @@ struct BillEditorView: View {
             .styledList()
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(isNew ? (form.isGrocerySplit ? "Split Receipt" : "New Bill") : "Edit Bill")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") {
@@ -154,8 +152,7 @@ struct BillEditorView: View {
                 }
                 Button("Cancel", role: .cancel) { guestName = "" }
             }
-            .alert("Remove \(removalName)?", isPresented: Binding(
-                get: { removal != nil }, set: { if !$0 { removal = nil } })
+            .alert("Remove \(removalName)?", isPresented: $removal.isPresent()
             ) {
                 Button("Remove", role: .destructive) {
                     if let removal { apply(removal: removal) }
@@ -167,16 +164,13 @@ struct BillEditorView: View {
             }
         }
         .stage { $0
-            .alert("Saved, With a Note", isPresented: Binding(
-                get: { skippedNote != nil }, set: { if !$0 { skippedNote = nil } })
+            .alert("Saved, With a Note", isPresented: $skippedNote.isPresent()
             ) {
                 Button("OK", role: .cancel) { dismiss() }
             } message: {
                 Text(skippedNote ?? "")
             }
-            .alert("Couldn't Save This Bill", isPresented: Binding(
-                get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
-            ) {
+            .alert("Couldn't Save This Bill", isPresented: $errorMessage.isPresent()) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(errorMessage ?? "")
@@ -264,9 +258,7 @@ struct BillEditorView: View {
                     TextField("Qty", value: Binding(
                         get: { line.wrappedValue.quantity },
                         set: { line.wrappedValue.quantity = min(max($0, 1), 999) }), format: .number.grouping(.never))
-                        #if canImport(UIKit)
-                        .keyboardType(.numberPad)
-                        #endif
+                        .numberKeyboard()
                         .multilineTextAlignment(.center)
                         .frame(minWidth: 40, maxWidth: 56)
                         .accessibilityLabel("Quantity")
@@ -278,9 +270,7 @@ struct BillEditorView: View {
                 }
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 TextField("Price", text: line.totalText)
-                    #if canImport(UIKit)
-                    .keyboardType(.decimalPad)
-                    #endif
+                    .decimalKeyboard()
                     .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
                     .accessibilityIdentifier("bill-line-total-\(index)")
             }
@@ -374,9 +364,7 @@ struct BillEditorView: View {
                 Text(title)
                 Spacer(minLength: 8)
                 TextField("0", text: text)
-                    #if canImport(UIKit)
-                    .keyboardType(.decimalPad)
-                    #endif
+                    .decimalKeyboard()
                     .multilineTextAlignment(.trailing)
                     .accessibilityLabel(title)
                     .accessibilityIdentifier("bill-\(id)")

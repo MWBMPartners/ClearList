@@ -103,9 +103,7 @@ struct InboxSheet: View {
             .inboxCapturePresentations(capture, launchScanner: $launchScanner)
             .inboxCalendarAsk(store, active: true)
             .navigationTitle("Inbox")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     InboxAddButton(model: capture)
@@ -129,7 +127,7 @@ struct InboxSheet: View {
             }
             .overlay(alignment: .bottom) { InboxFiledNoticeView(store: store, inSheet: true, covered: calendar != nil || calendarQuestion != nil).padding(.bottom, 8) }
             .alert(InboxCalendarText.askTitle,
-                   isPresented: Binding(get: { calendarQuestion != nil }, set: { if !$0 { calendarQuestion = nil } }),
+                   isPresented: $calendarQuestion.isPresent(),
                    presenting: calendarQuestion) { question in
                 Button(InboxCalendarText.addAnyway) { calendar = question.request }
                 Button(InboxCalendarText.dontAdd, role: .cancel) { calendarClosed(question.request, saved: false) }

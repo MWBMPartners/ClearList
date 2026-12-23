@@ -38,9 +38,7 @@ struct AskSheet: View {
             .styledCanvas()
             .accessibilityIdentifier("ask-sheet")
             .navigationTitle("Ask ClearList")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { BarButton("Done", systemImage: "checkmark") { dismiss() } }
             }
@@ -406,15 +404,8 @@ private struct AskEditSheet: View {
             }
             .styledList()
             .navigationTitle("Edit")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Save", systemImage: "checkmark") { onSave(fields); dismiss() }
-                }
-            }
+            .inlineTitle()
+            .sheetButtons("Save", cancel: { dismiss() }) { onSave(fields); dismiss() }
         }
         .appStyled()
     }

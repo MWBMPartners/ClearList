@@ -132,9 +132,7 @@ struct ShareListSheet: View {
                 }
             }
             .navigationTitle(sheetTitle)
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }
@@ -148,7 +146,7 @@ struct ShareListSheet: View {
                 AuthView(returnToListID: list.id)
             }
             .displayNamePrompt(before: $shareAfterNamePrompt)
-            .alert("Do it on the group", isPresented: .init(get: { inGroupMessage != nil }, set: { if !$0 { inGroupMessage = nil } })) {
+            .alert("Do it on the group", isPresented: $inGroupMessage.isPresent()) {
                 if let group = groupOfList { Button("Open \(group.name)") { groupSheet = group } }
                 Button("OK", role: .cancel) {}
             } message: {
@@ -158,14 +156,7 @@ struct ShareListSheet: View {
         }
         .stage { $0
             .sheet(item: $watchCode) { code in JoinCodeSheet(code: code) }
-            .alert(errorTitle, isPresented: .init(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .errorAlert(errorTitle, $errorMessage)
             .task {
                 guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                 guard list.isSharedRemotely, isSignedIn else { return }
@@ -569,10 +560,7 @@ struct ShareListSheet: View {
         }
         .confirmationDialog(
             "Remove \(memberPendingRemoval?.displayName ?? "Member")?",
-            isPresented: .init(
-                get: { memberPendingRemoval != nil },
-                set: { if !$0 { memberPendingRemoval = nil } }
-            ),
+            isPresented: $memberPendingRemoval.isPresent(),
             titleVisibility: .visible
         ) {
             Button(isTrip ? "Remove from Trip" : "Remove from List", role: .destructive) {
@@ -594,7 +582,7 @@ struct ShareListSheet: View {
             Text(adminDialog.message)
         }
         .confirmationDialog(MembershipText.transferTitle(transferTarget?.displayName ?? "Member"),
-                            isPresented: .init(get: { transferTarget != nil }, set: { if !$0 { transferTarget = nil } }),
+                            isPresented: $transferTarget.isPresent(),
                             titleVisibility: .visible) {
             Button(MembershipText.transferOwnership) { applyTransfer() }
                 .accessibilityIdentifier("transfer-ownership-confirm")
@@ -760,7 +748,7 @@ struct ShareListSheet: View {
     // ── Trip admins and AI planning privacy (AI trips I3) ──────────────────
 
     private var adminDialogShown: Binding<Bool> {
-        .init(get: { adminChange != nil }, set: { if !$0 { adminChange = nil } })
+        $adminChange.isPresent()
     }
 
     private var adminDialog: (title: String, message: String, button: String) {

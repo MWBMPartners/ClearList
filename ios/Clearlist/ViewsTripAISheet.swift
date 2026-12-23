@@ -71,9 +71,7 @@ struct TripAISheet: View {
         NavigationStack {
             content
                 .navigationTitle(TripAIText.sheetTitle)
-                #if canImport(UIKit)
-                .navigationBarTitleDisplayMode(.inline)
-                #endif
+                .inlineTitle()
                 .toolbar { toolbar }
         }
         .presentationDetents([.large])
@@ -363,9 +361,7 @@ private struct TripAIDataPreview: View {
         }
         .styledList()
         .navigationTitle(TripAIText.consentPreviewTitle)
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
     }
 
     private func kindWord(_ kind: TripAISnapshot.PreviewRow.Kind) -> String {

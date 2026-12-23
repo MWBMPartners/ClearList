@@ -86,9 +86,7 @@ private struct StayContent: View {
             .styledList()
             .accessibilityIdentifier("stay-sheet")
             .navigationTitle("Where to Stay")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .navigationDestination(isPresented: $showPlaceSearch) {
                 PlaceSearchView(initialQuery: "", near: near) { place in
                     add(place)
@@ -182,9 +180,7 @@ private struct StayContent: View {
                     if canEdit {
                         TextField("Price a night in \(base.price?.currency ?? currency), if you know it",
                                   text: Binding(get: { prices[base.id] ?? "" }, set: { setPrice($0, base.id) }))
-                            #if canImport(UIKit)
-                            .keyboardType(.decimalPad)
-                            #endif
+                            .decimalKeyboard()
                             .frame(minHeight: 44)
                             .accessibilityLabel("Price a night at \(base.name)")
                             .accessibilityIdentifier("stay-price-\(base.name)")
@@ -344,9 +340,7 @@ private struct StayContent: View {
                     placePicker("From", $journeyFrom, ids, draft, trip).accessibilityIdentifier("stay-journey-from")
                     placePicker("To", $journeyTo, ids, draft, trip).accessibilityIdentifier("stay-journey-to")
                     TextField("Minutes", text: $journeyMinutes)
-                        #if canImport(UIKit)
-                        .keyboardType(.numberPad)
-                        #endif
+                        .numberKeyboard()
                         .frame(minHeight: 44)
                         .accessibilityLabel("Journey minutes")
                         .accessibilityIdentifier("stay-journey-minutes")

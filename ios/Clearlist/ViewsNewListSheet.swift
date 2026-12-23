@@ -580,9 +580,7 @@ struct NewListSheet: View {
 
                 TextField("e.g. 80.00", text: $budgetText)
                     .appFont(size: 16)
-                    #if canImport(UIKit)
-                    .keyboardType(.decimalPad)
-                    #endif
+                    .decimalKeyboard()
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
                     .background(Theme.current.field,

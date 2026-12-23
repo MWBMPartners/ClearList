@@ -205,9 +205,7 @@ struct QuickAddMoreSheet: View {
             #endif
             .searchable(text: $searchText, prompt: "Search items")
             .navigationTitle("All \(listType.displayName) Items")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }

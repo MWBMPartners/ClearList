@@ -137,9 +137,7 @@ struct BillsListView: View {
         }
         .stage { $0
             .navigationTitle("Bills")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 if canCreate {
                     #if canImport(UIKit)
@@ -188,7 +186,7 @@ struct BillsListView: View {
                     }
                 }
             }
-            .alert("Delete This Bill?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            .alert("Delete This Bill?", isPresented: $deleting.isPresent()) {
                 Button("Delete Bill", role: .destructive) {
                     if let deleting {
                         do { try store.delete(bill: deleting.id) } catch {
@@ -201,11 +199,7 @@ struct BillsListView: View {
             } message: {
                 Text(isShared ? "It's removed for everyone on the list." : "This can't be undone.")
             }
-            .alert("Couldn't Change This Bill", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .errorAlert("Couldn't Change This Bill", $errorMessage)
             // Refusals of changes made from here (a swipe-delete), or that arrive while the list is showing.
             .billRefusals(listID: list?.id, billID: nil, enabled: pushed == nil && opened == nil && !showManual && !showScanner) {
                 errorMessage = $0

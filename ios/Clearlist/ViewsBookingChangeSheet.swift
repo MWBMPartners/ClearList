@@ -109,9 +109,7 @@ private struct BookingChangeContent: View {
             .styledList()
             .accessibilityIdentifier("booking-change")
             .navigationTitle("Booking Changes")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }.accessibilityIdentifier("booking-done")

@@ -35,9 +35,7 @@ struct ListScheduleSheet: View {
             }
             .styledList()
             .navigationTitle("Schedule & Reminders")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 #if canImport(UIKit)
                 ToolbarItem(placement: .confirmationAction) { doneButton }

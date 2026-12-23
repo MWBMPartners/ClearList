@@ -57,9 +57,7 @@ struct ExportSheet: View {
             }
             .background(Theme.current.canvas)
             .navigationTitle("Export Spending")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -82,10 +80,7 @@ struct ExportSheet: View {
                     }
                 }
             }
-            .alert("Couldn't Export Spending", isPresented: Binding(
-                get: { exportError != nil },
-                set: { if !$0 { exportError = nil } }
-            )) {
+            .alert("Couldn't Export Spending", isPresented: $exportError.isPresent()) {
                 Button("OK", role: .cancel) { exportError = nil }
             } message: {
                 Text(exportError ?? "")

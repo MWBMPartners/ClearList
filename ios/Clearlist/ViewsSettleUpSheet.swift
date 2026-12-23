@@ -103,9 +103,7 @@ struct SettleUpSheet: View {
             .styledList()
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Settle Up")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") { dismiss() }
@@ -119,7 +117,7 @@ struct SettleUpSheet: View {
                 showReturnPrompt = true
             }
             .confirmationDialog(linkChoice.map { "Open \($0.provider.domain)?" } ?? "",
-                                isPresented: Binding(get: { linkChoice != nil }, set: { if !$0 { linkChoice = nil } }),
+                                isPresented: $linkChoice.isPresent(),
                                 titleVisibility: .visible, presenting: linkChoice) { link in
                 Button("Open \(link.provider.domain)") {
                     openedLink = link
@@ -136,11 +134,7 @@ struct SettleUpSheet: View {
                 Button(waits ? "Mark as Sent" : "Mark as Paid") { record() }
                 Button("Not Yet", role: .cancel) {}
             }
-            .alert("Couldn't Record This Payment", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .errorAlert("Couldn't Record This Payment", $errorMessage)
         }
     }
 
@@ -183,9 +177,7 @@ struct SettleUpSheet: View {
                     Text("Amount")
                     Spacer(minLength: 8)
                     TextField("0.00", text: $amountText)
-                        #if canImport(UIKit)
-                        .keyboardType(.decimalPad)
-                        #endif
+                        .decimalKeyboard()
                         .multilineTextAlignment(.trailing)
                         .accessibilityLabel("Amount")
                         .accessibilityHint(amountInRange ? "" : BalanceText.amountLimit(remaining, currency: row.currency))

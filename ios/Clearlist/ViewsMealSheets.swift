@@ -107,19 +107,9 @@ struct AddMealSheet: View {
             .styledList()
             .accessibilityIdentifier("meal-add-sheet")
             .navigationTitle(replacing == nil ? "Add Meal" : "Replace Meal")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("meal-add-cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton(replacing == nil ? "Add" : "Replace", systemImage: "checkmark") { save() }
-                        .disabled(!canSave)
-                        .accessibilityIdentifier("meal-add-save")
-                }
-            }
+            .inlineTitle()
+            .sheetButtons(replacing == nil ? "Add" : "Replace", disabled: !canSave,
+                          cancelID: "meal-add-cancel", confirmID: "meal-add-save", cancel: { dismiss() }) { save() }
             .modifier(ShareRecipeQuestion(isOn: Binding(get: { asking != nil }, set: { if !$0 { asking = nil; dismiss() } })) { share in
                 guard let asking else { return }
                 Task {
@@ -366,9 +356,7 @@ struct MealSheet: View {
         .styledList()
         .accessibilityIdentifier("meal-sheet")
         .navigationTitle("Meal")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
             if canEdit {
@@ -463,19 +451,10 @@ private struct RepeatMealSheet: View {
             }
             .styledList()
             .navigationTitle("Repeat")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Add", systemImage: "checkmark") {
-                        MealPlanner(plan: plan, context: modelContext).repeat(meal, on: chosen.sorted())
-                        dismiss()
-                    }
-                    .disabled(chosen.isEmpty)
-                    .accessibilityIdentifier("meal-repeat-save")
-                }
+            .inlineTitle()
+            .sheetButtons("Add", disabled: chosen.isEmpty, confirmID: "meal-repeat-save", cancel: { dismiss() }) {
+                MealPlanner(plan: plan, context: modelContext).repeat(meal, on: chosen.sorted())
+                dismiss()
             }
         }
         .tint(theme.accent)

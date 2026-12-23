@@ -93,19 +93,9 @@ struct NewGroupSheet: View {
             }
             .styledList()
             .navigationTitle("New Group")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("new-group-cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Create", systemImage: "checkmark") { create() }
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("new-group-create")
-                }
-            }
+            .inlineTitle()
+            .sheetButtons("Create", disabled: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                          cancelID: "new-group-cancel", confirmID: "new-group-create", cancel: { dismiss() }) { create() }
         }
         .tint(theme.accent)
     }
@@ -172,17 +162,8 @@ struct MoveToGroupSheet: View {
             }
             .styledList()
             .navigationTitle("Move to Group")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Move", systemImage: "checkmark") { move() }
-                        .disabled(target == nil || working)
-                        .accessibilityIdentifier("move-confirm")
-                }
-            }
+            .inlineTitle()
+            .sheetButtons("Move", disabled: target == nil || working, confirmID: "move-confirm", cancel: { dismiss() }) { move() }
         }
         .tint(theme.accent)
     }
@@ -250,7 +231,7 @@ struct GroupHomeModals: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: $listToMove) { list in MoveToGroupSheet(list: list) }
-            .confirmationDialog("Remove from Group?", isPresented: Binding(get: { listToRemove != nil }, set: { if !$0 { listToRemove = nil } }),
+            .confirmationDialog("Remove from Group?", isPresented: $listToRemove.isPresent(),
                                 titleVisibility: .visible) {
                 if let list = listToRemove {
                     Button("Remove from Group", role: .destructive) { onRemove(list) }
@@ -260,7 +241,7 @@ struct GroupHomeModals: ViewModifier {
                 Text(listToRemove.map { GroupTree.moveOutNotice(groupName: groupName($0)) } ?? "")
             }
             .confirmationDialog("Delete \(groupToDelete?.name ?? "Group")?",
-                                isPresented: Binding(get: { groupToDelete != nil }, set: { if !$0 { groupToDelete = nil } }),
+                                isPresented: $groupToDelete.isPresent(),
                                 titleVisibility: .visible) {
                 if let group = groupToDelete {
                     let count = memberCount(group)

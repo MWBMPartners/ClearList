@@ -437,10 +437,7 @@ struct ListDetailView: View {
             } message: {
                 Text("Every item goes back to nobody. Items stay on the list.")
             }
-            .alert("Add Someone", isPresented: .init(
-                get: { itemForNewPerson != nil },
-                set: { if !$0 { itemForNewPerson = nil } }
-            )) {
+            .alert("Add Someone", isPresented: $itemForNewPerson.isPresent()) {
                 TextField("Name", text: $newPersonName)
                 Button("Add") {
                     if let item = itemForNewPerson,
@@ -586,9 +583,7 @@ struct ListDetailView: View {
         .stage { $0
             .alert("Set Budget", isPresented: $showBudgetEdit) {
                 TextField("Budget (e.g. 80.00)", text: $budgetEditText)
-                    #if canImport(UIKit)
-                    .keyboardType(.decimalPad)
-                    #endif
+                    .decimalKeyboard()
                 Button("Save") {
                     guard !isReadOnlyShare else { return }
                     let val = CurrencyFormat.parseInput(budgetEditText)
@@ -3880,9 +3875,7 @@ private struct BulkAddSheet: View {
             .styledList()
             .listStyle(.insetGrouped)
             .navigationTitle("Bulk Add")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

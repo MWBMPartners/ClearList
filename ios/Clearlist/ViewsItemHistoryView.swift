@@ -98,9 +98,7 @@ struct ItemHistoryView: View {
         ItemHistoryContent(entries: entries, restorable: restorable, canEmpty: canEmpty, isLoaded: loaded, message: message,
                            onRestore: { restore($0) }, onEmpty: { confirmEmpty = true })
             .navigationTitle("Done and removed")   // OWNER REVIEW
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .task { await load() }
             .refreshable { await load() }
             .confirmationDialog("Empty the history?", isPresented: $confirmEmpty, titleVisibility: .visible) {

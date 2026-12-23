@@ -126,15 +126,11 @@ struct GroupsHomeView: View, Equatable {
         #if canImport(UIKit)
         if theme.style == .native {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showNewProject = true } label: { BarIcon("New Project", systemImage: "checklist") }
-                    .tint(theme.accent)
-                    .accessibilityLabel("New Project")
+                theme.barButton("New Project", symbol: "checklist", label: "New Project") { showNewProject = true }
                     .accessibilityIdentifier("groups-new-project")
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showNewGroup = true } label: { BarIcon("New Group", systemImage: "plus") }
-                    .tint(theme.accent)
-                    .accessibilityLabel("New Group")
+                theme.barButton("New Group", symbol: "plus", label: "New Group") { showNewGroup = true }
                     .accessibilityIdentifier("groups-new")
             }
         } else if StyleBarPlacement.resolve(style: theme.style, verticalEdge: verticalBarEdge) == .bottom {

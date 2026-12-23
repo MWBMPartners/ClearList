@@ -39,9 +39,7 @@ struct BillTotalsSheet: View {
             }
             .styledList()
             .navigationTitle("Everyone's Totals")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }

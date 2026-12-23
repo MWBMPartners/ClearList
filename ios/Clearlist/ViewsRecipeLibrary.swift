@@ -60,9 +60,7 @@ struct RecipeLibraryView: View {
             .styledCanvas()
             .accessibilityIdentifier("recipe-library")
             .navigationTitle("Recipes")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .searchable(text: $search, prompt: "Title, ingredient or tag")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -117,7 +117,7 @@ struct ReceiptScannerView: View {
             processingTask = nil
             endScanActivity()
         }
-        .confirmationDialog(AIScanNotice.title, isPresented: Binding(get: { noticeImage != nil }, set: { if !$0 { noticeImage = nil } }),
+        .confirmationDialog(AIScanNotice.title, isPresented: $noticeImage.isPresent(),
                             titleVisibility: .visible, presenting: noticeImage) { image in
             Button(AIScanNotice.continueButton) {
                 noticeImage = nil

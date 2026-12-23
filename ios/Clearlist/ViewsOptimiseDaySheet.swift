@@ -48,9 +48,7 @@ struct OptimiseDaySheet: View {
             }
             .background(Theme.current.canvas.ignoresSafeArea())
             .navigationTitle(OptimiseText.title)
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 // Cancel only while travel times load. After that the buttons below are the way out (Use This Order or Keep
                 // Current Order, or Done when the day is already quickest): Cancel would do the same as Keep or Done.

@@ -45,9 +45,7 @@ struct AddToTripSheet: View {
                 }
             }
             .navigationTitle("Add to Trip")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") { dismiss() }

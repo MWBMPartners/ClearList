@@ -418,9 +418,7 @@ private struct TripFactsSheet: View {
                     }
                     Section {
                         TextField("Number of people", text: $travellers)
-                            #if canImport(UIKit)
-                            .keyboardType(.numberPad)
-                            #endif
+                            .numberKeyboard()
                             .accessibilityLabel("Number of people travelling")
                             .accessibilityIdentifier("trip-travellers")
                     } header: {
@@ -430,9 +428,7 @@ private struct TripFactsSheet: View {
                     }
                     Section {
                         TextField("No budget", text: $budget)
-                            #if canImport(UIKit)
-                            .keyboardType(.decimalPad)
-                            #endif
+                            .decimalKeyboard()
                             .accessibilityLabel("Budget amount")
                             .accessibilityIdentifier("trip-budget")
                         NavigationLink {
@@ -452,15 +448,8 @@ private struct TripFactsSheet: View {
             }
             .styledList()
             .navigationTitle("Travellers and Budget")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Save", systemImage: "checkmark") { save() }.accessibilityIdentifier("trip-facts-save")
-                }
-            }
+            .inlineTitle()
+            .sheetButtons("Save", confirmID: "trip-facts-save", cancel: { dismiss() }) { save() }
         }
         .appStyled()
         .onAppear {

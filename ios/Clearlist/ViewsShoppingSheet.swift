@@ -114,9 +114,7 @@ struct ShoppingSheet: View {
             .styledList()
             .accessibilityIdentifier("shopping-sheet")
             .navigationTitle("Shopping List")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("shopping-cancel")

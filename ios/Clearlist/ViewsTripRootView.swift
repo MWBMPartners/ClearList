@@ -543,32 +543,28 @@ private struct TripNodeContent: View {
             }
         }
         .stage { $0
-            .confirmationDialog(stopToDelete.map { "Delete “\($0.name)”?" } ?? "", isPresented: .init(
-                get: { stopToDelete != nil }, set: { if !$0 { stopToDelete = nil } }), titleVisibility: .visible) {
+            .confirmationDialog(stopToDelete.map { "Delete “\($0.name)”?" } ?? "", isPresented: $stopToDelete.isPresent(), titleVisibility: .visible) {
                 Button("Delete Stop", role: .destructive) { if let stop = stopToDelete { delete(stop) } }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text(root.isSharedRemotely ? "Its plans and sub-stops are deleted for everyone on the trip."
                                            : "Its plans and sub-stops are deleted.")
             }
-            .alert("Move Out of Trip", isPresented: .init(get: { stopToMoveOut != nil }, set: { if !$0 { stopToMoveOut = nil } })) {
+            .alert("Move Out of Trip", isPresented: $stopToMoveOut.isPresent()) {
                 Button("Move Out") { if let stop = stopToMoveOut { moveOut(stop) } }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("\(stopToMoveOut?.name ?? "The stop") becomes a list of its own.")
             }
-            .alert("Couldn't Move the Stop", isPresented: .init(get: { moveOutError != nil }, set: { if !$0 { moveOutError = nil } })) {
+            .alert("Couldn't Move the Stop", isPresented: $moveOutError.isPresent()) {
                 Button("OK", role: .cancel) {}
             } message: { Text(moveOutError ?? "") }
-            .alert("Move the Trip's Plans into \(firstStopPrompt?.name ?? "")?", isPresented: .init(
-                get: { firstStopPrompt != nil }, set: { if !$0 { firstStopPrompt = nil } })) {
+            .alert("Move the Trip's Plans into \(firstStopPrompt?.name ?? "")?", isPresented: $firstStopPrompt.isPresent()) {
                 Button("Move Plans") { if let prompt = firstStopPrompt { movePlans(into: prompt.stop, from: prompt.from) } }
                 Button("Keep Them in the Trip", role: .cancel) {}
             }
             .navigationTitle(node.name)
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
         }
     }
 

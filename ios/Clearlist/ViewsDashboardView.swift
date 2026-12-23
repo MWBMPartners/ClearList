@@ -90,9 +90,7 @@ struct DashboardView: View, Equatable {
             .sheet(isPresented: $showInbox, onDismiss: openListAfterInbox) {
                 InboxSheet(store: InboxStore.shared, openList: { listAfterInbox = $0 }, launchScanner: $launchInboxScanner)
             }
-            .alert(explained.map { HomeCardText.title($0) } ?? "", isPresented: .init(
-                get: { explained != nil }, set: { if !$0 { explained = nil } }
-            )) {
+            .alert(explained.map { HomeCardText.title($0) } ?? "", isPresented: $explained.isPresent()) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(explained?.kind.why ?? "")
@@ -386,9 +384,7 @@ struct DashboardView: View, Equatable {
             }
             .styledCanvas()
             .navigationTitle(section.title)
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
         }
     }
 
@@ -472,16 +468,8 @@ struct DashboardView: View, Equatable {
     }
 
     private func settingsButton(_ theme: Theme) -> some View {
-        Group {
-            if theme.style == .native {
-                Button { showSettings = true } label: { BarIcon("Settings", systemImage: "slider.horizontal.3") }
-                    .tint(theme.accent)
-                    .accessibilityLabel("Settings")
-            } else {
-                StyleIconButton(systemName: "slider.horizontal.3", label: "Settings") { showSettings = true }
-            }
-        }
-        .accessibilityIdentifier("home-settings")
+        theme.barButton("Settings", symbol: "slider.horizontal.3", label: "Settings") { showSettings = true }
+            .accessibilityIdentifier("home-settings")
     }
 }
 
@@ -624,9 +612,7 @@ struct CustomiseHomeSheet: View {
             }
             .styledList()
             .navigationTitle("Customise Home")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { BarButton("Done", systemImage: "checkmark") { dismiss() } }
             }

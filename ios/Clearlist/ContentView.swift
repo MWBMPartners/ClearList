@@ -150,9 +150,7 @@ struct ContentView: View {
                 guard isV2 else { return }
                 Task { await openShortcut(words) }
             }
-            .alert("Ask ClearList isn't available right now", isPresented: .init(
-                get: { askUnavailable != nil }, set: { if !$0 { askUnavailable = nil } }
-            )) {
+            .alert("Ask ClearList isn't available right now", isPresented: $askUnavailable.isPresent()) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(askUnavailable.flatMap { $0.isEmpty ? nil : "You asked: \($0)" } ?? "Check you are signed in and online.")
@@ -347,24 +345,14 @@ struct ContentView: View {
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                 if let url = activity.webpageURL { handleDeepLink(url) }
             }
-            .alert(notice?.title ?? "", isPresented: .init(
-                get: { notice != nil },
-                set: { if !$0 { notice = nil } }
-            )) {
+            .alert(notice?.title ?? "", isPresented: $notice.isPresent()) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(notice?.message ?? "")
             }
         }
         .stage { $0
-            .alert("Couldn't Save Changes", isPresented: .init(
-                get: { queueErrorMessage != nil },
-                set: { if !$0 { queueErrorMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(queueErrorMessage ?? "")
-            }
+            .errorAlert("Couldn't Save Changes", $queueErrorMessage)
             // Cancel is the escape. Nothing is written until the verb for the action
             // on screen is pressed. The presented action is that button's argument,
             // so a link that arrived while the dialog was up cannot be confirmed by it.

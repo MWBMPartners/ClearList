@@ -60,9 +60,7 @@ struct EmojiPickerSheet: View {
             .padding(.top, 12)
             .frame(maxWidth: .infinity)
             .navigationTitle("Emoji")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") { dismiss() }

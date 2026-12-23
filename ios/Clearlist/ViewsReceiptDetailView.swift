@@ -95,9 +95,7 @@ struct ReceiptDetailView: View {
         .background(Theme.current.canvas)
         // The header card names the store; the bar doesn't repeat it.
         .navigationTitle("Receipt")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
         .toolbar {
             #if canImport(UIKit)
             ToolbarItem(placement: .topBarTrailing) {

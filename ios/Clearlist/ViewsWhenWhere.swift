@@ -346,9 +346,7 @@ struct ListDateRemindersSheet: View {
             }
             .styledList()
             .navigationTitle("Date Reminders")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }
@@ -397,15 +395,8 @@ private struct ItemReminderSheet: View {
             }
             .styledList()
             .navigationTitle("Reminder")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Save", systemImage: "checkmark") { save() }
-                }
-            }
+            .inlineTitle()
+            .sheetButtons("Save", cancel: { dismiss() }) { save() }
         }
         .presentationDetents([.medium, .large])
         .onAppear {
@@ -494,15 +485,12 @@ struct PlaceSuggestSheet: View {
             }
             .styledList()
             .navigationTitle("Find the Place")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
             }
             // A shared list's place is left out unless the person says so again.
-            .confirmationDialog("Share this place with everyone on the list?", isPresented: Binding(
-                get: { chosen != nil }, set: { if !$0 { chosen = nil } }), titleVisibility: .visible) {
+            .confirmationDialog("Share this place with everyone on the list?", isPresented: $chosen.isPresent(), titleVisibility: .visible) {
                 Button("Share Place") { if let chosen { add(chosen) } }
                 Button("Cancel", role: .cancel) {}
             }
