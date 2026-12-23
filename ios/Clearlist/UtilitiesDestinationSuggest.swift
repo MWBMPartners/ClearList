@@ -309,9 +309,15 @@ nonisolated enum DestinationSuggest {
         named.filter { $0.tier != Match.whole }.prefix(maxSuggestions).forEach(name)
         trips.prefix(2).forEach { offer("tripNearby", here("trip", $0), "weak", may: false) }
         if dated && !calendar && type.goesInCalendar { offer("dated", Destination(calendar: true), "weak", may: false) }
+        let other = chosen(isShared: true)
+        if other == nil, !out.contains(where: { $0.id != nil }) {
+            let near = (capture.alike ?? []).filter { $0.score >= ListAlike.floor && open.contains($0.id) && byID[$0.id]!.shared != true }
+                .sorted { $0.score != $1.score ? $0.score > $1.score : $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
+            near.prefix(2).filter { near[0].score - $0.score <= ListAlike.near }.forEach { offer("means", here(byID[$0.id]!.kind, $0.id), "weak", may: false) }
+        }
         if !calendar { recent(containers).forEach { offer("recent", here("list", $0), "none", may: false) } }
         out = Array(out.prefix(maxSuggestions))
-        if let other = chosen(isShared: true) {
+        if let other {
             // Behind their own, in the last place there is.
             let ids = ([other.list].compactMap { $0 } + other.also!).filter { id in !out.contains { $0.id == id } }
             if let id = ids.first {

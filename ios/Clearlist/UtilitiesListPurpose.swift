@@ -140,6 +140,17 @@ nonisolated struct CaptureContext: Codable, Equatable, Sendable {
     var learned: MeaningLearningState?
     /// Absent: the lists weren't shown to the reading, and everything is as without it.
     var choice: ReadingChoice? = nil
+    /// Lists whose words mean about the same as the capture's, by a model on the phone (`WordMeaning`). Only used when nothing else finds
+    /// a list, and only ever offered. Absent: the phone has no such model, or it wasn't asked.
+    var alike: [ListAlike]? = nil
+}
+
+/// How near in meaning a list's words are to a capture's, 0 to 1.
+nonisolated struct ListAlike: Codable, Equatable, Sendable {
+    /// The least that is offered, and how near the second must come to the first to be offered beside it.
+    static let floor = 0.65, near = 0.05
+    var id: String
+    var score: Double
 }
 
 /// Why the first suggestion may or may not be chosen for the person. Each is its own question.

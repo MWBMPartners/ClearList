@@ -44,7 +44,7 @@ const answers = (exe, lines) => new Promise((done, fail) => {
   p.stdin.on("error", fail).end(lines.map((l) => l + "\n").join(""));
 });
 
-const half = (key) => createHash("sha256").update(`curve/${key}`).digest()[0] % 2 ? "tune" : "check";
+export const half = (key) => createHash("sha256").update(`curve/${key}`).digest()[0] % 2 ? "tune" : "check";
 
 /** Every reading of one known thing in the person's own language, where the page says what it is about at all: [{ id, topic, kind, title, thing, capture }]. */
 export async function readings(from, runs) {
@@ -155,7 +155,7 @@ const percent = (n, of) => of ? `${Math.round(100 * n / of)}%` : "–";
 export async function curve(from, runs, topics = null) {
   const pool = await readings(from, runs), asked = pool.filter((p) => !topics || half(`${p.topic.language}/${p.topic.key}`) === topics).flatMap((p) => people(p, pool));
   const lines = asked.map((q) => JSON.stringify({ me: q.person, capture: q.p.capture, stops: q.stops.map(({ after, day }) => ({ after, day })) }));
-  const exe = program(), size = Math.ceil(lines.length / 4), said = (await Promise.all([0, 1, 2, 3].map((i) => answers(exe, lines.slice(i * size, (i + 1) * size))))).flat();
+  const exe = program(), said = await answers(exe, lines);
   if (said.length !== asked.length) throw new Error("the filing rules stopped early");
   return asked.flatMap((q, i) => q.stops.map((s, j) => {
     const f = said[i][j], good = s.none ? !f.chosen : s.ask ? !f.chosen && s.ask.every((k) => f.offered.slice(0, 2).includes(k)) : f.offered[0] === s.right;

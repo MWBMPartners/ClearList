@@ -21,7 +21,9 @@ struct List: Decodable {
 struct Step: Decodable { var op: String, id: String?, day: Int, thing: Thing?, list: String?, filing: String?, to: String?, name: String? }
 struct Person: Decodable { var key: String, lists: [List], history: [Step] }
 struct Capture: Decodable { var title: String?, belongs: [String]? }
-struct Question: Decodable { var me: Person, other: Person?, day: Int, capture: Capture, about: [String: [String]]? }
+struct Question: Decodable { var me: Person, other: Person?, day: Int, capture: Capture, about: [String: [String]]?, choice: Chosen?, alike: [ListAlike]? }
+/// The reading's own choice of a list (combined.mjs), by the lists' keys.
+struct Chosen: Decodable { var fit: String, also: [String], menu: [String], list: String? }
 
 @main
 struct Filing {
@@ -74,12 +76,12 @@ struct Filing {
             }
         }
 
-        /// `InboxChoiceModel.makeItem` and `profiles`, with these lists.
-        func offers(_ capture: Capture, _ facts: ItemFacts, day: Int, about: [String: [String]]?) -> [String: Any] {
+        /// `InboxChoiceModel.makeItem` and `profiles`, with these lists. `asOwn`: as if nobody else saw any of them.
+        func offers(_ capture: Capture, _ facts: ItemFacts, day: Int, about: [String: [String]]?, choice: Chosen? = nil, alike: [ListAlike]? = nil, asOwn: Bool = false) -> [String: Any] {
             let memory = store.memory, today = Filing.today(day), groups = Set(lists.filter { $0.kind == "group" }.map(\.key))
             let containers = lists.map { l in
                 DestinationContainer(id: l.key, name: l.name, kind: l.kind ?? "list", groupId: l.in.flatMap { groups.contains($0) ? $0 : nil }, editable: l.role != "viewer", archived: l.archived ?? false,
-                                     shared: l.by != nil || !(l.shared ?? []).isEmpty, lastUsed: nil, lastDay: l.ends.map { String($0.prefix(10)) })
+                                     shared: !asOwn && (l.by != nil || !(l.shared ?? []).isEmpty), lastUsed: nil, lastDay: l.ends.map { String($0.prefix(10)) })
             }
             let ids = Set(DestinationSuggest.eligible(containers).filter { $0.kind != "group" }.map(\.id)), since = Habit.since(memory.chosen)
             let profiles = lists.filter { ids.contains($0.key) }.map { l in
@@ -92,14 +94,16 @@ struct Filing {
             let r = DestinationSuggest.suggest(DestinationInput(
                 type: DestinationItemType.notSure.rawValue, title: capture.title, containers: containers, learning: DestinationLearningState(), today: today,
                 capture: CaptureContext(meaning: CaptureMeaning(facts, title: capture.title, belongs: capture.belongs), rules: memory.rules.map(\.rule), profiles: profiles, account: account,
-                                        learned: MeaningLearningState(account: account, state: memory.meaning))))
+                                        learned: MeaningLearningState(account: account, state: memory.meaning),
+                                        choice: choice.map { ReadingChoice(list: $0.list, also: $0.also, fit: $0.fit, menu: $0.menu) }, alike: alike)))
             let shown = r.suggestions.filter { $0.kind != nil && $0.kind != "newTrip" && !$0.calendar }
             return ["offered": shown.compactMap(\.id), "why": shown.map { "\($0.reason)" + ($0.words.map { ":" + $0.joined(separator: "+") } ?? "") }, "chosen": (r.preselect && shown.first == r.suggestions.first ? shown.first?.id : nil) ?? NSNull()]
         }
     }
 
     static func main() {
-        let suite = "clearlist-thousand", defaults = UserDefaults(suiteName: suite)!
+        // Its own for each process: two runs at once would otherwise learn from each other's people.
+        let suite = "clearlist-thousand-\(ProcessInfo.processInfo.processIdentifier)", defaults = UserDefaults(suiteName: suite)!
         while let line = readLine() {
             defaults.removePersistentDomain(forName: suite)
             let data = Data(line.utf8), q = try! JSONDecoder().decode(Question.self, from: data)
@@ -113,6 +117,11 @@ struct Filing {
             for (phone, step) in steps { phone.take(step) }
             out["plain"] = me.offers(q.capture, seen, day: q.day, about: nil)
             if let about = q.about { out["described"] = me.offers(q.capture, seen, day: q.day, about: about) }
+            if let choice = q.choice {
+                out["chose"] = me.offers(q.capture, seen, day: q.day, about: nil, choice: choice)
+                out["filled"] = me.offers(q.capture, seen, day: q.day, about: nil, choice: choice, alike: q.alike)
+                out["asOwn"] = me.offers(q.capture, seen, day: q.day, about: nil, choice: choice, asOwn: true)
+            }
             // And with the learning forgotten: only what is on the lists still speaks.
             defaults.removePersistentDomain(forName: suite)
             if !q.me.history.isEmpty { out["unlearned"] = me.offers(q.capture, seen, day: q.day, about: nil) }
