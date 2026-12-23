@@ -21,10 +21,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
@@ -62,6 +66,8 @@ public data class GroupPageState(
     /** Items on the group root itself (D4): shown only when there are some. */
     val otherItems: List<String> = emptyList(),
     val rulesPresetName: String,
+    /** Why the last list couldn't be added or taken out (iOS `errorText`, ViewsGroupPage.swift). */
+    val problem: String? = null,
 )
 
 /**
@@ -91,6 +97,13 @@ public fun GroupPage(
         modifier = modifier.testTag("group-page"),
         trailing = { BarButton(stringResource(R.string.groups_done), onDone, bold = true) },
     ) {
+        state.problem?.let {
+            Column(Modifier.padding(top = 24.dp)) {
+                FormRow(FormRowPosition.of(0, 1), Modifier.testTag("group-problem").semantics { liveRegion = LiveRegionMode.Polite }) {
+                    BasicText(it, style = appText(13f, WarningText.color()))
+                }
+            }
+        }
         SectionLabel(stringResource(R.string.groups_page_lists))
         Column {
             val project = onNewProject?.takeIf { state.canManage }

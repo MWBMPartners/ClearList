@@ -77,6 +77,13 @@ class GroupPageTest {
     }
 
     @Test
+    fun aRefusedChangeSaysWhy() {
+        show(GroupsSamples.pageOwner.copy(problem = "Only admins can do that."))
+        compose.onNodeWithTag("group-problem").assertExists()
+        compose.onNodeWithText("Only admins can do that.").assertExists()
+    }
+
+    @Test
     fun aPersonalGroupCanBeShared() {
         show(GroupsSamples.pageOwner.copy(isShared = false))
         compose.onNodeWithTag("group-share").assertExists()
