@@ -1,6 +1,7 @@
 // Runs the whole Smart Inbox over a folder of made-up images, as the app would, and records what came of each (README.md).
 //   node supabase/eval/live/run.mjs --images <folder> [--accounts <file>] [--out <folder>] [--way mock|key|relay]
 //        [--only id,id] [--limit n] [--again] [--rules <ios folder>] [--replay <an earlier run's folder>]
+//        [--menu <file> [--menu-words]]   Haiku also chooses from a menu of the person's lists (menu.mjs): { person: [list…] }
 // The same command after a stop carries on: a recorded case is never paid for twice. --again also repeats the cases that
 // ended in an error. --replay gives the AI's replies of that run to today's code: free, and it says nothing of today's prompts. --rules takes the apps' shared filing rules from another checkout. It prints ids, counts and codes,
 // never what a picture says. Exit codes: 0 done, 2 wrong command, 3 stopped (the spending limit, or the relay refused).
@@ -14,6 +15,7 @@ import { answerOf, subjectsOf } from "./answer.mjs";
 import { loadFolder, mimeOf } from "./cases.mjs";
 import { openRules, question } from "./rules.mjs";
 import { flag, serve } from "./server.mjs";
+import { dress, menuOf, standIn, undress } from "./menu.mjs";
 import { HOME, pounds } from "./spend.mjs";
 import { modelWay, WAYS } from "./ways.mjs";
 import { AT_ONCE, idOf, openWorld, readAccounts, tokenOf } from "./world.mjs";
@@ -56,7 +58,7 @@ export async function readRecords(file) {
   return byId;
 }
 
-export async function runCases({ images, accountsFile, out, way = "mock", only = null, limit = Infinity, again = false, replay = null, log = console.log, rules, ...wayOptions }) {
+export async function runCases({ images, accountsFile, out, way = "mock", only = null, limit = Infinity, again = false, replay = null, menus = null, menuWords = false, log = console.log, rules, ...wayOptions }) {
   const accounts = JSON.parse(await readFile(accountsFile ?? join(images, "accounts.json"), "utf8"));
   const cases = await loadFolder(images, readAccounts(accounts));
   await mkdir(out, { recursive: true, mode: 0o700 });
@@ -79,10 +81,17 @@ export async function runCases({ images, accountsFile, out, way = "mock", only =
     if (!call) unsaid++;
     try { return call?.raw ? JSON.parse(call.raw) : undefined; } catch { return undefined; }
   };
-  const calls = new Map(), cut = new Set();
+  const calls = new Map(), cut = new Set(), menuFor = (ctx) => menuOf(menus[byItem.get(ctx.itemId)?.person] ?? [], { words: menuWords });
   const model = modelWay({ ...wayOptions, way, dir: out,
     inspect: (ctx, body) => inspection(byItem.get(ctx.itemId), body),
-    mockReply: (ctx, prompt) => said ? heard(byItem.get(ctx.itemId), prompt) : byItem.get(ctx.itemId)?.mock[prompt],
+    mockReply: (ctx, prompt) => {
+      const reply = said ? heard(byItem.get(ctx.itemId), prompt) : byItem.get(ctx.itemId)?.mock[prompt];
+      return menus && !said && prompt === "understand" && reply ? standIn(reply, menuFor(ctx)) : reply;
+    },
+    dressing: (ctx, body) => {
+      const menu = menus && menuFor(ctx), dressed = menu && dress(body, menu);
+      return dressed && { body: dressed, undress, note: { menu: menu.keys } };
+    },
     onStop: (ctx) => cut.add(ctx.itemId),
     onCall: (ctx, call) => { if (!calls.has(ctx.itemId)) calls.set(ctx.itemId, []); calls.get(ctx.itemId).push(call); } });
   const world = await openWorld({ dir: join(out, "world"), accounts, modelFetch: model.fetch });
@@ -212,10 +221,11 @@ function quiet() {
 
 async function main(argv) {
   const images = flag(argv, "images"), way = flag(argv, "way", "mock"), limit = Number(flag(argv, "limit", Infinity));
-  if (!images || !WAYS.includes(way) || !(limit > 0)) { console.error("run.mjs --images <folder> [--accounts <file>] [--out <folder>] [--way mock|key|relay] [--only id,id] [--limit n] [--again] [--rules <ios folder>] [--replay <run folder>]"); return 2; }
+  if (!images || !WAYS.includes(way) || !(limit > 0)) { console.error("run.mjs --images <folder> [--accounts <file>] [--out <folder>] [--way mock|key|relay] [--only id,id] [--limit n] [--again] [--rules <ios folder>] [--replay <run folder>] [--menu <file> [--menu-words]]"); return 2; }
   const out = resolve(flag(argv, "out", join(HOME, "runs", `${basename(resolve(images))}-${way}`)));
   const print = console.log;
   const r = await runCases({ images: resolve(images), accountsFile: flag(argv, "accounts"), out, way, only: flag(argv, "only")?.split(",") ?? null, limit, again: argv.includes("--again"), replay: flag(argv, "replay") ? resolve(flag(argv, "replay")) : null,
+    menus: flag(argv, "menu") ? JSON.parse(await readFile(resolve(flag(argv, "menu")), "utf8")) : null, menuWords: argv.includes("--menu-words"),
     ...(flag(argv, "rules") ? { rules: openRules({ ios: resolve(flag(argv, "rules")) }) } : {}), log: (l) => print(l) });
   print(`${r.recorded} recorded now, ${r.left} left of ${r.cases}. ${way === "mock" ? "Nothing was spent." : `Spent in every run so far: ${pounds(r.spend.spentMicroUsd)}, held ${pounds(r.spend.heldMicroUsd)}, of ${pounds(r.limitMicroUsd)}.`}`);
   if (r.unsaid) print(`${r.unsaid} question(s) the earlier run never asked: answered with nothing.`);
