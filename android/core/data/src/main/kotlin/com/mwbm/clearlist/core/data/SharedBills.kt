@@ -75,7 +75,6 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toKotlinDuration
 
 // Shared-list bills (holiday plan M7, docs/plans/designs/M7-bills.md §7; SYNC_SPEC §12; iOS ServicesSharedBills.swift):
@@ -1164,9 +1163,7 @@ public class SharedBills(
     /** Unsent writes, oldest first (persisted). */
     private val ops = ArrayList<BillOp>()
     private var inFlightOpId: UUID? = null
-    private var flushJob: Job? = null
-    private var retryJob: Job? = null
-    private var failures = 0
+    private val runner = OutboxRunner(scope, sleep) { runFlush() }
     private var probeJob: Job? = null
 
     /** Realtime changes and accepted writes' rows that arrived while each list's pull ran, replayed after it. */
@@ -1185,7 +1182,6 @@ public class SharedBills(
 
     /** Bills this session asked list-notify to announce. */
     private val announced = HashSet<UUID>()
-    private val tasks = LinkedHashMap<UUID, Job>()
 
     /** What's shown per list (server rows with the unsent ops on top), for a payment's rows taken back. */
     private val shown = HashMap<UUID, BillTables>()
@@ -2284,7 +2280,7 @@ public class SharedBills(
     private fun changed(listId: UUID) {
         persistOutbox()
         rebuild(listId)
-        launch { flush() }
+        runner.launch { flush() }
     }
 
     // Announcing (M7 §4.3)
@@ -2298,7 +2294,7 @@ public class SharedBills(
         announced += id
         ops += BillOp(BillOp.Kind.NOTIFY, "bills", Ids.wire(id), listId, id, JsonObject(emptyMap()))
         persistOutbox()
-        launch { flush() }
+        runner.launch { flush() }
     }
 
     // Outbox: queueing and coalescing (M7 §7.3; iOS :879-960)
@@ -2371,29 +2367,7 @@ public class SharedBills(
      * Sends the outbox in order, one op at a time, while signed in; network trouble backs off (1, 2, 4, 8, 16, 30 s, then
      * 30 s) and is also retried on reconnect and foreground. A call while a run is going waits for it.
      */
-    public suspend fun flush() {
-        flushJob?.let {
-            it.join()
-            return
-        }
-        lateinit var job: Job
-        job =
-            scope.launch(start = CoroutineStart.LAZY) {
-                try {
-                    runFlush()
-                } finally {
-                    if (flushJob === job) flushJob = null
-                }
-            }
-        flushJob = job
-        job.join()
-    }
-
-    /** A timer's flush: after the run that set it (which may still be ending), a run of its own. */
-    private suspend fun flushAfterCurrent() {
-        flushJob?.join()
-        flush()
-    }
+    public suspend fun flush(): Unit = runner.flush()
 
     private sealed interface Sent {
         /** Accepted; the rows the write returned (`return=representation`; none for an ignored duplicate). */
@@ -2439,22 +2413,21 @@ public class SharedBills(
             if (lease != auth.accountLease) return
             when (sent) {
                 is Sent.Accepted -> {
-                    failures = 0
+                    runner.failures = 0
                     accept(op, sent.rows)
                 }
                 Sent.Later -> {
-                    failures += 1
-                    scheduleRetry()
+                    runner.backOff()
                     return
                 }
                 is Sent.Refused -> {
-                    failures = 0
+                    runner.failures = 0
                     refuse(op, sent.code, sent.message, sent.hint)
                     // The account changed while the refusal's pull ran: the next account's outbox isn't this run's.
                     if (lease != auth.accountLease) return
                 }
                 is Sent.Answered -> {
-                    failures = 0
+                    runner.failures = 0
                     answered(op, sent.status, sent.rows)
                     if (lease != auth.accountLease) return
                 }
@@ -2463,32 +2436,11 @@ public class SharedBills(
         }
     }
 
-    private fun scheduleRetry() {
-        val delay = RETRY_DELAYS[(failures - 1).coerceIn(0, RETRY_DELAYS.size - 1)]
-        startRetry(delay)
-    }
-
     /** A notify waiting out its 429 sends once its time comes. */
     private fun wakeForDeferredNotify() {
         val next = ops.mapNotNull { it.notBefore }.minOrNull() ?: return
         val wait = java.time.Duration.between(now(), next)
-        startRetry(if (wait.isNegative) Duration.ZERO else wait.toKotlinDuration())
-    }
-
-    private fun startRetry(delay: Duration) {
-        retryJob?.cancel()
-        lateinit var job: Job
-        job =
-            scope.launch(start = CoroutineStart.LAZY) {
-                try {
-                    if (!sleep(delay) || !isActive) return@launch
-                } finally {
-                    if (retryJob === job) retryJob = null
-                }
-                flushAfterCurrent()
-            }
-        retryJob = job
-        job.start()
+        runner.retry(if (wait.isNegative) Duration.ZERO else wait.toKotlinDuration())
     }
 
     /** What a reply means for the op (M7 §7.3's table); an accepted reply carries the rows it returned (iOS `classify`, :1058-1065). */
@@ -2908,7 +2860,7 @@ public class SharedBills(
      * A realtime row's list: rebuilt when [REALTIME_BURST] has passed since the burst's first row (or sooner, when it's read), so
      * a bill made elsewhere rebuilds its list and tells its screens once, not once per row; a burst that lasts longer does so at
      * most every [REALTIME_BURST] (a throttle, not a debounce: later rows don't put it off; iOS `rebuildAfterBurst`, :2122-2135).
-     * Its own job, not one of [tasks]: an account transition's [suspend] must not leave the rows it marked untold.
+     * Its own job, not one the runner launched: an account transition's [suspend] must not leave the rows it marked untold.
      */
     private fun rebuildAfterBurst(listId: UUID) {
         stale += listId
@@ -3033,7 +2985,7 @@ public class SharedBills(
         if (hadBills && (hadBalances || balances.value != true)) return
         for (listId in ops.map { it.listId }.toSet()) rebuild(listId)
         onAvailable?.invoke()
-        launch { flush() }
+        runner.launch { flush() }
     }
 
     // Pull and cache (M7 §7.1)
@@ -3060,7 +3012,7 @@ public class SharedBills(
             }
         }
         val mark = pullMark()
-        launch {
+        runner.launch {
             probeIfNeeded()
             refresh(ids, unlessPulledAfter = mark)
             flush()
@@ -3073,7 +3025,7 @@ public class SharedBills(
     /** The list's rows the stamp couldn't order: one pull, launched once however many rows ask (iOS `requestPull`, :1358-1366). */
     private fun requestPull(listId: UUID) {
         if (!pullsRequested.add(listId)) return
-        launch {
+        runner.launch {
             pullsRequested.remove(listId)
             refresh(listOf(listId))
         }
@@ -3164,7 +3116,7 @@ public class SharedBills(
             }
         }
         // After every successful pull, the recurring bills that are due (§7).
-        if (withBalances && succeeded.isNotEmpty() && lease == auth.accountLease) launch { materializeDue(succeeded) }
+        if (withBalances && succeeded.isNotEmpty() && lease == auth.accountLease) runner.launch { materializeDue(succeeded) }
         val again = pullsOwed.intersect(mine.toSet())
         pullsOwed -= again
         if (again.isNotEmpty() && lease == auth.accountLease) refresh(again.toList())
@@ -3246,7 +3198,7 @@ public class SharedBills(
         }
         val again = materializeOwed.intersect(passed.toSet())
         materializeOwed -= again
-        if (again.isNotEmpty()) launch { materializeDue(again.toList()) }
+        if (again.isNotEmpty()) runner.launch { materializeDue(again.toList()) }
     }
 
     /** The server's rows, never the unsent ops (iOS `writeCache`, :1468-1475). */
@@ -3328,12 +3280,7 @@ public class SharedBills(
 
     /** Stops sending (an account transition is starting; iOS `suspend`, :1553-1559). */
     public fun suspend() {
-        retryJob?.cancel()
-        retryJob = null
-        flushJob?.cancel()
-        flushJob = null
-        tasks.values.toList().forEach { it.cancel() }
-        tasks.clear()
+        runner.suspend()
     }
 
     /**
@@ -3368,7 +3315,7 @@ public class SharedBills(
         materializeOwed.clear()
         ops.clear()
         inFlightOpId = null
-        failures = 0
+        runner.failures = 0
         pullBuffers.clear()
         pullsRunning.clear()
         pullsOwed.clear()
@@ -3419,33 +3366,11 @@ public class SharedBills(
         if (error.value == shown) error.value = null
     }
 
-    private fun launch(work: suspend () -> Unit) {
-        val id = UUID.randomUUID()
-        val job =
-            scope.launch(start = CoroutineStart.LAZY) {
-                try {
-                    work()
-                } finally {
-                    tasks.remove(id)
-                }
-            }
-        tasks[id] = job
-        job.start()
-    }
-
     /**
      * Waits until every launched pull, send, retry and probe has finished and the screens have been told of a realtime burst
      * (tests; iOS `settle`, ServicesSharedBills.swift:2570-2572).
      */
-    internal suspend fun settle() {
-        repeat(SETTLE_ROUNDS) {
-            val next =
-                tasks.values.firstOrNull { !it.isCompleted }
-                    ?: listOfNotNull(flushJob, retryJob, probeJob, burstJob).firstOrNull { !it.isCompleted }
-                    ?: return
-            next.join()
-        }
-    }
+    internal suspend fun settle(): Unit = runner.settle { listOf(probeJob, burstJob) }
 
     /** What a list's held declined payments are, dismissed ones included, now (a test's reader; iOS `heldDeclined(listID:)`). */
     internal fun heldDeclined(listId: UUID): List<BillSettlementSnapshot>? = read(declinedValues)[listId]
@@ -3454,8 +3379,6 @@ public class SharedBills(
     internal val listsAwaitingRebuild: Set<UUID> get() = stale.toSet()
 
     public companion object {
-        private val RETRY_DELAYS = listOf(1, 2, 4, 8, 16, 30).map { it.seconds }
-
         /** Declined payments are shown for this long (§8.2), and pulled for as long. */
         private val DECLINED_WINDOW: java.time.Duration = java.time.Duration.ofDays(30)
 
@@ -3476,8 +3399,6 @@ public class SharedBills(
         public val tableNames: Set<String> = BillTables.ALL_NAMES.toSet()
 
         private fun clampInt(value: Long): Int = value.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
-
-        private const val SETTLE_ROUNDS = 1_000
 
         // The guard's messages the refusals are told apart by (20261107160000_bills.sql:536, :542, :370; iOS :1219-1222).
         internal const val LINE_REMOVED_REFUSAL: String = "The line was removed"
