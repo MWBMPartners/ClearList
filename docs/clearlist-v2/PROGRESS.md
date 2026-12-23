@@ -2,6 +2,33 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 05:50: a capture that could get stuck is fixed; the third set is merged and its paid proof has started
+
+- **Merged into `v2/integrate` (tip `9d5967a56`):** the third fresh set of 300 scenarios (`v2/thousand-3`, `367125189`) and the fix it led to
+  (`v2/b3-server`, `411106d70`).
+- **The fault.** With the free stand-in, 0.6% of the third set's captures (2 of 354) never finished: the page's reference matched a saved booking,
+  the general reading missed that it was a change and no reader was named, so the action had no extraction and the database refused the write.
+  Every attempt was used up (the general reading paid once, a booking or receipt reader possibly again each time, under the task's ceiling) and the
+  capture ended as failed.
+- **The fix (`inbox-worker/pipeline.ts`), general.** The shared commit step of reconciled captures always gives an action an extraction: where no
+  reader left one, the row says how the item was read. A rerun is decided on what the first run's general reading said, so it keeps the same action
+  and pays nothing more. A write the database turns down as invalid or against a constraint (SQLSTATE 22 or 23) ends the job at once in review
+  (`last_error` `write_refused`, uncharged), instant and overnight; a lost connection is still retried up to 5 attempts
+  ([CONTRACT.md](../universal-inbox/CONTRACT.md), Failures). Both phones show such a capture as they show `over_ceiling` and `domain_paused`: in
+  review with no proposal, and it can be dismissed. Stand-in rerun on the third set: 0% unfinished (0 of 354).
+- **Screen tests (iOS 27.2).** The keyboard slides away and back while a test types, and sheets follow it, so taps sent in between missed. The tests
+  now tap Create List once it has stood still (`423b941c3`, all 24 places) and the notes test scrolls in short held drags (`fb93ddce7`). Cross-out,
+  "lists the AI may see" and the notes test: 100% (8 of 8). Two cross-out tests wait a minute, twice, for the long-press menu's animation: slow, passing.
+- **Runs on `9d5967a56`:** full server suite 100% (2,685 of 2,685); `deno check` clean. iPhone unit tests last ran on `6ac4e3b65` (2,890 of 2,890).
+- **Test relay** redeployed 23 December about 05:15 with the v10, menu and booking-v5 prompts (17 prompts, 12,000 calls, stops itself 17:13 UTC).
+  The paid proof runs from `~/ClearList-v2-inbox`, whose three local edits (limits, key list) are never committed.
+- **Paid proof on the third set, no list menu:** fair half read (165 pictures, £0.18); leaning half running. Scoring waits for `v2/learning`, which
+  repairs `score.mjs`'s build and holds the new choice rule; the menu arm waits for it too, so the menu carries the words the phones will send.
+- **Still running:** `v2/learning` (the learning rule and the reading's choice on both phones).
+- Next: merge `v2/learning`; build and unit-test both phones; score the third set (fresh figures beside the development ones); the menu arm;
+  the second set re-read by the new phone reader; 25 pictures through the app; delete the relay; the final pass.
+- AI testing spend: £5.18 of £20 so far. Nothing is deployed or pushed.
+
 ## 23 December 2026, 05:00: five more branches merged; full server suite and iPhone unit tests on the merged code
 
 - **Merged into `v2/integrate` (tip `b9f50c6d8`):** changes, cancellations and repeats (`v2/b3-server`, `dedd4de7d`); server details
