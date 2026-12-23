@@ -10,7 +10,7 @@
 //  `lists-about-again`, `lists-private-link`, `lists-private-<id>`, `lists-private-note-<id>`,
 //  `list-private`, `list-private-note`, `list-private-mark`, `list-about-words`, `list-about-remove`, `lists-about-words-<id>`,
 //  `lists-about-edit-<id>`, `lists-about-remove-<id>`, `lists-about-remove-all`, `lists-about-offer`, `lists-about-offer-accept`,
-//  `lists-about-offer-dismiss`.
+//  `lists-about-offer-dismiss`, `lists-review-row`, `lists-review-body`, `lists-review-done`.
 //
 
 import SwiftUI
@@ -54,13 +54,16 @@ struct ListAboutSettingsRows: View {
         .accessibilityIdentifier("lists-about")
         .listAccessNotice(isPresented: $asks, reader: reader)
         Text(ListAboutText.state(isOn: reader.isOn, isReading: reader.isReading, stopped: reader.stopped, isUnsaved: reader.isUnsaved,
-                                 seen: reader.lists.count - reader.privateIDs.count, kept: reader.privateIDs.count))
+                                 seen: reader.lists.count - reader.privateIDs.count, kept: reader.privateIDs.count,
+                                 needsReview: reader.needsReview))
             .sectionNote()
             .accessibilityIdentifier("lists-about-note")
         if let message = reader.message {
             Text(message).appFont(size: 13).foregroundStyle(Color.warningText)
         }
-        if reader.isOn {
+        if reader.needsReview {
+            ListReviewRow(reader: reader)
+        } else if reader.isOn {
             if reader.isUnsaved || reader.stopped != nil && reader.counts.waiting > 0 {
                 Button(ListAboutText.tryAgain) { Task { await reader.run(byHand: true) } }
                     .frame(minHeight: 44)
@@ -87,7 +90,34 @@ extension View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(ListAboutText.notice)
+            Text(ListAboutText.notice(phoneDescribes: reader.onPhone))
+        }
+    }
+}
+
+/// The look at the lists before anything goes: opens by itself once, and stays as a row until Done.
+struct ListReviewRow: View {
+    let reader: ListAboutReader
+    @State private var shows = false
+
+    var body: some View {
+        Button { shows = true } label: {
+            Label(ListAboutText.reviewTitle, systemImage: "lock").frame(minHeight: 44)
+        }
+        .accessibilityIdentifier("lists-review-row")
+        .sheet(isPresented: $shows) {
+            NavigationStack {
+                PrivateListsView(reader: reader, done: {
+                    shows = false
+                    Task { await reader.finishReview() }
+                })
+            }
+            .appStyled()
+        }
+        .onAppear {
+            guard !reader.reviewShown else { return }
+            reader.reviewShown = true
+            shows = true
         }
     }
 }
@@ -95,9 +125,22 @@ extension View {
 /// Every list, with its lock and why.
 struct PrivateListsView: View {
     var reader: ListAboutReader = .shared
+    /// Set where this is the review, a step of turning the switch on.
+    var done: (() -> Void)?
 
     var body: some View {
         List {
+            if done != nil {
+                Section {
+                    Text(ListAboutText.reviewBody)
+                        .appFont(size: 15)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("lists-review-body")
+                } header: {
+                    StyleSectionTitle(title: ListAboutText.reviewTitle)
+                }
+                .styledRow()
+            }
             Section {
                 ForEach(reader.lists) { list in
                     ListLockRows(list: list, reader: reader, title: list.name, identifier: "lists-private-\(list.id)",
@@ -110,6 +153,13 @@ struct PrivateListsView: View {
         }
         .styledList()
         .navigationTitle(ListAboutText.privateTitle)
+        .toolbar {
+            if let done {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(ListAboutText.reviewDone, action: done).accessibilityIdentifier("lists-review-done")
+                }
+            }
+        }
         .onAppear { reader.refresh() }
         .task { await reader.sync() }
     }
@@ -139,7 +189,7 @@ struct ListLockRows: View {
                 Button(ListAboutText.unlock) { Task { await reader.setPrivate(false, id: list.id) } }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(ListAboutText.unlockMessage(list.automatic))
+                Text(ListAboutText.unlockMessage(list.automatic, sendsItems: !reader.onPhone))
             }
             Text(ListAboutText.reason(list.lock))
                 .sectionNote()
@@ -220,16 +270,20 @@ struct PrivateListMark: View {
 struct ListAccessOfferSection: View {
     var reader: ListAboutReader = .shared
     @State private var asks = false
+    /// Its button was tapped: the review follows from here.
+    @State private var accepted = false
 
     var body: some View {
         // Whether there is anything to offer is asked when it falls due (`checkOffer`): an empty section runs nothing.
-        if reader.isOfferDue && reader.isAvailable == true {
+        if accepted && reader.needsReview {
+            Section { ListReviewRow(reader: reader) }.styledRow()
+        } else if reader.isOfferDue && reader.isAvailable == true {
             Section {
                 Text(ListAboutText.offer)
                     .appFont(size: 15)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("lists-about-offer")
-                Button { asks = true } label: {
+                Button { (asks, accepted) = (true, true) } label: {
                     Label(ListAboutText.offerAccept, systemImage: "sparkles").frame(minHeight: 44)
                 }
                 .listAccessNotice(isPresented: $asks, reader: reader)
