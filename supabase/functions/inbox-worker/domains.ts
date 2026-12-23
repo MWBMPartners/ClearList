@@ -6,6 +6,7 @@ import type { AdapterRegistry, DomainDraft, ExtractDomain, ExtractionInput, Prop
 import { proposeAllFor, typedDraftsFor } from "../_shared/inbox/adapters/index.ts";
 import { allocateIds } from "../_shared/inbox/policy.ts";
 import type { ActionRow, Job, Loaded, WorkerStore } from "./store.ts";
+import { isObject } from "../_shared/json.ts";
 
 /** Whether the registry has an adapter for `domain` (the router reads a domain only then). */
 export const hasAdapter = (adapters: AdapterRegistry, domain: string): domain is ExtractDomain => Object.hasOwn(adapters, domain) && adapters[domain as ExtractDomain] !== undefined;
@@ -21,7 +22,6 @@ export function typedProposals(adapters: AdapterRegistry, domain: string, draft:
   try { return typedDraftsFor(domain, draft, input, adapters).slice(0, 5); } catch { return []; }
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** The ids an earlier write of this job gave an action of `kind`, in the order `allocateIds` draws them, so a rerun keeps them. */
 function earlierIdsOf(l: Loaded, kind: string): string[] {

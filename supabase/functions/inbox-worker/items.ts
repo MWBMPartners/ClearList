@@ -15,9 +15,11 @@ import { UNDERSTAND_PROMPT_VERSION } from "../_shared/inbox/prompts.ts";
 import { bookedBefore, daysOf, normalizeReference } from "../_shared/inbox/reconcile.ts";
 import type { GeneralReading, GeneralSoFar, OvernightState, RouteResult } from "../_shared/inbox/router.ts";
 import { UNDERSTAND_SCHEMA_VERSION } from "../_shared/inbox/schemas.ts";
-import { savedBefore, type SavedBefore, words } from "../_shared/inbox/same.ts";
+import { savedBefore, type SavedBefore } from "../_shared/inbox/same.ts";
 import { savedSubject, storedUnderstanding, type Understanding } from "../_shared/inbox/understand.ts";
 import { type ActionRow, type Carry, type ExtractionRow, type Job, type Kept, type Loaded, type OriginItem, StoreError, type WorkerStore } from "./store.ts";
+import { isObject } from "../_shared/json.ts";
+import { wordsOf as words } from "../_shared/inbox/names.ts";
 
 /** What stands for "the same reading": a stored answer is used again only when all four are the same (and the person and the
  *  content, which the database checks). */
@@ -87,7 +89,6 @@ export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore, k
 
 /** The most proposals one capture may carry (inbox_actions.ordinal is 0 to 19). */
 const MAX_ROWS = 20;
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 const NOTE = { ...matchRecord({ outcome: "none", matches: [], excluded: [], conflicts: [] }), field_flags: [], show_both: true, possible_amendment: false, review_only_fields: [], suggestion_only: false };
 
 /** Whether a proposal can carry `held` as what a part replaces. On a shared item anybody who can edit it may have written it. */

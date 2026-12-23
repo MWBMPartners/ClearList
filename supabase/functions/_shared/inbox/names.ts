@@ -12,7 +12,8 @@ export const SENDER = /^(?:from|by|sender|sent by|signed(?: by)?|business|compan
 
 /** The most names kept of one capture. */
 export const MOST_NAMES = 10;
-const wordsOf = (s: string | null | undefined): string[] => norm(s ?? "").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
+/** The words of a text, as things are compared by them. */
+export const wordsOf = (s: string | null | undefined): string[] => norm(s ?? "").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
 
 /** `s` as names are compared: its words, whatever their order, marks and capitals. Null when there is no word in it. */
 export function nameOf(s: string | null | undefined): string | null {

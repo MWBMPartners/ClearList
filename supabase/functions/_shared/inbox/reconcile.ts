@@ -28,7 +28,7 @@ import { type ChangeDraft, changeCues, type ChangeKind, dateInQuote, noticeLines
 import { looksLikeIcs, readIcs } from "../ics.ts";
 import { happened, saysSo, toldReference, toldWeakly } from "./happened.ts";
 import { fold, mayBeCodes, mostOf, strengthOf, tokensOf, unsayable, wholeOf, withRead } from "./codes.ts";
-import { nameOf, namesIn, printedDays, SENDER } from "./names.ts";
+import { nameOf, namesIn, printedDays, SENDER, wordsOf } from "./names.ts";
 import { dayIn } from "./printed.ts";
 import { printedNumbers } from "./same.ts";
 import { proposeBookings } from "./adapters/booking.ts";
@@ -553,17 +553,17 @@ function changeDecision(stage: ReconcileDecision["stage"], input: ReconcileInput
     if (e.kind !== "booking" || e.snapshot?.kind !== "booking") {
       return settleWith("uncertain", { entity: entityRef(e), reasons: ["kind_conflict"], record: uncertainLink(input, e, k.keys, ["kind_conflict"]) });
     }
-    return cancelBooking(stage, input, deps, change, e, e.snapshot, text, k, settleWith);
+    return cancelBooking(stage, input, change, e, e.snapshot, text, k, settleWith);
   }
   if (e.kind !== "receipt" || e.snapshot?.kind !== "receipt") {
     return settleWith("uncertain", { entity: entityRef(e), reasons: ["booking_refund"], record: uncertainLink(input, e, k.keys, ["booking_refund"]) });
   }
-  return refundReceipt(stage, input, deps, change, e, e.snapshot, text, k, settleWith);
+  return refundReceipt(input, deps, change, e, e.snapshot, text, k, settleWith);
 }
 
 type Settle = (outcome: ReconcileOutcome, over: Partial<ReconcileDecision>) => ReconcileDecision;
 
-function cancelBooking(stage: ReconcileDecision["stage"], input: ReconcileInput, _deps: ReconcileDeps, change: ChangeDraft, e: EntityView,
+function cancelBooking(stage: ReconcileDecision["stage"], input: ReconcileInput, change: ChangeDraft, e: EntityView,
   snap: BookingSnapshot, text: string, k: Keys, settle: Settle): ReconcileDecision {
   const active = snap.legs.filter((l) => !l.cancelled);
   if (e.state === "cancelled" || active.length === 0) return duplicate(stage, input, e, "already_cancelled", k.keys, null);
@@ -615,7 +615,7 @@ function cancelBooking(stage: ReconcileDecision["stage"], input: ReconcileInput,
 }
 const DATE_LIKE = /(?<!\d)(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4})(?!\d)/u;
 
-function refundReceipt(_stage: ReconcileDecision["stage"], input: ReconcileInput, deps: ReconcileDeps, change: ChangeDraft, e: EntityView,
+function refundReceipt(input: ReconcileInput, deps: ReconcileDeps, change: ChangeDraft, e: EntityView,
   snap: ReceiptSnapshot, text: string, k: Keys, settle: Settle): ReconcileDecision {
   const abstain = (...why: ReconcileReason[]) => settle("uncertain", { entity: entityRef(e), reasons: why, record: uncertainLink(input, e, k.keys, why) });
   if (!e.origin_action) return abstain("no_target");
@@ -671,7 +671,7 @@ async function afterExtraction(input: ReconcileInput, deps: ReconcileDeps, route
     return await describedAgain(input, deps, route, cues.includes("amendment") || happened(route.understanding).changed) ?? decision("extracted", "new", { reasons: ["not_reconcilable"] });
   }
   if (route.domain === "booking" && "bookings" in draft) return booking(input, deps, route, draft, cues);
-  if (route.domain === "receipt" && "merchant" in draft) return receipt(input, deps, route, draft, cues);
+  if (route.domain === "receipt" && "merchant" in draft) return receipt(input, deps, draft, cues);
   return decision("extracted", "new", { reasons: ["not_reconcilable"] });
 }
 
@@ -807,7 +807,6 @@ function withEnd(plan: TripPlanDraft, leg: BookingLeg, route: RouteResult): Trip
 const sameStart = (a: { starts_at?: string; start_date?: string }, b: { starts_at?: string; start_date?: string }): boolean =>
   a.starts_at && b.starts_at ? sameInstant(a.starts_at, b.starts_at) : day(a) !== null && day(a) === day(b);
 
-const wordsOf = (s: string | null | undefined): string[] => norm(s ?? "").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
 /** The words the capture holds: its text's, and what the general reading wrote down of a picture. */
 const pageOf = (input: ReconcileInput, route: RouteResult): Set<string> => new Set([input.input.text, ...(route.understanding?.subjects ?? []).flatMap((s) =>
   [s.title, ...(s.facts.fields ?? []).map((f) => "text" in f ? f.text : null), ...(s.facts.places ?? []).map((p) => p.name)])].flatMap(wordsOf));
@@ -1182,7 +1181,7 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
   });
 }
 
-async function receipt(input: ReconcileInput, deps: ReconcileDeps, _route: RouteResult, draft: ReceiptDraft, cues: ChangeKind[]): Promise<ReconcileDecision> {
+async function receipt(input: ReconcileInput, deps: ReconcileDeps, draft: ReceiptDraft, cues: ChangeKind[]): Promise<ReconcileDecision> {
   const merchant = draft.merchant ? norm(draft.merchant).replace(/[^\p{L}\p{N}]+/gu, "") || null : null;
   // A till prints a "Ref" of its own that can be the same on every receipt, so only an order's or a receipt's number counts.
   const k = await keysFor(input.owner, input.input.text, scanReferences(input.input.text, true));

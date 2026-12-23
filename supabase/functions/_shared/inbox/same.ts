@@ -6,15 +6,13 @@
 
 import type { FactField, ItemFacts } from "./facts.ts";
 import { fold, joined, mostOf, partOf, tokensOf, wholeOf } from "./codes.ts";
-import { SENDER } from "./names.ts";
+import { SENDER, wordsOf as words } from "./names.ts";
 import { norm } from "./prompts.ts";
 
 export type SavedBefore = { import: string; state: string; item: string; title: string | null; facts: ItemFacts | null };
 /** `day`: by its name and the day it had, for a capture that says something happened to it. */
 export type Fit = { item: string; import: string; by: "reference" | "name"; day?: true };
 
-/** The words of a text, as things are compared by them. */
-export const words = (s: string | null | undefined): string[] => norm(s ?? "").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
 const sameSet = (a: string[], b: string[]) => a.length > 0 && new Set(a).size === new Set(b).size && a.every((w) => b.includes(w));
 const meet = <T>(a: T[], b: T[]) => a.some((x) => b.includes(x));
 

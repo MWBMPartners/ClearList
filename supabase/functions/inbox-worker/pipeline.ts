@@ -53,6 +53,7 @@ import { type InboxStorage, StorageUnavailable } from "../_shared/inbox/storage.
 import type { PurgeResult } from "../_shared/inbox/purge.ts";
 import { normalizeLink } from "../_shared/safe-fetch/address.ts";
 import { type ActionRow, type ExtractionRow, type Job, type Loaded, type Reservation, StoreError, type WorkerStore } from "./store.ts";
+import { isObject } from "../_shared/json.ts";
 
 // ---------------------------------------------------------------- dependencies and outcomes
 
@@ -443,7 +444,6 @@ export async function prepare(job: Job, deps: WorkerDeps): Promise<Prepared> {
 // ---------------------------------------------------------------- stages 5 to 10
 
 const isSlice = (d: string): d is SliceDomain => (SLICE_DOMAINS as readonly string[]).includes(d);
-const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 const uniq = <T>(xs: T[]) => [...new Set(xs)];
 
 /** The route a rerun reuses: the extraction this same job already wrote, read back. */

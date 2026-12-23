@@ -4,6 +4,7 @@
 // a model. The owner of an import never comes from the envelope.
 
 import type { DetailPart, FactsSource, ItemFacts } from "./facts.ts";
+import { isObject } from "../json.ts";
 
 export const INBOX_CONTRACT_VERSION = 1;
 
@@ -85,7 +86,6 @@ const LOCALE = /^[A-Za-z]{2,3}([_-][A-Za-z0-9]{2,8}){0,3}$/;
 // case, "_" and "-" removed, at every depth.
 const OWNER_KEYS = new Set(["owner", "ownerid", "ownerref", "userid", "user", "uid", "accountid", "account", "createdby", "sub", "tenant", "tenantid"]);
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const chars = (s: string) => { let n = 0; for (const _ of s) n++; return n; };
 const utf8Length = (s: string) => new TextEncoder().encode(s).length;
 const bad = (message: string) => inboxFailure("invalid_envelope", message);
