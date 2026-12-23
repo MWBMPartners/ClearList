@@ -13,8 +13,7 @@ import Testing
 @MainActor
 @Suite struct DeviceExportTests {
     @Test func recipesProjectsMealsShoppingAndStaysAreAllThere() throws {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, Recipe.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self, Recipe.self)
         let context = ModelContext(container)
 
         let recipe = Recipe(name: "Pie", ingredients: ["2 leeks"], instructions: ["Bake."])

@@ -72,8 +72,7 @@ private func outbox() -> InboxOutbox {
     }
 
     @Test func aWaitingCaptureCanBeFiledByHand() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let list = ClearList(name: "Days Out")
         context.insert(list)
@@ -91,8 +90,7 @@ private func outbox() -> InboxOutbox {
     }
 
     @Test func filingByHandNeverLosesAPictureOrMakesTwoItems() async throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let list = ClearList(name: "Days Out")
         context.insert(list)

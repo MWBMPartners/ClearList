@@ -304,9 +304,7 @@ private func json(_ object: Any) -> Data {
     // MARK: Adding an item from a link
 
     @Test func insertedLinksArePushedWithTheFirstRow() throws {
-        let container = try ModelContainer(
-            for: ClearList.self, UserCustomItem.self, PurchaseHistory.self, CustomEmojiMapping.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, UserCustomItem.self, PurchaseHistory.self, CustomEmojiMapping.self)
         let context = container.mainContext
         let list = ClearList(name: "Wedding gifts")
         context.insert(list)

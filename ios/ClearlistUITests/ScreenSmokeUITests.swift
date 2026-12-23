@@ -3,12 +3,7 @@ import XCTest
 /// Smoke tests for screens little else exercises: Household, Loyalty Cards, Store Locations, Export, Combined
 /// shopping, the list scanner's source sheet and the Currency picker. Each opens the screen the way a person
 /// does and does its one main thing. Nothing here asks for a system permission (no camera, location or photos).
-final class ScreenSmokeUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class ScreenSmokeUITests: PortraitUITestCase {
     // MARK: Household
 
     @MainActor
@@ -290,19 +285,6 @@ final class ScreenSmokeUITests: XCTestCase {
         let deletes = app.buttons.matching(NSPredicate(format: "label == 'Delete'"))
         XCTAssertTrue(deletes.firstMatch.waitForExistence(timeout: 5))
         deletes.element(boundBy: deletes.count - 1).tap()
-    }
-
-    @MainActor
-    private func createList(_ name: String, in app: XCUIApplication) {
-        let newList = app.buttons["new-list"].firstMatch
-        XCTAssertTrue(newList.waitForExistence(timeout: 10))
-        newList.tap()
-        let field = app.textFields["new-list-name"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText(name)
-        app.buttons["create-list"].tapWhenStill()
-        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
     }
 
     @MainActor

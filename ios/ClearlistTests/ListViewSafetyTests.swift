@@ -7,8 +7,7 @@ import Testing
 @MainActor
 @Suite struct ListViewSafetyTests {
     private func context() throws -> ModelContext {
-        let container = try ModelContainer(for: ClearList.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self)
         return ModelContext(container)
     }
 
@@ -43,8 +42,7 @@ import Testing
         let original = store.style
         defer { store.style = original }
         store.style = style
-        let container = try ModelContainer(for: ClearList.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self)
         let writer = ModelContext(container)
         writer.insert(ClearList(name: "Groceries", emoji: "🛒", listType: .grocery, accentColorHex: "#34C759"))
         writer.insert(ClearList(name: "Split shop", emoji: "🛍️", listType: .grocery, accentColorHex: "#34C759"))

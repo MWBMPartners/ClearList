@@ -34,8 +34,7 @@ import Testing
     }
 
     private func makeContext() throws -> (ModelContainer, ModelContext) {
-        let container = try ModelContainer(for: ClearList.self, Receipt.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, Receipt.self)
         return (container, container.mainContext)
     }
 

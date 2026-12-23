@@ -9,8 +9,6 @@ import Foundation
 import Testing
 @testable import Clearlist
 
-private final class StepOrderBundleToken {}
-
 private struct Vectors: Decodable {
     struct Row: Decodable { var id: String, after: [String]? }
     struct Look: Decodable {
@@ -23,8 +21,7 @@ private struct Vectors: Decodable {
     var looks: [Look], changes: [Change], words: [Words]
 
     static func load() throws -> Vectors {
-        let url = Bundle(for: StepOrderBundleToken.self).url(forResource: "StepOrderVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("StepOrderVectors.json")
+        let url = vectorURL("StepOrderVectors.json")
         return try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url))
     }
 }

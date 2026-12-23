@@ -195,8 +195,7 @@ import SwiftData
 @MainActor
 @Suite struct SharedListDeletePassTests {
     private func context() throws -> ModelContext {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         context.autosaveEnabled = false
         return context
@@ -266,8 +265,7 @@ import SwiftData
     private let scope = "account-a"
 
     private func context() throws -> ModelContext {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         context.autosaveEnabled = false
         return context

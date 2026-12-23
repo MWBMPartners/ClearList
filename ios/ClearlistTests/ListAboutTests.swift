@@ -95,8 +95,7 @@ private final class Rig {
     private(set) var reader: ListAboutReader!
 
     init() throws {
-        container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        container = try inMemory(ClearList.self, ListItem.self)
         defaults = try #require(UserDefaults(suiteName: "ListAboutTests.\(UUID().uuidString)"))
         reader = ListAboutReader(
             client: AskClient(transport: server),
@@ -786,8 +785,7 @@ private final class Rig {
     }
 
     @Test func itWaitsUntilNothingHasBeenChangedForAWhile() async throws {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self)
         final class Phone { var saving = true }
         let phone = Phone()
         var runs = 0

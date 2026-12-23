@@ -7,8 +7,7 @@ import Testing
 @Suite struct Cycle3ListUXTests {
 
     private func makeContext() throws -> (ModelContainer, ModelContext) {
-        let container = try ModelContainer(for: ClearList.self, CustomEmojiMapping.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, CustomEmojiMapping.self)
         return (container, container.mainContext)
     }
 

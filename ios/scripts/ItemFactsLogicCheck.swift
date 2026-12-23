@@ -38,24 +38,4 @@ struct ItemFactsLogicCheck {
         failures.forEach { print($0) }
         if !failures.isEmpty { exit(1) }
     }
-
-    private static func compare(_ expected: Any, _ actual: Any?, _ path: String, into failures: inout [String]) {
-        if let object = expected as? [String: Any] {
-            guard let other = actual as? [String: Any] else {
-                failures.append("\(path): expected an object, got \(String(describing: actual))")
-                return
-            }
-            for (key, value) in object { compare(value, other[key], "\(path).\(key)", into: &failures) }
-        } else if let array = expected as? [Any] {
-            guard let other = actual as? [Any], other.count == array.count else {
-                failures.append("\(path): expected \(array), got \(String(describing: actual))")
-                return
-            }
-            for (index, value) in array.enumerated() { compare(value, other[index], "\(path)[\(index)]", into: &failures) }
-        } else if expected is NSNull {
-            if let actual, !(actual is NSNull) { failures.append("\(path): expected nothing, got \(actual)") }
-        } else if (expected as! NSObject) != (actual as? NSObject) {
-            failures.append("\(path): expected \(expected), got \(String(describing: actual))")
-        }
-    }
 }

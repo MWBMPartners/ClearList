@@ -27,17 +27,9 @@ struct StayVectorsTests {
     }
 
     private static func differences(_ expected: Any, _ actual: Any?, _ path: String) -> [String] {
-        if expected is NSNull { return actual == nil || actual is NSNull ? [] : ["\(path): expected nothing, got \(actual!)"] }
-        guard let actual else { return ["\(path): missing"] }
-        if let object = expected as? [String: Any] {
-            guard let got = actual as? [String: Any] else { return ["\(path): not an object"] }
-            return object.flatMap { differences($0.value, got[$0.key], "\(path).\($0.key)") }
-        }
-        if let array = expected as? [Any] {
-            guard let got = actual as? [Any], got.count == array.count else { return ["\(path): \(actual) is not \(array)"] }
-            return array.indices.flatMap { differences(array[$0], got[$0], "\(path)[\($0)]") }
-        }
-        return (expected as! NSObject).isEqual(actual) ? [] : ["\(path): expected \(expected), got \(actual)"]
+        var wrong: [String] = []
+        compare(expected, actual, path, into: &wrong)
+        return wrong
     }
 
     @Test func everyStayVector() throws {

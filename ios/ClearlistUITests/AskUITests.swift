@@ -1,9 +1,7 @@
 import XCTest
 
 /// Ask ClearList on V2's Home, against the DEBUG stand-in for the server (`-clearlist.uiTestAsk`): nothing is sent.
-final class AskUITests: XCTestCase {
-    override func setUpWithError() throws { continueAfterFailure = false }
-
+final class AskUITests: UITestCase {
     @MainActor
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
@@ -11,14 +9,6 @@ final class AskUITests: XCTestCase {
                                "-clearlist.v2.shell", "YES", "-clearlist.v2.startScreen", "home", "-clearlist.uiTestAsk", "YES"] + extra
         app.launch()
         return app
-    }
-
-    @MainActor
-    private func capture(_ name: String, _ app: XCUIApplication) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
     }
 
     @MainActor

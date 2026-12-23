@@ -2,12 +2,10 @@ import XCTest
 
 /// Choosing where a Smart Inbox item is saved (ClearList V2), with no server: `-clearlist.uiTestSeedDestinations YES`
 /// gives the inbox a concert and a two-night stay, and a list "Days Out" (`UtilitiesInboxUITestSeed.swift`).
-final class InboxDestinationUITests: XCTestCase {
+final class InboxDestinationUITests: UITestCase {
     private let concert = "11111111-0000-4000-8000-0000000000a3"
     private let stay = "11111111-0000-4000-8000-0000000000a4"
     private let daysOut = "33333333-0000-4000-8000-000000000001"
-
-    override func setUpWithError() throws { continueAfterFailure = false }
 
     @MainActor
     private func launch(style: String = "native", text: String? = nil, calendar: Bool = false) -> XCUIApplication {
@@ -20,8 +18,6 @@ final class InboxDestinationUITests: XCTestCase {
         app.launch()
         return app
     }
-
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
     @MainActor
     private func openSheet(_ app: XCUIApplication) {

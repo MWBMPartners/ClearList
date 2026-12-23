@@ -4,13 +4,10 @@ import XCTest
 /// trip by `-clearlist.uiTestSeedVotes YES`: the London stop has three ideas (Borough Market, Thames walk, Camden Market,
 /// by sort order) and Camden Market already has two votes from other people. No server: `SharedVotes` is seeded in memory
 /// and a tap stays there as an unsent vote.
-final class TripVotesUITests: XCTestCase {
-    private static let ideaNames = ["Borough Market", "Thames walk", "Camden Market", "Old idea"]
+final class TripVotesUITests: PortraitUITestCase {
+    override var waitTimeout: TimeInterval { 20 }
 
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
+    private static let ideaNames = ["Borough Market", "Thames walk", "Camden Market", "Old idea"]
 
     /// I3 (2 votes) first; voting for I2 puts it second (1 vote beats 0), and taking the vote back puts it last again.
     @MainActor
@@ -131,10 +128,6 @@ final class TripVotesUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label == %@ AND NOT identifier BEGINSWITH %@", title, "plan-vote-")).firstMatch
     }
 
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id].firstMatch
-    }
-
     private func ideaCard(_ app: XCUIApplication, _ name: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND NOT identifier BEGINSWITH %@ AND NOT identifier BEGINSWITH %@ AND label BEGINSWITH %@",
                                          "plan-", "plan-check-", "plan-vote-", name)).firstMatch
@@ -175,23 +168,5 @@ final class TripVotesUITests: XCTestCase {
         card.tap()
         XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 30))
         app.showStopIdeas()
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 20, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

@@ -4,12 +4,7 @@ import XCTest
 /// reaches a server: a bill typed in (Enter Bill Manually) from a stop's More menu shows under the stop and under the
 /// trip, and a list's bill is still there once the list is made a trip. Each test uses its own names, because the
 /// app's store outlives a test.
-final class TripBillUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class TripBillUITests: PortraitUITestCase {
     // MARK: Tests
 
     /// New List ▸ Trip, Add Stop, then the stop's More ▸ Scan Bill ▸ Enter Bill Manually: the stop's Bills (1) lists it,
@@ -124,10 +119,6 @@ final class TripBillUITests: XCTestCase {
 
     private func unique(_ word: String) -> String { "\(word) \(UUID().uuidString.prefix(4))" }
 
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id].firstMatch
-    }
-
     @MainActor
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
@@ -173,19 +164,6 @@ final class TripBillUITests: XCTestCase {
         XCTAssertTrue(element(app, "trip-empty").waitForExistence(timeout: 10), "The new trip opens")
     }
 
-    @MainActor
-    private func createList(_ name: String, in app: XCUIApplication) {
-        let newList = app.buttons["new-list"].firstMatch
-        XCTAssertTrue(newList.waitForExistence(timeout: 10))
-        newList.tap()
-        let field = app.textFields["new-list-name"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText(name)
-        app.buttons["create-list"].tapWhenStill()
-        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
-    }
-
     /// The editor, filled in: the restaurant and the lines (name, quantity, price).
     @MainActor
     private func fillBill(_ place: String, lines: [(String, Int, String)], in app: XCUIApplication) {
@@ -226,23 +204,5 @@ final class TripBillUITests: XCTestCase {
     @MainActor
     private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
         app.reveal(target)
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

@@ -59,8 +59,7 @@ import Testing
 
     #if canImport(UIKit)
     @Test func ocrPreviewShowsOnlyEmojiTheUserChose() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: CustomEmojiMapping.self, configurations: config)
+        let container = try inMemory(CustomEmojiMapping.self)
         let context = ModelContext(container)
         CustomEmojiService.saveMapping(itemName: "milk", emoji: "🐄", in: context)
 
@@ -74,8 +73,7 @@ import Testing
     // MARK: Packing list emoji
 
     @Test func packingListUsesOnlyTheSavedEmojiAndKeepsItemsInOther() throws {
-        let container = try ModelContainer(for: ClearList.self, CustomEmojiMapping.self, DetectedTrip.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, CustomEmojiMapping.self, DetectedTrip.self)
         let context = container.mainContext
         CustomEmojiService.saveMapping(itemName: "passport", emoji: "🛂", in: context)
 

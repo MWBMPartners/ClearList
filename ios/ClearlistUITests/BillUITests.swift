@@ -3,12 +3,7 @@ import XCTest
 /// Scan and split bills (holiday plan M7, docs/plans/designs/M7-bills.md §8.2), without the camera: a bill is typed
 /// in (Enter Bill Manually) as a personal bill, so nothing reaches a server. Each test uses its own restaurant
 /// name, because the app's store outlives a test.
-final class BillUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class BillUITests: PortraitUITestCase {
     // MARK: Tests
 
     /// Cancel on a bill with a line in it asks first (Keep Editing stays); a blank bill closes at once.
@@ -230,7 +225,7 @@ final class BillUITests: XCTestCase {
         let app = launch()
         let place = restaurant("List")
         let list = "UI Bills \(UUID().uuidString.prefix(6))"
-        createList(list, in: app)
+        createList(list, in: app, within: 60)
         openListMenu(in: app)
         XCTAssertFalse(element(app, "list-bills").exists, "No Bills entry while the list has none")
         let scan = element(app, "list-scan-bill")
@@ -315,10 +310,6 @@ final class BillUITests: XCTestCase {
 
     /// A restaurant name no other test (or earlier run) used.
     private func restaurant(_ word: String) -> String { "\(word)\(UUID().uuidString.prefix(4))" }
-
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id].firstMatch
-    }
 
     /// A line's row on the claim screen, by the line's name.
     private func line(_ name: String, in app: XCUIApplication) -> XCUIElement { element(app, "bill-line-\(name)") }
@@ -413,38 +404,5 @@ final class BillUITests: XCTestCase {
         let more = app.buttons["More options"].firstMatch
         XCTAssertTrue(app.waitUntilSettledInView(more), "The list's More button is on screen")
         more.tap()
-    }
-
-    @MainActor
-    private func createList(_ name: String, in app: XCUIApplication) {
-        let newList = app.buttons["new-list"].firstMatch
-        // The first launch after an install can sit on the welcome screen for a minute under load; this only waits
-        // longer, it doesn't check less.
-        XCTAssertTrue(newList.waitForExistence(timeout: 60))
-        newList.tap()
-        let field = app.textFields["new-list-name"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText(name)
-        app.buttons["create-list"].tapWhenStill()
-        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

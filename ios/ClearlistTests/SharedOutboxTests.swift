@@ -19,7 +19,6 @@ import Foundation
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
 private let unit = BillMath.partsPerUnit
 private let samUser = "00000000-0000-4000-8000-00000000005a"
 
@@ -42,11 +41,6 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
 private func write(_ text: String, to url: URL) throws {
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     try Data(text.utf8).write(to: url)
-}
-
-private func stub(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-    ((try? JSONSerialization.data(withJSONObject: json)) ?? Data("[]".utf8),
-     HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
 }
 
 private func summary(_ requests: [BillServer.Request]) -> [String] {
@@ -89,17 +83,9 @@ private func summary(_ requests: [BillServer.Request]) -> [String] {
     func untilParked() async { for _ in 0..<10_000 where parked.isEmpty { await Task.yield() } }
 }
 
-/// The Keychain item a session refresh writes (`supabaseSession`), put back as it was after the test.
-@MainActor private func keepingTheStoredSession(_ body: @MainActor () async throws -> Void) async rethrows {
-    let account = "supabaseSession"
-    let stored = KeychainService.get(account: account)
-    defer { KeychainService.set(stored, forAccount: account) }
-    try await body()
-}
-
 /// The token endpoint's reply: a fresh session for `user`.
 private func refreshed(_ user: String, token: String) -> (Data, URLResponse) {
-    stub(200, ["access_token": token, "refresh_token": "refresh-\(token)", "expires_in": 3600, "token_type": "bearer",
+    jsonReply(200, ["access_token": token, "refresh_token": "refresh-\(token)", "expires_in": 3600, "token_type": "bearer",
                "user": ["id": user]])
 }
 
@@ -452,7 +438,7 @@ private func refreshed(_ user: String, token: String) -> (Data, URLResponse) {
             guard request.url?.path == "/rest/v1/bill_claims", !failures.value.isEmpty else { return nil }
             let status = failures.value.removeFirst()
             if status == 0 { throw URLError(.notConnectedToInternet) }
-            return stub(status, ["message": "try later"])
+            return jsonReply(status, ["message": "try later"])
         }
         device.clock.retries = true
         server.clearLog()
@@ -514,12 +500,12 @@ private func refreshed(_ user: String, token: String) -> (Data, URLResponse) {
                 switch request.url?.path {
                 case "/auth/v1/token":
                     let status = refreshes.value.isEmpty ? 500 : refreshes.value.removeFirst()
-                    guard status == 200 else { return stub(status, ["error": "unavailable"]) }
+                    guard status == 200 else { return jsonReply(status, ["error": "unavailable"]) }
                     issued.value += 1
                     return refreshed(user, token: "token-\(issued.value)")
                 case "/rest/v1/bill_claims":
                     bearers.value.append(request.value(forHTTPHeaderField: "Authorization") ?? "")
-                    return claims.value.isEmpty ? nil : stub(claims.value.removeFirst(), ["message": "JWT expired"])
+                    return claims.value.isEmpty ? nil : jsonReply(claims.value.removeFirst(), ["message": "JWT expired"])
                 default:
                     return nil
                 }
@@ -582,12 +568,12 @@ private func refreshed(_ user: String, token: String) -> (Data, URLResponse) {
                 switch request.url?.path {
                 case "/auth/v1/token":
                     let status = refreshes.value.isEmpty ? 500 : refreshes.value.removeFirst()
-                    guard status == 200 else { return server.reply(status, ["error": "unavailable"]) }
+                    guard status == 200 else { return jsonReply(status, ["error": "unavailable"]) }
                     issued.value += 1
                     return refreshed(user, token: "token-\(issued.value)")
                 case VoteWire.rpcPath:
                     bearers.value.append(request.value(forHTTPHeaderField: "Authorization") ?? "")
-                    return votes.value.isEmpty ? nil : server.reply(votes.value.removeFirst(), ["message": "JWT expired"])
+                    return votes.value.isEmpty ? nil : jsonReply(votes.value.removeFirst(), ["message": "JWT expired"])
                 default:
                     return nil
                 }
@@ -935,7 +921,7 @@ private func refreshed(_ user: String, token: String) -> (Data, URLResponse) {
         server.offline = false
         server.intercept = { request in
             request.url?.path == "/rest/v1/bill_claims"
-                ? stub(403, ["code": "42501", "message": "new row violates row-level security policy for table \"bill_claims\""]) : nil
+                ? jsonReply(403, ["code": "42501", "message": "new row violates row-level security policy for table \"bill_claims\""]) : nil
         }
         await device.bills.flush()
         await device.bills.settle()
@@ -959,7 +945,7 @@ private func refreshed(_ user: String, token: String) -> (Data, URLResponse) {
         votes.server.offline = false
         let voteServer = votes.server
         voteServer.intercept = { request in
-            request.url?.path == VoteWire.rpcPath ? voteServer.reply(403, ["code": "42501", "message": "Only members can vote"]) : nil
+            request.url?.path == VoteWire.rpcPath ? jsonReply(403, ["code": "42501", "message": "Only members can vote"]) : nil
         }
         await votes.votes.flush()
         await votes.votes.settle()
@@ -1034,7 +1020,7 @@ private func refreshed(_ user: String, token: String) -> (Data, URLResponse) {
             guard !held.value, request.url?.path == "/rest/v1/bills" else { return nil }
             held.value = true
             await gate.hold()
-            return stub(503, ["message": "unavailable"])
+            return jsonReply(503, ["message": "unavailable"])
         }
         let run = Task { await bills.flush() }
         await gate.untilHolding()

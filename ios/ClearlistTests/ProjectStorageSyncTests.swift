@@ -14,13 +14,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
-
-private func answer(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-    ((try? JSONSerialization.data(withJSONObject: json)) ?? Data(),
-     HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
-}
-
 private let missingColumn: [String: Any] = ["code": "PGRST204",
                                             "message": "Could not find the 'project_type' column of 'grocery_lists' in the schema cache"]
 
@@ -197,7 +190,7 @@ private let projectKeys = ["project_type", "project_budget_minor", "project_budg
         func refusal(_ status: Int, _ code: String, _ hint: String? = nil) -> ProjectWire.Refusal {
             var body: [String: Any] = ["code": code]
             body["hint"] = hint
-            return ProjectWire.refusal(status: status, data: answer(status, body).0)
+            return ProjectWire.refusal(status: status, data: jsonReply(status, body).0)
         }
         #expect(refusal(404, "PGRST202") == .unavailable)
         #expect(refusal(403, "42501", "read_only") == .readOnly)
@@ -243,7 +236,7 @@ private let projectKeys = ["project_type", "project_budget_minor", "project_budg
         server.intercept = { request in
             guard request.httpMethod == "PATCH", let body = request.httpBody,
                   String(decoding: body, as: UTF8.self).contains("project_") else { return nil }
-            return answer(400, missingColumn)
+            return jsonReply(400, missingColumn)
         }
         list.name = "Birthday"
         list.projectBudget = ProjectBudget(minor: 4_000, currency: "GBP")
@@ -259,7 +252,7 @@ private let projectKeys = ["project_type", "project_budget_minor", "project_budg
     @Test func aBackupOnAnOldServerDropsOnlyTheProjectColumns() async throws {
         server.intercept = { request in
             guard let body = request.httpBody, String(decoding: body, as: UTF8.self).contains("project_") else { return nil }
-            return answer(400, missingColumn)
+            return jsonReply(400, missingColumn)
         }
         let list = project()
         try await device.manager.upsertBackupListRows([SupabaseRows.list(list, userID: scope, soleWriter: true, backup: true)])
@@ -272,7 +265,7 @@ private let projectKeys = ["project_type", "project_budget_minor", "project_budg
 
     @Test func aServerWithoutTheLinkFunctionsHidesLinks() async throws {
         server.intercept = { request in
-            request.url!.path.contains("clearlist_project") ? answer(404, ["code": "PGRST202", "message": "no function"]) : nil
+            request.url!.path.contains("clearlist_project") ? jsonReply(404, ["code": "PGRST202", "message": "no function"]) : nil
         }
         let list = project()
         add(list, shared: true)
@@ -292,7 +285,7 @@ private let projectKeys = ["project_type", "project_budget_minor", "project_budg
         #expect(server.writes.isEmpty && list.localProjectLinks.map(\.target) == [shopping.id])
 
         server.intercept = { request in
-            request.url!.path.contains("clearlist_project") ? answer(200, ["projectId": "", "canEdit": true, "links": []]) : nil
+            request.url!.path.contains("clearlist_project") ? jsonReply(200, ["projectId": "", "canEdit": true, "links": []]) : nil
         }
         list.isSharedRemotely = true
         list.sharedAccountScope = scope
@@ -330,11 +323,11 @@ private let projectKeys = ["project_type", "project_budget_minor", "project_budg
         let link = UUID(), target = shopping.id
         server.intercept = { request in
             if request.url!.path == ProjectWire.linksPath {
-                return answer(200, ["projectId": "", "canEdit": true, "links": [
+                return jsonReply(200, ["projectId": "", "canEdit": true, "links": [
                     ["id": lower(link), "role": "shopping", "state": "open", "kind": "list", "targetId": lower(target), "name": "Shop", "emoji": "🛒"],
                     ["id": lower(UUID()), "role": "other", "state": "private"]]])
             }
-            return request.httpMethod == "DELETE" ? answer(200, [Any]()) : nil
+            return request.httpMethod == "DELETE" ? jsonReply(200, [Any]()) : nil
         }
         try await device.engine.stopSharing(list)
         #expect(!list.isSharedRemotely)
@@ -349,7 +342,7 @@ private let projectKeys = ["project_type", "project_budget_minor", "project_budg
         let list = project()
         add(list, shared: true)
         try await device.start()
-        server.intercept = { request in request.url!.path == ProjectWire.linksPath ? answer(503, [String: Any]()) : nil }
+        server.intercept = { request in request.url!.path == ProjectWire.linksPath ? jsonReply(503, [String: Any]()) : nil }
         await #expect(throws: SharedListError.self) { try await device.engine.stopSharing(list) }
         #expect(list.isSharedRemotely)
     }
@@ -386,8 +379,7 @@ private let projectKeys = ["project_type", "project_budget_minor", "project_budg
 
 @MainActor @Suite struct ProjectChoiceTests {
     @Test func tasksAndCostsAreReadFromTheList() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let list = project()
         context.insert(list)
@@ -427,8 +419,7 @@ private let projectKeys = ["project_type", "project_budget_minor", "project_budg
     }
 
     @Test func aFinishedProjectIsNeverTidiedAway() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let list = project()
         list.isPermanent = true

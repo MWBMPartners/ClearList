@@ -3,17 +3,12 @@ import XCTest
 /// The reference journeys of docs/clearlist-v2/BRIEF.md §11, each from start to end through the real screens, on made-up
 /// data with the DEBUG stand-ins: no network and no model. A step a simulator can't show is not faked; the journey stops
 /// before it and the comment says why. The table in docs/clearlist-v2/ACCEPTANCE.md repeats those limits.
-final class JourneyUITests: XCTestCase {
+final class JourneyUITests: PortraitUITestCase {
     private let concert = "11111111-0000-4000-8000-0000000000a3"
     private let repeats = ["11111111-0000-4000-8000-0000000000b1", "11111111-0000-4000-8000-0000000000b2",
                            "11111111-0000-4000-8000-0000000000b3"]
     private let stay = "11111111-0000-4000-8000-0000000000a4"
     private let daysOut = "33333333-0000-4000-8000-000000000001"
-
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
 
     // MARK: A. Lists first
 
@@ -416,8 +411,6 @@ final class JourneyUITests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
     }
 
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
-
     /// Waits for it, scrolls to it if need be, taps it.
     @MainActor
     private func tap(_ app: XCUIApplication, _ id: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -513,13 +506,5 @@ final class JourneyUITests: XCTestCase {
         type(app, "booking-text", "Booking confirmation: The Zetter Townhouse, London. Check-in 15:00, reference ZT4821.")
         tap(app, "booking-read")
         XCTAssertTrue(element(app, "booking-review").waitForExistence(timeout: 15), "The review opens")
-    }
-
-    @MainActor
-    private func capture(_ name: String, _ app: XCUIApplication) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
     }
 }

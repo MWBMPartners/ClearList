@@ -5,10 +5,8 @@ import XCTest
 /// owns it; Mia is a delegated admin and would take over) and `sharesheetadmin` (the account is Sam, a delegated admin
 /// of "Lisbon trip"; Mia is another admin, Alex the owner). The seeded members state answers every step. Android ports
 /// these under the same names.
-final class MembershipUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-    }
+final class MembershipUITests: UITestCase {
+    override var waitTimeout: TimeInterval { 20 }
 
     @MainActor
     private func launch(_ screen: String) -> XCUIApplication {
@@ -17,20 +15,6 @@ final class MembershipUITests: XCTestCase {
                                "-ClearlistGallery", screen, "-ClearlistStyle", "native"]
         app.launch()
         return app
-    }
-
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id].firstMatch
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 20, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
     }
 
     /// The owner opens Sam's menu, chooses Transfer Ownership…, reads who will own the list and that they stay an

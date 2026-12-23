@@ -11,12 +11,9 @@ import Foundation
 import Testing
 @testable import Clearlist
 
-private final class InboxVectorsBundleToken {}
-
 private enum InboxVectors {
     static let root: [String: Any] = {
-        let url = Bundle(for: InboxVectorsBundleToken.self).url(forResource: "InboxContractVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("InboxContractVectors.json")
+        let url = vectorURL("InboxContractVectors.json")
         do { return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any] }
         catch { fatalError("InboxContractVectors.json: \(error)") }
     }()

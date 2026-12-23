@@ -19,14 +19,12 @@ import Testing
     }
 
     private static func load() throws -> Scenarios {
-        let url = Bundle(for: AisleLearningBundleToken.self).url(forResource: "AisleLearningScenarios", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("AisleLearningScenarios.json")
+        let url = vectorURL("AisleLearningScenarios.json")
         return try JSONDecoder().decode(Scenarios.self, from: Data(contentsOf: url))
     }
 
     private func memory() throws -> ModelContext {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        return ModelContext(try ModelContainer(for: ShoppingPathRecord.self, LearnedStoreLayout.self, configurations: config))
+        return ModelContext(try inMemory(ShoppingPathRecord.self, LearnedStoreLayout.self))
     }
 
     /// The share, in a hundred, of `route`'s pairs of aisles that the learned order has the same way round.
@@ -100,5 +98,3 @@ import Testing
         #expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
     }
 }
-
-private final class AisleLearningBundleToken {}

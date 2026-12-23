@@ -124,8 +124,7 @@ private func route(_ text: String) -> DeepLinkRoute? { URL(string: text).flatMap
 @MainActor
 @Suite struct DirectionsLinkTests {
     private func store() throws -> (ModelContainer, ModelContext) {
-        let container = try ModelContainer(for: ClearList.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self)
         return (container, ModelContext(container))
     }
 

@@ -4,21 +4,7 @@ import XCTest
 /// on today's Day screen and a day link opening the day it names. No network and no system permission alert: the card
 /// is forced to "not asked yet" with `-clearlist.uiTestLeavePrompt show` (its clock is 08:00 London today), and the
 /// link is the key a tap writes (`-clearlist.uiTestOpenTripDay London:1`).
-final class NowNextUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
-    /// A day of the seeded trip, `offset` days after its first, with the first at `firstOffset` days from today (London).
-    private func day(_ offset: Int, firstOffset: Int) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/London")!
-        let date = calendar.date(byAdding: .day, value: firstOffset + offset, to: Date())!
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
-    }
-
+final class NowNextUITests: PortraitUITestCase {
     @MainActor
     private func launch(_ extra: [String]) -> XCUIApplication {
         let app = XCUIApplication()
@@ -28,8 +14,6 @@ final class NowNextUITests: XCTestCase {
         app.launch()
         return app
     }
-
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
     /// Opens London's `day`. During the trip the trip opens on today's stop, London, by itself (F2 §2.2); before it,
     /// the overview's London card is tapped.
@@ -49,14 +33,6 @@ final class NowNextUITests: XCTestCase {
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         open.tap()
         XCTAssertTrue(element(app, "trip-day").waitForExistence(timeout: 5))
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 
     /// Today's Day screen asks; "Not Now" puts the card away.

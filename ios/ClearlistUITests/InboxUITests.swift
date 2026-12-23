@@ -4,15 +4,13 @@ import XCTest
 /// inbox a fake server holding a shared link ("Kettle") and a scanned receipt ("Corner Shop"), each with one proposal.
 /// Without it the icon is hidden. Ids below are the seed's (`UtilitiesInboxUITestSeed.swift`). Android ports these
 /// under the same names.
-final class InboxUITests: XCTestCase {
+final class InboxUITests: UITestCase {
+    override var waitTimeout: TimeInterval { 20 }
+
     private let linkAction = "11111111-0000-4000-8000-0000000000a1"
     private let linkImport = "11111111-0000-4000-8000-000000000001"
     private let receiptAction = "11111111-0000-4000-8000-0000000000a2"
     private let receiptImport = "11111111-0000-4000-8000-000000000002"
-
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-    }
 
     @MainActor
     private func launch(seeded: Bool, nothingFound: Bool = false, failsOnceEmpty: Bool = false) -> XCUIApplication {
@@ -25,25 +23,11 @@ final class InboxUITests: XCTestCase {
         return app
     }
 
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id].firstMatch
-    }
-
     /// The row's status text. The header is read as one element ("Kettle, Needs Review, Safari · 5 minutes ago"),
     /// which carries the status identifier too (iOS 27), so the status itself is the last element with it.
     private func status(_ app: XCUIApplication, _ importID: String) -> XCUIElement {
         let matches = app.descendants(matching: .any).matching(identifier: "inbox-status-\(importID)").allElementsBoundByIndex
         return matches.last ?? element(app, "inbox-status-\(importID)")
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 20, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
     }
 
     /// The icon's VoiceOver value, empty when nothing waits. Native's bar reads its own badge: "2 items".

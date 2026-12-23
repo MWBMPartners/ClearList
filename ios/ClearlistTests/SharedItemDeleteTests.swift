@@ -15,8 +15,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
-
 /// How the server answers this account's deletes, and requests a test holds on their way.
 @MainActor
 final class DeleteRoutes {
@@ -91,33 +89,27 @@ extension TreeServer {
         case ("PATCH", "grocery_lists"):
             guard let id = eq("id"), let status = routes.listDeleteStatuses[id]?.first else { return nil }
             routes.listDeleteStatuses[id]?.removeFirst()
-            return (200..<300).contains(status) ? nil : answer(status, ["message": "HTTP \(status)"])
+            return (200..<300).contains(status) ? nil : jsonReply(status, ["message": "HTTP \(status)"])
         case ("PATCH", "list_items") where Array(fields.keys) == ["deleted_at"]:
             if let list = eq("list_id") {
-                guard !routes.refusesItemWrites else { return answer(200, [[String: Any]]()) }
+                guard !routes.refusesItemWrites else { return jsonReply(200, [[String: Any]]()) }
                 for index in (items[list] ?? []).indices where !(items[list]?[index]["deleted_at"] is String) {
                     items[list]?[index]["deleted_at"] = fields["deleted_at"]
                     items[list]?[index]["last_modified_by"] = userID
                 }
-                return answer(200, [[String: Any]]())
+                return jsonReply(200, [[String: Any]]())
             }
             guard let id = eq("id") else { return nil }
-            guard !routes.refusesItemWrites, let row = locate(id) else { return answer(200, [[String: Any]]()) }
+            guard !routes.refusesItemWrites, let row = locate(id) else { return jsonReply(200, [[String: Any]]()) }
             items[row.list]?[row.index]["deleted_at"] = fields["deleted_at"]
             items[row.list]?[row.index]["last_modified_by"] = userID
-            return answer(200, [["id": id]])
+            return jsonReply(200, [["id": id]])
         case ("GET", "list_items") where query["select"] == "deleted_at":
-            guard let id = eq("id"), let row = locate(id) else { return answer(200, [[String: Any]]()) }
-            return answer(200, [["deleted_at": items[row.list]?[row.index]["deleted_at"] ?? NSNull()]])
+            guard let id = eq("id"), let row = locate(id) else { return jsonReply(200, [[String: Any]]()) }
+            return jsonReply(200, [["deleted_at": items[row.list]?[row.index]["deleted_at"] ?? NSNull()]])
         default:
             return nil
         }
-    }
-
-    private func answer(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-        let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data("[]".utf8)
-        return (data, HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status,
-                                      httpVersion: nil, headerFields: nil)!)
     }
 
     /// The `list_items` row of `id` as the server holds it.

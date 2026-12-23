@@ -13,13 +13,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
-
-private func answer(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-    ((try? JSONSerialization.data(withJSONObject: json)) ?? Data(),
-     HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
-}
-
 private func carbonara() -> RecipeDocument {
     var doc = RecipeDocument()
     doc.title = "Carbonara"
@@ -168,7 +161,7 @@ private func carbonara() -> RecipeDocument {
         let recipe = try #require(RecipeLibrary.add(carbonara(), in: context))
         try await device.start()
         var reply: [String: Any] = ["status": "saved", "revision": 1]
-        server.intercept = { _ in answer(200, reply) }
+        server.intercept = { _ in jsonReply(200, reply) }
         #expect(try await store.recipes.publish(recipe))
         #expect(recipe.sharedRevision == 1)
         #expect(body(RecipeWire.savePath)?["p_revision"] as? Int == 0)
@@ -185,8 +178,8 @@ private func carbonara() -> RecipeDocument {
         theirs.title = "Theirs"
         server.intercept = { request in
             request.url!.path == RecipeWire.readPath
-                ? answer(200, ["recipeId": "", "revision": 3, "mine": true, "document": theirs.encoded()!, "dietaryWithheld": false])
-                : answer(200, ["status": "saved", "revision": 4])
+                ? jsonReply(200, ["recipeId": "", "revision": 3, "mine": true, "document": theirs.encoded()!, "dietaryWithheld": false])
+                : jsonReply(200, ["status": "saved", "revision": 4])
         }
         try await store.recipes.resolve(recipe, keepMine: true)
         #expect(body(RecipeWire.savePath)?["p_revision"] as? Int == 3 && recipe.sharedRevision == 4 && recipe.name == "Carbonara")
@@ -208,7 +201,7 @@ private func carbonara() -> RecipeDocument {
         func refusal(_ status: Int, _ code: String, _ hint: String? = nil) -> RecipeWire.Refusal {
             var body: [String: Any] = ["code": code]
             body["hint"] = hint
-            return RecipeWire.refusal(status: status, data: answer(status, body).0)
+            return RecipeWire.refusal(status: status, data: jsonReply(status, body).0)
         }
         #expect(refusal(404, "PGRST202") == .unavailable)
         #expect(refusal(403, "42501", "target_unavailable") == .targetUnavailable)
@@ -236,17 +229,17 @@ private func carbonara() -> RecipeDocument {
         var share = "none"
         server.intercept = { request in
             switch request.url!.path {
-            case RecipeWire.savePath: return answer(200, ["status": "saved", "revision": 1])
-            case ProjectWire.addPath: return answer(200, ["linkId": lower(link), "added": true])
+            case RecipeWire.savePath: return jsonReply(200, ["status": "saved", "revision": 1])
+            case ProjectWire.addPath: return jsonReply(200, ["linkId": lower(link), "added": true])
             case ProjectWire.linksPath:
-                return answer(200, ["canEdit": true, "links": [["id": lower(link), "role": "menu", "state": "open", "kind": "recipe",
+                return jsonReply(200, ["canEdit": true, "links": [["id": lower(link), "role": "menu", "state": "open", "kind": "recipe",
                                                                  "targetId": lower(recipe.id), "name": "Carbonara"]]])
             case RecipeWire.linkedPath:
-                return answer(200, ["recipes": [["linkId": lower(link), "recipeId": lower(recipe.id), "name": "Carbonara",
+                return jsonReply(200, ["recipes": [["linkId": lower(link), "recipeId": lower(recipe.id), "name": "Carbonara",
                                                  "revision": 1, "mine": true, "share": share]]])
             case RecipeWire.sharePath:
                 share = "recipe"
-                return answer(200, ["share": share])
+                return jsonReply(200, ["share": share])
             default: return nil
             }
         }
@@ -287,11 +280,11 @@ private func carbonara() -> RecipeDocument {
         let newRecipe = UUID(), newShopping = UUID()
         server.intercept = { request in
             switch request.url!.path {
-            case RecipeWire.savePath: return answer(200, ["status": "saved", "revision": 1])
+            case RecipeWire.savePath: return jsonReply(200, ["status": "saved", "revision": 1])
             case ProjectWire.addPath:
                 let isRecipe = String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("p_recipe")
-                return answer(200, ["linkId": lower(isRecipe ? newRecipe : newShopping)])
-            case ProjectWire.linksPath: return answer(200, ["canEdit": true, "links": []])
+                return jsonReply(200, ["linkId": lower(isRecipe ? newRecipe : newShopping)])
+            case ProjectWire.linksPath: return jsonReply(200, ["canEdit": true, "links": []])
             default: return nil
             }
         }
@@ -311,11 +304,11 @@ private func carbonara() -> RecipeDocument {
         server.intercept = { request in
             switch request.url!.path {
             case ProjectWire.linksPath:
-                return answer(200, ["canEdit": true, "links": [mine, theirs].map { link in
+                return jsonReply(200, ["canEdit": true, "links": [mine, theirs].map { link in
                     ["id": lower(link), "role": "menu", "state": "open", "kind": "recipe",
                      "targetId": lower(link == mine ? mineRecipe : UUID()), "name": "Pie"] }])
             case RecipeWire.linkedPath:
-                return answer(200, ["recipes": [["linkId": lower(theirs), "recipeId": lower(UUID()), "name": "Pie",
+                return jsonReply(200, ["recipes": [["linkId": lower(theirs), "recipeId": lower(UUID()), "name": "Pie",
                                                  "revision": 1, "mine": false]]])
             default: return nil
             }
@@ -327,8 +320,7 @@ private func carbonara() -> RecipeDocument {
     }
 
     @Test func theShoppingListIsASuggestionAndKeepsAPersonsOwnItems() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, CustomEmojiMapping.self, configurations: config)
+        let container = try inMemory(ClearList.self, ListItem.self, CustomEmojiMapping.self)
         let context = ModelContext(container)
         let shopping = ClearList(name: "Shop", emoji: "🛒")
         context.insert(shopping)

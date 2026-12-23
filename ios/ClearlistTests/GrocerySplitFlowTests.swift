@@ -38,8 +38,7 @@ import Testing
                            GrocerySplit.Member(userID: "00000000-0000-4000-8000-00000000005b", name: "Jo")]
 
     private func container() throws -> ModelContext {
-        ModelContext(try ModelContainer(for: ClearList.self, ListItem.self, Receipt.self, ReceiptItem.self,
-                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)))
+        ModelContext(try inMemory(ClearList.self, ListItem.self, Receipt.self, ReceiptItem.self))
     }
 
     private func sharedList(_ context: ModelContext, shared: Bool = true, template: Bool = false) throws -> ClearList {

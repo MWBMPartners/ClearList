@@ -1,12 +1,6 @@
 import XCTest
 
-final class ClearlistUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        // A simulator left in landscape puts the keyboard over the fields tests type into.
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class ClearlistUITests: PortraitUITestCase {
     @MainActor
     func testWelcomeScreenShowsLocalUseOption() {
         let app = XCUIApplication()
@@ -1011,14 +1005,6 @@ final class ClearlistUITests: XCTestCase {
             format: "identifier == %@ AND label == %@",
             "item-toggle-\(itemName)", itemName
         )).element
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 
     // MARK: Accessibility (simplify run TB7, IOS-T40, IOS-T41)

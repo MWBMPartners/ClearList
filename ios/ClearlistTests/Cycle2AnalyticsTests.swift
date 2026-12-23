@@ -13,11 +13,8 @@ import Testing
 @testable import Clearlist
 
 private func makeContext() throws -> (ModelContainer, ModelContext) {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    let container = try ModelContainer(
-        for: Receipt.self, ReceiptItem.self, PurchaseHistory.self, NutritionCache.self, LoyaltyCard.self, ClearList.self,
-        configurations: config
-    )
+    let container = try inMemory(Receipt.self, ReceiptItem.self, PurchaseHistory.self, NutritionCache.self,
+                                 LoyaltyCard.self, ClearList.self)
     return (container, ModelContext(container))
 }
 
@@ -173,8 +170,7 @@ private final class SaveRecorder: @unchecked Sendable {
 @Suite struct Cycle2AisleAndRecipeTests {
 
     @Test func learnedRouteFollowsMajorityOrderWithAverageEdgeStrength() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ShoppingPathRecord.self, LearnedStoreLayout.self, configurations: config)
+        let container = try inMemory(ShoppingPathRecord.self, LearnedStoreLayout.self)
         let context = ModelContext(container)
         for sequence in [["produce", "dairy", "bakery"], ["produce", "dairy", "bakery"], ["produce", "bakery", "dairy"]] {
             AisleMemoryService.recordPath(storeName: "Weekly Shop", categorySequence: sequence, itemCount: 5, in: context)

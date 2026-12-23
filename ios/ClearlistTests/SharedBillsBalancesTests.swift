@@ -30,10 +30,6 @@ private func names(_ requests: [BillServer.Request]) -> [String] {
     requests.map { "\($0.method) \($0.path.replacingOccurrences(of: "/rest/v1/", with: ""))" }
 }
 private func number(_ value: Any?) -> Int64? { (value as? NSNumber)?.int64Value }
-private func stub(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-    ((try? JSONSerialization.data(withJSONObject: json)) ?? Data("[]".utf8),
-     HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
-}
 
 // MARK: - The server, as 20261107170000 has it
 
@@ -41,7 +37,7 @@ extension BillServer {
     private static let balancesRPCs: Set<String> = ["clearlist_confirm_settlement", "clearlist_decline_settlement",
                                                     "clearlist_add_recurring_bill", "clearlist_payment_links"]
 
-    private func send(_ status: Int, _ json: Any) -> (Data, URLResponse) { stub(status, json) }
+    private func send(_ status: Int, _ json: Any) -> (Data, URLResponse) { jsonReply(status, json) }
 
     private static func params(_ query: String) -> [String: String] {
         Dictionary(query.split(separator: "&").map { part -> (String, String) in
@@ -461,8 +457,7 @@ private func one(_ from: BillSettlementSnapshot.Party, _ to: BillSettlementSnaps
 
 /// A shared list on the device for an engine test.
 @MainActor private func engineList(_ device: BillDevice) throws -> (ModelContext, ClearList) {
-    let container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+    let container = try inMemory(ClearList.self, ListItem.self)
     let context = ModelContext(container)
     let list = ClearList(name: "Flat")
     list.isSharedRemotely = true
@@ -816,7 +811,7 @@ extension SharedBillsTests {
         // Without a usable hint, it reads as already waiting.
         device.server.intercept = { request in
             guard request.httpMethod == "POST", request.url?.path == "/rest/v1/bill_settlements" else { return nil }
-            return stub(409, ["code": "23505", "message": "This payment is waiting for you to confirm it"])
+            return jsonReply(409, ["code": "23505", "message": "This payment is waiting for you to confirm it"])
         }
         try device.bills.record(one(.member(userID: sam), .me, 2340), listID: list)
         await device.bills.settle()
@@ -1398,7 +1393,7 @@ extension SharedBillsTests {
         func refusedWith(_ status: Int, _ code: String, _ message: String) async throws -> String? {
             server.intercept = { request in
                 guard request.httpMethod == "POST", request.url?.path == "/rest/v1/bill_settlements" else { return nil }
-                return stub(status, ["code": code, "message": message])
+                return jsonReply(status, ["code": code, "message": message])
             }
             defer { server.intercept = nil }
             try device.bills.record(one(.me, .member(userID: sam), Int64.random(in: 10...9_000)), listID: list)
@@ -1415,7 +1410,7 @@ extension SharedBillsTests {
         server.offline = false
         server.intercept = { request in
             guard request.httpMethod == "POST", request.url?.path == "/rest/v1/bill_settlements" else { return nil }
-            return stub(400, ["code": "23514", "message": "A settlement is between two people on the list"])
+            return jsonReply(400, ["code": "23514", "message": "A settlement is between two people on the list"])
         }
         server.clearLog()
         await device.bills.flush()
@@ -1432,7 +1427,7 @@ extension SharedBillsTests {
         // A bill past the gross cap, refused by the server: "This bill is too large to split."
         server.intercept = { request in
             guard request.httpMethod == "POST", request.url?.path == "/rest/v1/bills" else { return nil }
-            return stub(400, ["code": "23514", "message": "The bill is too large to split"])
+            return jsonReply(400, ["code": "23514", "message": "The bill is too large to split"])
         }
         try await device.createBill(on: list)
         server.intercept = nil

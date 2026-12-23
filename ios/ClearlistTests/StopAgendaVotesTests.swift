@@ -26,8 +26,7 @@ private final class Board {
     var lists: [ClearList] { [root, stop] }
 
     init(shared: Bool = true) throws {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self)
         let context = ModelContext(container)
         let root = ClearList(name: "Italy", emoji: "🧭")
         root.layout = TripLayout.itinerary

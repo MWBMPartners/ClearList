@@ -2,9 +2,7 @@ import XCTest
 
 /// V2's one capture button (docs/clearlist-v2/ARCHITECTURE.md A12, UNI-01): on Home with no type to choose first, and
 /// honest when Smart filing is off.
-final class SmartCaptureUITests: XCTestCase {
-    override func setUpWithError() throws { continueAfterFailure = false }
-
+final class SmartCaptureUITests: UITestCase {
     @MainActor
     func testHomeOffersTheSourcesAndSaysSoWhenSmartFilingIsOff() {
         let app = XCUIApplication()

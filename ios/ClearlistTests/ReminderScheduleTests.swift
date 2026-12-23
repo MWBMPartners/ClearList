@@ -264,7 +264,7 @@ private func calendarTrigger(_ request: UNNotificationRequest?) -> UNCalendarNot
     // MARK: Reconcile
 
     @Test func reconcileResetsADueListOnceAndRearmsItsSchedules() throws {
-        let container = try ModelContainer(for: ClearList.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self)
         let context = ModelContext(container)
         let due = list("Chores", open: 0)
         due.recurrence = .daily; due.recurrenceHour = 6
@@ -287,7 +287,7 @@ private func calendarTrigger(_ request: UNNotificationRequest?) -> UNCalendarNot
     // MARK: Due reminders
 
     @Test func dueRemindersAreArmedForTheNearestOpenItemsAndStaleOnesDropped() async throws {
-        let container = try ModelContainer(for: ClearList.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self)
         let context = ModelContext(container)
         let l = list("Chores", open: 0)
         context.insert(l)

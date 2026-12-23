@@ -27,10 +27,6 @@ private func names(_ requests: [BillServer.Request]) -> [String] {
     requests.map { "\($0.method) \($0.path.replacingOccurrences(of: "/rest/v1/", with: ""))" }
 }
 private func number(_ value: Any?) -> Int64? { (value as? NSNumber)?.int64Value }
-private func stub(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-    ((try? JSONSerialization.data(withJSONObject: json)) ?? Data("[]".utf8),
-     HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
-}
 
 /// A signed-in device over a server with the bill extras, its probes answered.
 @MainActor private func extrasDevice(role: String = "owner") async -> BillDevice {
@@ -206,7 +202,7 @@ extension SharedBillsTests {
         // A 23505 to a bill insert without a receipt keeps its old meaning.
         device.server.intercept = { request in
             guard request.httpMethod == "POST", request.url?.path == "/rest/v1/bills" else { return nil }
-            return stub(409, ["code": "23505", "message": "duplicate key value violates unique constraint \"bills_pkey\""])
+            return jsonReply(409, ["code": "23505", "message": "duplicate key value violates unique constraint \"bills_pkey\""])
         }
         try await device.createBill(on: list)
         device.server.intercept = nil
@@ -503,7 +499,7 @@ extension SharedBillsTests {
             guard request.url?.path == "/rest/v1/bill_claims",
                   let body = request.httpBody.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }),
                   body["had_none"] as? Bool == true else { return nil }
-            return stub(403, ["code": "42501", "message": "Only they can say they had none"])
+            return jsonReply(403, ["code": "42501", "message": "Only they can say they had none"])
         }
         try device.bills.setHadNone(true, line: dal, participant: jo, bill: bill.id)
         await device.bills.settle()
@@ -661,8 +657,8 @@ extension SharedBillsTests {
         device.server.intercept = { request in
             guard request.url?.path == "/rest/v1/list_items", let query = request.url?.query else { return nil }
             asked.value += 1
-            if asked.value == failAt.value { return stub(503, ["message": "unavailable"]) }
-            return stub(200, ids(query).compactMap { id in held[id].map { ["id": id, "user_id": $0] } })
+            if asked.value == failAt.value { return jsonReply(503, ["message": "unavailable"]) }
+            return jsonReply(200, ids(query).compactMap { id in held[id].map { ["id": id, "user_id": $0] } })
         }
         let adders = try await device.manager.itemAdders(listID: list, itemIDs: items + [items[0]])
         let requests = device.server.log.filter { $0.path == "/rest/v1/list_items" }

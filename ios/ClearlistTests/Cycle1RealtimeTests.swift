@@ -230,8 +230,7 @@ private final class RealtimeProbe {
 @MainActor
 @Suite struct HouseholdCurrentUserTests {
     private func makeContext() throws -> (ModelContainer, ModelContext) {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: HouseholdMember.self, Receipt.self, configurations: config)
+        let container = try inMemory(HouseholdMember.self, Receipt.self)
         return (container, ModelContext(container))
     }
 

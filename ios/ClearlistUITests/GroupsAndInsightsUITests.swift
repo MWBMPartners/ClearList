@@ -1,9 +1,7 @@
 import XCTest
 
 /// ClearList V2 G7: a group's actions on the Groups tab, Insights from Lists' search, and the microphone on Home.
-final class GroupsAndInsightsUITests: XCTestCase {
-    override func setUpWithError() throws { continueAfterFailure = false }
-
+final class GroupsAndInsightsUITests: UITestCase {
     @MainActor
     private func launch(start: String, _ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()

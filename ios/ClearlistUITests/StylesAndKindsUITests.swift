@@ -1,11 +1,8 @@
 import XCTest
 
 /// The five styles, list kinds and item emoji, driven as a person would.
-final class StylesAndKindsUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
+final class StylesAndKindsUITests: ItemListUITestCase {
+    override var waitPoll: TimeInterval { 0.2 }
 
     // MARK: Flip clock
 
@@ -127,7 +124,7 @@ final class StylesAndKindsUITests: XCTestCase {
         for style in ["native", "ledger", "tint", "soft", "compact"] {
             let app = launch(["-ClearlistStyle", style, "-clearlist.defaultListType", "grocery"])
             let name = "\(style.capitalized) \(UUID().uuidString.prefix(5))"
-            createList(name, in: app)
+            createList(name, in: app, within: 60)
             addItem("Milk", in: app)
             addItem("Bread", in: app)
             app.closeKeyboard()
@@ -155,7 +152,7 @@ final class StylesAndKindsUITests: XCTestCase {
     func testCompactQuickAddAddsToThePickedList() {
         let app = launch(["-ClearlistStyle", "compact", "-clearlist.defaultListType", "grocery"])
         let name = "Quick \(UUID().uuidString.prefix(5))"
-        createList(name, in: app)
+        createList(name, in: app, within: 60)
         app.backToLists()
 
         let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Add to ")).firstMatch
@@ -206,7 +203,7 @@ final class StylesAndKindsUITests: XCTestCase {
     @MainActor
     func testIconAndColourChangesAListsIcon() {
         let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
-        createList("Look \(UUID().uuidString.prefix(5))", in: app)
+        createList("Look \(UUID().uuidString.prefix(5))", in: app, within: 60)
         openIconAndColour(in: app)
         let party = app.buttons["kind-party"]
         XCTAssertTrue(party.waitForExistence(timeout: 5))
@@ -228,7 +225,7 @@ final class StylesAndKindsUITests: XCTestCase {
     @MainActor
     func testItemEmojiIsPickedRememberedAndForgotten() {
         let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
-        createList("Emoji \(UUID().uuidString.prefix(5))", in: app)
+        createList("Emoji \(UUID().uuidString.prefix(5))", in: app, within: 60)
         let item = "Cake \(UUID().uuidString.prefix(4))"
         addItem(item, in: app)
 
@@ -272,7 +269,7 @@ final class StylesAndKindsUITests: XCTestCase {
     @MainActor
     func testItemNotesStayAboveKeyboard() {
         let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
-        createList("Notes \(UUID().uuidString.prefix(5))", in: app)
+        createList("Notes \(UUID().uuidString.prefix(5))", in: app, within: 60)
         let item = "Soup \(UUID().uuidString.prefix(4))"
         addItem(item, in: app)
         openDetails(item, in: app)
@@ -299,7 +296,7 @@ final class StylesAndKindsUITests: XCTestCase {
     @MainActor
     func testItemNotesEditingTheMiddleKeepsPosition() {
         let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
-        createList("Notes \(UUID().uuidString.prefix(5))", in: app)
+        createList("Notes \(UUID().uuidString.prefix(5))", in: app, within: 60)
         let item = "Soup \(UUID().uuidString.prefix(4))"
         addItem(item, in: app)
         openDetails(item, in: app)
@@ -369,16 +366,6 @@ final class StylesAndKindsUITests: XCTestCase {
     // MARK: Helpers
 
     @MainActor
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        }
-        return condition()
-    }
-
-    @MainActor
     private func launch(_ arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9"] + arguments
@@ -402,28 +389,6 @@ final class StylesAndKindsUITests: XCTestCase {
         app.terminate()
     }
 
-    @MainActor
-    private func createList(_ name: String, in app: XCUIApplication) {
-        let newList = app.buttons["new-list"].firstMatch
-        XCTAssertTrue(newList.waitForExistence(timeout: 60))
-        newList.tap()
-        let field = app.textFields["new-list-name"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText(name)
-        app.buttons["create-list"].tapWhenStill()
-        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
-    }
-
-    @MainActor
-    private func addItem(_ name: String, in app: XCUIApplication) {
-        let field = app.textFields["add-item"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText("\(name)\n")
-        XCTAssertTrue(checkbox(for: name, in: app).waitForExistence(timeout: 5), "\(name) was added")
-    }
-
     /// Typing done, the item's row is clear of the keyboard (on the Duo open,
     /// only a row or two show above it).
     @MainActor
@@ -436,31 +401,11 @@ final class StylesAndKindsUITests: XCTestCase {
     }
 
     @MainActor
-    private func closeDetails(in app: XCUIApplication) {
-        app.barButton("Done", in: app.navigationBars["Item Details"]).tap()
-        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
-    }
-
-    @MainActor
     private func openIconAndColour(in app: XCUIApplication) {
         app.buttons["More options"].tap()
         let item = app.buttons["Icon & Colour…"]
         XCTAssertTrue(item.waitForExistence(timeout: 5))
         item.tap()
         XCTAssertTrue(app.navigationBars["Icon & Colour"].waitForExistence(timeout: 5))
-    }
-
-    @MainActor
-    private func checkbox(for itemName: String, in app: XCUIApplication) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
-                                         "item-toggle-\(itemName)", itemName)).element
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

@@ -4,14 +4,12 @@ import XCTest
 /// `-clearlist.uiTestSeedTripAI YES`: the London stop holds a timed suggestion on its first day (between the museum and
 /// lunch), an unchecked Idea and, on the second day, "Sky Garden". No server: the store's state is seeded in memory and
 /// every action changes it there. The trip is a personal one (a local trip) unless `-clearlist.uiTestSeedVotes` shares it.
-final class TripAIUITests: XCTestCase {
+final class TripAIUITests: UITestCase {
+    override var waitTimeout: TimeInterval { 20 }
+
     private let walk = "00000000-0000-4000-c000-0000000000a1"
     private let idea = "00000000-0000-4000-c000-0000000000a2"
     private let poll = "00000000-0000-4000-c000-0000000000a3"
-
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-    }
 
     /// Cards sit at their time and in Ideas, say they aren't confirmed, and Accept makes a plan on a local trip.
     @MainActor
@@ -307,10 +305,6 @@ final class TripAIUITests: XCTestCase {
         return formatter.string(from: date)
     }
 
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id].firstMatch
-    }
-
     /// Anything on screen whose label starts with `name` (a plan's card reads its name first).
     private func named(_ app: XCUIApplication, _ name: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT identifier BEGINSWITH %@", name, "trip-ai-")).firstMatch
@@ -381,23 +375,5 @@ final class TripAIUITests: XCTestCase {
     private func openLondon(in app: XCUIApplication, showing: Showing) {
         openTrip(in: app)
         openStop(in: app, showing: showing)
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 20, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

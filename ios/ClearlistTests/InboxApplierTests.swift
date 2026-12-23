@@ -223,10 +223,9 @@ final class InboxPhone {
     private(set) var applier: InboxApplier!
 
     init() throws {
-        container = try ModelContainer(for: ClearList.self, ListItem.self, Receipt.self, ReceiptItem.self, Recipe.self,
-                                       AppliedInboxOperation.self, Bill.self, BillLine.self, BillParticipant.self, BillClaim.self,
-                                       BillSettlement.self, PurchaseHistory.self,
-                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        container = try inMemory(ClearList.self, ListItem.self, Receipt.self, ReceiptItem.self, Recipe.self,
+                                 AppliedInboxOperation.self, Bill.self, BillLine.self, BillParticipant.self, BillClaim.self,
+                                 BillSettlement.self, PurchaseHistory.self)
         context = ModelContext(container)
         defaults = UserDefaults(suiteName: "inbox-tests-\(UUID().uuidString)")!
         applier = InboxApplier(api: InboxAPI(transport: server), scope: { [unowned self] in account }, deviceID: { [device] in device },
@@ -615,14 +614,11 @@ private let hotelPlan: InboxJSON = ["kind": "hotel", "title": "Hotel Avenida", "
 
 // MARK: - Recipe JSON-LD parity with the server
 
-private final class RecipeVectorsBundleToken {}
-
 @MainActor
 @Suite struct InboxRecipeParityTests {
     /// `RecipeJsonLdVectors.json` is an identical copy of `supabase/tests/recipe-jsonld-vectors.json`.
     private static let vectors: [String: Any] = {
-        let url = Bundle(for: RecipeVectorsBundleToken.self).url(forResource: "RecipeJsonLdVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("RecipeJsonLdVectors.json")
+        let url = vectorURL("RecipeJsonLdVectors.json")
         do { return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any] }
         catch { fatalError("RecipeJsonLdVectors.json: \(error)") }
     }()

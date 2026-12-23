@@ -253,8 +253,7 @@ import UIKit
 @MainActor
 @Suite struct ItemEmojiTests {
     private func context() throws -> (ModelContainer, ModelContext) {
-        let container = try ModelContainer(for: ClearList.self, CustomEmojiMapping.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, CustomEmojiMapping.self)
         return (container, container.mainContext)
     }
 
@@ -327,8 +326,7 @@ import UIKit
 @MainActor
 @Suite struct QuickAddTests {
     @Test func compactQuickAddAddsLikeTheAddBar() throws {
-        let container = try ModelContainer(for: ClearList.self, CustomEmojiMapping.self, PurchaseHistory.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, CustomEmojiMapping.self, PurchaseHistory.self)
         let context = container.mainContext
         defer { RememberedEmoji.shared.reload(from: context) }
         let list = ClearList(name: "Shop", emoji: "🛒", listType: .grocery, accentColorHex: "#34C759")
@@ -350,8 +348,7 @@ import UIKit
 
     /// F3 §1: "2 milk" in the quick add is milk, 2 of them; a to-do list keeps the number in the name.
     @Test func compactQuickAddReadsATypedAmount() throws {
-        let container = try ModelContainer(for: ClearList.self, CustomEmojiMapping.self, PurchaseHistory.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, CustomEmojiMapping.self, PurchaseHistory.self)
         let context = container.mainContext
         defer { RememberedEmoji.shared.reload(from: context) }
         let shop = ClearList(name: "Shop", emoji: "🛒", listType: .grocery, accentColorHex: "#34C759")

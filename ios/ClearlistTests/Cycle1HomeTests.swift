@@ -64,8 +64,7 @@ import Testing
     // MARK: Trip dedupe
 
     @Test func dismissedAndConvertedTripsAreNotSuggestedAgain() throws {
-        let container = try ModelContainer(for: DetectedTrip.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(DetectedTrip.self)
         let context = container.mainContext
         context.insert(trip("dismissed", isDismissed: true))
         context.insert(trip("converted", isConverted: true))
@@ -109,9 +108,7 @@ import Testing
     // MARK: Delete with Undo
 
     private func makeContext() throws -> (ModelContainer, ModelContext) {
-        let container = try ModelContainer(
-            for: ClearList.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self)
         return (container, ModelContext(container))
     }
 

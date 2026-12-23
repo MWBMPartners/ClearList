@@ -10,8 +10,6 @@ import Foundation
 import Testing
 @testable import Clearlist
 
-private final class KitchenBundleToken {}
-
 private struct Vectors: Decodable {
     struct AtHome: Decodable { var name: String, today: String, ingredients: [String], bought: [Kitchen.Bought], expect: [String: Kitchen.Hint] }
     struct Reuse: Decodable {
@@ -38,8 +36,7 @@ private struct Vectors: Decodable {
     var cookAgain: [CookAgain], cookedLog: [CookedLog]
 
     static func load() throws -> Vectors {
-        let url = Bundle(for: KitchenBundleToken.self).url(forResource: "KitchenVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("KitchenVectors.json")
+        let url = vectorURL("KitchenVectors.json")
         return try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url))
     }
 }

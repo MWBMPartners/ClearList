@@ -396,8 +396,6 @@ private func instant(_ text: String) -> Date { ISO8601DateFormatter().date(from:
 
 // MARK: - The shared guard cases
 
-private final class GuardCasesBundleToken {}
-
 private struct GuardCase {
     var name: String
     var record: InboxGuard.Record
@@ -431,8 +429,7 @@ private enum GuardCases {
     }
 
     static func load() throws -> (apply: [GuardCase], compensate: [GuardCase]) {
-        let url = Bundle(for: GuardCasesBundleToken.self).url(forResource: "InboxReconcileGuardCases", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("InboxReconcileGuardCases.json")
+        let url = vectorURL("InboxReconcileGuardCases.json")
         let root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         return (parse(root["apply"] as! [[String: Any]], lists: ["applied", "already", "kept"]),
                 parse(root["compensate"] as! [[String: Any]], lists: ["restored", "kept"]))

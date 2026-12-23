@@ -151,10 +151,6 @@ import Testing
 private let samLinks = "00000000-0000-4000-8000-00000000005a"
 private let alexLinks = "00000000-0000-4000-8000-0000000000a1"
 private func linksID(_ id: UUID) -> String { id.uuidString.lowercased() }
-private func linksStub(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-    ((try? JSONSerialization.data(withJSONObject: json)) ?? Data("[]".utf8),
-     HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
-}
 
 extension PaymentLinkTests {
     @Test func coMembersLinksAreCachedPerListAndForgottenOnSignOut() async throws {
@@ -240,10 +236,10 @@ extension PaymentLinkTests {
         // A CHECK refusing it, or no row matched: "Couldn't save your payment link. Try again."
         device.server.intercept = { request in
             guard request.httpMethod == "PATCH" else { return nil }
-            return linksStub(400, ["code": "23514", "message": "violates check constraint \"clearlist_profiles_pay_paypal_format\""])
+            return jsonReply(400, ["code": "23514", "message": "violates check constraint \"clearlist_profiles_pay_paypal_format\""])
         }
         #expect(await links.set(.paypal, handle: "sam1") == .failed)
-        device.server.intercept = { request in request.httpMethod == "PATCH" ? linksStub(200, [[String: Any]]()) : nil }
+        device.server.intercept = { request in request.httpMethod == "PATCH" ? jsonReply(200, [[String: Any]]()) : nil }
         #expect(await links.set(.paypal, handle: "sam1") == .failed)
         device.server.intercept = nil
         // The server's own-row policy: another user's row is never changed (nothing matches).

@@ -10,12 +10,9 @@ import Foundation
 import Testing
 @testable import Clearlist
 
-private final class DayMapVectorsBundleToken {}
-
 private enum DayMapVectors {
     static let root: [String: Any] = {
-        let url = Bundle(for: DayMapVectorsBundleToken.self).url(forResource: "DayMapVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("DayMapVectors.json")
+        let url = vectorURL("DayMapVectors.json")
         do {
             return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         } catch {

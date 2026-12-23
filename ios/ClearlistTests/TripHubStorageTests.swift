@@ -16,8 +16,7 @@ private let listColumns: Set = ["travellers", "stay_draft", "project_budget_mino
 private let rome = Place(name: "Rome", latitude: 41.893, longitude: 12.483, timeZoneID: "Europe/Rome")
 
 private func makeContext() throws -> (ModelContainer, ModelContext) {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+    let container = try inMemory(ClearList.self, ListItem.self)
     return (container, ModelContext(container))
 }
 

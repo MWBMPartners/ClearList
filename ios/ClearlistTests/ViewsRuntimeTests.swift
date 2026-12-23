@@ -25,8 +25,7 @@ private let crafted: [UUID] = [
 ].map { UUID(uuidString: $0)! } + (0..<24).map { _ in UUID() }
 
 private func container() throws -> ModelContainer {
-    try ModelContainer(for: ClearList.self, ListItem.self, HouseholdMember.self, Receipt.self,
-                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+    try inMemory(ClearList.self, ListItem.self, HouseholdMember.self, Receipt.self)
 }
 
 // MARK: - The order of the sorts that built id strings (IOS-E03)

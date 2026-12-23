@@ -23,7 +23,6 @@ private let samID = UUID(uuidString: "00000000-0000-4000-8000-0000000000bb")!
 private let joID = UUID(uuidString: "00000000-0000-4000-8000-0000000000cc")!
 private let runID = UUID(uuidString: "00000000-0000-4000-d000-000000000001")!
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
 private func json(_ object: Any) -> Data { try! JSONSerialization.data(withJSONObject: object) }
 
 private func node(_ id: UUID, parent: UUID?, _ name: String, from start: String? = nil, to end: String? = nil) -> TripAISnapshot.Node {

@@ -15,10 +15,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private final class TripAIVectorsBundleToken {}
-
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
-
 // MARK: - Fixtures
 
 private let tripID = UUID(uuidString: "00000000-0000-4000-a000-000000000001")!
@@ -199,8 +195,7 @@ private func waitUntil(_ what: String = "condition", _ condition: () -> Bool) as
 
 private enum SnapshotVectors {
     static let root: [String: Any] = {
-        let url = Bundle(for: TripAIVectorsBundleToken.self).url(forResource: "TripAISnapshotVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("TripAISnapshotVectors.json")
+        let url = vectorURL("TripAISnapshotVectors.json")
         do {
             return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         } catch {
@@ -274,8 +269,7 @@ private enum SnapshotVectors {
 }
 
 private func container() throws -> ModelContext {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    return ModelContext(try ModelContainer(for: ClearList.self, ListItem.self, configurations: config))
+    return ModelContext(try inMemory(ClearList.self, ListItem.self))
 }
 
 /// JSON compared as parsed values, never as text.

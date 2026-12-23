@@ -4,12 +4,7 @@ import XCTest
 /// server: `-ClearlistGallery receiptsplit` opens a read receipt (milk, eggs, bread) for review on a shared list the device's
 /// user, Alex, can bill on ("Split shop": Milk is Sam's, Eggs were added by Jo, Rice is unrelated), with the shared bills
 /// and the list's members seeded in memory. Signed out, nothing is sent: the bill lives as this phone's own change.
-final class GrocerySplitUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class GrocerySplitUITests: PortraitUITestCase {
     // MARK: Tests
 
     /// Save Receipt ▸ Skip check-off ▸ "Split This Shop?" ▸ Split Receipt: the editor lists who had what (Milk Sam's, Eggs
@@ -160,10 +155,6 @@ final class GrocerySplitUITests: XCTestCase {
         card.tap()
     }
 
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id].firstMatch
-    }
-
     /// A menu's item once the menu has opened and settled: on screen and tappable (on the smaller phone at the largest text
     /// size a menu is a scrolling popover).
     @MainActor
@@ -211,23 +202,5 @@ final class GrocerySplitUITests: XCTestCase {
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: distance < 0 ? 0.75 : 0.3))
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: distance)),
                    withVelocity: .default, thenHoldForDuration: 0.3)
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

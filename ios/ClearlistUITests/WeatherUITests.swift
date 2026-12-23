@@ -2,12 +2,7 @@ import XCTest
 
 /// The weather strip, its attribution and the day sheet, on the gallery's London trip. The weather
 /// function is canned in the app (`-clearlist.uiTestSeedWeather`), so there's no network.
-final class WeatherUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class WeatherUITests: PortraitUITestCase {
     private let dayChips = NSPredicate(format: "identifier BEGINSWITH %@", "weather-day-")
 
     /// 8 forecast days, then 8 typical ones with a badge; Apple's mark and legal link sit under the strip.
@@ -122,13 +117,5 @@ final class WeatherUITests: XCTestCase {
         app.launchArguments = arguments + extra
         app.launch()
         return app
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

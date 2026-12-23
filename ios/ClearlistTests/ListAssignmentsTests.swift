@@ -13,8 +13,7 @@ import SwiftData
 @testable import Clearlist
 
 private func makeContext() throws -> (ModelContainer, ModelContext) {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    let container = try ModelContainer(for: ClearList.self, HouseholdMember.self, configurations: config)
+    let container = try inMemory(ClearList.self, HouseholdMember.self)
     return (container, ModelContext(container))
 }
 

@@ -18,9 +18,7 @@ import Testing
     private let day: TimeInterval = 86_400
 
     private func store() throws -> (ModelContainer, ModelContext) {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: Receipt.self, ReceiptItem.self, TrackedBasket.self, TrackedBasketItem.self,
-                                           configurations: config)
+        let container = try inMemory(Receipt.self, ReceiptItem.self, TrackedBasket.self, TrackedBasketItem.self)
         return (container, ModelContext(container))
     }
 

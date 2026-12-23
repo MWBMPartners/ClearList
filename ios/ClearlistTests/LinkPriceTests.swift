@@ -247,8 +247,7 @@ private func temporaryDirectory() throws -> URL {
     }
 
     @Test func copiesKeepTheBaselineWithTheLink() throws {
-        let container = try ModelContainer(for: ClearList.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self)
         let context = ModelContext(container)
         let list = ClearList(name: "Wedding gifts", emoji: "🎁", listType: .general)
         list.isPermanent = true
@@ -514,9 +513,7 @@ private func temporaryDirectory() throws -> URL {
         let baseline = LinkPriceRules.toSave(price: preview.price, link: kettle, fetchedAt: previews.fetchedAt(kettle), now: stub.now,
                                              existing: nil, itemLink: kettle, isEditable: true)
         #expect(baseline == LinkPriceBaseline(amountMinor: 23900, currency: "GBP", at: stub.now, key: LinkPriceBaseline.key(kettle)))
-        let container = try ModelContainer(
-            for: ClearList.self, UserCustomItem.self, PurchaseHistory.self, CustomEmojiMapping.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, UserCustomItem.self, PurchaseHistory.self, CustomEmojiMapping.self)
         let list = ClearList(name: "Kitchen")
         container.mainContext.insert(list)
         let item = try #require(ListDetailView.insertItem(named: "Kettle", into: list, link: kettle, linkPrice: baseline,
@@ -570,9 +567,7 @@ private func temporaryDirectory() throws -> URL {
     /// The add bar's late task itself (`ListDetailView.applyLatePreview`), over a real list: the late name and the late
     /// price independently, in one write, never on a viewer's list.
     @Test func theAddBarsLatePreviewSavesThePriceWithOrWithoutTheName() throws {
-        let container = try ModelContainer(
-            for: ClearList.self, UserCustomItem.self, PurchaseHistory.self, CustomEmojiMapping.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, UserCustomItem.self, PurchaseHistory.self, CustomEmojiMapping.self)
         let context = container.mainContext
         let list = ClearList(name: "Kitchen")
         context.insert(list)

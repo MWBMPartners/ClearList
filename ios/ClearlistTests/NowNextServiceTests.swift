@@ -56,8 +56,7 @@ private struct TripFixture {
     let stop: ClearList
 
     init(rootName: String = "Spring tour") throws {
-        container = try ModelContainer(for: ClearList.self, ListItem.self,
-                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        container = try inMemory(ClearList.self, ListItem.self)
         context = ModelContext(container)
         root = ClearList(name: rootName, emoji: "🧭", listType: .general, accentColorHex: "#2DD4BF")
         root.layout = TripLayout.itinerary

@@ -37,9 +37,9 @@ struct DestinationLogicCheck {
         let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
         let root = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         var failures: [String] = []
-        let suggest = try run(root["suggest"], DestinationInput.self, DestinationSuggest.suggest, into: &failures)
-        let learning = try run(root["learning"], LearningInput.self, learn, into: &failures)
-        let calendar = try run(root["calendar"], CalendarDraftInput.self, CalendarDraft.make, into: &failures)
+        let suggest = try runCases(root["suggest"], DestinationInput.self, DestinationSuggest.suggest, into: &failures)
+        let learning = try runCases(root["learning"], LearningInput.self, learn, into: &failures)
+        let calendar = try runCases(root["calendar"], CalendarDraftInput.self, CalendarDraft.make, into: &failures)
         guard failures.isEmpty else {
             failures.forEach { print($0) }
             print("\(failures.count) differences")
@@ -71,38 +71,5 @@ struct DestinationLogicCheck {
         }
         return LearningOutput(rules: DestinationLearning.rules(state, today: CivilDate.day(input.today)!),
                               keys: state.entries.map(\.key).sorted())
-    }
-
-    private static func run<Input: Decodable, Output: Encodable>(
-        _ cases: Any?, _ type: Input.Type, _ engine: (Input) -> Output, into failures: inout [String]
-    ) throws -> Int {
-        let cases = cases as! [[String: Any]]
-        for test in cases {
-            let name = test["name"] as! String
-            let input = try JSONDecoder().decode(Input.self, from: JSONSerialization.data(withJSONObject: test["input"]!))
-            let actual = try JSONSerialization.jsonObject(with: JSONEncoder().encode(engine(input)), options: .fragmentsAllowed)
-            compare(test["expected"]!, actual, name, into: &failures)
-        }
-        return cases.count
-    }
-
-    private static func compare(_ expected: Any, _ actual: Any?, _ path: String, into failures: inout [String]) {
-        if let object = expected as? [String: Any] {
-            guard let other = actual as? [String: Any] else {
-                failures.append("\(path): expected an object, got \(String(describing: actual))")
-                return
-            }
-            for (key, value) in object { compare(value, other[key], "\(path).\(key)", into: &failures) }
-        } else if let array = expected as? [Any] {
-            guard let other = actual as? [Any], other.count == array.count else {
-                failures.append("\(path): expected \(array), got \(String(describing: actual))")
-                return
-            }
-            for (index, value) in array.enumerated() { compare(value, other[index], "\(path)[\(index)]", into: &failures) }
-        } else if expected is NSNull {
-            if let actual, !(actual is NSNull) { failures.append("\(path): expected nothing, got \(actual)") }
-        } else if (expected as! NSObject) != (actual as? NSObject) {
-            failures.append("\(path): expected \(expected), got \(String(describing: actual))")
-        }
     }
 }

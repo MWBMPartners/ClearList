@@ -19,8 +19,7 @@ private let nineAM: Int = 1_794_042_000
 private let nineAMDate = Date(timeIntervalSince1970: TimeInterval(nineAM))
 
 private func makeContext() throws -> (ModelContainer, ModelContext) {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    let container = try ModelContainer(for: ClearList.self, configurations: config)
+    let container = try inMemory(ClearList.self)
     return (container, ModelContext(container))
 }
 

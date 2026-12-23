@@ -4,12 +4,7 @@ import XCTest
 /// shop", a shared list the device's user (Alex, an editor) can bill on with Sam and Jo, with the shared bills seeded in
 /// memory. Signed out, nothing is sent and no bill is made from the template: the template lives as this phone's own
 /// change, and the screen shows it from there.
-final class RecurringBillsUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class RecurringBillsUITests: PortraitUITestCase {
     // MARK: Tests
 
     /// Bills ▸ More ▸ Recurring Bills: a monthly £900.00 rent is listed with its next date; edited to £950.50 and paused it
@@ -174,39 +169,5 @@ final class RecurringBillsUITests: XCTestCase {
             from.press(forDuration: 0.01, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.3)
         }
         XCTAssertTrue(target.exists, "\(target) is in the menu")
-    }
-
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id].firstMatch
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-}
-
-private extension XCUIElement {
-    /// Replaces the field's text.
-    func clearAndType(_ text: String) {
-        // The cursor goes where the field was tapped: put it at the end first.
-        coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
-        if let current = value as? String, !current.isEmpty {
-            typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
-        }
-        typeText(text)
     }
 }

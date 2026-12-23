@@ -52,8 +52,7 @@ import Testing
 @Suite struct SpokenQuickAddTests {
     /// Dictated words that are no command are each an item on confirm; typed words stay one item.
     @Test func spokenWordsAreSplitTypedWordsAreNot() throws {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, PurchaseHistory.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self, PurchaseHistory.self)
         let context = ModelContext(container)
         let list = ClearList(name: "Groceries")
         list.backupAccountScope = "unassigned"

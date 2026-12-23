@@ -16,66 +16,21 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private let owner = "11111111-1111-1111-1111-111111111111"
-
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
-
-private func makeContext() throws -> (ModelContainer, ModelContext) {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    let container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
-    return (container, ModelContext(container))
-}
-
-/// A `grocery_lists` row as PostgREST sends it.
-private func row(_ id: UUID, parent: UUID?, root: UUID?, deleted: Bool = false, name: String = "Stop",
-                 extra: [String: Any] = [:]) throws -> RemoteList {
-    var json: [String: Any] = ["id": lower(id), "user_id": owner, "name": name, "emoji": "🧭", "list_type": "general",
-                               "accent_color_hex": "#2DD4BF", "updated_at": "2026-11-12T10:00:00.123456+00:00",
-                               "layout": "itinerary"]
-    if let parent { json["parent_list_id"] = lower(parent) }
-    if let root { json["root_list_id"] = lower(root) }
-    if deleted { json["deleted_at"] = "2026-11-12T09:00:00+00:00" }
-    json.merge(extra) { _, new in new }
-    return try JSONDecoder().decode(RemoteList.self, from: JSONSerialization.data(withJSONObject: json))
-}
-
-@MainActor private func trip(_ name: String = "Italy", shared: Bool = false, role: String = "owner") -> ClearList {
-    let list = ClearList(name: name, emoji: "🧭", accentColorHex: "#2DD4BF")
-    list.layout = TripLayout.itinerary
-    list.backupAccountScope = "acct"
-    if shared {
-        list.isSharedRemotely = true
-        list.sharedAccountScope = "acct"
-        list.shareRole = role
-        list.shareOwnerId = owner
+private extension TripTreeFixtures {
+    /// A list made on another of the owner's devices while the trip was still personal there.
+    @MainActor func personalStop(_ name: String, under parent: ClearList) -> ClearList {
+        let list = stop(name, under: parent)
+        list.isSharedRemotely = false
+        list.sharedAccountScope = nil
+        list.shareRole = nil
+        list.shareOwnerId = nil
+        list.backupAccountScope = "acct"
+        return list
     }
-    return list
-}
-
-@MainActor private func stop(_ name: String = "Stop", under parent: ClearList, order: Int? = nil) -> ClearList {
-    let list = ClearList(name: name, emoji: "🧭")
-    list.layout = TripLayout.itinerary
-    list.parentListID = parent.id
-    list.rootListID = parent.treeRootID
-    list.sortOrderInParent = order
-    list.fileUnderTrip()
-    TripTreeEdits.inheritSharing(list, from: parent)
-    return list
-}
-
-/// A list made on another of the owner's devices while the trip was still personal there.
-@MainActor private func personalStop(_ name: String, under parent: ClearList) -> ClearList {
-    let list = stop(name, under: parent)
-    list.isSharedRemotely = false
-    list.sharedAccountScope = nil
-    list.shareRole = nil
-    list.shareOwnerId = nil
-    list.backupAccountScope = "acct"
-    return list
 }
 
 @MainActor
-@Suite struct TripTreeSyncScenarioTests {
+@Suite struct TripTreeSyncScenarioTests: TripTreeFixtures {
 
     // MARK: Finding 1: absence on the owner's devices
 

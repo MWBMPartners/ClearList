@@ -6,12 +6,8 @@
 #   bash ios/scripts/check-filing-learning.sh            the table, and whether everything holds
 #   bash ios/scripts/check-filing-learning.sh --exact    the table as floors.json's `exact`, after a change to the rules
 # CHECK_OUTPUT_DIR keeps the build products elsewhere.
-set -euo pipefail
-ios_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-output_dir="${CHECK_OUTPUT_DIR:-$(mktemp -d /tmp/clearlist-filing-learning-check.XXXXXX)}"
-mkdir -p "$output_dir"
-xcrun swiftc -parse-as-library -swift-version 5 -default-isolation MainActor -O \
-  -module-cache-path "$output_dir/ModuleCache" \
+source "$(dirname "${BASH_SOURCE[0]}")/check-lib.sh"
+build_check filing-learning-check filing-learning-check -swift-version 5 -default-isolation MainActor -O \
   "$ios_root/Clearlist/UtilitiesBookingShape.swift" \
   "$ios_root/Clearlist/UtilitiesRecipeJSON.swift" \
   "$ios_root/Clearlist/UtilitiesItemFacts.swift" \
@@ -23,6 +19,5 @@ xcrun swiftc -parse-as-library -swift-version 5 -default-isolation MainActor -O 
   "$ios_root/Clearlist/UtilitiesListAccess.swift" \
   "$ios_root/Clearlist/UtilitiesFilingMemory.swift" \
   "$ios_root/ClearlistTests/FilingLearningRunner.swift" \
-  "$ios_root/scripts/FilingLearningCheck.swift" \
-  -o "$output_dir/filing-learning-check"
-"$output_dir/filing-learning-check" "$ios_root/ClearlistTests" "$@"
+  "$ios_root/scripts/FilingLearningCheck.swift"
+"$check" "$ios_root/ClearlistTests" "$@"

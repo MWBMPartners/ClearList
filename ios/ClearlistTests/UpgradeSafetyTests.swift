@@ -13,8 +13,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
-
 @MainActor
 private enum Stores {
     static let models: [any PersistentModel.Type] = [ClearList.self, ListItem.self, StoreLayout.self, Recipe.self]

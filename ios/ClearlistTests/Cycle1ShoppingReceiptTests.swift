@@ -70,8 +70,7 @@ private func lines(_ texts: [String]) -> [(text: String, confidence: Float)] {
 @MainActor
 @Suite struct ReceiptCheckOffTests {
     private func context() throws -> ModelContext {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        return ModelContext(try ModelContainer(for: ClearList.self, configurations: config))
+        return ModelContext(try inMemory(ClearList.self))
     }
 
     private func list(_ name: String, in context: ModelContext, createdAt: TimeInterval,
@@ -184,8 +183,7 @@ private func lines(_ texts: [String]) -> [(text: String, confidence: Float)] {
 @MainActor
 @Suite struct ShoppingTripTests {
     @Test func checkUncheckCheckRecordsOnePurchase() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let context = ModelContext(try ModelContainer(for: PurchaseHistory.self, configurations: config))
+        let context = ModelContext(try inMemory(PurchaseHistory.self))
         let milk = ListItem(name: "Milk")
 
         PurchaseHistoryService.record(milk, listName: "Weekly", in: context)
@@ -197,8 +195,7 @@ private func lines(_ texts: [String]) -> [(text: String, confidence: Float)] {
     }
 
     @Test func receiptDerivedHistoryFeedsNoSuggestionsAndIsNeverUndone() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let context = ModelContext(try ModelContainer(for: PurchaseHistory.self, configurations: config))
+        let context = ModelContext(try inMemory(PurchaseHistory.self))
         // Older builds wrote one row per receipt line: no list name, unit "each".
         for day in 0..<6 {
             context.insert(PurchaseHistory(itemName: "Milk", quantity: 4, unit: "each",
@@ -233,9 +230,7 @@ private func lines(_ texts: [String]) -> [(text: String, confidence: Float)] {
     }
 
     @Test func finishArchivesEveryPermanentListAndRecordsThePrimaryRoute() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: ClearList.self, ShoppingPathRecord.self, LearnedStoreLayout.self,
-                                           configurations: config)
+        let container = try inMemory(ClearList.self, ShoppingPathRecord.self, LearnedStoreLayout.self)
         let context = ModelContext(container)
         let weekly = ClearList(name: "Weekly", listType: .grocery)
         weekly.isPermanent = true

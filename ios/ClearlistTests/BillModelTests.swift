@@ -21,9 +21,8 @@ import Testing
     private let unit = BillMath.partsPerUnit
 
     init() throws {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        container = try ModelContainer(for: Bill.self, BillLine.self, BillParticipant.self, BillClaim.self, BillSettlement.self,
-                                       ClearList.self, ListItem.self, configurations: config)
+        container = try inMemory(Bill.self, BillLine.self, BillParticipant.self, BillClaim.self, BillSettlement.self,
+                                 ClearList.self, ListItem.self)
         context = ModelContext(container)
     }
 

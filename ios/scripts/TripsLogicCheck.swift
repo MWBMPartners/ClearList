@@ -19,7 +19,7 @@ struct TripsLogicCheck {
     static func main() throws {
         let arguments = CommandLine.arguments
         var failures: [String] = []
-        let copy = try run(arguments[1], TripCopyInput.self, { input in
+        let copy = try runCases(vectorCases(arguments[1]), TripCopyInput.self, { input in
             var next = 0
             let result = TripCopy.plan(input) {
                 next += 1
@@ -27,16 +27,16 @@ struct TripsLogicCheck {
             }
             return CopyAnswer(result: result, namesWithReferences: TripCopy.namesWithReferences(input, result))
         }, into: &failures)
-        let hub = try run(arguments[2], TripHubInput.self, TripHub.make, into: &failures)
-        let change = try run(arguments[3], BookingChangeInput.self, BookingChange.compare, into: &failures)
-        let plan = try run(arguments[4], PlanCase.self, { test in
+        let hub = try runCases(vectorCases(arguments[2]), TripHubInput.self, TripHub.make, into: &failures)
+        let change = try runCases(vectorCases(arguments[3]), BookingChangeInput.self, BookingChange.compare, into: &failures)
+        let plan = try runCases(vectorCases(arguments[4]), PlanCase.self, { test in
             let comparison = BookingPlan.compare(test.compare)
             var later = test.compare
             if let edited = test.edited { later.plan = edited }
             let accepted = comparison.result.changes.filter { (test.accept ?? []).contains($0.field) }
             return PlanAnswer(compare: comparison, edit: BookingPlan.accept(accepted, later), stored: StoredCancelBy(test.stored)?.text)
         }, into: &failures)
-        let stay = try run(arguments[5], StayCase.self, stayAnswer, into: &failures)
+        let stay = try runCases(vectorCases(arguments[5]), StayCase.self, stayAnswer, into: &failures)
         guard failures.isEmpty else {
             failures.forEach { print($0) }
             print("\(failures.count) differences")
@@ -108,41 +108,6 @@ struct TripsLogicCheck {
             }
             return StayAnswer(reading: "draft", text: draft.text, booked: StayDraft.booked(trip), setup: setup,
                               acceptance: draft.accept(trip, days: test.days ?? [:]))
-        }
-    }
-
-    private static func run<Input: Decodable, Output: Encodable>(
-        _ path: String, _ type: Input.Type, _ engine: (Input) -> Output, into failures: inout [String]
-    ) throws -> Int {
-        let data = try Data(contentsOf: URL(fileURLWithPath: path))
-        let root = try JSONSerialization.jsonObject(with: data) as! [String: Any]
-        let cases = root["cases"] as! [[String: Any]]
-        for test in cases {
-            let name = test["name"] as! String
-            let input = try JSONDecoder().decode(Input.self, from: JSONSerialization.data(withJSONObject: test["input"]!))
-            let actual = try JSONSerialization.jsonObject(with: JSONEncoder().encode(engine(input)))
-            compare(test["expected"]!, actual, name, into: &failures)
-        }
-        return cases.count
-    }
-
-    private static func compare(_ expected: Any, _ actual: Any?, _ path: String, into failures: inout [String]) {
-        if let object = expected as? [String: Any] {
-            guard let other = actual as? [String: Any] else {
-                failures.append("\(path): expected an object, got \(String(describing: actual))")
-                return
-            }
-            for (key, value) in object { compare(value, other[key], "\(path).\(key)", into: &failures) }
-        } else if let array = expected as? [Any] {
-            guard let other = actual as? [Any], other.count == array.count else {
-                failures.append("\(path): expected \(array), got \(String(describing: actual))")
-                return
-            }
-            for (index, value) in array.enumerated() { compare(value, other[index], "\(path)[\(index)]", into: &failures) }
-        } else if expected is NSNull {
-            if let actual, !(actual is NSNull) { failures.append("\(path): expected nothing, got \(actual)") }
-        } else if (expected as! NSObject) != (actual as? NSObject) {
-            failures.append("\(path): expected \(expected), got \(String(describing: actual))")
         }
     }
 }

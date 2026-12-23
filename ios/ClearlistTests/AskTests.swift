@@ -38,10 +38,9 @@ private struct Fixture {
     var actions: AskActions { AskActions(context: context, smartSuggestions: false) }
 
     init() throws {
-        container = try ModelContainer(
-            for: ClearList.self, ListItem.self, AppliedInboxOperation.self, StoreLayout.self, PurchaseHistory.self, Receipt.self,
-            ReceiptItem.self, HouseholdMember.self, UserCustomItem.self, CustomEmojiMapping.self, Recipe.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        container = try inMemory(ClearList.self, ListItem.self, AppliedInboxOperation.self, StoreLayout.self,
+                                 PurchaseHistory.self, Receipt.self, ReceiptItem.self, HouseholdMember.self,
+                                 UserCustomItem.self, CustomEmojiMapping.self, Recipe.self)
         list = ClearList(name: "Groceries", listType: .grocery)
         container.mainContext.insert(list)
         milk = ListItem(name: "Milk", emoji: "", quantity: 1, unit: "each", category: .dairy, sortOrder: 0)

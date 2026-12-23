@@ -72,10 +72,9 @@ private struct Store {
     var actions: AskActions { AskActions(context: context, smartSuggestions: false) }
 
     init() throws {
-        container = try ModelContainer(
-            for: ClearList.self, ListItem.self, AppliedInboxOperation.self, StoreLayout.self, PurchaseHistory.self, Receipt.self,
-            ReceiptItem.self, HouseholdMember.self, UserCustomItem.self, CustomEmojiMapping.self, Recipe.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        container = try inMemory(ClearList.self, ListItem.self, AppliedInboxOperation.self, StoreLayout.self,
+                                 PurchaseHistory.self, Receipt.self, ReceiptItem.self, HouseholdMember.self,
+                                 UserCustomItem.self, CustomEmojiMapping.self, Recipe.self)
     }
 
     func list(_ name: String, _ type: ListType = .general, items: [String] = []) throws -> ClearList {

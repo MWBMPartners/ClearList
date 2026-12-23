@@ -21,8 +21,7 @@ import Testing
     }
 
     @Test func everySharedVectorHolds() throws {
-        let url = Bundle(for: HomeFeedBundleToken.self).url(forResource: "HomeFeedVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("HomeFeedVectors.json")
+        let url = vectorURL("HomeFeedVectors.json")
         let result = HomeFeedVectorRunner.run(try Data(contentsOf: url))
         #expect(result.failures.isEmpty, "\(result.failures.joined(separator: "\n"))")
         #expect(result.checked >= 57)
@@ -152,7 +151,7 @@ import Testing
     }
 
     @Test func aTripsOverlappingPlansAreFound() throws {
-        let context = ModelContext(try ModelContainer(for: ClearList.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)))
+        let context = ModelContext(try inMemory(ClearList.self))
         let start = Date(timeIntervalSince1970: 1_798_020_000)
         let trip = ClearList(name: "Rome", emoji: "✈️")
         trip.layout = TripLayout.itinerary
@@ -178,8 +177,7 @@ import Testing
     private static let morning = Date(timeIntervalSince1970: 1_798_020_000)
 
     private func store() throws -> ModelContext {
-        ModelContext(try ModelContainer(for: ClearList.self, PurchaseHistory.self, UserCustomItem.self,
-                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)))
+        ModelContext(try inMemory(ClearList.self, PurchaseHistory.self, UserCustomItem.self))
     }
 
     private func list(_ name: String, in context: ModelContext, items: [String] = [], type: ListType = .general,
@@ -314,5 +312,3 @@ import Testing
         #expect(TripHubText.cancelBy("2026-12-24 18:00 Europe/Rome", now: now, locale: british)?.contains("assumed") == false)
     }
 }
-
-private final class HomeFeedBundleToken {}

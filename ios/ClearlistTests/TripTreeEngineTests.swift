@@ -15,8 +15,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
-
 /// PostgREST as the tree layer meets it, in memory: `grocery_lists` and `list_items` rows as JSON objects, the
 /// tree guard's refusal for chosen ids, and a tree fetch that can be held after it has read its rows (a snapshot
 /// older than what happens while it's held).
@@ -118,42 +116,42 @@ final class TreeServer {
                     isHoldingTree = true
                     await withCheckedContinuation { treeHold = $0 }
                 }
-                return reply(200, page)
+                return jsonReply(200, page)
             }
             if let id = params["id"], id.hasPrefix("eq.") {
-                return reply(200, lists[String(id.dropFirst(3)).lowercased()].map { [$0] } ?? [])
+                return jsonReply(200, lists[String(id.dropFirst(3)).lowercased()].map { [$0] } ?? [])
             }
             if let ids = params["id"], ids.hasPrefix("in.") {
-                return reply(200, Self.ids(in: ids).compactMap { lists[$0] })
+                return jsonReply(200, Self.ids(in: ids).compactMap { lists[$0] })
             }
-            return reply(200, [[String: Any]]())
+            return jsonReply(200, [[String: Any]]())
         case ("POST", "grocery_lists"):
             let rows = body as? [[String: Any]] ?? []
             let ids = rows.compactMap { ($0["id"] as? String)?.lowercased() }
             if !refused.isDisjoint(with: ids) {
-                return reply(400, ["code": "23514", "message": "clearlist_tree: refused", "hint": "too_deep"])
+                return jsonReply(400, ["code": "23514", "message": "clearlist_tree: refused", "hint": "too_deep"])
             }
             let stored = rows.map(store)
-            return reply(201, params["select"] == nil ? [[String: Any]]() : stored)
+            return jsonReply(201, params["select"] == nil ? [[String: Any]]() : stored)
         case ("PATCH", "grocery_lists"):
             guard let id = params["id"].map({ String($0.dropFirst(3)).lowercased() }), var row = lists[id] else {
-                return reply(200, [[String: Any]]())
+                return jsonReply(200, [[String: Any]]())
             }
             if let hint = refusedPatches[id] {
-                return reply(400, ["code": "23514", "message": "clearlist_tree: a list with bills can't change trips", "hint": hint])
+                return jsonReply(400, ["code": "23514", "message": "clearlist_tree: a list with bills can't change trips", "hint": hint])
             }
             let fields = body as? [String: Any] ?? [:]
             if params["deleted_at"] == "is.null" {   // a metadata PATCH: live rows only
-                guard !(row["deleted_at"] is String) else { return reply(200, [[String: Any]]()) }
+                guard !(row["deleted_at"] is String) else { return jsonReply(200, [[String: Any]]()) }
             }
             for (key, value) in fields { row[key] = value }
             row["last_modified_by"] = userID
             lists[id] = row
-            return reply(200, [row])
+            return jsonReply(200, [row])
         case ("GET", "list_items"):
-            if failsItemPulls { return reply(503, ["message": "unavailable"]) }
+            if failsItemPulls { return jsonReply(503, ["message": "unavailable"]) }
             let list = params["list_id"].map { String($0.dropFirst(3)).lowercased() } ?? ""
-            return reply(200, items[list] ?? [])
+            return jsonReply(200, items[list] ?? [])
         case ("POST", "list_items"):
             for row in body as? [[String: Any]] ?? [] {
                 guard let list = (row["list_id"] as? String)?.lowercased(), let id = (row["id"] as? String)?.lowercased() else { continue }
@@ -164,20 +162,20 @@ final class TreeServer {
                 items[list, default: []].removeAll { ($0["id"] as? String)?.lowercased() == id }
                 items[list, default: []].append(stored)
             }
-            return reply(201, [[String: Any]]())
+            return jsonReply(201, [[String: Any]]())
         case ("GET", "list_shares"):
-            if params["user_id"] != nil { return reply(200, myShares) }
+            if params["user_id"] != nil { return jsonReply(200, myShares) }
             let list = params["list_id"].map { String($0.dropFirst(3)).lowercased() } ?? ""
-            return reply(200, members[list] ?? [["id": "row-\(list)", "list_id": list, "user_id": userID, "role": "owner"]])
+            return jsonReply(200, members[list] ?? [["id": "row-\(list)", "list_id": list, "user_id": userID, "role": "owner"]])
         case ("POST", "share_invites"):
             let list = (body as? [String: Any])?["list_id"] as? String ?? ""
-            return reply(201, [["id": UUID().uuidString.lowercased(), "list_id": list, "role": "editor",
+            return jsonReply(201, [["id": UUID().uuidString.lowercased(), "list_id": list, "role": "editor",
                                 "expires_at": "2026-11-19T10:00:00+00:00"]])
         case ("GET", "clearlist_profiles"):
-            return reply(200, [["display_name": "Sam"]])
+            return jsonReply(200, [["display_name": "Sam"]])
         default:
             // Memberships, the feed, item PATCHes: accepted, nothing to read back.
-            return reply(method == "GET" ? 200 : 201, [[String: Any]]())
+            return jsonReply(method == "GET" ? 200 : 201, [[String: Any]]())
         }
     }
 
@@ -200,12 +198,6 @@ final class TreeServer {
         let inner = rest.prefix { $0 != ")" }
         return inner.split(separator: ",").map { $0.lowercased() }
     }
-
-    private func reply(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-        let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data("[]".utf8)
-        let url = URL(string: "https://example.invalid")!
-        return (data, HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
-    }
 }
 
 /// One device: an engine, its store and the server, for one account (its own UserDefaults scope).
@@ -227,8 +219,7 @@ final class TreeDevice {
                                       expiresAt: Date().addingTimeInterval(3600), userId: scope)
         manager = SupabaseManager(transport: { try await server.handle($0) }, session: session)
         engine = SharedListSyncEngine(supabase: manager, realtime: realtime, connectsRealtime: false)
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        container = try ModelContainer(for: ClearList.self, ListItem.self, configurations: config)
+        container = try inMemory(ClearList.self, ListItem.self)
         context = ModelContext(container)
     }
 
@@ -854,7 +845,7 @@ extension TreeServer {
                 return (pair[0], pair.count > 1 ? pair[1] : "")
             }, uniquingKeysWith: { first, _ in first })
             let fields = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
-            guard let id = params["id"].map({ String($0.dropFirst(3)).lowercased() }) else { return self.reply(200, [[String: Any]]()) }
+            guard let id = params["id"].map({ String($0.dropFirst(3)).lowercased() }) else { return jsonReply(200, [[String: Any]]()) }
             for (list, rows) in self.items {
                 guard let index = rows.firstIndex(where: { ($0["id"] as? String)?.lowercased() == id }) else { continue }
                 if params["deleted_at"] == "is.null", rows[index]["deleted_at"] is String { break }
@@ -864,9 +855,9 @@ extension TreeServer {
                 // without it reads as a tick the rules refused.
                 var stored: [String: Any] = ["id": id, "is_checked": self.items[list]?[index]["is_checked"] as? Bool ?? false]
                 if let by = self.items[list]?[index]["checked_by_id"] as? String { stored["checked_by_id"] = by }
-                return self.reply(200, [stored])
+                return jsonReply(200, [stored])
             }
-            return self.reply(200, [[String: Any]]())
+            return jsonReply(200, [[String: Any]]())
         }
     }
 

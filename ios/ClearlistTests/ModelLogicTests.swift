@@ -17,8 +17,7 @@ import SwiftData
 /// Fresh, isolated in-memory store. Related model types (ListItem, Recipe,
 /// StoreLayout) are inferred from ClearList's relationships.
 private func makeContext() throws -> (ModelContainer, ModelContext) {
-    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    let container = try ModelContainer(for: ClearList.self, configurations: config)
+    let container = try inMemory(ClearList.self)
     return (container, ModelContext(container))
 }
 

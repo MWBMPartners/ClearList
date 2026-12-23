@@ -258,8 +258,7 @@ import SwiftData
     }
 
     @Test func soloShoppingCountsOnlyTheItemsInTheTrip() throws {
-        let container = try ModelContainer(for: ClearList.self, ListItem.self, AppliedInboxOperation.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self, AppliedInboxOperation.self)
         let context = ModelContext(container)
         let list = ClearList(name: "Weekly")
         context.insert(list)

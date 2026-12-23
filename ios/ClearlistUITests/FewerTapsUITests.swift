@@ -3,11 +3,7 @@ import XCTest
 /// F3 batch A on a fresh list (docs/plans/designs/F3-fewer-taps-everywhere.md §1, §3, §4, §17): Return in New List creates
 /// the list with no tap on Create and opens it with the keyboard in its add bar, an amount typed with the name becomes
 /// the item's quantity, and More ▸ Rename renames the list where it is.
-final class FewerTapsUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-    }
-
+final class FewerTapsUITests: UITestCase {
     @MainActor
     func testReturnCreatesTheListATypedAmountIsTheQuantityAndMoreRenamesTheList() {
         let app = XCUIApplication()

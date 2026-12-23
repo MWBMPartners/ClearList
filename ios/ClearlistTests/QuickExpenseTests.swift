@@ -180,8 +180,7 @@ extension QuickExpenseTests {
         let ledger = BalanceMath.ledger(bills: [shown], settlements: [])
         #expect(ledger.nets["GBP"] == [PartyKey.member(samMember): 3000, PartyKey.member(device.me): -1500, PartyKey.member(alexMember): -1500])
         // Personal: the same, You on every bill.
-        let container = try ModelContainer(for: Bill.self, BillLine.self, BillParticipant.self, BillClaim.self, BillSettlement.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(Bill.self, BillLine.self, BillParticipant.self, BillClaim.self, BillSettlement.self)
         let store = LocalBillStore(context: ModelContext(container))
         let personal = try store.createExpense(QuickExpense(name: "Tickets", amountMinor: 3000, currency: "GBP", date: "2026-11-12",
                                                             payer: .guest(name: "Sam"), people: [.guest(name: "Alex"), .guest(name: "Jo")],
@@ -192,8 +191,7 @@ extension QuickExpenseTests {
     }
 
     @Test func aPersonalExpenseIsSavedClosed() throws {
-        let container = try ModelContainer(for: Bill.self, BillLine.self, BillParticipant.self, BillClaim.self, BillSettlement.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(Bill.self, BillLine.self, BillParticipant.self, BillClaim.self, BillSettlement.self)
         let context = ModelContext(container)
         let store = LocalBillStore(context: context)
         let list = UUID()
@@ -229,8 +227,7 @@ extension QuickExpenseTests {
     @Test func thePreviewsPenniesAreTheOnesStored() async throws {
         // The M8 milestone review (the iOS review's finding 11): £10.00 three ways leaves a tied penny. The sheet's
         // preview and the saved bill must give it to the same person, on either store, whatever the bill's id.
-        let container = try ModelContainer(for: Bill.self, BillLine.self, BillParticipant.self, BillClaim.self, BillSettlement.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(Bill.self, BillLine.self, BillParticipant.self, BillClaim.self, BillSettlement.self)
         let local = LocalBillStore(context: ModelContext(container))
         let device = BillDevice()
         defer { device.remove() }

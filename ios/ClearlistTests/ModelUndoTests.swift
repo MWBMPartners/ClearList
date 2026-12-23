@@ -7,10 +7,9 @@ import Testing
 @MainActor
 struct ModelUndoTests {
     @Test func anEditAnAdditionAndADeletionAreAllTakenBack() throws {
-        let container = try ModelContainer(
-            for: ClearList.self, ListItem.self, AppliedInboxOperation.self, StoreLayout.self, PurchaseHistory.self, Receipt.self,
-            ReceiptItem.self, HouseholdMember.self, UserCustomItem.self, CustomEmojiMapping.self, Recipe.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let container = try inMemory(ClearList.self, ListItem.self, AppliedInboxOperation.self, StoreLayout.self,
+                                     PurchaseHistory.self, Receipt.self, ReceiptItem.self, HouseholdMember.self,
+                                     UserCustomItem.self, CustomEmojiMapping.self, Recipe.self)
         let context = container.mainContext
         let list = ClearList(name: "Weekend", listType: .grocery)
         context.insert(list)

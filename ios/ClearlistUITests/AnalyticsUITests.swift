@@ -5,12 +5,7 @@ import XCTest
 /// The seeded receipts never have the same product twice, so the price change itself (the chart's first-to-last figure
 /// and the highlights) is covered by the unit tests of `BasketCost` (`TrackedBasketPriceTests`), not here. Each run's
 /// basket has its own name and is deleted at the end, because the app's store outlives a test.
-final class AnalyticsUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class AnalyticsUITests: PortraitUITestCase {
     /// Create Basket ▸ search the receipts' items ▸ Save: the card adds up the items' latest prices (£2.10 + 39p = £2.49);
     /// the basket's screen shows each price with its shop, and one receipt is too few for a trend. Then it's deleted.
     @MainActor
@@ -115,23 +110,5 @@ final class AnalyticsUITests: XCTestCase {
         XCTAssertTrue(title.exists, "The basket's delete is confirmed first")
         let confirm = app.sheets.buttons["Delete"].exists ? app.sheets.buttons["Delete"] : app.buttons["Delete"].firstMatch
         confirm.tap()
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

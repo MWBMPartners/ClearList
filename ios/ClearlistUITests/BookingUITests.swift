@@ -4,12 +4,7 @@ import XCTest
 /// "Spring tour" (`-clearlist.uiTestSeedTrip YES`). The reply is canned (`-clearlist.uiTestSeedBooking <fixture>`,
 /// `UtilitiesBookingUITestSeed.swift`), so no test reaches parse-receipt, Anthropic or any server. The "spring-tour"
 /// fixture is a hotel stay in London (check-in and check-out), a dinner in London and an event in Paris.
-final class BookingUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class BookingUITests: PortraitUITestCase {
     private static let pastedText = "Booking confirmation: The Zetter Townhouse, London. Check-in 15:00, check-out 11:00, reference ZT4821."
 
     // MARK: Tests
@@ -212,10 +207,6 @@ final class BookingUITests: XCTestCase {
 
     // MARK: Helpers
 
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id].firstMatch
-    }
-
     private func plan(_ prefix: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
@@ -297,23 +288,5 @@ final class BookingUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 10), "\(name) has a card")
         card.tap()
         XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 10))
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

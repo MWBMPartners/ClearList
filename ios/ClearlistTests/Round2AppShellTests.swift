@@ -13,8 +13,7 @@ import SwiftData
 
 @MainActor
 private func makeContext() throws -> (ModelContainer, ModelContext) {
-    let container = try ModelContainer(for: ClearList.self,
-        configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+    let container = try inMemory(ClearList.self)
     return (container, ModelContext(container))
 }
 

@@ -12,8 +12,7 @@ import Testing
 
 private enum NowNextVectors {
     static let root: [String: Any] = {
-        let url = Bundle(for: NowNextVectorsBundleToken.self).url(forResource: "NowNextVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("NowNextVectors.json")
+        let url = vectorURL("NowNextVectors.json")
         do {
             return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         } catch {
@@ -36,8 +35,6 @@ private enum NowNextVectors {
     static func rows(_ key: String) -> [[String: Any]] { root[key] as! [[String: Any]] }
     static func ids(_ plans: [NowNextPlan]) -> [String] { plans.map(\.id) }
 }
-
-private final class NowNextVectorsBundleToken {}
 
 /// A bare timed plan for the rule tests.
 private func plan(_ id: String = "a", start: Int, travel: Int? = nil, mode: TravelMode? = .walk, zone: String = "Europe/London",

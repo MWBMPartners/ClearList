@@ -27,8 +27,7 @@ private struct Board {
     let list: ClearList
 
     init(rules: ListRules, shared: Bool = true) throws {
-        container = try ModelContainer(for: ClearList.self,
-                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        container = try inMemory(ClearList.self)
         context = ModelContext(container)
         list = ClearList(name: "Chores")
         if shared {

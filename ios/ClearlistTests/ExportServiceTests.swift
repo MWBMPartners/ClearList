@@ -17,9 +17,7 @@ import Testing
 @Suite struct ExportServiceTests {
     /// The store and a context on it (the container has to outlive the test's fetches).
     private func store() throws -> (ModelContainer, ModelContext) {
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: Receipt.self, ReceiptItem.self, LoyaltyCard.self, HouseholdMember.self,
-                                           configurations: config)
+        let container = try inMemory(Receipt.self, ReceiptItem.self, LoyaltyCard.self, HouseholdMember.self)
         return (container, ModelContext(container))
     }
 

@@ -15,8 +15,6 @@ import SwiftData
 import Testing
 @testable import Clearlist
 
-private func lower(_ id: UUID) -> String { id.uuidString.lowercased() }
-
 /// `share_invites` as the server holds it, shared by every device's server in a test. The token is kept as sent so
 /// `accept_invite` can find it (the real table keeps only its hash, and never sends it back).
 @MainActor
@@ -83,12 +81,12 @@ extension TreeServer {
         case ("POST", "share_invites"):
             guard let list = (fields["list_id"] as? String)?.lowercased(),
                   (fields["invited_by"] as? String)?.lowercased() == me, role(of: me, on: list) == "owner" else {
-                return answer(403, ["code": "42501",
+                return jsonReply(403, ["code": "42501",
                                     "message": "new row violates row-level security policy for table \"share_invites\""])
             }
-            return answer(201, [invites.insert(fields)])
+            return jsonReply(201, [invites.insert(fields)])
         case ("GET", "share_invites"):
-            guard let list = eq("list_id"), role(of: me, on: list) == "owner" else { return answer(200, [[String: Any]]()) }
+            guard let list = eq("list_id"), role(of: me, on: list) == "owner" else { return jsonReply(200, [[String: Any]]()) }
             var rows = invites.rows.filter { ($0["list_id"] as? String) == list }
             if query["used_by"] == "is.null" { rows = rows.filter { !($0["used_by"] is String) } }
             if query["revoked_at"] == "is.null" { rows = rows.filter { !($0["revoked_at"] is String) } }
@@ -98,31 +96,31 @@ extension TreeServer {
             if query["order"] == "created_at.desc" {
                 rows.sort { ($0["created_at"] as? String ?? "") > ($1["created_at"] as? String ?? "") }
             }
-            return answer(200, rows.map { $0.filter { $0.key != "token" } })
+            return jsonReply(200, rows.map { $0.filter { $0.key != "token" } })
         case ("PATCH", "share_invites"):
-            guard let id = eq("id") else { return answer(200, [[String: Any]]()) }
+            guard let id = eq("id") else { return jsonReply(200, [[String: Any]]()) }
             for (index, row) in invites.rows.enumerated()
             where row["id"] as? String == id && role(of: me, on: row["list_id"] as? String ?? "") == "owner" {
                 invites.update(index, fields)
             }
-            return answer(204, [[String: Any]]())
+            return jsonReply(204, [[String: Any]]())
         case ("POST", "rpc/accept_invite"):
-            return answer(200, accept(token: (fields["p_token"] as? String ?? "").trimmingCharacters(in: .whitespaces),
+            return jsonReply(200, accept(token: (fields["p_token"] as? String ?? "").trimmingCharacters(in: .whitespaces),
                                       invites: invites, me: me))
         case ("POST", "list_shares"):
             guard let list = (fields["list_id"] as? String)?.lowercased(), (fields["user_id"] as? String)?.lowercased() == me,
                   fields["role"] as? String == "owner", string(lists[list], "user_id") == me else {
-                return answer(403, ["code": "42501",
+                return jsonReply(403, ["code": "42501",
                                     "message": "new row violates row-level security policy for table \"list_shares\""])
             }
             if role(of: me, on: list) != nil {
-                return answer(409, ["code": "23505", "message": "duplicate key value violates unique constraint"])
+                return jsonReply(409, ["code": "23505", "message": "duplicate key value violates unique constraint"])
             }
             var row = fields
             row["id"] = "m-\(me)"
             row["list_id"] = list
             members[list, default: []].append(row)
-            return answer(201, [[String: Any]]())
+            return jsonReply(201, [[String: Any]]())
         case ("PATCH", "list_shares"):
             guard let list = eq("list_id"), let user = eq("user_id") else { return nil }
             if role(of: me, on: list) == "owner" {
@@ -130,13 +128,13 @@ extension TreeServer {
                     for (key, value) in fields { members[list]?[index][key] = value }
                 }
             }
-            return answer(204, [[String: Any]]())
+            return jsonReply(204, [[String: Any]]())
         case ("DELETE", "list_shares"):
             guard let list = eq("list_id"), let user = eq("user_id") else { return nil }
             if user == me || role(of: me, on: list) == "owner" {
                 members[list]?.removeAll { ($0["user_id"] as? String)?.lowercased() == user }
             }
-            return answer(204, [[String: Any]]())
+            return jsonReply(204, [[String: Any]]())
         default:
             return nil
         }
@@ -172,11 +170,6 @@ extension TreeServer {
     /// `user`'s role on `list` from its membership rows (none set: no member).
     private func role(of user: String, on list: String) -> String? {
         members[list.lowercased()]?.first { ($0["user_id"] as? String)?.lowercased() == user.lowercased() }?["role"] as? String
-    }
-
-    private func answer(_ status: Int, _ json: Any) -> (Data, URLResponse) {
-        let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data("[]".utf8)
-        return (data, HTTPURLResponse(url: URL(string: "https://example.invalid")!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
 }
 

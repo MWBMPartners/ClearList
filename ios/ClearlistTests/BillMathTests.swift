@@ -124,9 +124,7 @@ private struct BillVectors: Decodable {
     }
 
     static let shared: BillVectors = {
-        // A folder-synced test file, so it's in the test bundle; else read it beside this source.
-        let url = Bundle(for: BillVectorsBundleToken.self).url(forResource: "BillVectors", withExtension: "json")
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("BillVectors.json")
+        let url = vectorURL("BillVectors.json")
         do {
             return try JSONDecoder().decode(BillVectors.self, from: Data(contentsOf: url))
         } catch {
@@ -134,8 +132,6 @@ private struct BillVectors: Decodable {
         }
     }()
 }
-
-private final class BillVectorsBundleToken {}
 
 private let vectorPrefix = "00000000-0000-4000-8000-"
 
