@@ -3,7 +3,8 @@
 // model and puts them in the request. A list goes as a code, so no id is ever sent. Pure TypeScript: no network, no logs.
 
 import type { MessagesBody } from "./anthropic.ts";
-import { suspectLine } from "../inbox/prompts.ts";
+import { suspectLine, SYSTEM_PROMPTS } from "../inbox/prompts.ts";
+import { SCHEMAS } from "../inbox/schemas.ts";
 import { withoutCoordinates } from "../inbox/understand.ts";
 import { PLACEHOLDER } from "../pii/tokenise.ts";
 import { plain } from "../../trip-ai/sanitize.ts";
@@ -69,5 +70,24 @@ export function withMenu(body: MessagesBody, menu: ListMenu): MessagesBody {
   return {
     ...body, system: MENU_SYSTEM, output_config: { ...body.output_config, format: { type: "json_schema", schema: MENU_SCHEMA } },
     messages: [{ ...turn, content: [...turn.content.slice(0, -1), block, turn.content.at(-1)!] }],
+  };
+}
+
+/** `body`, which `withMenu` made with the lists `ids`, for a sending some time later: only those `may` names still go. Each keeps its
+ *  code, so an answer's codes mean what they did. With none left it is the plain reading's request again, and `ids` is undefined. */
+export function withMenuNow(body: MessagesBody, ids: string[], may: readonly string[]): { body: MessagesBody; ids: string[] | undefined } {
+  const goes = ids.map((id) => may.includes(id));
+  if (goes.every(Boolean)) return { body, ids };
+  const [turn] = body.messages, at = turn.content.length - 2, block = turn.content[at] as { source: { data: string } };
+  if (goes.some(Boolean)) {
+    const data = block.source.data.split("\n").filter((_, i) => goes[i]).join("\n");
+    return { body: { ...body, messages: [{ ...turn, content: turn.content.with(at, { ...block, source: { ...block.source, data } }) }] }, ids };
+  }
+  return {
+    body: {
+      ...body, system: SYSTEM_PROMPTS.understand, output_config: { ...body.output_config, format: { type: "json_schema", schema: SCHEMAS.understand } },
+      messages: [{ ...turn, content: turn.content.toSpliced(at, 1) }],
+    },
+    ids: undefined,
   };
 }
