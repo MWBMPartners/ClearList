@@ -894,17 +894,6 @@ public class SharedVotes(
         }
     }
 
-    /** A call whose failure (offline, the account changed) reads as no answer; this coroutine's own cancellation still ends it. */
-    private suspend fun <T> attempt(call: suspend () -> T): T? =
-        try {
-            call()
-        } catch (_: CancellationException) {
-            currentCoroutineContext().ensureActive()
-            null
-        } catch (_: Exception) {
-            null
-        }
-
     public companion object {
         /** The outbox's back-off: 1, 2, 4, 8, 16, then 30 s for every later failure (§A4.5). */
         private val RETRY_DELAYS = listOf(1, 2, 4, 8, 16, 30).map { it.seconds }
