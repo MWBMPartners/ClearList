@@ -723,6 +723,13 @@ test("a value a line break splits is one value: after its hyphen, between its gr
   }
 });
 
+test("a birth date is found with the spaces a picture's reader leaves at its marks", () => {
+  for (const value of ["14/03 / 1988", "14 / 03 / 1988", "14 -03- 1988", "1988. 03 .14"]) {
+    assert.deepEqual(detect(`Date of birth: ${value}\nWard 6`).map((s) => [s.kind, s.value]), [["dob", value]], value);
+  }
+  keeps("Clinic on 14 / 03 / 2027", "14 / 03 / 2027");
+});
+
 test("numbers that only stand under each other stay", () => {
   for (const [text, ...stay] of [
     ["Eggs 12\nMilk 2\nFlour 1500", "12", "2", "1500"],
@@ -733,6 +740,9 @@ test("numbers that only stand under each other stay", () => {
     ["Booking reference: QV771803\n14 February 2027", "14 February 2027"],
     ["Booking reference: QV771803\n2 adults\n2027", "2 adults", "2027"],
     ["Order 4471\n1250\n1300", "1250", "1300"],
+    ["Your reservation is open\n22 March, 7 pm", "open", "22 March"],
+    ["Your booking is complete\n09 June 2027", "complete", "09 June"],
+    ["Reservation pending\n24 guests", "pending", "24 guests"],
     ["Ticket 12\n10115 Berlin", "10115 Berlin"],
     ["Bring your passport\n45 minutes before we leave", "45 minutes"],
     ["Bring your passport\n12345 people came", "12345"],

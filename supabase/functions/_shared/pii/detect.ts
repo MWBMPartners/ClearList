@@ -761,7 +761,8 @@ const ID_VALUE = sticky(`[A-Za-z0-9]{1,16}(?:[ -][A-Za-z0-9]{1,8}){0,4}`);
 const MARKUP = sticky(`(?:[ \\t]{0,3}<[^<>\\n]{0,80}>){1,6}[ \\t]{0,3}`);
 const DOB_LABEL = labelRe(L.DOB_LABELS);
 const MONTH = ci(L.MONTHS);
-const DOB_VALUE = sticky(`(?:\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}|\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}|\\d{1,2}(?:st|nd|rd|th|º|er)?\\.?[ \\t]{1,2}(?:${ci("of")}[ \\t]{1,2})?(?:${ci("de")}[ \\t]{1,2})?(?:${MONTH})\\.?,?[ \\t]{1,2}(?:${ci("de")}[ \\t]{1,2})?\\d{4}|(?:${MONTH})\\.?[ \\t]{1,2}\\d{1,2}(?:st|nd|rd|th)?,?[ \\t]{1,2}\\d{4})(?![\\p{L}\\p{N}])`);
+// A reader of a picture often leaves a space at a mark ("14/ 03 /1988"); the label says it is a birth date.
+const DOB_VALUE = sticky(`(?:\\d{1,2}[ ]?[./-][ ]?\\d{1,2}[ ]?[./-][ ]?\\d{2,4}|\\d{4}[ ]?[./-][ ]?\\d{1,2}[ ]?[./-][ ]?\\d{1,2}|\\d{1,2}(?:st|nd|rd|th|º|er)?\\.?[ \\t]{1,2}(?:${ci("of")}[ \\t]{1,2})?(?:${ci("de")}[ \\t]{1,2})?(?:${MONTH})\\.?,?[ \\t]{1,2}(?:${ci("de")}[ \\t]{1,2})?\\d{4}|(?:${MONTH})\\.?[ \\t]{1,2}\\d{1,2}(?:st|nd|rd|th)?,?[ \\t]{1,2}\\d{4})(?![\\p{L}\\p{N}])`);
 const PLATE_LABEL = labelRe(L.PLATE_LABELS);
 const PLATE_VALUE = sticky(`[A-Za-z0-9]{1,8}(?:[ -][A-Za-z0-9]{1,4}){0,2}(?![\\p{L}\\p{N}])`);
 const SORT_LABEL = labelRe(L.SORT_CODE_LABELS);
@@ -2068,6 +2069,8 @@ function brokenLines(c: Ctx, by: "" | " ") {
     }
     if (alone()) return f.end;
     if (isProtected(v, second, end) || YEAR.test(word)) return 0;
+    // Half a reference has a digit or is all capitals; a plain word at a line's end is only the sentence's last word.
+    if (f.kind === "ref" && !/\d|^[A-Z]{2,}[-/]?$/.test(v.text.slice(f.start, inside))) return 0;
     const whole = ends.get(view.from[inside]);
     // Whole on its first line for all its label asks, but short, and the line ran to the edge with more of it below.
     if (whole !== undefined || f.kind === "ref" || f.kind === "secret") return (whole ?? 0) < 8 && edge() && /\d{2}/.test(word) ? end : 0;
