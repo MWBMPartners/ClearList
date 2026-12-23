@@ -2,6 +2,19 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 12:15: the app crashed on the owner's iPhone when a list opened: found, reproduced and fixed
+
+- **Reported by the owner (11:41):** the app keeps crashing on their phone when they open a list, with V2 on, and "the app as a whole". Built from `clearlist-v2` on
+  another Mac, so a Debug build.
+- **Cause:** a phone's main thread has 1 MB of stack; the simulator's has 8 MB. In a Debug build each modifier in a SwiftUI chain keeps a copy of everything below it, and the list
+  screen had grown to 65 modifiers. Reproduced by giving the simulator a phone's stack: the list crashed at once ("Thread stack size exceeded"); one function alone used 617 KB.
+- **Measured on 78 pages before the fix:** a list 1,392 KB, the app's outer frame 896 KB (so every page), Settings 848 KB, the rest at most 512 KB.
+  V1's Debug build opens a list at 1 MB and not at 768 KB: it only just fitted.
+- **Fix:** `stage` (`ios/Clearlist/UtilitiesStage.swift`) ends a piece of a long chain; 16 long screens use it. Nothing but the wrapping changed.
+  **After: a list 320 KB, the outer frame 320 KB, Settings 304 KB, and no page above 512 KB.**
+- **So it can't come back unseen:** `ios/scripts/phone-stack.sh` gives a simulator build 768 KB, less than a phone has. `ios/scripts/check.sh` and the screen test runners now test that build. Every iPhone screen test is to be run again with it, on both iOS versions; the first pass (`fin1`) was stopped for this.
+- Not shown: the owner's own crash log, and a real phone. The owner checks that after rebuilding.
+
 ## 23 December 2026, 11:35: the third security review merged; a renamed shared list locks itself again; the unseen sixth set read
 
 - **Merged:** `v2/security-3` (`8bf4fdcd1`): nothing critical or high; two medium, one low to medium, six low. The server's five fixes came with it.

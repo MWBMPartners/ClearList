@@ -18,7 +18,7 @@ xcodebuild -project ios/Clearlist.xcodeproj \
 build CODE_SIGNING_ALLOWED=NO
 ```
 
-Run the same Apple checks used in CI with `bash ios/scripts/check.sh`. It selects an available iPhone running iOS 26.2 or newer, runs the unit and core UI tests, and builds iOS Release and the Watch app. Simulator tests use ad-hoc signing to preserve App Group entitlements; no paid signing identity is required. Each test has a 180-second execution timeout. Set `SIMULATOR_UDID` to choose a specific simulator and `CHECK_OUTPUT_DIR` to choose where logs and result bundles are retained. The GitHub workflow uses macOS 26 with Xcode 26.6 and does not deploy or sign releases.
+Run the same Apple checks used in CI with `bash ios/scripts/check.sh`. It selects an available iPhone running iOS 26.2 or newer, runs the unit and core UI tests, and builds iOS Release and the Watch app. The tests run with less stack than a phone has (`ios/scripts/phone-stack.sh`), so a screen too big for a phone fails there. Simulator tests use ad-hoc signing to preserve App Group entitlements; no paid signing identity is required. Each test has a 180-second execution timeout. Set `SIMULATOR_UDID` to choose a specific simulator and `CHECK_OUTPUT_DIR` to choose where logs and result bundles are retained. The GitHub workflow uses macOS 26 with Xcode 26.6 and does not deploy or sign releases.
 
 Find an available iPhone simulator using `xcrun simctl list devices available`, then run the shared unit/UI test scheme with its UUID:
 

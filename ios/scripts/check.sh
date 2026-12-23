@@ -101,6 +101,15 @@ run_check widget-debug-build xcodebuild \
     -resultBundlePath "$check_output/widget-debug-build.xcresult" \
     build CODE_SIGNING_ALLOWED=NO
 
+# The tests run with a phone's stack, not the simulator's: a screen too big for a phone fails here (scripts/phone-stack.sh).
+run_check ios-test-build xcodebuild \
+    -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \
+    -destination "platform=iOS Simulator,id=$selected_simulator" -destination-timeout 120 \
+    -derivedDataPath "$check_output/DerivedData" \
+    build-for-testing CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES
+run_check phone-stack bash "$ios_root/scripts/phone-stack.sh" \
+    "$check_output/DerivedData/Build/Products/Debug-iphonesimulator/Clearlist.app"
+
 run_check ios-tests xcodebuild \
     -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \
     -destination "platform=iOS Simulator,id=$selected_simulator" \
@@ -139,7 +148,7 @@ run_check ios-tests xcodebuild \
     -only-testing:ClearlistUITests/StylesAndKindsUITests/testStylePickerRestylesTheWholeApp \
     -derivedDataPath "$check_output/DerivedData" \
     -resultBundlePath "$check_output/ios-tests.xcresult" \
-    test CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES
+    test-without-building
 
 run_check ios-release xcodebuild \
     -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \

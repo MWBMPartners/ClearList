@@ -25,6 +25,28 @@ Color.systemGray4
 
 ---
 
+## Long modifier chains crash on a phone, not in the simulator
+
+A phone's main thread has 1 MB of stack; the simulator's has 8 MB. In a Debug build every modifier in a chain keeps its own
+copy of everything below it, so a screen with fifty of them opens in the simulator and crashes on every phone (the list
+screen, December 2026).
+
+**Rule**: on a screen with more than about ten modifiers, group them seven or so at a time with `stage`
+(`UtilitiesStage.swift`). Test simulator builds with `ios/scripts/phone-stack.sh`; `check.sh` does.
+
+```swift
+VStack { … }
+    .stage { $0
+        .navigationTitle("Foo")
+        .sheet(isPresented: $showBar) { … }
+    }
+    .stage { $0
+        .alert("Baz", isPresented: $showBaz) { … }
+    }
+```
+
+---
+
 ## iOS-Only SwiftUI Modifiers (macOS unavailable)
 
 Some SwiftUI modifiers exist on iOS/Catalyst but **not** on pure macOS. Xcode may
