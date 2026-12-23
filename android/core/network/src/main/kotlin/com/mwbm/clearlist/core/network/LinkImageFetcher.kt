@@ -162,12 +162,6 @@ public class LinkImageFetcher(
             ?.port(port)
             ?.build()
 
-    private fun Response.redirectTarget(): HttpUrl? {
-        if (code !in listOf(301, 302, 303, 307, 308)) return null
-        val location = header("Location") ?: return null
-        return request.url.resolve(location)
-    }
-
     /** A 200 whose type is an image other than SVG, of at most [maxBytes]; else null. */
     private fun image(response: Response): ByteArray? {
         if (response.code != 200) return null
@@ -181,4 +175,11 @@ public class LinkImageFetcher(
         if (buffer.size > maxBytes || buffer.size == 0L) return null
         return buffer.readByteArray()
     }
+}
+
+/** Where a redirect goes; null for any other answer, or one that names nowhere. */
+internal fun Response.redirectTarget(): HttpUrl? {
+    if (code !in listOf(301, 302, 303, 307, 308)) return null
+    val location = header("Location") ?: return null
+    return request.url.resolve(location)
 }

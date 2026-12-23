@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.data.ReceiptStore
+import com.mwbm.clearlist.core.data.addPlansInOrder
 import com.mwbm.clearlist.core.featureslogic.BillDraft
 import com.mwbm.clearlist.core.featureslogic.BillMath
 import com.mwbm.clearlist.core.featureslogic.BillMode
@@ -22,7 +23,6 @@ import com.mwbm.clearlist.core.featureslogic.InboxBooking
 import com.mwbm.clearlist.core.featureslogic.QuickExpense
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
-import com.mwbm.clearlist.core.featureslogic.TripPlanEdits
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
@@ -610,7 +610,7 @@ public class InboxApplier(
                     return sendToReview(row, ::done)
                 }
             } else if (kind.isBillAlternative) {
-                validate(kind, row.payload)
+                strict(kind, row.payload)
                 // The other way to record this payment made the bill first: this one is dismissed, never applied.
                 if (alternativeExists(kind, row.payload)) return dismissAlternative(row.uuid, row.version, ::done)
             } else if (kind.isReconciling) {
@@ -637,7 +637,7 @@ public class InboxApplier(
                     }
                 }
             } else {
-                validate(kind, row.payload)
+                strict(kind, row.payload)
             }
         } catch (e: InboxPayloadException) {
             return done(InboxApplyOutcome.InvalidPayload(e.error.reason))
@@ -709,29 +709,15 @@ public class InboxApplier(
         }
 
     /**
-     * P1-I3: a receipt is applied only if CONTRACT section 8 says it is valid, as iOS refuses it: a line count outside 1 to 999 is
-     * refused rather than clamped to 99,999 (the readers stay kind for what is already stored).
+     * [payload], refused unless CONTRACT section 8 says it is valid. P1-I3: that goes for a receipt's line counts too (outside 1
+     * to 999 is refused rather than clamped to 99,999, as iOS refuses it; the readers stay kind for what is already stored).
      */
-    private fun strictReceipt(payload: JsonElement): JsonElement {
-        InboxPayloads.validate(InboxActionKind.RECEIPT_CREATE.raw, payload)?.let { throw InboxPayloadException(it) }
-        return payload
-    }
-
-    private fun validate(
+    private fun strict(
         kind: InboxActionKind,
         payload: JsonElement,
-    ) {
-        when (kind) {
-            InboxActionKind.TRIP_ADD_PLANS -> InboxPayloads.trip(payload)
-            InboxActionKind.RECEIPT_CREATE -> InboxPayloads.receipt(strictReceipt(payload))
-            InboxActionKind.RECIPE_CREATE -> InboxPayloads.recipe(payload)
-            InboxActionKind.LIST_ADD_LINK -> InboxPayloads.link(payload)
-            InboxActionKind.TRIP_UPDATE_PLANS, InboxActionKind.TRIP_CANCEL_PLANS, InboxActionKind.RECEIPT_REFUND ->
-                InboxReconcilePayloads.parse(kind, payload)
-            InboxActionKind.EXPENSE_CREATE -> InboxPayloads.expense(payload)
-            InboxActionKind.BILL_DRAFT_SPLIT -> InboxPayloads.draftSplit(payload)
-            InboxActionKind.LIST_ADD_ITEMS -> InboxPayloads.items(payload)
-        }
+    ): JsonElement {
+        InboxPayloads.validate(kind.raw, payload)?.let { throw InboxPayloadException(it) }
+        return payload
     }
 
     // MARK: Reading what is here
@@ -775,7 +761,7 @@ public class InboxApplier(
         val written =
             when (kind) {
                 InboxActionKind.TRIP_ADD_PLANS -> writeTrip(InboxPayloads.trip(payload), account, actionId)
-                InboxActionKind.RECEIPT_CREATE -> writeReceipt(InboxPayloads.receipt(strictReceipt(payload)))
+                InboxActionKind.RECEIPT_CREATE -> writeReceipt(InboxPayloads.receipt(strict(InboxActionKind.RECEIPT_CREATE, payload)))
                 InboxActionKind.RECIPE_CREATE -> writeRecipe(InboxPayloads.recipe(payload), account)
                 InboxActionKind.LIST_ADD_LINK -> writeLink(InboxPayloads.link(payload), account)
                 InboxActionKind.EXPENSE_CREATE -> writeExpense(InboxPayloads.expense(payload))
@@ -862,42 +848,23 @@ public class InboxApplier(
         tripZone: ZoneId,
         written: Written,
     ): List<ListItem> {
-        var before: List<ListItem> = emptyList()
-        var renumbered: List<ListItem> = emptyList()
-        val added =
-            repository.addItems(root) { _, existing ->
-                before = existing
-                var all = existing
-                val made = ArrayList<ListItem>()
-                for ((index, plan) in payload.plans.withIndex()) {
-                    if (index in skip) {
-                        written.duplicates += 1
-                        continue
-                    }
-                    var item = makePlan(plan, payload.planIds[index], all, tripZone) ?: continue
-                    bookingStamp(item.id)?.let { stamp ->
-                        item = item.copy(cancelByText = stamp.cancelBy ?: item.cancelByText, bookingSaidJson = stamp.said?.text)
-                        // The price the confirmation printed (§15.1). The item is new, so there is none of the person's to keep.
-                        val minor = stamp.said?.facts?.costMinor
-                        val code = stamp.said?.facts?.currency
-                        if (minor != null && !code.isNullOrEmpty() && item.costMinor == null) {
-                            item = item.copy(costMinor = minor, currency = code)
-                        }
-                    }
-                    all = all + item
-                    made += item
-                    item.dayDate?.let { all = TripPlanEdits.normalize(all, it) }
-                }
-                renumbered = all
-                made.map { plan -> all.first { it.id == plan.id } }
+        return repository.addPlansInOrder(root, payload.plans.withIndex()) { (index, plan), all ->
+            if (index in skip) {
+                written.duplicates += 1
+                return@addPlansInOrder null
             }
-        // A day's other plans may take a new place in the order; only their order changes (no time moves).
-        val byId = before.associateBy { it.id }
-        for (plan in renumbered) {
-            val old = byId[plan.id] ?: continue
-            if (old.sortOrder != plan.sortOrder) repository.editItem(root, plan.id) { it.copy(sortOrder = plan.sortOrder) }
+            var item = makePlan(plan, payload.planIds[index], all, tripZone) ?: return@addPlansInOrder null
+            bookingStamp(item.id)?.let { stamp ->
+                item = item.copy(cancelByText = stamp.cancelBy ?: item.cancelByText, bookingSaidJson = stamp.said?.text)
+                // The price the confirmation printed (§15.1). The item is new, so there is none of the person's to keep.
+                val minor = stamp.said?.facts?.costMinor
+                val code = stamp.said?.facts?.currency
+                if (minor != null && !code.isNullOrEmpty() && item.costMinor == null) {
+                    item = item.copy(costMinor = minor, currency = code)
+                }
+            }
+            item
         }
-        return added
     }
 
     internal fun newTrip(
@@ -1545,6 +1512,15 @@ public class InboxApplier(
         val all = allLists(account)
         val items = allItems(account)
         val trips = ArrayList<Pair<UUID, String>>()
+
+        // What is there goes only if it is still as it was written ([unchanged]) and [remove] takes it; else it is kept.
+        suspend fun settle(
+            id: UUID,
+            unchanged: Boolean,
+            remove: suspend () -> Boolean,
+        ) {
+            if (unchanged && remove()) removed += id else kept += id
+        }
         for ((id, fingerprint) in recorded) {
             when (kind) {
                 InboxActionKind.TRIP_ADD_PLANS, InboxActionKind.LIST_ADD_LINK, InboxActionKind.LIST_ADD_ITEMS -> {
@@ -1558,36 +1534,30 @@ public class InboxApplier(
                                 else -> InboxFingerprint.plan(item)
                             }
                         val list = all.firstOrNull { it.key == key }
-                        if (current == fingerprint && list != null && repository.deleteItem(list, id)) removed += id else kept += id
+                        settle(id, current == fingerprint) { list != null && repository.deleteItem(list, id) }
                     } else if (kind == InboxActionKind.TRIP_ADD_PLANS && all.any { it.id == id }) {
                         trips += id to fingerprint
                     }
                 }
                 InboxActionKind.RECEIPT_CREATE ->
                     receipts.receipt(id)?.let {
-                        if (InboxFingerprint.receipt(it) == fingerprint) {
+                        settle(id, InboxFingerprint.receipt(it) == fingerprint) {
                             receipts.delete(id)
-                            removed += id
-                        } else {
-                            kept += id
+                            true
                         }
                     }
                 InboxActionKind.RECIPE_CREATE ->
                     recipes.recipe(id)?.let {
-                        if (InboxFingerprint.recipe(it) == fingerprint) {
+                        settle(id, InboxFingerprint.recipe(it) == fingerprint) {
                             recipes.delete(id)
-                            removed += id
-                        } else {
-                            kept += id
+                            true
                         }
                     }
                 InboxActionKind.EXPENSE_CREATE, InboxActionKind.BILL_DRAFT_SPLIT ->
                     bills.bill(id)?.let { bill ->
-                        if (InboxFingerprint.bill(bill) == fingerprint && !hasSettlements(id)) {
+                        settle(id, InboxFingerprint.bill(bill) == fingerprint && !hasSettlements(id)) {
                             bills.delete(id)
-                            removed += id
-                        } else {
-                            kept += id
+                            true
                         }
                     }
                 else -> Unit
@@ -1599,11 +1569,9 @@ public class InboxApplier(
             for ((id, fingerprint) in trips) {
                 val trip = fresh.firstOrNull { it.id == id } ?: continue
                 val remaining = freshItems[trip.key].orEmpty().isNotEmpty() || TripTree.children(trip.id, fresh).isNotEmpty()
-                if (InboxFingerprint.trip(trip) == fingerprint && !remaining) {
+                settle(id, InboxFingerprint.trip(trip) == fingerprint && !remaining) {
                     repository.deleteList(trip)
-                    removed += id
-                } else {
-                    kept += id
+                    true
                 }
             }
         }

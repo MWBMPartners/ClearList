@@ -3,22 +3,20 @@ package com.mwbm.clearlist.core.featureslogic
 import com.mwbm.clearlist.core.featureslogic.RecipeMath.Amount
 import com.mwbm.clearlist.core.featureslogic.RecipeMath.Convention
 import com.mwbm.clearlist.core.featureslogic.RecipeMath.Fraction
-import com.mwbm.clearlist.testing.iossources.IosSources
-import kotlinx.serialization.json.Json
+import com.mwbm.clearlist.core.featureslogic.VectorCases.number
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** Every case of iOS's ClearlistTests/RecipeVectors.json, which iOS runs in `check-recipes.sh`, through `RecipeMath`. */
 class RecipeVectorsTest {
-    private val root = Json.parseToJsonElement(IosSources.read("ClearlistTests/RecipeVectors.json")).jsonObject
+    private val root = VectorCases.root("RecipeVectors.json")
 
     private fun cases(
         group: String,
@@ -33,8 +31,6 @@ class RecipeVectorsTest {
     private fun JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.contentOrNull
 
     private fun JsonObject.flag(key: String): Boolean = get(key)?.jsonPrimitive?.boolean ?: false
-
-    private fun JsonObject.number(key: String): Long = getValue(key).jsonPrimitive.long
 
     private fun fraction(text: String): Fraction {
         val parts = text.split("/").map { it.toLong() }

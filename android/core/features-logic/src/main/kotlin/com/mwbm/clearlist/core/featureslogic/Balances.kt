@@ -490,19 +490,6 @@ public object BalanceMath {
         )
 
     /** Amount descending, then from, then to. */
-    public fun transferPrecedes(
-        first: Transfer,
-        second: Transfer,
-    ): Boolean = TRANSFER_ORDER.compare(first, second) < 0
-
-    /** §2.4: group (0 from me, 1 to me, 2 others), currency code, amount descending, from, to. */
-    public fun rowPrecedes(
-        first: BalanceRow,
-        second: BalanceRow,
-        myKey: String,
-    ): Boolean = rowOrder(myKey).compare(first, second) < 0
-
-    /** [transferPrecedes] as a comparator. */
     public val TRANSFER_ORDER: Comparator<Transfer> =
         Comparator { first, second ->
             when {
@@ -512,7 +499,7 @@ public object BalanceMath {
             }
         }
 
-    /** [rowPrecedes] as a comparator. */
+    /** §2.4: group (0 from me, 1 to me, 2 others), currency code, amount descending, from, to. */
     public fun rowOrder(myKey: String): Comparator<BalanceRow> =
         Comparator { first, second ->
             val (g1, g2) = first.group(myKey) to second.group(myKey)

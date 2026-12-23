@@ -1,12 +1,12 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
 // What the person usually does with a kind of item (V2 brief §5): iOS UtilitiesDestinationLearning.swift, on
@@ -67,7 +67,7 @@ public data class DestinationLearningState(
             if (root == null || (root["version"] as? JsonPrimitive)?.intOrNull != VERSION) return DestinationLearningState()
             return DestinationLearningState(
                 objects(root["entries"]).mapNotNull { entry ->
-                    val key = string(entry["key"]) ?: return@mapNotNull null
+                    val key = entry.string("key") ?: return@mapNotNull null
                     Entry(
                         key,
                         objects(entry["events"]).mapNotNull { event ->
@@ -75,7 +75,7 @@ public data class DestinationLearningState(
                             val choice =
                                 (event["choice"] as? JsonObject)?.let {
                                     val calendar = (it["calendar"] as? JsonPrimitive)?.booleanOrNull ?: return@let null
-                                    Destination(calendar, string(it["kind"]), string(it["id"]))
+                                    Destination(calendar, it.string("kind"), it.string("id"))
                                 }
                             Event(choice, day)
                         },
@@ -85,8 +85,6 @@ public data class DestinationLearningState(
         }
 
         private fun objects(element: JsonElement?): List<JsonObject> = (element as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty()
-
-        private fun string(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
     }
 }
 

@@ -49,6 +49,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import java.time.Clock
 import javax.inject.Singleton
 
@@ -108,7 +109,7 @@ object DatabaseModule {
     fun listStore(
         db: ClearlistDatabase,
         prefs: PreferenceStore,
-    ): ListStore = RoomListStore(db) { list, items -> forgetListData(prefs, list, items) }
+    ): ListStore = RoomListStore(db, { list, items -> forgetListData(prefs, list, items) }, Dispatchers.Default)
 
     @Provides
     @Singleton

@@ -1,8 +1,6 @@
 package com.mwbm.clearlist.core.sync
 
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
@@ -76,26 +74,18 @@ public object PushE2E {
             } catch (_: java.nio.charset.CharacterCodingException) {
                 return null
             }
-        val root =
-            try {
-                Json.parseToJsonElement(text) as? JsonObject
-            } catch (_: IllegalArgumentException) {
-                null
-            } ?: return null
-        val title = string(root["title"]) ?: return null
-        val body = string(root["body"]) ?: return null
+        val root = jsonObjectOf(text) ?: return null
+        val title = root.string("title") ?: return null
+        val body = root.string("body") ?: return null
         val data =
             (root["data"] as? JsonObject)
-                ?.mapNotNull { (name, value) -> string(value)?.let { name to it } }
+                ?.mapNotNull { (name, value) -> value.string()?.let { name to it } }
                 ?.toMap()
                 .orEmpty()
-        return Opened(title, body, string(root["thread"]), data)
+        return Opened(title, body, root.string("thread"), data)
     }
 
     private const val SPACE: Byte = 0x20
-
-    private fun string(element: kotlinx.serialization.json.JsonElement?): String? =
-        (element as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private fun decode(text: String?): ByteArray? =
         try {

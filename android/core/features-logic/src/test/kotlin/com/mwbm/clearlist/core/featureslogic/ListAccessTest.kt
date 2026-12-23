@@ -29,7 +29,7 @@ class ListAccessTest {
         }
     }
 
-    private val vectors get() = Json.parseToJsonElement(IosSources.read("ClearlistTests/ListAccessVectors.json")).jsonObject
+    private val vectors get() = VectorCases.root("ListAccessVectors.json")
 
     private fun JsonElement?.string(): String? = this?.jsonPrimitive?.contentOrNull
 

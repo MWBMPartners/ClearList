@@ -1,13 +1,8 @@
 package com.mwbm.clearlist.core.database
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.GroupRepository
 import com.mwbm.clearlist.core.data.ListRepository
-import com.mwbm.clearlist.core.data.SharedListSyncEngine
-import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_A
 import com.mwbm.clearlist.core.database.Fixtures.T0
 import com.mwbm.clearlist.core.database.Fixtures.id
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
@@ -15,20 +10,11 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.GroupLayout
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListRules
-import com.mwbm.clearlist.core.network.AuthClient
-import com.mwbm.clearlist.core.network.HttpResponse
-import com.mwbm.clearlist.core.network.HttpTransport
-import com.mwbm.clearlist.core.network.InMemorySessionStore
-import com.mwbm.clearlist.core.network.SupabaseConfig
-import com.mwbm.clearlist.core.network.SupabaseSession
-import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -45,10 +31,7 @@ import java.time.Instant
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
-class GroupRepositoryTest {
-    private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val backend = FakeBackend()
-    private val opened = mutableListOf<ClearlistDatabase>()
+class GroupRepositoryTest : RoomEngineTest() {
     private val now: Instant = T0.plusSeconds(3_600)
     private val groceries = ClearList(id = id(2), name = "Groceries", createdAt = T0, updatedAt = T0)
     private val chores = ClearList(id = id(3), name = "Chores", createdAt = T0, updatedAt = T0)
@@ -60,28 +43,14 @@ class GroupRepositoryTest {
         val groups: GroupRepository,
     )
 
-    @After
-    fun closeDatabases() {
-        opened.forEach { it.close() }
-    }
-
     private suspend fun TestScope.start(): App {
-        val db = inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler)).also { opened += it }
+        val db = openRoom()
         val store = RoomListStore(db)
         store.insertList(groceries, listOf(milk))
         store.insertList(chores, emptyList())
-        val auth =
-            AuthClient(
-                SupabaseConfig("https://example.invalid", "anon"),
-                HttpTransport { _, _ -> HttpResponse(500, "") },
-                InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, ACCOUNT_A.uppercase())),
-                backgroundScope,
-            )
-        val engine = SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope)
-        backend.offline = true
-        engine.configure()
-        runCurrent()
-        backend.offline = false
+        val auth = signedIn()
+        val engine = engine(auth, db)
+        configureOffline(engine)
         val lists = ListRepository(store, engine, auth, clock = { now })
         return App(store, lists, GroupRepository(store, lists, engine))
     }

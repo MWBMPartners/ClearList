@@ -108,13 +108,7 @@ public class LinkPreviewCache(
 
     /** Keeps the [limit] newest entries by `fetchedAt`; unreadable files go first (ServicesLinkPreviewService.swift:264-267). */
     public fun prune(limit: Int = MAX_ENTRIES) {
-        val files = directory.listFiles { file -> file.extension == "json" } ?: return
-        if (files.size <= limit) return
-        val oldestFirst =
-            files
-                .map { file -> Triple(stamp(file), file.name, file) }
-                .sortedWith(compareBy<Triple<Long, String, File>> { it.first }.thenBy { it.second })
-        for ((_, _, file) in oldestFirst.take(files.size - limit)) file.delete()
+        pruneJsonFiles(directory, limit, ::stamp)
     }
 
     private fun stamp(file: File): Long =

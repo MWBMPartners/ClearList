@@ -250,4 +250,51 @@ class RoomObserversTest : DatabaseTest() {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    @Test
+    fun `the linked rows are only what shows another item or is shown, on lists this account sees`() =
+        runTest {
+            val pantry = list("Pantry")
+            val shopping = list("Shopping")
+            val theirs = list("Theirs", shared = ACCOUNT_B)
+            val milk = item("milk")
+            val theirRice = item("their rice")
+            store.insertList(pantry, listOf(milk, item("eggs", order = 1), item("rice", order = 2)))
+            store.insertList(shopping, listOf(item("milk row").copy(sameItemId = milk.id), item("bread", order = 1)))
+            store.insertList(theirs, listOf(theirRice, item("their row", order = 1).copy(sameItemId = theirRice.id)))
+
+            val linked = store.linkedItems(ACCOUNT_A).first()
+
+            assertEquals(
+                mapOf(pantry.key to listOf("milk"), shopping.key to listOf("milk row")),
+                linked.mapValues { (_, rows) -> rows.map { it.name } },
+            )
+        }
+
+    @Test
+    fun `date reminders read the items with details on Home's lists and below them`() =
+        runTest {
+            val home = list("Home")
+            val holiday = trip("Holiday")
+            val holidayStop = stop(holiday)
+            val old = trip("Old trip", archived = true)
+
+            fun dated(name: String) = item(name).copy(factsJson = "{}")
+            store.insertList(home, listOf(dated("voucher"), item("milk", order = 1)))
+            store.insertList(holiday, emptyList())
+            store.insertList(holidayStop, listOf(dated("museum")))
+            store.insertList(old, emptyList())
+            store.insertList(stop(old), listOf(dated("gone")))
+            store.insertList(list("Template", template = true), listOf(dated("template")))
+            store.insertList(list("Archived", archived = true), listOf(dated("archived")))
+            store.insertList(list("Theirs", shared = ACCOUNT_B), listOf(dated("theirs")))
+
+            val read = store.datedItems(ACCOUNT_A).first()
+
+            assertEquals(
+                setOf("voucher" to "Home", "museum" to "Holiday stop"),
+                read.map { (item, list) -> item.name to list.name }.toSet(),
+            )
+            assertEquals(2, read.size)
+        }
 }

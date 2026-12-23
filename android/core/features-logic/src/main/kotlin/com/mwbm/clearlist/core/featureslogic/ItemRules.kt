@@ -198,7 +198,5 @@ public object ItemRuleText {
     public const val ONLY_ADMINS_DELETE: String = "Only admins can delete items others added."
     public const val ONLY_ADMINS_ADD: String = "Only admins can add items to this list."
     public const val ONLY_ADMINS_CLEAR: String = "Only admins can clear items on this list."
-    public const val NOT_ADDED_NOTICE: String = "Not added: only admins add items to this list."
     public const val TICK_NOT_ALLOWED: String = "Only admins can tick items on this list."
-    public const val WAITING_FOR_APPROVAL: String = "Waiting for approval"
 }

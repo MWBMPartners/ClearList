@@ -1,9 +1,10 @@
 package com.mwbm.clearlist.core.data.inbox
 
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.json
+import com.mwbm.clearlist.core.sync.putJson
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 
 /**
  * The findings a person has dismissed, by id, on this device (iOS `InboxHeadsUpDismissals`, ViewsInboxHeadsUp.swift). A dismissed
@@ -18,7 +19,7 @@ public class InboxHeadsUpDismissals(
 
     public fun dismiss(id: String) {
         val ids = load().filter { it != id } + id
-        prefs.putString(KEY, Json.encodeToString(strings, ids.takeLast(LIMIT)))
+        prefs.putJson(KEY, strings, ids.takeLast(LIMIT))
     }
 
     /** [findings] without the ones dismissed. */
@@ -27,8 +28,7 @@ public class InboxHeadsUpDismissals(
         return findings.filter { it.id !in hidden }
     }
 
-    private fun load(): List<String> =
-        prefs.getString(KEY)?.let { runCatching { Json.decodeFromString(strings, it) }.getOrNull() }.orEmpty()
+    private fun load(): List<String> = prefs.json(KEY, strings).orEmpty()
 
     public companion object {
         public const val KEY: String = "inbox.headsUp.dismissed"

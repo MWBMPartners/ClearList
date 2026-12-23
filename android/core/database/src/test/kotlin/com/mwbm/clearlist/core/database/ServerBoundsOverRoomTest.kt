@@ -1,10 +1,7 @@
 package com.mwbm.clearlist.core.database
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.common.ServerBounds
-import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.Logged
 import com.mwbm.clearlist.core.data.PersonalBackup
@@ -13,24 +10,17 @@ import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_A
 import com.mwbm.clearlist.core.database.Fixtures.T0
 import com.mwbm.clearlist.core.database.Fixtures.id
 import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
-import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
-import com.mwbm.clearlist.core.network.HttpResponse
-import com.mwbm.clearlist.core.network.HttpTransport
-import com.mwbm.clearlist.core.network.InMemorySessionStore
-import com.mwbm.clearlist.core.network.SupabaseConfig
-import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncedItemFields
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -38,7 +28,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,10 +47,7 @@ import java.time.Instant
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
-class ServerBoundsOverRoomTest {
-    private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val backend = FakeBackend()
-    private val opened = mutableListOf<ClearlistDatabase>()
+class ServerBoundsOverRoomTest : RoomEngineTest() {
     private val now: Instant = T0.plusSeconds(3_600)
 
     private val shared =
@@ -92,29 +78,13 @@ class ServerBoundsOverRoomTest {
         suspend fun items(list: ClearList) = store.items(list.key)
     }
 
-    @After
-    fun closeDatabases() {
-        opened.forEach { it.close() }
-    }
-
     /** Signed in as account A over what [seed] stored; the engine configured offline, then online with the profile name. */
     private suspend fun TestScope.start(seed: suspend RoomListStore.() -> Unit = {}): App {
-        val db =
-            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
-                .also { opened += it }
+        val db = openRoom()
         RoomListStore(db).seed()
-        val auth =
-            AuthClient(
-                SupabaseConfig("https://example.invalid", "anon"),
-                HttpTransport { _, _ -> HttpResponse(500, "") },
-                InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, ACCOUNT_A.uppercase())),
-                backgroundScope,
-            )
-        val engine = SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope)
-        backend.offline = true
-        engine.configure()
-        runCurrent()
-        backend.offline = false
+        val auth = signedIn()
+        val engine = engine(auth, db)
+        configureOffline(engine)
         engine.loadMyDisplayName()
         backend.calls.clear()
         backend.pulls.clear()

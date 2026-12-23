@@ -1,7 +1,5 @@
 package com.mwbm.clearlist.core.featureslogic
 
-import com.mwbm.clearlist.testing.iossources.IosSources
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -18,7 +16,7 @@ import kotlin.test.assertTrue
 
 /** ios/ClearlistTests/AskExtrasVectors.json through [AskFollowUp], [AskTopic] and [BookingMove]. */
 class AskExtrasVectorsTest {
-    private val all = Json.parseToJsonElement(IosSources.read("ClearlistTests/AskExtrasVectors.json")).jsonObject
+    private val all = VectorCases.root("AskExtrasVectors.json")
 
     private fun rows(value: JsonElement?): List<JsonObject> = value!!.jsonArray.map { it.jsonObject }
 

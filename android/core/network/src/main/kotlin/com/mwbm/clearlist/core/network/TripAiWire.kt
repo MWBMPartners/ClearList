@@ -4,6 +4,8 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.TripAiStamp
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.sync.SyncJson
+import com.mwbm.clearlist.core.sync.jsonObjectOf
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -826,11 +828,11 @@ public sealed class TripAiError : Exception() {
             status: Int,
             body: String,
         ): TripAiError {
-            val obj = parseObject(body)
+            val obj = jsonObjectOf(body) ?: JsonObject(emptyMap())
             val code = (obj["code"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             if (status == 401) return Unauthorized
             if (code != null && isPostgrest(code)) {
-                return fromPostgrest(status, code, string(obj, "message").orEmpty(), string(obj, "hint"))
+                return fromPostgrest(status, code, obj.string("message").orEmpty(), obj.string("hint"))
             }
             if (code != null) return fromEdge(status, code, obj)
             return if (status >= SERVER_ERROR) Server(status) else Unknown(status, null)
@@ -847,18 +849,6 @@ public sealed class TripAiError : Exception() {
             }
 
         private const val SERVER_ERROR = 500
-
-        private fun parseObject(body: String): JsonObject =
-            try {
-                SyncJson.parseToJsonElement(body) as? JsonObject
-            } catch (_: IllegalArgumentException) {
-                null
-            } ?: JsonObject(emptyMap())
-
-        private fun string(
-            obj: JsonObject,
-            key: String,
-        ): String? = (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
         /** SQLSTATEs are five characters of capitals and digits; PostgREST's own codes start `PGRST`. */
         private fun isPostgrest(code: String): Boolean =
@@ -932,8 +922,8 @@ public sealed class TripAiError : Exception() {
                     Conflict(
                         (obj["conflicts"] as? JsonArray).orEmpty().mapNotNull { row ->
                             val fields = row as? JsonObject ?: return@mapNotNull null
-                            val id = string(fields, "suggestionId")?.let(Ids::parse) ?: return@mapNotNull null
-                            val reason = string(fields, "reason") ?: return@mapNotNull null
+                            val id = fields.string("suggestionId")?.let(Ids::parse) ?: return@mapNotNull null
+                            val reason = fields.string("reason") ?: return@mapNotNull null
                             TripAiConflict(id, reason)
                         },
                     )
@@ -944,7 +934,7 @@ public sealed class TripAiError : Exception() {
                 "snapshot_not_allowed" -> SnapshotNotAllowed
                 "invalid_preferences" -> InvalidPreferences
                 "run_not_found" -> RunNotFound
-                "scope_invalid" -> ScopeInvalid(string(obj, "reason"))
+                "scope_invalid" -> ScopeInvalid(obj.string("reason"))
                 "trip_incomplete" -> TripIncomplete(ids("listIds"))
                 "checks_required" -> ChecksRequired(ids("suggestionIds"))
                 "rate_limited" -> RateLimited(retry())

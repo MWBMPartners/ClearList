@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.network
 import com.mwbm.clearlist.core.common.SwiftDouble
 import com.mwbm.clearlist.core.model.NutriScore
 import com.mwbm.clearlist.core.model.NutritionCache
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

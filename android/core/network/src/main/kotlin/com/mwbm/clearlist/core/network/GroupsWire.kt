@@ -3,7 +3,8 @@ package com.mwbm.clearlist.core.network
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.LocalizedError
 import com.mwbm.clearlist.core.model.ListRules
-import com.mwbm.clearlist.core.sync.SyncJson
+import com.mwbm.clearlist.core.sync.jsonObjectOf
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
@@ -27,7 +28,6 @@ public object GroupText {
     public const val ONLY_ADMINS: String = "Only admins can do that."
     public const val OWNER_ONLY: String = "Only the owner can change the list rules."
     public const val TRY_AGAIN: String = "Something went wrong. Try again."
-    public const val TRIPS_CANT: String = "Trips can't go in a group."
     public const val IN_GROUP: String = "This list is in a group. Take it out of the group first."
     public const val IN_OTHER_GROUP: String = "This list is already in another group. Take it out of that group first."
     public const val GROUP_GONE: String = "This group isn't there any more."
@@ -128,14 +128,9 @@ public class GroupError(
             status: Int,
             body: String,
         ): GroupError {
-            val obj =
-                try {
-                    SyncJson.parseToJsonElement(body) as? JsonObject
-                } catch (_: IllegalArgumentException) {
-                    null
-                } ?: JsonObject(emptyMap())
-            val code = (obj["code"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            val hint = (obj["hint"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val obj = jsonObjectOf(body) ?: JsonObject(emptyMap())
+            val code = obj.string("code")
+            val hint = obj.string("hint")
             val reason =
                 when {
                     code == "PGRST202" -> Reason.UNAVAILABLE
@@ -249,9 +244,6 @@ public object GroupsWire {
     /** The most the server takes in one history page (§3.2 10). */
     public const val MAX_PAGE: Int = 200
 
-    /** The preset keys `rules_changed` feed rows carry as `item_name`. */
-    public const val PRESET_GROUP: String = "group"
-
     public fun addListBody(
         group: UUID,
         list: UUID,
@@ -345,7 +337,7 @@ public object GroupsWire {
             inGroup = flag(obj["inGroup"]),
             groupId = id(obj["groupId"]),
             rev = (obj["rev"] as? JsonPrimitive)?.intOrNull ?: 0,
-            preset = text(obj["preset"]) ?: "custom",
+            preset = obj.string("preset") ?: "custom",
         )
     }
 
@@ -367,27 +359,27 @@ public object GroupsWire {
                 val row = element as? JsonObject ?: return@mapNotNull null
                 HistoryEntry(
                     id = id(row["id"]) ?: return@mapNotNull null,
-                    name = text(row["name"]).orEmpty(),
-                    emoji = text(row["emoji"]),
+                    name = row.string("name").orEmpty(),
+                    emoji = row.string("emoji"),
                     quantity = (row["quantity"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull(),
-                    unit = text(row["unit"]),
-                    notes = text(row["notes"]),
-                    addedBy = text(row["addedBy"]),
-                    addedById = text(row["addedById"])?.lowercase(),
-                    addedAt = text(row["addedAt"]),
-                    checkedBy = text(row["checkedBy"]),
-                    checkedById = text(row["checkedById"])?.lowercase(),
-                    checkedAt = text(row["checkedAt"]),
-                    crossedOutBy = text(row["crossedOutBy"]),
-                    crossedOutAt = text(row["crossedOutAt"]),
-                    kind = text(row["kind"]) ?: "removed",
-                    removedById = text(row["removedById"])?.lowercase(),
-                    removedAt = text(row["removedAt"]),
-                    removedBy = text(row["removedBy"]),
+                    unit = row.string("unit"),
+                    notes = row.string("notes"),
+                    addedBy = row.string("addedBy"),
+                    addedById = row.string("addedById")?.lowercase(),
+                    addedAt = row.string("addedAt"),
+                    checkedBy = row.string("checkedBy"),
+                    checkedById = row.string("checkedById")?.lowercase(),
+                    checkedAt = row.string("checkedAt"),
+                    crossedOutBy = row.string("crossedOutBy"),
+                    crossedOutAt = row.string("crossedOutAt"),
+                    kind = row.string("kind") ?: "removed",
+                    removedById = row.string("removedById")?.lowercase(),
+                    removedAt = row.string("removedAt"),
+                    removedBy = row.string("removedBy"),
                     canRestore = flag(row["canRestore"]),
                 )
             }
-        return HistoryPage(id(obj["listId"]) ?: bad("listId"), entries, text(obj["cursor"]), flag(obj["canEmpty"]))
+        return HistoryPage(id(obj["listId"]) ?: bad("listId"), entries, obj.string("cursor"), flag(obj["canEmpty"]))
     }
 
     public fun restoreReply(body: String): RestoreReply {
@@ -398,18 +390,11 @@ public object GroupsWire {
     /** The count the server scrubbed. */
     public fun emptyReply(body: String): Int = (objectOf(body)["purged"] as? JsonPrimitive)?.intOrNull ?: 0
 
-    private fun objectOf(body: String): JsonObject =
-        try {
-            SyncJson.parseToJsonElement(body) as? JsonObject
-        } catch (_: IllegalArgumentException) {
-            null
-        } ?: throw SupabaseError.DecodingFailed("group reply")
+    private fun objectOf(body: String): JsonObject = jsonObjectOf(body) ?: throw SupabaseError.DecodingFailed("group reply")
 
     private fun bad(key: String): Nothing = throw SupabaseError.DecodingFailed("group reply: $key")
 
-    private fun text(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
-
-    private fun id(element: JsonElement?): UUID? = if (element == null || element is JsonNull) null else Ids.parse(text(element))
+    private fun id(element: JsonElement?): UUID? = if (element == null || element is JsonNull) null else Ids.parse(element.string())
 
     private fun ids(element: JsonElement?): List<UUID> = (element as? JsonArray).orEmpty().mapNotNull { id(it) }
 

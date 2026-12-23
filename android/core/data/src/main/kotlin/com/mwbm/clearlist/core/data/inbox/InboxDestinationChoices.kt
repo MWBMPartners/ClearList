@@ -13,7 +13,9 @@ import com.mwbm.clearlist.core.featureslogic.ShapeTrip
 import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
+import com.mwbm.clearlist.core.sync.JsonMap
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -195,7 +197,7 @@ public data class InboxChoiceModel(
             val plans = ((action.plansPayload as? JsonObject)?.get("plans") as? JsonArray).orEmpty()
             val first = plans.firstOrNull() as? JsonObject
             val payload = action.payload as? JsonObject
-            val newTripName = (payload?.get("new_trip") as? JsonObject).text("title") ?: first.text("title")
+            val newTripName = (payload?.get("new_trip") as? JsonObject).string("title") ?: first.string("title")
             // The app's own engine with all the person's trips; the server's answer only if it can't run.
             val shape =
                 if (!dated) {
@@ -207,10 +209,10 @@ public data class InboxChoiceModel(
                 DestinationSuggest.suggest(
                     DestinationInput(
                         type = type,
-                        title = first.text("title") ?: payload.text("title"),
-                        place = first.text("place"),
+                        title = first.string("title") ?: payload.string("title"),
+                        place = first.string("place"),
                         sender = sender,
-                        startDate = (first.text("starts_at") ?: first.text("start_date"))?.take(10),
+                        startDate = (first.string("starts_at") ?: first.string("start_date"))?.take(10),
                         shape = shape,
                         containers = containers,
                         learning = learning,
@@ -220,7 +222,7 @@ public data class InboxChoiceModel(
             var found = result.suggestions
             var preselect = result.preselect
             // The server reuses an earlier import's trip for a related booking.
-            val trip = (payload?.get("new_ids") as? JsonObject).text("trip")?.lowercase(Locale.ROOT)
+            val trip = (payload?.get("new_ids") as? JsonObject).string("trip")?.lowercase(Locale.ROOT)
             if (dated && found.firstOrNull()?.reason != "learned" && trip != null) {
                 val container = DestinationSuggest.eligible(containers).firstOrNull { it.id == trip && it.kind == "trip" }
                 if (container != null) {
@@ -250,8 +252,6 @@ public data class InboxChoiceModel(
                 sender = sender,
             )
         }
-
-        private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
     }
 }
 
@@ -274,36 +274,23 @@ public class InboxChoiceJournal(
         val learned: Boolean = false,
     )
 
-    private fun load(): Map<String, Entry> =
-        prefs.getString(key(scope))?.let { runCatching { Json.decodeFromString(ENTRIES, it) }.getOrNull() } ?: emptyMap()
+    private val entries = JsonMap(prefs, key(scope), Entry.serializer())
 
-    private fun save(all: Map<String, Entry>) {
-        if (all.isEmpty()) prefs.remove(key(scope)) else prefs.putString(key(scope), Json.encodeToString(ENTRIES, all))
-    }
+    public val actionIds: Set<String> get() = entries.load().keys
 
-    public val actionIds: Set<String> get() = load().keys
-
-    public fun entry(action: UUID): Entry? = load()[action.toString()]
+    public fun entry(action: UUID): Entry? = entries[action.toString()]
 
     public fun update(
         action: UUID,
         change: (Entry) -> Entry,
     ) {
-        val all = load()
-        save(all + (action.toString() to change(all[action.toString()] ?: Entry())))
+        entries.put(action.toString(), change(entry(action) ?: Entry()))
     }
 
-    public fun clear(action: UUID): Unit = save(load() - action.toString())
+    public fun clear(action: UUID): Unit = entries.put(action.toString(), null)
 
     public companion object {
-        private val ENTRIES = MapSerializer(String.serializer(), Entry.serializer())
-
         private fun key(scope: String) = "clearlist.inbox.choices.$scope"
-
-        public fun removeAll(
-            scope: String,
-            prefs: PreferenceStore,
-        ): Unit = prefs.remove(key(scope))
     }
 }
 
@@ -315,14 +302,9 @@ public class InboxBookingAnswers(
     private val prefs: PreferenceStore,
     public val scope: String,
 ) {
-    private fun load(): Map<String, Map<String, Boolean>> =
-        prefs.getString(key(scope))?.let { runCatching { Json.decodeFromString(ANSWERS, it) }.getOrNull() } ?: emptyMap()
+    private val byAction = JsonMap(prefs, key(scope), MapSerializer(String.serializer(), Boolean.serializer()))
 
-    private fun save(all: Map<String, Map<String, Boolean>>) {
-        if (all.isEmpty()) prefs.remove(key(scope)) else prefs.putString(key(scope), Json.encodeToString(ANSWERS, all))
-    }
-
-    public fun answers(action: String): Map<String, Boolean> = load()[action.lowercase()].orEmpty()
+    public fun answers(action: String): Map<String, Boolean> = byAction[action.lowercase()].orEmpty()
 
     /** The first answer to a part stands. */
     public fun record(
@@ -332,20 +314,13 @@ public class InboxBookingAnswers(
     ) {
         val answers = answers(action)
         if (part in answers) return
-        save(load() + (action.lowercase() to answers + (part to accepted)))
+        byAction.put(action.lowercase(), answers + (part to accepted))
     }
 
-    public fun clear(action: String): Unit = save(load() - action.lowercase())
+    public fun clear(action: String): Unit = byAction.put(action.lowercase(), null)
 
     public companion object {
-        private val ANSWERS = MapSerializer(String.serializer(), MapSerializer(String.serializer(), Boolean.serializer()))
-
         private fun key(scope: String) = "clearlist.inbox.bookingAnswers.$scope"
-
-        public fun removeAll(
-            scope: String,
-            prefs: PreferenceStore,
-        ): Unit = prefs.remove(key(scope))
     }
 }
 

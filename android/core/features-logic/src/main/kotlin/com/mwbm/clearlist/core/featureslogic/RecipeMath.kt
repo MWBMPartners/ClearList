@@ -237,9 +237,7 @@ public object RecipeMath {
         public val note: String? = null,
         public val optional: Boolean = false,
         public val pack: PackSize? = null,
-    ) {
-        public val scalable: Boolean get() = amount != null
-    }
+    )
 
     public const val MAX_LINE_LENGTH: Int = 500
 

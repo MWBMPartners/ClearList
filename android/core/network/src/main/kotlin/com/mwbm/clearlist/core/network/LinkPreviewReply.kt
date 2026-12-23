@@ -1,7 +1,8 @@
 package com.mwbm.clearlist.core.network
 
 import com.mwbm.clearlist.core.common.LinkUrl
-import com.mwbm.clearlist.core.sync.SyncJson
+import com.mwbm.clearlist.core.sync.jsonObjectOf
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -101,12 +102,7 @@ public object LinkPreviewReply {
         status: Int,
         body: String,
     ): LinkPreviewOutcome {
-        val json =
-            try {
-                SyncJson.parseToJsonElement(body) as? JsonObject
-            } catch (_: IllegalArgumentException) {
-                null
-            }
+        val json = jsonObjectOf(body)
         if (status == 429) {
             val seconds = number(json?.get("retryAfter"))?.takeIf { it.isFinite() && it >= 0 } ?: return LinkPreviewOutcome.Unavailable
             return LinkPreviewOutcome.RetryAfter(seconds)

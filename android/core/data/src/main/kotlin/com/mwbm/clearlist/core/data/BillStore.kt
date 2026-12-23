@@ -77,14 +77,6 @@ public sealed class BillStoreError(
     /** A record of the same payment is waiting for its recipient (`23505` "This payment is waiting to be confirmed"). */
     public class AlreadyPending : BillStoreError("This payment is already waiting to be confirmed.")
 
-    /**
-     * The same payment is waiting for this user to confirm it (`23505` "...waiting for you to confirm it", its id in the hint):
-     * not an error, the recipient's prompt opens for that row instead ([SharedBills.confirmRequest]). It has no text.
-     */
-    public class ConfirmInstead(
-        public val settlementId: UUID,
-    ) : BillStoreError("")
-
     /** RLS, someone off the list, an empty PATCH, a group taken back in part, or an answer that isn't theirs. */
     public class PaymentForbidden : BillStoreError("You can't change this payment.")
 

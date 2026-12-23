@@ -15,6 +15,13 @@ import java.util.UUID
  */
 internal const val VISIBLE_TO_SCOPE: String = "(lists.isSharedRemotely = 0 OR (:scope != 'guest' AND lists.accountScope = :scope))"
 
+/** Home's lists and everything below them (its trips' stops and its projects' lists). Expects `:scope`. */
+internal const val IS_HOME_TREE_LIST: String =
+    "((lists.isArchived = 0 AND lists.parentListId IS NULL AND lists.isTemplate = 0) " +
+        "OR lists.rootListId IN (SELECT roots.id FROM lists AS roots WHERE roots.isArchived = 0 " +
+        "AND roots.parentListId IS NULL AND roots.isTemplate = 0 " +
+        "AND (roots.isSharedRemotely = 0 OR (:scope != 'guest' AND roots.accountScope = :scope))))"
+
 /** The lists [ClearListDao.observeScheduledLists] returns (qualified, so [ListItemDao.observeScheduledListItems] joins on the same rule). */
 internal const val IS_SCHEDULED_LIST: String =
     "lists.isArchived = 0 AND lists.parentListId IS NULL AND (lists.recurrenceFrequency != 0 OR lists.reminderEnabled = 1)"
@@ -97,6 +104,10 @@ public interface ClearListDao {
         "SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND $IS_SCHEDULED_LIST",
     )
     public fun observeScheduledLists(scope: String): Flow<List<ClearListEntity>>
+
+    /** The lists [ListItemDao.observeDatedItems] reads its items from. */
+    @Query("SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND $IS_HOME_TREE_LIST")
+    public fun observeHomeTreeLists(scope: String): Flow<List<ClearListEntity>>
 
     /** Home's templates (iOS `HomeView.templateFilter`, ViewsHomeView.swift:24-26), by name. */
     @Query(

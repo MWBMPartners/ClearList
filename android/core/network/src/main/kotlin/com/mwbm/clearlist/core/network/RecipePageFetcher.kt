@@ -127,12 +127,6 @@ public class RecipePageFetcher(
         }
     }
 
-    private fun Response.redirectTarget(): HttpUrl? {
-        if (code !in listOf(301, 302, 303, 307, 308)) return null
-        val location = header("Location") ?: return null
-        return request.url.resolve(location)
-    }
-
     private fun page(response: Response): RecipePage {
         val declared = response.body.contentLength()
         if (declared > maxBytes) return RecipePage.TooLarge

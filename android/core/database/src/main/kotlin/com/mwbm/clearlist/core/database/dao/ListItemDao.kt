@@ -43,6 +43,16 @@ public interface ListItemDao {
     )
     public fun observeVisibleItems(scope: String): Flow<List<ListItemEntity>>
 
+    /** [observeVisibleItems]' rows that show another item, or are shown by one: all that looking for linked rows reads. */
+    @Query(
+        "SELECT list_items.* FROM list_items JOIN lists " +
+            "ON lists.accountScope = list_items.accountScope AND lists.id = list_items.listId " +
+            "WHERE $VISIBLE_TO_SCOPE AND (list_items.sameItemID IS NOT NULL OR list_items.id IN " +
+            "(SELECT sameItemID FROM list_items WHERE sameItemID IS NOT NULL)) " +
+            "ORDER BY list_items.listId, list_items.sortOrder, list_items.createdAt",
+    )
+    public fun observeLinkedItems(scope: String): Flow<List<ListItemEntity>>
+
     /** The meals, and what meal plans put on lists, of the everyday lists visible to [scope]: what Home reads. */
     @Query(
         "SELECT list_items.* FROM list_items JOIN lists " +
@@ -60,6 +70,15 @@ public interface ListItemDao {
             "WHERE $VISIBLE_TO_SCOPE AND $IS_SCHEDULED_LIST ORDER BY list_items.listId, list_items.sortOrder, list_items.createdAt",
     )
     public fun observeScheduledListItems(scope: String): Flow<List<ListItemEntity>>
+
+    /** The items with details on the lists [ClearListDao.observeHomeTreeLists] returns: what date reminders read. */
+    @Query(
+        "SELECT list_items.* FROM list_items JOIN lists " +
+            "ON lists.accountScope = list_items.accountScope AND lists.id = list_items.listId " +
+            "WHERE $VISIBLE_TO_SCOPE AND $IS_HOME_TREE_LIST AND list_items.factsJSON != '' " +
+            "ORDER BY list_items.listId, list_items.sortOrder, list_items.createdAt",
+    )
+    public fun observeDatedItems(scope: String): Flow<List<ListItemEntity>>
 
     /** The items of the lists [ClearListDao.observeTripLists] returns, in [observeVisibleItems]'s order: the plans Now and next reads. */
     @Query(

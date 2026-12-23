@@ -97,16 +97,17 @@ public data class WatchChores(
         ) {
             fun index(other: Ranked): Int = compareValuesBy(this, other, { it.listIndex }, { it.itemIndex })
         }
-
-        private fun compareOptional(
-            a: Instant?,
-            b: Instant?,
-        ): Int =
-            when {
-                a != null && b != null -> a.compareTo(b)
-                a != null -> -1
-                b != null -> 1
-                else -> 0
-            }
     }
 }
+
+/** Earlier first, a missing date last, equal dates tied (0). */
+public fun compareOptional(
+    a: Instant?,
+    b: Instant?,
+): Int =
+    when {
+        a != null && b != null -> a.compareTo(b)
+        a != null -> -1
+        b != null -> 1
+        else -> 0
+    }

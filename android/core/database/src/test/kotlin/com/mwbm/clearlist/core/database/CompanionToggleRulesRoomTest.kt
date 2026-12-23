@@ -1,9 +1,6 @@
 package com.mwbm.clearlist.core.database
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_A
@@ -14,19 +11,9 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.ShareRole
-import com.mwbm.clearlist.core.network.AuthClient
-import com.mwbm.clearlist.core.network.HttpResponse
-import com.mwbm.clearlist.core.network.HttpTransport
-import com.mwbm.clearlist.core.network.InMemorySessionStore
-import com.mwbm.clearlist.core.network.SupabaseConfig
-import com.mwbm.clearlist.core.network.SupabaseSession
-import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -42,17 +29,9 @@ import java.time.Instant
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
-class CompanionToggleRulesRoomTest {
-    private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val backend = FakeBackend()
-    private val opened = mutableListOf<ClearlistDatabase>()
+class CompanionToggleRulesRoomTest : RoomEngineTest() {
     private val now: Instant = T0.plusSeconds(3_600)
     private val other = "a0b1c2d3-e4f5-4a6b-8c7d-9e0f1a2b3c4d"
-
-    @After
-    fun close() {
-        opened.forEach { it.close() }
-    }
 
     private class World(
         val store: RoomListStore,
@@ -64,7 +43,7 @@ class CompanionToggleRulesRoomTest {
         rules: ListRules,
         item: ListItem,
     ): Pair<World, ClearList> {
-        val db = inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler)).also { opened += it }
+        val db = openRoom()
         val store = RoomListStore(db)
         val list =
             ClearList(
@@ -78,18 +57,9 @@ class CompanionToggleRulesRoomTest {
                 updatedAt = T0,
             )
         store.insertList(list, listOf(item))
-        val auth =
-            AuthClient(
-                SupabaseConfig("https://example.invalid", "anon"),
-                HttpTransport { _, _ -> HttpResponse(500, "") },
-                InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, ACCOUNT_A.uppercase())),
-                backgroundScope,
-            )
-        val engine = SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope)
-        backend.offline = true
-        engine.configure()
-        runCurrent()
-        backend.offline = false
+        val auth = signedIn()
+        val engine = engine(auth, db)
+        configureOffline(engine)
         return World(store, ListRepository(store, engine, auth, clock = { now }), engine) to list
     }
 

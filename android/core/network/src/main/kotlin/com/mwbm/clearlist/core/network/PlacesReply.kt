@@ -3,7 +3,8 @@ package com.mwbm.clearlist.core.network
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.network.WeatherReply.number
-import com.mwbm.clearlist.core.network.WeatherReply.string
+import com.mwbm.clearlist.core.sync.jsonObjectOf
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -176,7 +177,7 @@ public object PlacesReply {
         body: String,
         expected: Int,
     ): EtaOutcome {
-        val json = WeatherReply.parse(body)
+        val json = jsonObjectOf(body)
         when (status) {
             503 ->
                 return EtaOutcome.Unavailable(
@@ -239,7 +240,7 @@ public object PlacesReply {
         body: String,
         results: (JsonArray) -> PlacesOutcome,
     ): PlacesOutcome {
-        val json = WeatherReply.parse(body)
+        val json = jsonObjectOf(body)
         when (status) {
             503 ->
                 return PlacesOutcome.Unavailable(

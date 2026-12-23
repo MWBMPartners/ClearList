@@ -14,8 +14,9 @@ import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.json
+import com.mwbm.clearlist.core.sync.putJson
 import kotlinx.coroutines.flow.first
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -34,30 +35,30 @@ public class DateReminderStore(
         val at: Long,
     )
 
-    public fun settings(list: UUID): ReminderSettings = read(LIST + list, ReminderSettings.serializer()) ?: ReminderSettings()
+    public fun settings(list: UUID): ReminderSettings = prefs.json(LIST + list, ReminderSettings.serializer(), JSON) ?: ReminderSettings()
 
     public fun set(
         settings: ReminderSettings,
         list: UUID,
-    ): Unit = write(LIST + list, ReminderSettings.serializer(), settings.takeUnless { it == ReminderSettings() })
+    ): Unit = prefs.putJson(LIST + list, ReminderSettings.serializer(), settings.takeUnless { it == ReminderSettings() }, JSON)
 
-    public fun override(item: UUID): ReminderOverride? = read(ITEM + item, ReminderOverride.serializer())
+    public fun override(item: UUID): ReminderOverride? = prefs.json(ITEM + item, ReminderOverride.serializer(), JSON)
 
     public fun set(
         override: ReminderOverride?,
         item: UUID,
-    ): Unit = write(ITEM + item, ReminderOverride.serializer(), override?.takeUnless { it == ReminderOverride() })
+    ): Unit = prefs.putJson(ITEM + item, ReminderOverride.serializer(), override?.takeUnless { it == ReminderOverride() }, JSON)
 
     /** Nothing when the item's dates have changed since. */
     public fun hold(
         item: UUID,
         mark: String,
-    ): ReminderHold = read(HOLD + item, ReminderHold.serializer())?.takeIf { it.mark == mark } ?: ReminderHold(mark)
+    ): ReminderHold = prefs.json(HOLD + item, ReminderHold.serializer(), JSON)?.takeIf { it.mark == mark } ?: ReminderHold(mark)
 
     public fun set(
         hold: ReminderHold,
         item: UUID,
-    ): Unit = write(HOLD + item, ReminderHold.serializer(), hold.takeUnless { it.isEmpty })
+    ): Unit = prefs.putJson(HOLD + item, ReminderHold.serializer(), hold.takeUnless { it.isEmpty }, JSON)
 
     /** Another row has taken over from a deleted item: its choice and what has been delivered go with it. */
     public fun move(
@@ -72,7 +73,7 @@ public class DateReminderStore(
 
         fun renamed(key: String): String = if (key.startsWith("$old.")) "$new." + key.removePrefix("$old.") else key
         ledger = ledger.mapKeys { renamed(it.key) }
-        read(HOLD + old, ReminderHold.serializer())?.let { hold ->
+        prefs.json(HOLD + old, ReminderHold.serializer(), JSON)?.let { hold ->
             val moved =
                 hold.copy(
                     snooze = hold.snooze?.let { it.copy(id = renamed(it.id)) },
@@ -85,26 +86,13 @@ public class DateReminderStore(
 
     /** When each item's dates were last seen to change, or its reminder was accepted. */
     public var since: Map<String, Since>
-        get() = read(SINCE, SINCES).orEmpty()
-        set(value) = write(SINCE, SINCES, value.ifEmpty { null })
+        get() = prefs.json(SINCE, SINCES, JSON).orEmpty()
+        set(value) = prefs.putJson(SINCE, SINCES, value.ifEmpty { null }, JSON)
 
     /** Reminder id to the second it was set for. */
     public var ledger: Map<String, Long>
-        get() = read(LEDGER, TIMES).orEmpty()
-        set(value) = write(LEDGER, TIMES, value.ifEmpty { null })
-
-    private fun <T> read(
-        key: String,
-        serializer: KSerializer<T>,
-    ): T? = prefs.getString(key)?.let { runCatching { JSON.decodeFromString(serializer, it) }.getOrNull() }
-
-    private fun <T> write(
-        key: String,
-        serializer: KSerializer<T>,
-        value: T?,
-    ) {
-        if (value == null) prefs.remove(key) else prefs.putString(key, JSON.encodeToString(serializer, value))
-    }
+        get() = prefs.json(LEDGER, TIMES, JSON).orEmpty()
+        set(value) = prefs.putJson(LEDGER, TIMES, value.ifEmpty { null }, JSON)
 
     private companion object {
         const val LIST = "clearlist.dateReminders.list."
@@ -173,12 +161,15 @@ public class ItemDateReminders(
         myUserId: String?,
         now: Instant,
         zone: ZoneId,
+        /** The stored logs; [plan] reads each once for all its items. */
+        stored: Map<String, DateReminderStore.Since> = store.since,
+        ledger: Map<String, Long> = store.ledger,
     ): Pending? {
         val (item, list) = speaker(thing, rows) ?: return null
         val facts = factsOf(item) ?: return null
         val seconds = now.epochSecond
         val mark = ReminderPlan.mark(facts, true)
-        val since = store.since[thing.toString()]?.takeIf { it.mark == mark } ?: DateReminderStore.Since(mark, seconds)
+        val since = stored[thing.toString()]?.takeIf { it.mark == mark } ?: DateReminderStore.Since(mark, seconds)
         val wanted =
             if (!sees(item, list, myUserId)) {
                 emptyList()
@@ -199,7 +190,7 @@ public class ItemDateReminders(
         // A snoozed one waits only while the item could still be reminded of at all.
         val end = hold.snooze?.let { open(item, list, it, myUserId, now, zone) }
         val held = ReminderPlan.held(kept, hold, end, seconds)
-        return Pending(item, list, ReminderPlan.undelivered(held, store.ledger, seconds), since)
+        return Pending(item, list, ReminderPlan.undelivered(held, ledger, seconds), since)
     }
 
     /**
@@ -214,12 +205,14 @@ public class ItemDateReminders(
     ): List<ListNotifications.DueReminder> {
         val seen = HashMap<String, DateReminderStore.Since>()
         val out = mutableListOf<ListNotifications.DueReminder>()
+        val stored = store.since
+        val ledger = store.ledger
         for ((thing, rows) in items.distinctBy { it.first.id }.groupBy { it.first.reminderId }) {
-            val found = pending(thing, rows, myUserId, now, zone) ?: continue
+            val found = pending(thing, rows, myUserId, now, zone, stored, ledger) ?: continue
             seen[thing.toString()] = found.since
             found.reminders.forEach { out += notice(it, found, myUserId, zone) }
         }
-        if (seen != store.since) store.since = seen
+        if (seen != stored) store.since = seen
         return out.sortedWith(compareBy<ListNotifications.DueReminder> { it.at }.thenBy { it.id })
     }
 

@@ -93,23 +93,9 @@ object RemindersModule {
     ): Flow<List<Pair<ListItem, ClearList>>> =
         v2.on.distinctUntilChanged().flatMapLatest { on ->
             if (!on) return@flatMapLatest flowOf(emptyList())
-            store
-                .activeLists(scope)
-                .map { lists -> lists.filterNot { it.isTemplate }.map { it.id } }
-                .distinctUntilChanged()
-                .flatMapLatest { roots ->
-                    val trees =
-                        roots.map { root ->
-                            combine(store.observeTree(root, scope), store.observeTreeItems(root, scope)) { lists, items ->
-                                lists.flatMap { list ->
-                                    items[list.id].orEmpty().filter { !it.factsJson.isNullOrEmpty() }.map { it to list }
-                                }
-                            }
-                        }
-                    if (trees.isEmpty()) flowOf(emptyList()) else combine(trees) { it.toList().flatten() }
-                }.combine(store.visibleItems(scope)) { dated, all ->
-                    dated.remindingOnce(all.values.flatMapTo(HashSet()) { rows -> rows.map { it.id } })
-                }
+            store.datedItems(scope).combine(store.linkedItems(scope)) { dated, linked ->
+                dated.remindingOnce(linked.values.flatMapTo(HashSet()) { rows -> rows.map { it.id } })
+            }
         }
 
     /** The plans with a cancel-by date on the trips on Home; nothing is read while V2 is off. */
@@ -121,21 +107,16 @@ object RemindersModule {
     ): Flow<List<Pair<ListItem, ClearList>>> =
         v2.on.distinctUntilChanged().flatMapLatest { on ->
             if (!on) return@flatMapLatest flowOf(emptyList())
-            store
-                .activeLists(scope)
-                .map { lists -> lists.filter { it.isItinerary }.map { it.id } }
-                .distinctUntilChanged()
-                .flatMapLatest { roots ->
-                    val trips =
-                        roots.map { root ->
-                            combine(store.observeTree(root, scope), store.observeTreeItems(root, scope)) { lists, items ->
-                                lists.flatMap { list ->
-                                    items[list.id].orEmpty().filter { !it.cancelByText.isNullOrEmpty() }.map { it to list }
-                                }
-                            }
-                        }
-                    if (trips.isEmpty()) flowOf(emptyList()) else combine(trips) { it.toList().flatten() }
+            store.tripTrees(scope).map { trips ->
+                trips.flatMap { trip ->
+                    trip.lists.flatMap { list ->
+                        trip.items[list.id]
+                            .orEmpty()
+                            .filter { !it.cancelByText.isNullOrEmpty() }
+                            .map { it to list }
+                    }
                 }
+            }
         }
 
     /** A list's notices go to [ListReminderReceiver], which posts them on Reminders and arms the next. */

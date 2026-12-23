@@ -22,9 +22,12 @@ import com.mwbm.clearlist.core.model.Recipe
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.util.UUID
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * The screens' [ListStore] on Room. A [ListKey] is a row key: the list's id and its account scope, or
@@ -34,6 +37,8 @@ import java.util.UUID
 public class RoomListStore(
     private val db: ClearlistDatabase,
     private val listRemoved: ListRemoved = { _, _ -> },
+    /** Where whole-account reads are made into domain objects: the app passes a background dispatcher. */
+    private val compute: CoroutineContext = EmptyCoroutineContext,
 ) : ListStore {
     private val listDao = db.clearListDao()
     private val itemDao = db.listItemDao()
@@ -54,10 +59,12 @@ public class RoomListStore(
     /** The list a stored item is on, as the domain keys it (no scope for a personal list). */
     private val ListItemEntity.listKey: ListKey get() = ListKey(listId, accountScope.takeUnless { it == PERSONAL_SCOPE })
 
-    override fun visibleItems(scope: String): Flow<Map<ListKey, List<ListItem>>> =
-        itemDao.observeVisibleItems(scope).map { rows ->
-            rows.groupBy({ it.listKey }, { it.toDomain() })
-        }
+    override fun visibleItems(scope: String): Flow<Map<ListKey, List<ListItem>>> = itemDao.observeVisibleItems(scope).byList()
+
+    override fun linkedItems(scope: String): Flow<Map<ListKey, List<ListItem>>> = itemDao.observeLinkedItems(scope).byList()
+
+    private fun Flow<List<ListItemEntity>>.byList(): Flow<Map<ListKey, List<ListItem>>> =
+        map { rows -> rows.groupBy({ it.listKey }, { it.toDomain() }) }.flowOn(compute)
 
     override fun recipes(scope: String): Flow<List<Recipe>> = recipeDao.observeAll(scope).map { rows -> rows.map { it.toDomain() } }
 
@@ -107,6 +114,12 @@ public class RoomListStore(
             val items = itemRows.groupBy({ it.listKey }, { it.toDomain() })
             lists.map { list -> list to items[list.key].orEmpty() }
         }
+
+    override fun datedItems(scope: String): Flow<List<Pair<ListItem, ClearList>>> =
+        combine(listDao.observeHomeTreeLists(scope), itemDao.observeDatedItems(scope)) { rows, itemRows ->
+            val lists = rows.map { it.toDomain() }.associateBy { it.key }
+            itemRows.mapNotNull { row -> lists[row.listKey]?.let { row.toDomain() to it } }
+        }.flowOn(compute)
 
     override fun householdMeName(): Flow<String?> = householdDao.observeCurrentUsers().map { it.firstOrNull()?.name }
 

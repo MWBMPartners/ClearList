@@ -2,7 +2,6 @@ package com.mwbm.clearlist.widget
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -199,10 +198,6 @@ internal const val PROGRESS_TAG: String = "widget-progress"
 /** A large widget's row, by its item's id. */
 internal fun rowTag(itemId: String): String = "widget-row-$itemId"
 
-/** Whether the widget is drawn dark now. */
-private fun Context.isNight(): Boolean =
-    resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-
 /**
  * How one widget is drawn: its [look], the [palette] for its list and the [metrics] of the look. Built once per
  * composition by [rememberSkin].
@@ -278,7 +273,7 @@ private fun ringColor(
 ): Pair<Color, Color> {
     val p = skin.palette
     if (color == WidgetRingColor.ACCENT) return p.ringProgress.resolve(context) to p.ringTrack.resolve(context)
-    val system = WidgetPalette.ring(p, color, context.isNight()).resolve(context)
+    val system = WidgetPalette.ring(p, color, context.isNightMode()).resolve(context)
     // A budget ring's track follows it on Native, as iOS's does; the other styles keep their own track.
     val track =
         if (skin.look.style == LookStyle.NATIVE) system.faded(0.18f) else p.ringTrack.resolve(context)
@@ -448,6 +443,24 @@ internal fun plusBitmap(
     border: Color?,
     glyph: Color,
     density: Float,
+): Bitmap =
+    buttonBitmap(shape, points, fill, border, glyph, density) { canvas, paint, size ->
+        // The glyph: a font of half the button's size, bold.
+        val centre = size / 2f
+        val arm = size * 0.2f
+        canvas.drawLine(centre - arm, centre, centre + arm, centre, paint)
+        canvas.drawLine(centre, centre - arm, centre, centre + arm, paint)
+    }
+
+/** A round or square button of [points] with [draw]'s stroked [glyph] on it, [size] pixels across. */
+internal fun buttonBitmap(
+    shape: PlusShape,
+    points: Float,
+    fill: Color?,
+    border: Color?,
+    glyph: Color,
+    density: Float,
+    draw: (canvas: Canvas, paint: Paint, size: Int) -> Unit,
 ): Bitmap {
     val size = (points * density).roundToInt().coerceAtLeast(1)
     val bitmap = createBitmap(size, size)
@@ -456,7 +469,7 @@ internal fun plusBitmap(
     val bounds = RectF(0f, 0f, size.toFloat(), size.toFloat())
     val radius = 6f * density
 
-    fun draw(rect: RectF) =
+    fun background(rect: RectF) =
         when (shape) {
             PlusShape.CIRCLE -> canvas.drawOval(rect, paint)
             PlusShape.SQUARE -> canvas.drawRect(rect, paint)
@@ -464,23 +477,19 @@ internal fun plusBitmap(
         }
     if (fill != null) {
         paint.color = fill.toArgb()
-        draw(bounds)
+        background(bounds)
     }
     if (border != null) {
         paint.color = border.toArgb()
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = density
-        draw(RectF(density / 2, density / 2, size - density / 2, size - density / 2))
+        background(RectF(density / 2, density / 2, size - density / 2, size - density / 2))
     }
-    // The glyph: a font of half the button's size, bold.
     paint.style = Paint.Style.STROKE
     paint.color = glyph.toArgb()
     paint.strokeWidth = size * 0.1f
     paint.strokeCap = Paint.Cap.ROUND
-    val centre = size / 2f
-    val arm = size * 0.2f
-    canvas.drawLine(centre - arm, centre, centre + arm, centre, paint)
-    canvas.drawLine(centre, centre - arm, centre, centre + arm, paint)
+    draw(canvas, paint, size)
     return bitmap
 }
 

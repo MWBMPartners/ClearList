@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
 import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import com.mwbm.clearlist.core.sync.UniversalColumns
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable

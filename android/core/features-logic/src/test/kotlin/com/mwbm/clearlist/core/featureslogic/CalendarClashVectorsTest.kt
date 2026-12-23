@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.featureslogic.VectorCases.number
 import com.mwbm.clearlist.core.featureslogic.VectorCases.obj
 import com.mwbm.clearlist.core.featureslogic.VectorCases.objects
 import com.mwbm.clearlist.core.featureslogic.VectorCases.text
@@ -8,7 +9,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -17,8 +17,6 @@ import kotlin.test.assertTrue
 /** ios/ClearlistTests/CalendarClashVectors.json, shared with the iPhone. */
 class CalendarClashVectorsTest {
     private fun JsonObject.flag(key: String) = getValue(key).jsonPrimitive.boolean
-
-    private fun JsonObject.number(key: String) = getValue(key).jsonPrimitive.long
 
     @Test
     fun `every clash vector`() {

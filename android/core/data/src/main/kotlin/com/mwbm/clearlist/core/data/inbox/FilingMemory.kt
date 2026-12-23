@@ -8,6 +8,8 @@ import com.mwbm.clearlist.core.featureslogic.DestinationRule
 import com.mwbm.clearlist.core.featureslogic.FilingRule
 import com.mwbm.clearlist.core.featureslogic.MeaningLearning
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.json
+import com.mwbm.clearlist.core.sync.putJson
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -95,12 +97,11 @@ public class FilingMemory(
 
     private val meanings = InboxMeaningStore(prefs, account)
 
-    private fun load(): Kept =
-        prefs.getString(key(account))?.let { runCatching { JSON.decodeFromString(Kept.serializer(), it) }.getOrNull() } ?: Kept()
+    private fun load(): Kept = prefs.json(key(account), Kept.serializer(), JSON) ?: Kept()
 
     private fun change(body: (Kept) -> Kept) {
         // The lists are read in the background while the person may change something here.
-        synchronized(LOCK) { prefs.putString(key(account), JSON.encodeToString(Kept.serializer(), body(load()))) }
+        synchronized(LOCK) { prefs.putJson(key(account), Kept.serializer(), body(load()), JSON) }
     }
 
     public val rules: List<StoredFilingRule> get() = load().rules

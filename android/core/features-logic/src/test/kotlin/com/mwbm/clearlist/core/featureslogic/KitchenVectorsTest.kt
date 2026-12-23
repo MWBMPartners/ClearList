@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.featureslogic.VectorCases.obj
 import com.mwbm.clearlist.core.featureslogic.VectorCases.objects
+import com.mwbm.clearlist.core.featureslogic.VectorCases.strings
 import com.mwbm.clearlist.core.featureslogic.VectorCases.text
 import com.mwbm.clearlist.core.wear.CookingGlance
 import kotlinx.serialization.json.JsonObject
@@ -21,8 +22,6 @@ import kotlin.test.assertNull
 /** ios/ClearlistTests/KitchenVectors.json through [Kitchen], [CookControl] and Home's "cook it again" (iOS `KitchenTests`). */
 class KitchenVectorsTest {
     private fun JsonObject.value(key: String): JsonPrimitive = getValue(key).jsonPrimitive
-
-    private fun JsonObject.strings(key: String): List<String> = getValue(key).jsonArray.map { it.jsonPrimitive.content }
 
     private fun bought(case: JsonObject) = case.objects("bought").map { Kitchen.Bought(it.text("name")!!, it.text("day")!!) }
 

@@ -1,7 +1,5 @@
 package com.mwbm.clearlist.core.featureslogic
 
-import com.mwbm.clearlist.testing.iossources.IosSources
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -19,7 +17,7 @@ import kotlin.test.assertEquals
 
 /** ios/ClearlistTests/DinnerPlanVectors.json through [DinnerPlan]. */
 class DinnerPlanVectorsTest {
-    private val all = Json.parseToJsonElement(IosSources.read("ClearlistTests/DinnerPlanVectors.json")).jsonObject
+    private val all = VectorCases.root("DinnerPlanVectors.json")
 
     private fun rows(value: JsonElement?): List<JsonObject> = value?.jsonArray?.map { it.jsonObject }.orEmpty()
 

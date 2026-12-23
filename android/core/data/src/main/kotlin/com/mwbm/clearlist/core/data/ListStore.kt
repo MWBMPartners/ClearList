@@ -31,6 +31,9 @@ public interface ListStore {
     /** The items of every list [scope] sees, by list. */
     public fun visibleItems(scope: String): Flow<Map<ListKey, List<ListItem>>>
 
+    /** Of [visibleItems], the rows that show another item or are shown by one ([ListItem.sameItemId]). */
+    public fun linkedItems(scope: String): Flow<Map<ListKey, List<ListItem>>>
+
     /**
      * The open items with a due date on the lists [scope] sees that are neither archived nor templates, each with its
      * list: what due reminders are armed for ([DueReminders]).
@@ -42,6 +45,9 @@ public interface ListStore {
      * completion-reminder notices are armed for ([ListReminders]) and which resets come due ([ListScheduleResets]).
      */
     public fun scheduledLists(scope: String): Flow<List<Pair<ClearList, List<ListItem>>>>
+
+    /** The items with details on [scope]'s Home lists and the lists below them, each with its list: what date reminders read. */
+    public fun datedItems(scope: String): Flow<List<Pair<ListItem, ClearList>>>
 
     /** A trip's lists as [scope] sees them, the root and every stop (iOS `@Query` of `id == rootID || rootListID == rootID`; M5 design §6.3). */
     public fun observeTree(

@@ -418,16 +418,7 @@ public class SupabaseRpc(
             status: Int,
             body: String,
         ): ReceiptResponse {
-            ScanLimitError.from(status, body)?.let { throw it }
-            PhotoRedactionWire.stale(status, body)?.let { throw it }
-            if (status == 429) throw SupabaseError.RateLimited(messageOr(body, "Too many scan attempts. Try again later."))
-            if (status != 200) throw SupabaseError.Http(status, messageOr(body, "HTTP $status"))
-            val json =
-                try {
-                    SyncJson.parseToJsonElement(body) as? JsonObject
-                } catch (e: IllegalArgumentException) {
-                    throw SupabaseError.DecodingFailed(e.message ?: "parse-receipt")
-                } ?: throw SupabaseError.DecodingFailed("parse-receipt returned no object")
+            val json = scanReply(status, body)
             val receipt = SupabaseRest.decode(json["receipt"]?.toString() ?: "null", SupabaseReceipt.serializer())
             return ReceiptResponse(receipt, ScanBalance.from(json))
         }
@@ -453,16 +444,7 @@ public class SupabaseRpc(
             status: Int,
             body: String,
         ): BillResponse {
-            ScanLimitError.from(status, body)?.let { throw it }
-            PhotoRedactionWire.stale(status, body)?.let { throw it }
-            if (status == 429) throw SupabaseError.RateLimited(messageOr(body, "Too many scan attempts. Try again later."))
-            if (status != 200) throw SupabaseError.Http(status, messageOr(body, "HTTP $status"))
-            val json =
-                try {
-                    SyncJson.parseToJsonElement(body) as? JsonObject
-                } catch (e: IllegalArgumentException) {
-                    throw SupabaseError.DecodingFailed(e.message ?: "parse-receipt")
-                } ?: throw SupabaseError.DecodingFailed("parse-receipt returned no object")
+            val json = scanReply(status, body)
             val bill = (json["bill"] as? JsonObject)?.let(SupabaseBill::from) ?: throw BillScanError.Unavailable()
             return BillResponse(bill, ScanBalance.from(json))
         }
@@ -516,20 +498,34 @@ public class SupabaseRpc(
             status: Int,
             body: String,
         ): BookingResponse {
-            ScanLimitError.from(status, body)?.let { throw it }
-            PhotoRedactionWire.stale(status, body)?.let { throw it }
-            if (status == 429) throw SupabaseError.RateLimited(messageOr(body, "Too many scan attempts. Try again later."))
-            if (status == 422 && messageOr(body, "") == BookingImportError.UNSUPPORTED_MODE) throw BookingImportError.Unavailable()
-            if (status != 200) throw SupabaseError.Http(status, messageOr(body, "HTTP $status"))
             val json =
-                try {
-                    SyncJson.parseToJsonElement(body) as? JsonObject
-                } catch (e: IllegalArgumentException) {
-                    throw SupabaseError.DecodingFailed(e.message ?: "parse-receipt")
-                } ?: throw SupabaseError.DecodingFailed("parse-receipt returned no object")
+                scanReply(status, body) {
+                    if (status == 422 && messageOr(body, "") == BookingImportError.UNSUPPORTED_MODE) throw BookingImportError.Unavailable()
+                }
             val booking = json["booking"] as? JsonObject ?: throw BookingImportError.Unavailable()
             val truncated = (booking["truncated"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: false
             return BookingResponse(booking["entries"], truncated, ScanBalance.from(json))
+        }
+
+        /**
+         * A scan reply's object. Thrown first, in this order: 402 `scan_limit`, a stale redaction, 429, [before200], any other
+         * status but 200, a body that is no object.
+         */
+        private fun scanReply(
+            status: Int,
+            body: String,
+            before200: () -> Unit = {},
+        ): JsonObject {
+            ScanLimitError.from(status, body)?.let { throw it }
+            PhotoRedactionWire.stale(status, body)?.let { throw it }
+            if (status == 429) throw SupabaseError.RateLimited(messageOr(body, "Too many scan attempts. Try again later."))
+            before200()
+            if (status != 200) throw SupabaseError.Http(status, messageOr(body, "HTTP $status"))
+            return try {
+                SyncJson.parseToJsonElement(body) as? JsonObject
+            } catch (e: IllegalArgumentException) {
+                throw SupabaseError.DecodingFailed(e.message ?: "parse-receipt")
+            } ?: throw SupabaseError.DecodingFailed("parse-receipt returned no object")
         }
 
         private fun messageOr(

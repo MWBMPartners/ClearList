@@ -24,11 +24,11 @@ import com.mwbm.clearlist.core.featureslogic.ReadingChoice
 import com.mwbm.clearlist.core.featureslogic.everydayWords
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.sync.JsonMap
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -195,49 +195,20 @@ internal fun subjectWords(
 
 private val LENIENT = Json { ignoreUnknownKeys = true }
 
-/** A small map kept for one account. */
-private class Stored<T>(
-    private val prefs: PreferenceStore,
-    private val key: String,
+/** A small map kept for one account: the newest few hundred are plenty. */
+private fun <T> stored(
+    prefs: PreferenceStore,
+    key: String,
     value: KSerializer<T>,
-) {
-    private val serializer = MapSerializer(String.serializer(), value)
-
-    fun load(): Map<String, T> =
-        prefs.getString(key)?.let { runCatching { LENIENT.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
-
-    fun put(
-        id: String,
-        value: T?,
-    ) {
-        val all = load()
-        val next = if (value == null) all - id else (all - id) + (id to value)
-        // The newest few hundred are plenty.
-        if (next.isEmpty()) {
-            prefs.remove(
-                key,
-            )
-        } else {
-            prefs.putString(
-                key,
-                LENIENT.encodeToString(
-                    serializer,
-                    next.entries.toList().takeLast(300).associate {
-                        it.toPair()
-                    },
-                ),
-            )
-        }
-    }
-}
+) = JsonMap(prefs, key, value, LENIENT, limit = 300)
 
 public class InboxMissing(
     prefs: PreferenceStore,
     account: String,
 ) {
-    private val stored = Stored(prefs, "clearlist.inbox.missing.$account", ListSerializer(String.serializer()))
+    private val stored = stored(prefs, "clearlist.inbox.missing.$account", ListSerializer(String.serializer()))
 
-    public fun of(item: UUID): List<String> = stored.load()[item.toString()].orEmpty()
+    public fun of(item: UUID): List<String> = stored[item.toString()].orEmpty()
 
     public fun set(
         item: UUID,
@@ -257,15 +228,24 @@ public class InboxMeaningStore(
         set(value) = prefs.putString(key, value.state.encode())
 }
 
-/** What V2 keeps about an account's captures on this phone only, all of it gone with the account. */
+/** What the inbox keeps about an account on this phone only, all of it gone with the account. */
 internal fun removeAccountNotes(
     account: String,
     prefs: PreferenceStore,
 ) {
     CaptureLocationStore.forget(prefs, account)
     InboxCalendarAdditions.removeAll(account, prefs)
-    listOf("clearlist.inbox.missing.", "clearlist.inbox.meaning.", "clearlist.inbox.homes.", "clearlist.filing.")
-        .forEach { prefs.remove(it + account) }
+    listOf(
+        "clearlist.inbox.pendingAcks.",
+        "clearlist.inbox.reconcileReports.",
+        "clearlist.inbox.appliedLedger.",
+        "clearlist.inbox.choices.",
+        "clearlist.inbox.bookingAnswers.",
+        "clearlist.inbox.missing.",
+        "clearlist.inbox.meaning.",
+        "clearlist.inbox.homes.",
+        "clearlist.filing.",
+    ).forEach { prefs.remove(it + account) }
 }
 
 /** A detail to put in a place the item has of its own, if that place still holds what the person saw. */
@@ -308,7 +288,7 @@ public class InboxHomesStore(
     prefs: PreferenceStore,
     account: String,
 ) {
-    private val stored = Stored(prefs, "clearlist.inbox.homes.$account", InboxHomes.serializer())
+    private val stored = stored(prefs, "clearlist.inbox.homes.$account", InboxHomes.serializer())
 
     public fun of(action: UUID): InboxHomes? = stored.load()[action.toString()]
 

@@ -46,9 +46,6 @@ public enum class InboxStatus(
     /** The server has the item (or it has been applied). */
     public val isConfirmedByServer: Boolean get() = this != LOCAL_PENDING && this != FAILED
 
-    /** Nothing more will happen without the user. */
-    public val isTerminal: Boolean get() = this == FILED
-
     /**
      * Counts toward "something needs you" (not a transient or finished state). The same four statuses the server's `unresolved`
      * counts: `needs_review`, `failed`, `quota_held` and `consent_held`.

@@ -1,8 +1,7 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.common.MinorUnits
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
+import com.mwbm.clearlist.core.sync.jsonObjectOf
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.math.BigInteger
@@ -49,12 +48,7 @@ public data class FxTable(
          * (numbers would go through a Double), as iOS's `compactMapValues { $0 as? String }`.
          */
         public fun parse(json: String): FxTable? {
-            val root =
-                try {
-                    Json.parseToJsonElement(json) as? JsonObject
-                } catch (_: SerializationException) {
-                    null
-                } ?: return null
+            val root = jsonObjectOf(json) ?: return null
             val rates = root["rates"] as? JsonObject ?: return null
             val date = (root["date"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             val strings =

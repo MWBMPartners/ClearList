@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.core.featureslogic
 
-import com.mwbm.clearlist.testing.iossources.IosSources
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -19,7 +18,7 @@ import kotlin.test.assertEquals
 /** ios/ClearlistTests/WhenWhereVectors.json through [ReminderPlan] and [CapturePlace]; WhenWhereTests.swift does the same. */
 class WhenWhereVectorsTest {
     private val vectors: JsonObject =
-        Json.parseToJsonElement(IosSources.read("ClearlistTests/WhenWhereVectors.json")).jsonObject
+        VectorCases.root("WhenWhereVectors.json")
 
     private fun cases(key: String) = vectors.getValue(key).jsonArray.map { it.jsonObject }
 

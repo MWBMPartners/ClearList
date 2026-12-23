@@ -13,7 +13,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.util.UUID
@@ -588,12 +587,7 @@ public class ListAlerts(
 
         /** `{"retryAfter": <integer>}`; anything else (a string, a fraction, no body) counts as absent, as Swift's decoder does. */
         private fun retryAfter(body: String): Long? {
-            val value =
-                try {
-                    (Json.parseToJsonElement(body) as? JsonObject)?.get("retryAfter") as? JsonPrimitive
-                } catch (_: SerializationException) {
-                    null
-                }
+            val value = jsonObjectOf(body)?.get("retryAfter") as? JsonPrimitive
             return value?.takeUnless { it.isString }?.longOrNull
         }
     }

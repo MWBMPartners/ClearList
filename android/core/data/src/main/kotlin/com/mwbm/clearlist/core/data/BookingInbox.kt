@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.common.AtomicFiles
 import com.mwbm.clearlist.core.common.LocalizedError
 import com.mwbm.clearlist.core.featureslogic.BookingInbox
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -169,8 +170,6 @@ public class BookingInboxStore(
             .take(BookingInbox.MAX_PDF_NAME_LENGTH)
             .trim()
             .ifEmpty { null }
-
-    private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.content
 
     public companion object {
         /** The intent extra that carries an entry's id from the share activity to the app. */

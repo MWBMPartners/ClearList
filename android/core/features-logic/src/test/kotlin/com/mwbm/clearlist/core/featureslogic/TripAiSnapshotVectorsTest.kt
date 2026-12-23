@@ -5,7 +5,6 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.TripLayout
-import com.mwbm.clearlist.testing.iossources.IosSources
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -55,9 +54,8 @@ class TripAiSnapshotVectorsTest {
     // The shared vectors
 
     private val vectors: List<JsonObject> by lazy {
-        Json
-            .parseToJsonElement(IosSources.read("ClearlistTests/TripAISnapshotVectors.json"))
-            .jsonObject
+        VectorCases
+            .root("TripAISnapshotVectors.json")
             .getValue("cases")
             .jsonArray
             .map { it.jsonObject }

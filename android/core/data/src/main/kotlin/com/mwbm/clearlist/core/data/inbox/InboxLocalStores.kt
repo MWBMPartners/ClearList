@@ -1,10 +1,10 @@
 package com.mwbm.clearlist.core.data.inbox
 
 import com.mwbm.clearlist.core.model.Recipe
+import com.mwbm.clearlist.core.sync.JsonMap
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 import java.util.UUID
 
 /**
@@ -47,50 +47,30 @@ public interface RecipeStore {
     public suspend fun adopt(accountScope: String): Int
 }
 
-private val MAPS = MapSerializer(String.serializer(), MapSerializer(String.serializer(), String.serializer()))
-
-/** A map by action id (lower case) in one preference, as iOS keeps it in `UserDefaults`. */
-private class ActionMaps(
-    private val prefs: PreferenceStore,
-    private val key: String,
-) {
-    fun load(): Map<String, Map<String, String>> =
-        prefs.getString(key)?.let { runCatching { Json.decodeFromString(MAPS, it) }.getOrNull() } ?: emptyMap()
-
-    fun set(
-        action: UUID,
-        map: Map<String, String>,
-    ) = prefs.putString(key, Json.encodeToString(MAPS, load() + (action.toString().lowercase() to map)))
-
-    fun clear(action: UUID) {
-        val rest = load() - action.toString().lowercase()
-        if (rest.isEmpty()) prefs.remove(key) else prefs.putString(key, Json.encodeToString(MAPS, rest))
-    }
-}
+/** Ids and fingerprints by action id (lower case). */
+private fun actionMaps(
+    prefs: PreferenceStore,
+    key: String,
+) = JsonMap(prefs, key, MapSerializer(String.serializer(), String.serializer()))
 
 /** What an applied action must still tell the server, per account (the apply succeeded; the ack didn't). */
 public class InboxPendingAcks(
     prefs: PreferenceStore,
     public val scope: String,
 ) {
-    private val maps = ActionMaps(prefs, key(scope))
+    private val maps = actionMaps(prefs, key(scope))
 
-    public fun applied(action: UUID): Map<String, String>? = maps.load()[action.toString().lowercase()]
+    public fun applied(action: UUID): Map<String, String>? = maps[action.toString().lowercase()]
 
     public fun set(
         applied: Map<String, String>,
         action: UUID,
-    ): Unit = maps.set(action, applied)
+    ): Unit = maps.put(action.toString().lowercase(), applied)
 
-    public fun clear(action: UUID): Unit = maps.clear(action)
+    public fun clear(action: UUID): Unit = maps.put(action.toString().lowercase(), null)
 
     public companion object {
         private fun key(scope: String) = "clearlist.inbox.pendingAcks.$scope"
-
-        public fun removeAll(
-            scope: String,
-            prefs: PreferenceStore,
-        ): Unit = prefs.remove(key(scope))
     }
 }
 
@@ -103,25 +83,20 @@ public class InboxAppliedLedger(
     prefs: PreferenceStore,
     public val scope: String,
 ) {
-    private val maps = ActionMaps(prefs, key(scope))
+    private val maps = actionMaps(prefs, key(scope))
 
     /** Null when this device never recorded the action (an earlier build, or applied elsewhere). */
-    public fun recorded(action: UUID): Map<String, String>? = maps.load()[action.toString().lowercase()]
+    public fun recorded(action: UUID): Map<String, String>? = maps[action.toString().lowercase()]
 
     public fun set(
         applied: Map<String, String>,
         action: UUID,
-    ): Unit = maps.set(action, applied)
+    ): Unit = maps.put(action.toString().lowercase(), applied)
 
-    public fun clear(action: UUID): Unit = maps.clear(action)
+    public fun clear(action: UUID): Unit = maps.put(action.toString().lowercase(), null)
 
     public companion object {
         private fun key(scope: String) = "clearlist.inbox.appliedLedger.$scope"
-
-        public fun removeAll(
-            scope: String,
-            prefs: PreferenceStore,
-        ): Unit = prefs.remove(key(scope))
     }
 }
 
@@ -155,31 +130,18 @@ public sealed interface InboxTripChoice {
 }
 
 public class InboxTripChoices(
-    private val prefs: PreferenceStore,
+    prefs: PreferenceStore,
 ) {
-    private fun load(): Map<String, String> =
-        prefs
-            .getString(
-                KEY,
-            )?.let { runCatching { Json.decodeFromString(MapSerializer(String.serializer(), String.serializer()), it) }.getOrNull() }
-            ?: emptyMap()
+    private val choices = JsonMap(prefs, KEY, String.serializer())
 
-    private fun save(all: Map<String, String>) {
-        if (all.isEmpty()) {
-            prefs.remove(KEY)
-        } else {
-            prefs.putString(KEY, Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), all))
-        }
-    }
-
-    public fun choice(action: UUID): InboxTripChoice? = load()[action.toString().lowercase()]?.let(InboxTripChoice::read)
+    public fun choice(action: UUID): InboxTripChoice? = choices[action.toString().lowercase()]?.let(InboxTripChoice::read)
 
     public fun set(
         choice: InboxTripChoice,
         action: UUID,
-    ): Unit = save(load() + (action.toString().lowercase() to InboxTripChoice.stored(choice)))
+    ): Unit = choices.put(action.toString().lowercase(), InboxTripChoice.stored(choice))
 
-    public fun clear(action: UUID): Unit = save(load() - action.toString().lowercase())
+    public fun clear(action: UUID): Unit = choices.put(action.toString().lowercase(), null)
 
     public companion object {
         public const val KEY: String = "clearlist.inbox.tripChoices"

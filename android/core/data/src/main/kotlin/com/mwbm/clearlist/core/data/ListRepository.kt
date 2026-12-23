@@ -527,7 +527,7 @@ public class ListRepository(
     public suspend fun rowsOf(item: ListItem): List<Pair<ListKey, ListItem>> {
         val identity = item.sameItemId ?: item.id
         val family =
-            store.visibleItems(auth.accountScope).first().flatMap { (key, held) ->
+            store.linkedItems(auth.accountScope).first().flatMap { (key, held) ->
                 held.filter { (it.sameItemId ?: it.id) == identity }.map { key to it }
             }
         return if (family.size < 2) emptyList() else family
@@ -588,12 +588,8 @@ public class ListRepository(
         /** A reset: only the rows ticked before it follow. */
         before: Instant? = null,
     ) {
-        val identity = item.sameItemId ?: item.id
-        val family =
-            store.visibleItems(auth.accountScope).first().flatMap { (key, held) ->
-                held.filter { (it.sameItemId ?: it.id) == identity }.map { key to it }
-            }
-        if (family.size < 2) return
+        val family = rowsOf(item)
+        if (family.isEmpty()) return
         val rows = family.mapNotNull { (key, row) -> store.list(key)?.let { it to row } }
         val state =
             rows.map { (held, row) ->
@@ -769,7 +765,7 @@ public class ListRepository(
         if (list.isSharedRemotely) return null
         val target = store.items(list.key).firstOrNull { it.id == itemId }?.sameItemId ?: return null
         val (key, main) =
-            store.visibleItems(auth.accountScope).first().firstNotNullOfOrNull { (key, held) ->
+            store.linkedItems(auth.accountScope).first().firstNotNullOfOrNull { (key, held) ->
                 held.firstOrNull { it.id == target }?.let { key to it }
             } ?: return null
         return store.list(key)?.let { it to main }

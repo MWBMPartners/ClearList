@@ -1,11 +1,12 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.featureslogic.VectorCases.flag
 import com.mwbm.clearlist.core.featureslogic.VectorCases.json
 import com.mwbm.clearlist.core.featureslogic.VectorCases.obj
 import com.mwbm.clearlist.core.featureslogic.VectorCases.objects
+import com.mwbm.clearlist.core.featureslogic.VectorCases.strings
 import com.mwbm.clearlist.core.featureslogic.VectorCases.text
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -83,10 +84,6 @@ class TripToolsVectorsTest {
     private fun JsonObject.int(key: String) = this[key]?.jsonPrimitive?.intOrNull
 
     private fun JsonObject.long(key: String) = this[key]?.jsonPrimitive?.longOrNull
-
-    private fun JsonObject.flag(key: String) = this[key]?.jsonPrimitive?.booleanOrNull
-
-    private fun JsonObject.strings(key: String) = getValue(key).jsonArray.map { it.jsonPrimitive.content }
 
     // Trip copy.
 

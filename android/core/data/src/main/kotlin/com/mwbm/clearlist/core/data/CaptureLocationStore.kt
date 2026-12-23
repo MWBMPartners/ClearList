@@ -2,6 +2,8 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.featureslogic.PlaceMatch
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.json
+import com.mwbm.clearlist.core.sync.putJson
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -33,15 +35,12 @@ public class CaptureLocationStore(
     private fun load(now: Instant = Instant.now()): List<Record> {
         val oldest = now.epochSecond - KEPT_DAYS * 86_400L
         return prefs
-            .getString(key)
-            ?.let { runCatching { JSON.decodeFromString(SERIALIZER, it) }.getOrNull() }
+            .json(key, SERIALIZER, JSON)
             .orEmpty()
             .filter { it.takenAt > oldest }
     }
 
-    private fun save(records: List<Record>) {
-        if (records.isEmpty()) prefs.remove(key) else prefs.putString(key, JSON.encodeToString(SERIALIZER, records))
-    }
+    private fun save(records: List<Record>): Unit = prefs.putJson(key, SERIALIZER, records.ifEmpty { null }, JSON)
 
     public fun add(
         record: Record,

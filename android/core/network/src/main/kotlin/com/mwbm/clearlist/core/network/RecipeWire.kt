@@ -2,7 +2,8 @@ package com.mwbm.clearlist.core.network
 
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.LocalizedError
-import kotlinx.serialization.json.Json
+import com.mwbm.clearlist.core.sync.jsonObjectOf
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -83,29 +84,29 @@ public object RecipeWire {
     public fun linkedBody(project: UUID): JsonObject = buildJsonObject { put("p_project", Ids.wire(project)) }
 
     public fun saved(body: String): Saved? {
-        val reply = parse(body) ?: return null
-        val status = reply.text("status")?.takeIf { it == "saved" || it == "conflict" } ?: return null
+        val reply = jsonObjectOf(body) ?: return null
+        val status = reply.string("status")?.takeIf { it == "saved" || it == "conflict" } ?: return null
         return Saved(status == "conflict", reply.int("revision") ?: return null)
     }
 
     public fun read(body: String): Read? {
-        val reply = parse(body) ?: return null
+        val reply = jsonObjectOf(body) ?: return null
         // The document is JSON in the reply, or its text.
-        val document = reply.text("document") ?: (reply["document"] as? JsonObject)?.toString()
+        val document = reply.string("document") ?: (reply["document"] as? JsonObject)?.toString()
         return Read(reply.int("revision") ?: return null, reply.flag("mine"), document, reply.flag("dietaryWithheld"))
     }
 
     public fun linked(body: String): List<Linked>? {
-        val rows = parse(body)?.get("recipes") as? JsonArray ?: return null
+        val rows = jsonObjectOf(body)?.get("recipes") as? JsonArray ?: return null
         return rows.mapNotNull { element ->
             val row = element as? JsonObject ?: return@mapNotNull null
             Linked(
-                linkId = Ids.parse(row.text("linkId")) ?: return@mapNotNull null,
-                recipeId = Ids.parse(row.text("recipeId")) ?: return@mapNotNull null,
-                name = row.text("name") ?: "Recipe",
+                linkId = Ids.parse(row.string("linkId")) ?: return@mapNotNull null,
+                recipeId = Ids.parse(row.string("recipeId")) ?: return@mapNotNull null,
+                name = row.string("name") ?: "Recipe",
                 revision = row.int("revision") ?: 0,
                 mine = row.flag("mine"),
-                share = row.text("share")?.let { raw -> Share.entries.firstOrNull { it.raw == raw } },
+                share = row.string("share")?.let { raw -> Share.entries.firstOrNull { it.raw == raw } },
             )
         }
     }
@@ -139,9 +140,9 @@ public object RecipeWire {
         status: Int,
         body: String,
     ): Refusal {
-        val reply = parse(body)
-        val code = reply?.text("code")
-        val hint = reply?.text("hint")
+        val reply = jsonObjectOf(body)
+        val code = reply?.string("code")
+        val hint = reply?.string("hint")
         return when {
             status == 404 && code == "PGRST202" -> Refusal.Unavailable
             code == "42501" && hint == "account_unavailable" -> Refusal.AccountUnavailable
@@ -167,15 +168,6 @@ public object RecipeWire {
             Refusal.Forbidden -> "You can't do this on this plan."
             Refusal.AccountUnavailable, Refusal.InvalidRequest, is Refusal.Other -> "That didn't go through. Try again."
         }
-
-    private fun parse(body: String): JsonObject? =
-        try {
-            Json.parseToJsonElement(body) as? JsonObject
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-
-    private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
 

@@ -3,9 +3,10 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.featureslogic.Pantry
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.json
+import com.mwbm.clearlist.core.sync.putJson
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
 
 /**
  * The pantry, on this device only (ClearList V2; iOS `PantryStore`, ServicesPantryStore.swift): one JSON value for each
@@ -31,17 +32,13 @@ public class PantryStore(
 
     private fun read(key: String): List<Pantry.Entry> =
         prefs
-            .getString(key)
-            ?.let { runCatching { Json.decodeFromString(serializer, it) }.getOrNull() }
+            .json(key, serializer)
             .orEmpty()
             .map { Pantry.Entry(it.id, it.name, it.quantity, it.day) }
 
     private fun write(entries: List<Pantry.Entry>) {
-        if (entries.isEmpty()) {
-            prefs.remove(name)
-        } else {
-            prefs.putString(name, Json.encodeToString(serializer, entries.map { Stored(it.id, it.name, it.quantity, it.day) }))
-        }
+        val stored = entries.map { Stored(it.id, it.name, it.quantity, it.day) }
+        prefs.putJson(name, serializer, stored.ifEmpty { null })
     }
 
     public fun entries(): List<Pantry.Entry> {

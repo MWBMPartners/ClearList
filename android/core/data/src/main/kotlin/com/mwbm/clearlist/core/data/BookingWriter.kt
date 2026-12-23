@@ -105,32 +105,7 @@ public class BookingWriter(
     public suspend fun addPlans(
         stop: ClearList,
         drafts: List<BookingDraft>,
-    ): Int {
-        var renumbered: List<ListItem> = emptyList()
-        var before: List<ListItem> = emptyList()
-        val written =
-            repository.addItems(stop) { _, existing ->
-                before = existing
-                var all = existing
-                val made = ArrayList<ListItem>()
-                for (draft in drafts) {
-                    val item = importedPlan(draft, all, clock()) ?: continue
-                    all = all + item
-                    made += item
-                    item.dayDate?.let { all = TripPlanEdits.normalize(all, it) }
-                }
-                renumbered = all
-                // Only the new plans are written here: they carry their final order.
-                made.map { plan -> all.first { it.id == plan.id } }
-            }
-        // A day's other plans may take a new place in the order; only their order changes (no time moves).
-        val byId = before.associateBy { it.id }
-        for (plan in renumbered) {
-            val old = byId[plan.id] ?: continue
-            if (old.sortOrder != plan.sortOrder) repository.editItem(stop, plan.id) { it.copy(sortOrder = plan.sortOrder) }
-        }
-        return written.size
-    }
+    ): Int = repository.addPlansInOrder(stop, drafts) { draft, all -> importedPlan(draft, all, clock()) }.size
 
     /** A new trip, as the New List sheet's Trip kind makes it (M5 §6.2; iOS `TripTreeEdits.newTrip`): the itinerary layout. */
     private fun newTrip(name: String): ClearList {
@@ -180,4 +155,39 @@ internal fun importedPlan(
         travelModeToNext = draft.travelModeToNext,
         createdAt = now,
     )
+}
+
+/**
+ * The plan [make] gives for each of [source], on [stop] in one write (null: none for that one): each day's order is normalised,
+ * nothing re-flowed. [make] sees the plans already there, the ones made before it included.
+ */
+internal suspend fun <T> ListRepository.addPlansInOrder(
+    stop: ClearList,
+    source: Iterable<T>,
+    make: (T, List<ListItem>) -> ListItem?,
+): List<ListItem> {
+    var before: List<ListItem> = emptyList()
+    var renumbered: List<ListItem> = emptyList()
+    val added =
+        addItems(stop) { _, existing ->
+            before = existing
+            var all = existing
+            val made = ArrayList<ListItem>()
+            for (from in source) {
+                val item = make(from, all) ?: continue
+                all = all + item
+                made += item
+                item.dayDate?.let { all = TripPlanEdits.normalize(all, it) }
+            }
+            renumbered = all
+            // Only the new plans are written here: they carry their final order.
+            made.map { plan -> all.first { it.id == plan.id } }
+        }
+    // A day's other plans may take a new place in the order; only their order changes (no time moves).
+    val byId = before.associateBy { it.id }
+    for (plan in renumbered) {
+        val old = byId[plan.id] ?: continue
+        if (old.sortOrder != plan.sortOrder) editItem(stop, plan.id) { it.copy(sortOrder = plan.sortOrder) }
+    }
+    return added
 }

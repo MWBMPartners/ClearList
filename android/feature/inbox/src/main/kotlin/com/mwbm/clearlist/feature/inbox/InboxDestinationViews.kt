@@ -70,10 +70,10 @@ import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.InboxBasisInput
 import com.mwbm.clearlist.core.featureslogic.InboxBasisText
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
+import com.mwbm.clearlist.core.sync.string
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import java.text.Collator
 import java.util.UUID
 
@@ -274,7 +274,7 @@ private fun basisWords(
 ): String? {
     val suggestion = model.suggestion?.takeIf { it.destination == shown } ?: return null
     val rule = (action.match as? JsonObject)?.get("rule") as? JsonObject
-    val origin = rule.text("origin")
+    val origin = rule.string("origin")
     // The same order as the one reason shown (`InboxReasons.one`).
     val ruled = (origin == "explicit" || (origin == "learned" && suggestion.reason != "learned")) && ruleNote != null
     val plan = ((action.plansPayload as? JsonObject)?.get("plans") as? JsonArray)?.firstOrNull() as? JsonObject
@@ -284,18 +284,16 @@ private fun basisWords(
             reason = if (ruled) "rule" else suggestion.reason,
             by = suggestion.by,
             field = suggestion.field,
-            title = plan.text("title") ?: (action.payload as? JsonObject).text("title"),
-            place = plan.text("place"),
+            title = plan.string("title") ?: (action.payload as? JsonObject).string("title"),
+            place = plan.string("place"),
             sender = model.details?.provider?.let(InboxProviders::name) ?: model.sender,
             date = start?.date?.let(InboxDestinationText::day),
             time = start?.time,
-            ruleLabel = rule.text("label"),
+            ruleLabel = rule.string("label"),
             quotes = model.details?.quotes?.get(action.id.lowercase()),
         ),
     )
 }
-
-private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 private fun fallbackType(kind: String): String =
     when (kind) {

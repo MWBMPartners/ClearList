@@ -7,9 +7,7 @@ public data class ListDetailChoice(
     /** [ListDetails.STATUS], [ListDetails.DATE] or [ListDetails.FIELD] + a name; null is the list's own order. */
     val sort: String? = null,
     val descending: Boolean = false,
-) {
-    val isDefault: Boolean get() = rows.isEmpty() && sort == null && !descending
-}
+)
 
 /** Show only the items whose [by] (as in [ListDetailChoice.sort]) is [key]. */
 public data class ListDetailFilter(

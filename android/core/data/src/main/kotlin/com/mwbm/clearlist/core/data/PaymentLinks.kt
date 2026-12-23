@@ -5,15 +5,12 @@ import com.mwbm.clearlist.core.featureslogic.PaymentProvider
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.SupabaseRest
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.util.UUID
-import kotlin.coroutines.cancellation.CancellationException
 
 // Payment links (holiday plan M8, docs/plans/designs/M8-balances.md §5; API_CONTRACT §1.8, §3.19; iOS ServicesPaymentLinks.swift):
 // the signed-in user's own Monzo, PayPal and Revolut handles (their own `clearlist_profiles` row, PATCHed one provider at a time,
@@ -215,16 +212,6 @@ public class PaymentLinksRepository(
         val code = BillWire.errorCode(reply.body)
         return reply.status in 400..499 && (code == "42703" || code == "PGRST204")
     }
-
-    private suspend fun <T> attempt(call: suspend () -> T): T? =
-        try {
-            call()
-        } catch (_: CancellationException) {
-            currentCoroutineContext().ensureActive()
-            null
-        } catch (_: Exception) {
-            null
-        }
 
     public companion object {
         /** Co-members' links are kept this long (§5.2). */

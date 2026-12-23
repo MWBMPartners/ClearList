@@ -6,6 +6,8 @@ import com.mwbm.clearlist.core.featureslogic.NowNextPlan
 import com.mwbm.clearlist.core.featureslogic.NowNextText
 import com.mwbm.clearlist.core.featureslogic.Ongoing
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.json
+import com.mwbm.clearlist.core.sync.putJson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -174,10 +176,10 @@ public class NowNextNotices(
 
     /** Plan id → the start it was reminded for. */
     public val fired: Map<String, Long>
-        get() = prefs.getString(FIRED_KEY)?.let { runCatching { json.decodeFromString(firedSerializer, it) }.getOrNull() }.orEmpty()
+        get() = prefs.json(FIRED_KEY, firedSerializer, json).orEmpty()
 
     private val scheduled: Map<String, LeaveScheduledRecord>
-        get() = prefs.getString(SCHEDULED_KEY)?.let { runCatching { json.decodeFromString(scheduledSerializer, it) }.getOrNull() }.orEmpty()
+        get() = prefs.json(SCHEDULED_KEY, scheduledSerializer, json).orEmpty()
 
     /** The ids the leave alarms are armed under, as recorded. */
     public val armedLeaveIds: Set<String> get() = scheduled.keys
@@ -327,10 +329,10 @@ public class NowNextNotices(
     }
 
     private fun saveFired(value: Map<String, Long>) {
-        prefs.putString(FIRED_KEY, json.encodeToString(firedSerializer, value))
+        prefs.putJson(FIRED_KEY, firedSerializer, value, json)
     }
 
     private fun saveScheduled(value: Map<String, LeaveScheduledRecord>) {
-        prefs.putString(SCHEDULED_KEY, json.encodeToString(scheduledSerializer, value))
+        prefs.putJson(SCHEDULED_KEY, scheduledSerializer, value, json)
     }
 }
