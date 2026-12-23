@@ -70,13 +70,13 @@ function earlier(s, type, alike) {
 }
 
 /** The lists somebody filed into last, best first, that can take an item. */
-function recent(s) {
+export function recent(s) {
   const at = new Map(), shut = new Set(s.person.lists.filter((l) => l.archived || l.role === "viewer" || (l.kind ?? "list") !== "list").map((l) => l.key));
   for (const h of s.history ?? []) { if (h.op === "file" || h.op === "move") at.set(h.op === "move" ? h.to : h.list, h.day); if (h.op === "archive" || h.op === "delete") shut.add(h.list); }
   return [...at].filter(([k]) => !shut.has(k)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([k]) => k);
 }
 
-function questions({ s, c, r }, filing) {
+export function questions({ s, c, r }, filing) {
   const want = marked(s, c, r).expected.list, quiet = !want || r.error || r.status === "duplicate" || r.saved?.sameAs || !s.sensitive && heldPrivate(r);
   const one = !quiet && !want.ask && want.ids.length === 1, none = !quiet && !want.ask && !want.ids.length, ask = !quiet && want.ask;
   return { first: one ? filing.offered[0] === want.ids[0] : null, offered: one ? filing.offered.includes(want.ids[0]) : null, asked: ask ? !filing.chosen && want.ids.every((i) => filing.offered.includes(i)) : null,

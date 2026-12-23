@@ -14,8 +14,12 @@
 
 import { ANTHROPIC_VERSION, decodeBody, type MessagesBody, refusal } from "../_shared/ai/anthropic.ts";
 import type { OutgoingPart } from "../_shared/ai/egress.ts";
+import { detect } from "../_shared/pii/detect.ts";
+import { CONTENT } from "../_shared/ai/purposes.ts";
 import { SMALL_MODEL } from "../_shared/inbox/cost.ts";
 import { inboxPurpose } from "../_shared/inbox/model.ts";
+import { SYSTEM_PROMPTS } from "../_shared/inbox/prompts.ts";
+import { SCHEMAS } from "../_shared/inbox/schemas.ts";
 import { ANTHROPIC_URL } from "../parse-receipt/anthropic.ts";
 import type { Allowed } from "./allowed.ts";
 
@@ -23,6 +27,8 @@ export const LIMITS = {
   /** 5 MB of picture in base64, and the prompt and schema around it. No prompt may answer in more than outputTokens, whatever
    *  the list says; the list holds each prompt's own, smaller limit. The same goes for `calls`. */
   bodyBytes: 7_200_000, imageChars: 7_000_000, textBytes: 60_000, replyChars: 200_000, outputTokens: 4_000, calls: 3_000, timeoutMs: 70_000,
+  /** The menu test's own document (eval/live/menu.mjs): at most 40 short lines. */
+  menuChars: 8_000,
   /** How far ahead a request's time may be. */
   expiryS: 300,
 } as const;
@@ -95,6 +101,16 @@ async function signed(req: Request, publicKey: string): Promise<{ run: string; n
 export const fits = (parts: readonly OutgoingPart[]): boolean => parts.length === 1 && parts.every((p) =>
   p.kind === "text" ? new TextEncoder().encode(p.data).length <= LIMITS.textBytes : p.kind === "image" && IMAGES.includes(p.media) && p.data.length <= LIMITS.imageChars);
 
+/** A request of the menu test as today's general reading would be, for the checks below: its first part, the person's made-up
+ *  lists, is checked here, and its own prompt and schema only by their hashes. Null when that part isn't as it should be. */
+function withoutMenu(body: MessagesBody, parts: readonly OutgoingPart[]): MessagesBody | null {
+  const { title, context } = CONTENT.own_lists, [menu] = parts;
+  if (menu.kind !== "text" || menu.title !== title || menu.context !== context || menu.data.length > LIMITS.menuChars || detect(menu.data, { wide: true }).some((s) => MENU_REFUSES.has(s.kind))) return null;
+  const [turn] = body.messages;
+  return { ...body, system: SYSTEM_PROMPTS.understand, output_config: { ...body.output_config, format: { type: "json_schema", schema: SCHEMAS.understand } }, messages: [{ ...turn, content: turn.content.slice(1) }] };
+}
+const MENU_REFUSES: ReadonlySet<string> = new Set(["email", "phone", "card", "iban", "bank", "id", "dob", "ip"]);
+
 /** The request as it will be sent, or null when any part of it isn't allowed. */
 export async function permitted(text: string, allowed: Pick<Allowed, "prompts">): Promise<MessagesBody | null> {
   let body: MessagesBody;
@@ -103,8 +119,9 @@ export async function permitted(text: string, allowed: Pick<Allowed, "prompts">)
   if (!out || out.model !== SMALL_MODEL || out.fallback) return null;
   const [system, schema] = await Promise.all([hexHash(out.system), hexHash(JSON.stringify(out.schema))]);
   const prompt = allowed.prompts.find((p) => p.system === system && p.schema === schema);
-  if (!prompt || typeof out.maxTokens !== "number" || out.maxTokens > Math.min(prompt.maxTokens, LIMITS.outputTokens) || refusal(inboxPurpose(body), body) !== null) return null;
-  return fits(out.parts) ? body : null;
+  const own = out.parts.length === 2 && !Object.values(SYSTEM_PROMPTS).includes(out.system) ? withoutMenu(body, out.parts) : body;
+  if (!prompt || !own || typeof out.maxTokens !== "number" || out.maxTokens > Math.min(prompt.maxTokens, LIMITS.outputTokens) || refusal(inboxPurpose(own), own) !== null) return null;
+  return fits(out.parts.slice(own === body ? 0 : 1)) ? body : null;
 }
 
 export function createRelay(deps: RelayDeps): (req: Request) => Promise<Response> {
