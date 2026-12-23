@@ -910,18 +910,7 @@ final class InboxApplier {
     }
 
     private func validate(_ kind: InboxActionKind, _ payload: InboxJSON) throws {
-        switch kind {
-        case .tripAddPlans: _ = try InboxPayloads.trip(payload)
-        case .receiptCreate: _ = try InboxPayloads.receipt(payload)
-        case .recipeCreate: _ = try InboxPayloads.recipe(payload)
-        case .listAddLink: _ = try InboxPayloads.link(payload)
-        case .tripUpdatePlans, .tripCancelPlans, .receiptRefund: _ = try InboxReconcilePayloads.parse(kind, payload)
-        case .expenseCreate: _ = try InboxPayloads.expense(payload)
-        case .billDraftSplit: _ = try InboxPayloads.draftSplit(payload)
-        case .listAddItems: _ = try InboxPayloads.items(payload)
-        case .itemSave: _ = try InboxPayloads.itemSave(payload)
-        case .itemSetDetails: _ = try InboxPayloads.setDetails(payload)
-        }
+        if let error = InboxPayloads.validate(kind: kind.rawValue, payload: payload) { throw error }
     }
 
     // MARK: Writing
