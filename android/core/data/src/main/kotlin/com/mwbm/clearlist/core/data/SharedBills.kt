@@ -1055,6 +1055,21 @@ internal fun readJson(file: File): JsonObject? =
         null
     }
 
+/** Keeps the [limit] `.json` files of [directory] with the newest [stamp]s, then the last by name (the weather's and the previews'). */
+internal fun pruneJsonFiles(
+    directory: File,
+    limit: Int,
+    stamp: (File) -> Long,
+) {
+    val files = directory.listFiles { file -> file.extension == "json" } ?: return
+    if (files.size <= limit) return
+    val oldestFirst =
+        files
+            .map { file -> Triple(stamp(file), file.name, file) }
+            .sortedWith(compareBy<Triple<Long, String, File>> { it.first }.thenBy { it.second })
+    for ((_, _, file) in oldestFirst.take(files.size - limit)) file.delete()
+}
+
 /** [text] into [target] through a temporary file and a rename (the bills' and the votes' files). */
 internal fun writeAtomically(
     target: File,

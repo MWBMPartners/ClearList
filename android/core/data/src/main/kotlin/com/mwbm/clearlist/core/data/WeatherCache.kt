@@ -5,8 +5,6 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.model.WeatherForecast
 import com.mwbm.clearlist.core.network.WeatherMarkFetcher
 import com.mwbm.clearlist.core.network.WeatherReply
-import com.mwbm.clearlist.core.sync.SyncJson
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -60,7 +58,7 @@ public class WeatherCache(
 
     /** The stored entry for [key], validated again (its attribution must still be Apple's), or null (:424-432). */
     public fun read(key: String): Entry? {
-        val json = parse(file(key)) ?: return null
+        val json = readJson(file(key)) ?: return null
         if ((json["v"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull != VERSION) return null
         if ((json["key"] as? JsonPrimitive)?.takeIf { it.isString }?.content != key) return null
         val fetchedAt = (json["fetchedAt"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: return null
@@ -86,13 +84,7 @@ public class WeatherCache(
 
     /** Keeps the [limit] newest forecasts by `fetchedAt`; unreadable ones go first, then by name (:443-456). */
     public fun prune(limit: Int = MAX_ENTRIES) {
-        val files = directory.listFiles { file -> file.extension == "json" } ?: return
-        if (files.size <= limit) return
-        val oldestFirst =
-            files
-                .map { file -> Triple(stamp(file), file.name, file) }
-                .sortedWith(compareBy<Triple<Long, String, File>> { it.first }.thenBy { it.second })
-        for ((_, _, file) in oldestFirst.take(files.size - limit)) file.delete()
+        pruneJsonFiles(directory, limit, ::stamp)
     }
 
     /** A stored mark (a PNG of at most 256 KiB) and when it was written, or null (:458-465). */
@@ -125,17 +117,6 @@ public class WeatherCache(
             false
         }
 
-    private fun parse(file: File): JsonObject? =
-        try {
-            SyncJson.parseToJsonElement(file.readText(Charsets.UTF_8)) as? JsonObject
-        } catch (_: IOException) {
-            null
-        } catch (_: SerializationException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-
     private fun stamp(file: File): Long =
-        (parse(file)?.get("fetchedAt") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: Long.MIN_VALUE
+        (readJson(file)?.get("fetchedAt") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: Long.MIN_VALUE
 }

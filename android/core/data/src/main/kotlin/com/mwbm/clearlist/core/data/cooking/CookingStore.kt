@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data.cooking
 
+import com.mwbm.clearlist.core.common.AtomicFiles
 import com.mwbm.clearlist.core.featureslogic.CookSessionState
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -82,10 +83,7 @@ public class CookingStore(
         text: String,
     ) {
         try {
-            directory.mkdirs()
-            val next = File(directory, target.name + ".tmp")
-            next.writeText(text)
-            if (!next.renameTo(target)) next.delete()
+            AtomicFiles.write(target, text.toByteArray(Charsets.UTF_8), uniqueTemporary = false)
         } catch (_: IOException) {
             // The disk is full: the session goes on in memory.
         }
