@@ -34,8 +34,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.inbox.InboxFiledNote
 import com.mwbm.clearlist.core.data.inbox.InboxFiledNotice
@@ -101,10 +104,13 @@ internal fun InboxFiledNoticeBar(
     var working by remember { mutableStateOf(false) }
     val text = filedText(notice)
     val spoken = if (notice.canUndo) stringResource(R.string.inbox_filed_undo_available, text) else text
-    // The time runs only while this copy is the one on show.
-    LaunchedEffect(notice.serial) {
-        delay(noticeMillis(context))
-        dismiss()
+    // The time runs only while this copy is the one on show, and waits while the calendar's screen covers the app.
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(notice.serial, owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(noticeMillis(context))
+            dismiss()
+        }
     }
     val shape = ClearlistTheme.metrics.cardRadius
     Row(

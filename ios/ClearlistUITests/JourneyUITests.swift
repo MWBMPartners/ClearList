@@ -113,7 +113,12 @@ final class JourneyUITests: XCTestCase {
 
         app.reveal(deadline, above: true)
         deadline.tap()
-        XCTAssertTrue(element(app, "trip-hub").waitForExistence(timeout: 20), "The card opens the trip")
+        // The card opens the trip at the plan's own day; Back leads out to the trip and its hub.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Tower of London")).firstMatch
+            .waitForExistence(timeout: 20), "The card opens the plan's day")
+        capture("B plan day", app)
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(element(app, "trip-hub").waitForExistence(timeout: 20), "Back leads out to the trip")
 
         // A pasted confirmation is reviewed and added; the same one again adds nothing twice.
         importBooking(app)
@@ -142,7 +147,10 @@ final class JourneyUITests: XCTestCase {
         let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Plaza")).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 5))
         result.tap()
-        tap(app, "stay-compare")
+        // At the foot of a sheet as long as the trip's plans.
+        let compare = element(app, "stay-compare")
+        for _ in 0..<20 where !(compare.exists && compare.isHittable) { app.swipeUp() }
+        compare.tap()
         let option = element(app, "stay-option-1")
         app.reveal(option)
         XCTAssertTrue(option.label.contains("estimated"), option.label)
@@ -157,7 +165,10 @@ final class JourneyUITests: XCTestCase {
         element(app, "stay-close").tap()
 
         // An amended confirmation: the difference is shown and only what is accepted changes.
-        tap(app, "trip-hub-booking-British Museum")
+        // Clear of the tab bar too: under it, a tap goes to the Home tab.
+        let museum = element(app, "trip-hub-booking-British Museum")
+        search(app, museum, foot: 120)
+        museum.tap()
         tap(app, "plan-compare-booking")
         let change = element(app, "booking-change-cost")
         XCTAssertTrue(change.waitForExistence(timeout: 5))
@@ -448,7 +459,7 @@ final class JourneyUITests: XCTestCase {
     @MainActor
     private func finishCalendar(_ app: XCUIApplication) {
         let editor = app.navigationBars["New Event"]
-        guard editor.waitForExistence(timeout: 10) else { return }
+        guard editor.waitForExistence(timeout: 30) else { return }
         // Its button reads "Done" on iOS 27 and "Add" before that.
         let add = editor.buttons.matching(NSPredicate(format: "identifier == 'add-button' OR label == 'Add'")).firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 10), "The editor can add the event")
@@ -457,15 +468,20 @@ final class JourneyUITests: XCTestCase {
 
     /// A sheet's row, above or below: short held drags, down first and then back up.
     @MainActor
-    private func search(_ app: XCUIApplication, _ target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    private func search(_ app: XCUIApplication, _ target: XCUIElement, foot: CGFloat = 40, file: StaticString = #filePath, line: UInt = #line) {
+        // Clear of both edges: a button half under the home indicator or the top bar counts as hittable, and a tap there
+        // closes the sheet or lands on the bar.
+        let clear = {
+            target.exists && target.isHittable && target.frame.minY >= 110 && target.frame.maxY <= app.frame.maxY - foot
+        }
         for turn in 0..<30 {
-            if target.exists, target.isHittable { return }
+            if clear() { return }
             let up = target.exists ? target.frame.midY > app.frame.midY : turn < 12
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.85 : 0.6))
             from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.6 : 0.85)),
                        withVelocity: .slow, thenHoldForDuration: 0.2)
         }
-        XCTAssertTrue(target.exists && target.isHittable, "\(target) can be reached", file: file, line: line)
+        XCTAssertTrue(clear(), "\(target) can be reached", file: file, line: line)
     }
 
     /// An inbox proposal saved to a list alone, through the picker.
