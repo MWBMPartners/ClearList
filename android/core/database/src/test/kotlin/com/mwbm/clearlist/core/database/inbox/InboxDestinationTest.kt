@@ -2,7 +2,11 @@ package com.mwbm.clearlist.core.database.inbox
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.CaptureLocationStore
+import com.mwbm.clearlist.core.data.FakePhoneCalendar
+import com.mwbm.clearlist.core.data.PhoneEvent
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
+import com.mwbm.clearlist.core.data.inbox.InboxCalendarAdditions
+import com.mwbm.clearlist.core.data.inbox.InboxCalendarUndo
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceJournal
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceProblem
@@ -303,6 +307,8 @@ class InboxDestinationTest {
         private val cache = createTempDirectory("inbox-cache").toFile().also { roots += it }
         lateinit var store: InboxStore
         lateinit var applier: InboxApplier
+        val calendar = FakePhoneCalendar()
+        val additions = InboxCalendarAdditions(calendar, phone.prefs) {}
 
         init {
             relaunch()
@@ -336,6 +342,7 @@ class InboxDestinationTest {
                     destinations = { v2 },
                     clock = { phone.now },
                     zone = { phone.zone },
+                    calendar = additions,
                 )
         }
 
@@ -855,6 +862,60 @@ class InboxDestinationTest {
             assertEquals(JsonPrimitive("opened"), ack["p_calendar"])
             assertTrue(ack["p_applied"].let { it == null || it is JsonNull })
             assertTrue(rig.learned.entries.isNotEmpty())
+        }
+
+    /** A booking saved to the calendar alone, with the one event the calendar app then made. */
+    private suspend fun TestScope.addedToCalendar(): Pair<Rig, UUID> {
+        val rig = Rig(this)
+        val id = Concert().add(rig.server)
+        rig.store.refresh()
+        val draft = done(rig.store.choose(rig.action(id), Destination(true))).calendar.single()
+        rig.store.calendarFinished(key(id), opened = true)
+        rig.calendar.events += PhoneEvent(1, "Someone else's", draft.androidBegin, draft.androidEnd, false)
+        rig.calendar.events += PhoneEvent(2, draft.title, draft.androidBegin, draft.androidEnd, false)
+        rig.additions.identify(ALICE, key(id), 0, draft, latestBefore = 1)
+        return rig to id
+    }
+
+    @Test
+    fun undoAlsoTakesBackTheOneEventAdded() =
+        runTest {
+            val (rig, id) = addedToCalendar()
+            rig.store.undo(rig.action(id))
+            assertEquals(listOf(2L), rig.calendar.removed)
+            assertEquals(listOf<InboxCalendarUndo>(InboxCalendarUndo.Removed), rig.store.state.value.calendarNotes[key(id)])
+            assertNull(rig.store.state.value.calendarAsk)
+        }
+
+    @Test
+    fun undoAsksAboutAChangedEvent() =
+        runTest {
+            val (rig, id) = addedToCalendar()
+            rig.calendar.events[1] = rig.calendar.events[1].copy(title = "Moved")
+            rig.store.undo(rig.action(id))
+            assertTrue(rig.calendar.removed.isEmpty())
+            assertEquals(
+                listOf("Moved"),
+                rig.store.state.value.calendarAsk
+                    ?.titles,
+            )
+            rig.store.answerCalendarAsk(remove = true)
+            assertEquals(listOf(2L), rig.calendar.removed)
+            assertNull(rig.store.state.value.calendarAsk)
+            assertTrue(rig.additions.added(ALICE, key(id)).isEmpty())
+        }
+
+    @Test
+    fun consentWithdrawnAndSigningOutDropWhatWasKeptOfTheCalendar() =
+        runTest {
+            val (rig, id) = addedToCalendar()
+            rig.store.forgetCalendarAdditions()
+            assertTrue(rig.additions.added(ALICE, key(id)).isEmpty())
+            val (other, again) = addedToCalendar()
+            other.store.forget(ALICE)
+            assertTrue(other.additions.added(ALICE, key(again)).isEmpty())
+            // Nothing in the calendar itself is touched.
+            assertTrue(other.calendar.removed.isEmpty())
         }
 
     @Test

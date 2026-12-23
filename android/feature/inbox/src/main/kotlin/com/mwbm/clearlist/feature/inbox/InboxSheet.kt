@@ -1,11 +1,6 @@
 package com.mwbm.clearlist.feature.inbox
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.text.format.DateFormat
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -69,6 +64,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxBookingAnswering
 import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.core.data.inbox.InboxBookingReview
+import com.mwbm.clearlist.core.data.inbox.InboxCalendarUndo
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceModel
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceProblem
@@ -108,7 +104,6 @@ import com.mwbm.clearlist.core.network.inbox.InboxApiError
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalError
 import com.mwbm.clearlist.core.network.inbox.InboxOriginalException
 import com.mwbm.clearlist.core.network.inbox.InboxRulesText
-import com.mwbm.clearlist.core.platform.calendarInsertIntent
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -277,6 +272,9 @@ public interface InboxHost {
 
     public fun calendarDrafts(action: InboxActionRow): List<CalendarDraft> = emptyList()
 
+    /** The phone's calendar, for the clash warning and Undo (A9); null and adding is as without access. */
+    public val calendarSupport: InboxCalendarSupport? get() = null
+
     /** Whether the calendar app opened on the entry, which is all that can be known. */
     public suspend fun calendarFinished(
         actionId: String,
@@ -336,6 +334,9 @@ public interface InboxHost {
     public fun bookingAnswering(action: InboxActionRow): InboxBookingAnswering = InboxBookingAnswering({ emptyMap() }) { _, _ -> }
 
     public suspend fun undoFiled() {}
+
+    /** Remove or keep an added event that has changed since (A9). */
+    public suspend fun answerCalendarAsk(remove: Boolean) {}
 
     public fun dismissFiled() {}
 
@@ -461,6 +462,9 @@ public fun InboxSheetContent(
     val captureActions = capture?.let { rememberInboxCaptureActions(it) }
     val captureState = capture?.state?.collectAsStateWithLifecycle()?.value ?: InboxCaptureState.Idle
     val calendar = rememberInboxCalendar(host)
+    // An Undo takes events out of the calendar: what is kept is read again.
+    LaunchedEffect(state.calendarNotes) { calendar.refresh() }
+    InboxCalendarAskDialog(state.calendarAsk, host::answerCalendarAsk)
     val filed = if (state.canChoose) InboxSheetModel.filedByItself(state.rows, Instant.now()) else emptyList()
     // V2 G8: what was learned since the card was last dismissed, and the sheet's own copy of "Added to … · Undo".
     var learned by remember { mutableStateOf<List<DestinationRule>>(emptyList()) }
@@ -591,7 +595,15 @@ public fun InboxSheetContent(
                                     state.keptByUndo,
                                     host,
                                     openers,
-                                    choosing = RowChoosing(state.canChoose, state.levels, calendar::show, state.learningRevision),
+                                    choosing =
+                                        RowChoosing(
+                                            state.canChoose,
+                                            state.levels,
+                                            calendar::show,
+                                            state.learningRevision,
+                                            calendar,
+                                            state.calendarNotes,
+                                        ),
                                 )
                             }
                             if (group == InboxRowGroup.QUESTIONS) {
@@ -679,56 +691,9 @@ internal class RowChoosing(
     val levels: Map<String, String> = emptyMap(),
     val showCalendar: (String, List<CalendarDraft>) -> Unit = { _, _ -> },
     val learningRevision: Int = 0,
+    val calendar: InboxCalendar? = null,
+    val calendarNotes: Map<String, List<InboxCalendarUndo>> = emptyMap(),
 )
-
-/**
- * The calendar app's new-event screen for one choice's entries, one after another as the person comes back. It reports
- * nothing, so all ClearList records is that it was opened.
- */
-internal class InboxCalendar(
-    /** False when there is no calendar app. */
-    private val launch: (String, List<CalendarDraft>) -> Boolean,
-) {
-    var noApp by mutableStateOf(false)
-
-    fun show(
-        action: String,
-        drafts: List<CalendarDraft>,
-    ) {
-        if (drafts.isNotEmpty()) noApp = !launch(action, drafts)
-    }
-}
-
-@Composable
-private fun rememberInboxCalendar(host: InboxHost): InboxCalendar {
-    val scope = rememberCoroutineScope()
-    val waiting = remember { ArrayDeque<CalendarDraft>() }
-    var launcher: ActivityResultLauncher<Intent>? = null
-    val next: () -> Boolean = {
-        val draft = waiting.removeFirstOrNull()
-        if (draft == null) {
-            true
-        } else {
-            try {
-                launcher?.launch(calendarInsertIntent(draft))
-                true
-            } catch (_: ActivityNotFoundException) {
-                waiting.clear()
-                false
-            }
-        }
-    }
-    launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { next() }
-    return remember(host) {
-        InboxCalendar { action, drafts ->
-            waiting.clear()
-            waiting.addAll(drafts)
-            val opened = next()
-            scope.launch { host.calendarFinished(action, opened) }
-            opened
-        }
-    }
-}
 
 /** What a row's person is doing right now: editing an action's fields, working on a call, the note under the row. */
 internal class RowUi(
@@ -877,6 +842,8 @@ internal fun InboxRowView(
                         if (outcome is InboxChoiceOutcome.Done) choosing.showCalendar(action.id, outcome.calendar)
                     },
                     showCalendar = choosing.showCalendar,
+                    calendar = choosing.calendar,
+                    calendarNotes = choosing.calendarNotes[action.id.lowercase()].orEmpty(),
                 ),
                 onChooseList = { list ->
                     scope.launch {
@@ -1094,6 +1061,8 @@ private class ActionChoosing(
     val refreshKey: Any,
     val finish: (InboxChoiceOutcome) -> Unit,
     val showCalendar: (String, List<CalendarDraft>) -> Unit,
+    val calendar: InboxCalendar?,
+    val calendarNotes: List<InboxCalendarUndo>,
 )
 
 @Composable
@@ -1184,8 +1153,10 @@ private fun ActionCard(
         for ((index, note) in InboxSheetModel.reconcileNotes(extras.report, extras.names).withIndex()) {
             BasicText(note, Modifier.testTag(inboxReconcileNoteTag(id, index)), style = appText(13f, WarningText.color()))
         }
-        if (chosen != null && action.state != "proposed") {
-            InboxChosen(action, chosen, choosing.host, ui, choosing.finish, choosing.showCalendar)
+        InboxCalendarNote(action.id, choosing.calendarNotes)
+        // Once undone, it is saved nowhere.
+        if (chosen != null && action.state != "proposed" && action.state != "undone") {
+            InboxChosen(action, chosen, choosing.host, ui, choosing.finish, choosing.showCalendar, choosing.calendar)
         }
         when (action.state) {
             "proposed" ->
@@ -1205,6 +1176,7 @@ private fun ActionCard(
                         ruleNote,
                         correction = { correction(action, ui) },
                         finish = choosing.finish,
+                        calendar = choosing.calendar,
                     ) {
                         EditAndDismiss(action, id, ui, onDismiss)
                     }

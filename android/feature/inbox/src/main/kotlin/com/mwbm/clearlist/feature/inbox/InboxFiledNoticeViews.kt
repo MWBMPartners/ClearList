@@ -102,7 +102,7 @@ internal fun InboxFiledNoticeBar(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
-    val text = filedText(notice)
+    val text = listOfNotNull(filedText(notice), calendarUndone(context, notice.calendar)).joinToString(" ")
     val spoken = if (notice.canUndo) stringResource(R.string.inbox_filed_undo_available, text) else text
     // The time runs only while this copy is the one on show, and waits while the calendar's screen covers the app.
     val owner = LocalLifecycleOwner.current
@@ -175,6 +175,8 @@ public class InboxFiledViewModel
 
         // Kept going if the notice leaves the screen part way.
         internal suspend fun undo() = viewModelScope.launch { store.undoFiled() }.join()
+
+        internal suspend fun answerCalendarAsk(remove: Boolean) = viewModelScope.launch { store.answerCalendarAsk(remove) }.join()
     }
 
 /** The app's copy of the notice, waiting while the inbox sheet shows its own. */
@@ -184,6 +186,7 @@ public fun InboxFiledNoticeHost(
     viewModel: InboxFiledViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    if (!state.sheetOpen) InboxCalendarAskDialog(state.calendarAsk, viewModel::answerCalendarAsk)
     val notice = state.filed?.takeIf { !state.sheetOpen } ?: return
     InboxFiledNoticeBar(notice, viewModel::undo, viewModel::dismiss, modifier)
 }

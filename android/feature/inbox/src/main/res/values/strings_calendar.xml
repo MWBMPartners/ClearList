@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- OWNER REVIEW: adding to the calendar (ARCHITECTURE A9). The iPhone's words (ServicesInboxCalendar.swift:239). -->
+    <string name="inbox_calendar_already">Already in your calendar</string>
+    <string name="inbox_calendar_same_time">At the same time: %1$s</string>
+    <string name="inbox_calendar_clash_event">%1$s, %2$s</string>
+    <string name="inbox_calendar_no_title">Untitled event</string>
+    <string name="inbox_calendar_question_title">Add to your calendar?</string>
+    <string name="inbox_calendar_add_anyway">Add Anyway</string>
+    <string name="inbox_calendar_dont_add">Don’t Add</string>
+    <string name="inbox_calendar_removed">Removed from your calendar.</string>
+    <string name="inbox_calendar_gone">It was already gone from your calendar.</string>
+    <string name="inbox_calendar_repeats">This entry repeats, so delete it in Calendar.</string>
+    <string name="inbox_calendar_guests">Other people are invited, so delete it in Calendar.</string>
+    <string name="inbox_calendar_no_access">ClearList can’t see your calendar now. Delete the entry in Calendar.</string>
+    <string name="inbox_calendar_remove_failed">ClearList couldn’t remove it. Delete it in Calendar.</string>
+    <string name="inbox_calendar_changed_title">Changed in your calendar</string>
+    <string name="inbox_calendar_changed">You’ve changed “%1$s” since it was added. Remove it anyway?</string>
+    <string name="inbox_calendar_remove">Remove</string>
+    <string name="inbox_calendar_keep">Keep</string>
+    <string name="inbox_calendar_left">Left in your calendar.</string>
+</resources>

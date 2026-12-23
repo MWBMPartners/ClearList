@@ -5,11 +5,13 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PersonalBillStore
+import com.mwbm.clearlist.core.data.PhoneCalendar
 import com.mwbm.clearlist.core.data.ReceiptStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.inbox.InboxAccountLifecycle
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
+import com.mwbm.clearlist.core.data.inbox.InboxCalendarAdditions
 import com.mwbm.clearlist.core.data.inbox.InboxCaptureKeyManager
 import com.mwbm.clearlist.core.data.inbox.InboxDeviceId
 import com.mwbm.clearlist.core.data.inbox.InboxMarkers
@@ -198,6 +200,7 @@ object InboxModule {
         settings: AppSettings,
         uploader: Provider<InboxUploader>,
         v2: V2Switch,
+        calendar: InboxCalendarAdditions,
     ): InboxStore =
         InboxStore(
             api,
@@ -218,7 +221,16 @@ object InboxModule {
             // Choosing where an item is saved (API_CONTRACT §15) is V2's.
             destinations = { v2.isOn },
             noteUniversal = { on -> runCatching { InboxReadsBlocks.set(settings, on) } },
+            calendar = calendar,
         )
+
+    /** Adding to the phone's calendar (A9): what is there, what was added, and Undo. */
+    @Provides
+    @Singleton
+    fun inboxCalendarAdditions(
+        calendar: PhoneCalendar,
+        prefs: PreferenceStore,
+    ): InboxCalendarAdditions = InboxCalendarAdditions(calendar, prefs)
 
     /** "Learn What My Lists Are For" (API_CONTRACT §17.9): V2's, and only where the server reads any kind of capture. */
     @Provides

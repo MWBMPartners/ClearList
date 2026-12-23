@@ -944,7 +944,7 @@ Format: **Feature** — description. → *Android*.
 ### 5.12 Packing lists / travel detection
 - Calendar scan (next 60 days, excludes birthday and subscribed calendars, skips location-less single-day all-day events) for travel keywords (airlines, hotels, airport codes, "trip to …"), infers destination, trip type and weather (destination + month); Home trip card; Settings scan button; Share extension booking detection; Siri "Generate Packing List".
 - Generator: list "Trip to {destination}", emoji = trip type, packing type, colour `#007AFF`; items = core essentials (Passport, Phone Charger, Wallet, Keys, Headphones, Medications, Toothbrush, Toothpaste, Deodorant, Shampoo, Underwear ×min(days+1,10), Socks ×same, Pajamas, Travel Pillow) + clothing (T-Shirts max(2,(d+1)/2), Pants max(1,(d+2)/3), Dress Shirts min(d,5) for business) + weather items + trip-type items + long-trip extras (>5 days: Laundry Bag, Stain Remover, Travel Detergent); days clamped 1…60; deduplicated by name (max quantity).
-- → `CalendarContract.Events` / `Instances` query with `READ_CALENDAR`. Android (M12j): `TravelDetectionService` (`:core:data`) over `AndroidCalendarEvents`; the window is now to 60 calendar days on; the calendars scanned are those the person can add to (`CALENDAR_ACCESS_LEVEL` ≥ contributor), as Android has no birthday or subscription kind; an all-day occurrence is read as EventKit gives it (midnight on its first day to 23:59:59 on its last, in the device's zone). READ_CALENDAR is asked only when Calendar Scanning is turned on (ViewsSettingsView.swift:702-708), as on iOS.
+- → `CalendarContract.Events` / `Instances` query with `READ_CALENDAR`. Android (M12j): `TravelDetectionService` (`:core:data`) over `AndroidCalendarEvents`; the window is now to 60 calendar days on; the calendars scanned are those the person can add to (`CALENDAR_ACCESS_LEVEL` ≥ contributor), as Android has no birthday or subscription kind; an all-day occurrence is read as EventKit gives it (midnight on its first day to 23:59:59 on its last, in the device's zone). Calendar Scanning asks for READ_CALENDAR only when it is turned on (ViewsSettingsView.swift:702-708), as on iOS. ClearList V2 also asks, with WRITE_CALENDAR, at the first tap of Add to Calendar (ARCHITECTURE A9), which leaves Calendar Scanning off.
 
 ### 5.13 Loyalty cards
 - Templates, custom cards, barcode display (EAN-13 drawn, Code128, QR), points estimates linked to receipts, Analytics Points section. → ZXing (`com.google.zxing:core`) for Code128/QR bitmaps; custom EAN-13 Canvas (port module tables).
@@ -1102,6 +1102,7 @@ In-app foreground presentation: banner + list + sound. → Notification channels
 | iOS usage string | Android |
 |---|---|
 | Calendar (full access) — trip detection | `READ_CALENDAR` |
+| Calendar (full access) — Add to Calendar clashes and Undo (V2 A9) | `READ_CALENDAR`, `WRITE_CALENDAR` |
 | Camera — barcodes, receipts, lists | `CAMERA` (or Code Scanner without) |
 | Photo library — screenshots, receipt detection | Photo Picker (no permission); no auto-scan (Find Receipts in Photos is iPhone-only, PLAN §6.3) |
 | Microphone + Speech | `RECORD_AUDIO` |

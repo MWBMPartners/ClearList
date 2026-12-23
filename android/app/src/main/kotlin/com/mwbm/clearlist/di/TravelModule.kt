@@ -3,8 +3,10 @@ package com.mwbm.clearlist.di
 import android.content.Context
 import com.mwbm.clearlist.core.data.CalendarEvents
 import com.mwbm.clearlist.core.data.HomeCardsStore
+import com.mwbm.clearlist.core.data.PhoneCalendar
 import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.platform.AndroidCalendarEvents
+import com.mwbm.clearlist.core.platform.AndroidPhoneCalendar
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -35,4 +37,10 @@ object CalendarPlatformModule {
     fun calendarEvents(
         @ApplicationContext context: Context,
     ): CalendarEvents = AndroidCalendarEvents(context)
+
+    @Provides
+    @Singleton
+    fun phoneCalendar(
+        @ApplicationContext context: Context,
+    ): PhoneCalendar = AndroidPhoneCalendar(context)
 }

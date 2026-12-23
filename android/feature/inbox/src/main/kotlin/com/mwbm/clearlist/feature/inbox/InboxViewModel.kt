@@ -18,6 +18,7 @@ import com.mwbm.clearlist.core.data.inbox.FileByHandOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxActionKind
 import com.mwbm.clearlist.core.data.inbox.InboxAppCapture
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
+import com.mwbm.clearlist.core.data.inbox.InboxCalendarAdditions
 import com.mwbm.clearlist.core.data.inbox.InboxCheckInputBuilder
 import com.mwbm.clearlist.core.data.inbox.InboxChecks
 import com.mwbm.clearlist.core.data.inbox.InboxDecision
@@ -143,7 +144,16 @@ public class InboxViewModel
         emoji: RememberedEmoji,
         photos: ReceiptImages,
         private val listAbout: ListAboutReader,
+        calendarAdditions: InboxCalendarAdditions,
     ) : ViewModel() {
+        private val calendarAdding =
+            InboxCalendarSupport(
+                calendarAdditions,
+                account = { auth.accountScope },
+                scanning = { settings[AppSetting.TRAVEL_DETECTION_ENABLED] },
+                setScanning = { settings.set(AppSetting.TRAVEL_DETECTION_ENABLED, it) },
+            )
+
         private val fileByHand =
             FileByHand(
                 outbox,
@@ -266,6 +276,8 @@ public class InboxViewModel
 
                 override fun calendarDrafts(action: InboxActionRow) = store.calendarDrafts(action)
 
+                override val calendarSupport = calendarAdding
+
                 override suspend fun calendarFinished(
                     actionId: String,
                     opened: Boolean,
@@ -278,6 +290,8 @@ public class InboxViewModel
                 override fun bookingAnswering(action: InboxActionRow) = store.bookingAnswering(action.id)
 
                 override suspend fun undoFiled() = store.undoFiled()
+
+                override suspend fun answerCalendarAsk(remove: Boolean) = store.answerCalendarAsk(remove)
 
                 override fun dismissFiled() = store.dismissFiled()
 
