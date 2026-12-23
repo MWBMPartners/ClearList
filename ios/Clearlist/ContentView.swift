@@ -536,19 +536,11 @@ struct ContentView: View {
         all.filter { $0.isGroup && !$0.isDeleted && !$0.isArchived && $0.isVisible(in: accountScope) }
     }
 
-    /// Group roots' names by id, for the "in {group}" line under a list in companion pickers.
-    private func groupNamesByID() -> [UUID: String] {
-        let all = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
-        return Dictionary(Self.visibleGroups(in: all, accountScope: accountScope).map { ($0.id, $0.name) },
-                          uniquingKeysWith: { first, _ in first })
-    }
-
     /// The Group widget's groups and their visible lists, in Home order (W9, W13).
     static func widgetGroups(roots: [ClearList], lists: [WidgetListSnapshot]) -> [WidgetGroupSnapshot] {
-        let known = Set(lists.map(\.id))
         return ClearList.inHomeOrder(roots).map { root in
             let id = root.id.uuidString.lowercased()
-            let ids = lists.filter { $0.groupID == id }.map(\.id).filter { known.contains($0) }
+            let ids = lists.filter { $0.groupID == id }.map(\.id)
             return WidgetGroupSnapshot(id: id, name: root.name, emoji: root.emoji, accentColorHex: root.accentColorHex, listIDs: ids)
         }
     }
@@ -649,12 +641,15 @@ struct ContentView: View {
         let engine = SharedListSyncEngine.shared
         // A Chores-widget approval the server hasn't heard yet stays shown, so this write doesn't undo it (W18, W19).
         let queuedReviews = ((try? AppGroupService.readReviewQueue(accountScope: accountScope)) ?? []).map(\.payload)
+        let allStored = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+        let roots = Self.visibleGroups(in: allStored, accountScope: accountScope)
+        // Group roots' names by id, for the "in {group}" line under a list in companion pickers.
+        let groupNames = Dictionary(roots.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let snapshots = CompanionReviewSupport.overlay(
-            Self.widgetSnapshots(of: allLists, accountScope: accountScope, groupNames: groupNamesByID(),
+            Self.widgetSnapshots(of: allLists, accountScope: accountScope, groupNames: groupNames,
                                  actor: { engine.itemActor(for: $0) }, me: engine.myUserIDForRules),
             queue: queuedReviews)
-        let allStored = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
-        let groups = Self.widgetGroups(roots: Self.visibleGroups(in: allStored, accountScope: accountScope), lists: snapshots)
+        let groups = Self.widgetGroups(roots: roots, lists: snapshots)
 
         // Grocery list ID — used by Siri intents and Watch to find the primary grocery list
         let primary = CompanionInboxApplier.primaryWritableList(in: allLists, preferredID: nativeGroceryListID)
