@@ -71,7 +71,7 @@ export function mockFor(c, s, items, ocr) {
 
   // A booking, a bill, a receipt or a recipe has a reader of its own, which is asked next.
   const it = items[0], w = c.expected.subjects[0], day = w.dates.find((d) => !d.optional) ?? w.dates[0], [date, time = ""] = (day?.start ?? "").split("T"), full = /^\d{4}-/.test(date);
-  const cost = w.details.find((d) => d.money), amount = cost ? cost.money.minor / 100 : null, ref = it.booking && norm(c.text ?? "").includes(norm(it.booking.ref)) ? seen(it.booking.ref) : "";
+  const cost = w.details.find((d) => d.money), amount = cost ? cost.money.minor / 10 ** exponent(cost.money.currency === "*" ? "GBP" : cost.money.currency) : null, ref = it.booking && norm(c.text ?? "").includes(norm(it.booking.ref)) ? seen(it.booking.ref) : "";
   // A notice that something is off is a booking to some and nothing in particular to others.
   const helper = s.kind === "cancel" && r.chance(0.5) ? "none" : c.expected.subjects.length > 1 || s.kind === "nothing" || !r.chance(RATES.readerNamed) ? "none" : it.booking ? "booking" : it.form === "bill" ? "invoice" : it.form === "receipt" ? "receipt" : "none";
   const place = w.places[0]?.any[0] ?? "", end = (date = "", time = "", quote = "") => ({ date, time, quote, place: "", time_zone: "" }), when = said(day?.said);
