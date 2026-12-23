@@ -39,7 +39,6 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 // Ideas board votes on shared trips (holiday plan M9.4, docs/plans/designs/M9c-votes-web-trip.md §A4; iOS
 // ServicesSharedVotes.swift): server rows, not Room, as shared bills are (M7 decision D6). A much smaller sibling of
@@ -248,9 +247,7 @@ public class SharedVotes(
     /** Unsent votes, oldest first (persisted): at most one waiting per plan, plus the one in flight. */
     private val ops = ArrayList<VoteOp>()
     private var inFlightOpId: UUID? = null
-    private var flushJob: Job? = null
-    private var retryJob: Job? = null
-    private var failures = 0
+    private val runner = OutboxRunner(scope, sleep) { runFlush() }
     private var probeJob: Job? = null
 
     /** Realtime changes and accepted replies that arrived while each list's pull ran, replayed after it. */
@@ -266,7 +263,6 @@ public class SharedVotes(
     /** Counts pulls as they start ([pullMark]); [pullStarts] is each list's latest. */
     private var pullCount = 0
     private val pullStarts = HashMap<UUID, Int>()
-    private val tasks = LinkedHashMap<UUID, Job>()
 
     /** UI tests only ([seedForUiTests]): the account and role that stand in for the signed-in ones. */
     private var uiTestMe: String? = null
@@ -354,14 +350,14 @@ public class SharedVotes(
         }
         persistOutbox()
         recompute(listId)
-        launch { flush() }
+        runner.launch { flush() }
     }
 
     /** The engine uploaded these plans: a vote waiting for one goes now (iOS `plansReachedServer`, :236-241). */
     public fun plansReachedServer(itemIds: List<UUID>) {
         val ids = itemIds.toSet()
         if (ops.none { it.itemId in ids }) return
-        launch { flush() }
+        runner.launch { flush() }
     }
 
     // Outbox: sending (iOS :243-354)
@@ -371,29 +367,7 @@ public class SharedVotes(
      * available; network trouble backs off (1, 2, 4, 8, 16, 30 s, then 30 s) and is also retried on reconnect and foreground. A
      * call while a run is going waits for it.
      */
-    public suspend fun flush() {
-        flushJob?.let {
-            it.join()
-            return
-        }
-        lateinit var job: Job
-        job =
-            scope.launch(start = CoroutineStart.LAZY) {
-                try {
-                    runFlush()
-                } finally {
-                    if (flushJob === job) flushJob = null
-                }
-            }
-        flushJob = job
-        job.join()
-    }
-
-    /** A timer's flush: after the run that set it (which may still be ending), a run of its own. */
-    private suspend fun flushAfterCurrent() {
-        flushJob?.join()
-        flush()
-    }
+    public suspend fun flush(): Unit = runner.flush()
 
     private sealed interface Sent {
         /** Accepted: the stored row the RPC returned (null when it can't be read). */
@@ -427,39 +401,21 @@ public class SharedVotes(
             if (lease != auth.accountLease) return
             when (sent) {
                 is Sent.Accepted -> {
-                    failures = 0
+                    runner.failures = 0
                     accept(op, sent.row)
                 }
                 Sent.Later -> {
-                    failures += 1
-                    scheduleRetry()
+                    runner.backOff()
                     return
                 }
                 Sent.Refused -> {
-                    failures = 0
+                    runner.failures = 0
                     refuse(op)
                     // The account changed while the refusal's pull ran: the next account's outbox isn't this run's.
                     if (lease != auth.accountLease) return
                 }
             }
         }
-    }
-
-    private fun scheduleRetry() {
-        val delay = RETRY_DELAYS[(failures - 1).coerceIn(0, RETRY_DELAYS.size - 1)]
-        retryJob?.cancel()
-        lateinit var job: Job
-        job =
-            scope.launch(start = CoroutineStart.LAZY) {
-                try {
-                    if (!sleep(delay) || !isActive) return@launch
-                } finally {
-                    if (retryJob === job) retryJob = null
-                }
-                flushAfterCurrent()
-            }
-        retryJob = job
-        job.start()
     }
 
     /** One RPC call (a 401 refreshes the session once: [SupabaseRest.billRequest]); what its reply means for the op (iOS `send`, :317-328). */
@@ -569,7 +525,7 @@ public class SharedVotes(
         if (available.value != true || lease != auth.accountLease) return
         for (listId in ops.map { it.listId }.toSet()) recompute(listId)
         onAvailable?.invoke()
-        launch { flush() }
+        runner.launch { flush() }
     }
 
     // Pull and cache (§A4.3)
@@ -590,7 +546,7 @@ public class SharedVotes(
             recompute(listId)
         }
         val mark = pullMark()
-        launch {
+        runner.launch {
             probeIfNeeded()
             refresh(ids, unlessPulledAfter = mark)
             flush()
@@ -606,7 +562,7 @@ public class SharedVotes(
      */
     private fun requestPull(listId: UUID) {
         if (!pullsRequested.add(listId)) return
-        launch {
+        runner.launch {
             if (!pullsRequested.remove(listId)) return@launch
             refresh(listOf(listId))
         }
@@ -761,12 +717,7 @@ public class SharedVotes(
 
     /** Stops sending (an account transition is starting; iOS `suspend`, :606-612). */
     public fun suspend() {
-        retryJob?.cancel()
-        retryJob = null
-        flushJob?.cancel()
-        flushJob = null
-        tasks.values.toList().forEach { it.cancel() }
-        tasks.clear()
+        runner.suspend()
     }
 
     /**
@@ -783,7 +734,7 @@ public class SharedVotes(
         cachedLists.value = emptySet()
         ops.clear()
         inFlightOpId = null
-        failures = 0
+        runner.failures = 0
         pullBuffers.clear()
         pullsRunning.clear()
         pullsOwed.clear()
@@ -855,35 +806,10 @@ public class SharedVotes(
         for (listId in rows.map { it.listId }.toSet()) recompute(listId)
     }
 
-    private fun launch(work: suspend () -> Unit) {
-        val id = UUID.randomUUID()
-        val job =
-            scope.launch(start = CoroutineStart.LAZY) {
-                try {
-                    work()
-                } finally {
-                    tasks.remove(id)
-                }
-            }
-        tasks[id] = job
-        job.start()
-    }
-
     /** Waits until every launched pull, send, retry and probe has finished (tests; iOS `settle`, :681-698). */
-    internal suspend fun settle() {
-        repeat(SETTLE_ROUNDS) {
-            val next =
-                tasks.values.firstOrNull { !it.isCompleted }
-                    ?: listOfNotNull(flushJob, retryJob, probeJob).firstOrNull { !it.isCompleted }
-                    ?: return
-            next.join()
-        }
-    }
+    internal suspend fun settle(): Unit = runner.settle { listOf(probeJob) }
 
     public companion object {
-        /** The outbox's back-off: 1, 2, 4, 8, 16, then 30 s for every later failure (§A4.5). */
-        private val RETRY_DELAYS = listOf(1, 2, 4, 8, 16, 30).map { it.seconds }
-        private const val SETTLE_ROUNDS = 1_000
         private val EMPTY = JsonObject(emptyMap())
     }
 }
