@@ -43,15 +43,17 @@ struct TripRootView: View {
     var readOnly = false
 
     var body: some View {
-        TripNodeView(nodeID: rootID, rootID: rootID, readOnly: readOnly)
-            .navigationDestination(for: TripRoute.self) { route in
-                switch route {
-                case .node(let id): TripNodeView(nodeID: id, rootID: rootID, readOnly: readOnly)
-                case .day(let stop, let day): TripDayView(stopID: stop, rootID: rootID, initialDay: day, readOnly: readOnly)
+        TripTreeReader(rootID: rootID) { lists in
+            TripNodeView(nodeID: rootID, rootID: rootID, readOnly: readOnly)
+                .navigationDestination(for: TripRoute.self) { route in
+                    switch route {
+                    case .node(let id): TripNodeView(nodeID: id, rootID: rootID, readOnly: readOnly)
+                    case .day(let stop, let day): TripDayView(stopID: stop, rootID: rootID, initialDay: day, readOnly: readOnly)
+                    }
                 }
-            }
-            .modifier(TripDayLinkOpener(rootID: rootID, readOnly: readOnly))
-            .modifier(TripTodayOpener(rootID: rootID, readOnly: readOnly))
+                .modifier(TripDayLinkOpener(rootID: rootID, readOnly: readOnly, lists: lists))
+                .modifier(TripTodayOpener(rootID: rootID, readOnly: readOnly, lists: lists))
+        }
     }
 }
 
@@ -63,29 +65,23 @@ struct TripTodayOpener: ViewModifier {
     let rootID: UUID
     let readOnly: Bool
     @AppStorage(LeaveReminders.openTripDayKey) private var openTripDay = ""
-    @Query private var lists: [ClearList]
+    /// The trip's tree (`TripTreeReader`).
+    let lists: [ClearList]
     @State private var decided = false
     @State private var todayStop: UUID?
-
-    init(rootID: UUID, readOnly: Bool) {
-        self.rootID = rootID
-        self.readOnly = readOnly
-        _lists = Query(filter: #Predicate<ClearList> { $0.id == rootID || $0.rootListID == rootID })
-    }
 
     func body(content: Content) -> some View {
         content
             .task(id: lists.count) {
                 guard !decided else { return }
-                let live = TripTree.uniqueLists(lists.filter { !$0.isDeleted })
                 // Decided once, as the trip first loads (the root and its stops come from one fetch). A stop added later (a
                 // trip's first stop, proposed on today) is never pushed over the screen the person is using, and a tap that
                 // leaves the overview during the settle below cancels the push rather than postponing it.
-                guard live.contains(where: { $0.id == rootID }) else { return }
+                guard lists.contains(where: { $0.id == rootID }) else { return }
                 decided = true
                 // A day link read now, before its own opener clears it: it wins, and this trip doesn't open on today.
                 guard !readOnly, openTripDay.isEmpty,
-                      let target = TripToday.stop(rootID: rootID, lists: live)?.id else { return }
+                      let target = TripToday.stop(rootID: rootID, lists: lists)?.id else { return }
                 // The same settle `TripDayLinkOpener` waits: a push during the push that showed the trip is dropped.
                 do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
                 todayStop = target
@@ -103,14 +99,9 @@ struct TripDayLinkOpener: ViewModifier {
     let rootID: UUID
     let readOnly: Bool
     @AppStorage(LeaveReminders.openTripDayKey) private var openTripDay = ""
-    @Query private var lists: [ClearList]
+    /// The trip's tree (`TripTreeReader`).
+    let lists: [ClearList]
     @State private var requestedDay: TripDayRequest?
-
-    init(rootID: UUID, readOnly: Bool) {
-        self.rootID = rootID
-        self.readOnly = readOnly
-        _lists = Query(filter: #Predicate<ClearList> { $0.id == rootID || $0.rootListID == rootID })
-    }
 
     func body(content: Content) -> some View {
         content
@@ -143,7 +134,7 @@ struct TripDayLinkOpener: ViewModifier {
     }
 
     private func open() {
-        let stops = Set(TripTree.uniqueLists(lists.filter { !$0.isDeleted }).map(\.id))
+        let stops = Set(lists.filter { !$0.isDeleted }.map(\.id))
         switch Self.resolve(openTripDay, stops: stops) {
         case .open(let request):
             requestedDay = request
