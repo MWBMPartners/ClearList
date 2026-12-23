@@ -39,6 +39,23 @@ extension XCUIApplication {
                 file: file, line: line)
     }
 
+    /// Taps a button of the alert on screen once the alert has stopped moving. An alert with a text field slides as the keyboard
+    /// comes and goes; tapped on the way, XCTest takes the alert for something in the button's way and cancels it.
+    @MainActor
+    func tapInAlert(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        waitForKeyboardToSettle()
+        let button = alerts.buttons[label].firstMatch
+        var last = CGRect.null
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline {
+            let frame = button.exists && button.isHittable ? button.frame : .null
+            if !frame.isNull && frame == last { button.tap(); return }
+            last = frame
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+        XCTFail("\(label) in the alert never held still", file: file, line: line)
+    }
+
     /// Whether a tap on `target`'s middle lands on it: hittable, and clear of the screen's foot. A button half past the edge of a
     /// half-height sheet counts as hittable, and on iOS 26 a tap there falls outside the sheet and closes it.
     @MainActor

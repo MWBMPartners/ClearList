@@ -237,10 +237,8 @@ final class BalancesUITests: XCTestCase {
             let input = app.alerts.textFields.firstMatch
             XCTAssertTrue(input.waitForExistence(timeout: 5))
             input.typeText(guest)
-            // The alert can still be settling on the narrow Duo and swallow the tap, leaving it open: tap Add once more.
-            let alert = app.alerts.firstMatch
-            app.alerts.buttons["Add"].tap()
-            if !alert.waitForNonExistence(timeout: 3), alert.exists { app.alerts.buttons["Add"].tap() }
+            app.tapInAlert("Add")
+            XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
         }
         let save = element(app, "expense-save")
         XCTAssertTrue(waitUntil { save.exists && save.isEnabled }, "Save is on once there's a name, an amount and people")

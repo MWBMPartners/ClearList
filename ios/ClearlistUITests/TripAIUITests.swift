@@ -243,14 +243,21 @@ final class TripAIUITests: XCTestCase {
     @MainActor
     private func scrollBelowPinnedHeader(_ app: XCUIApplication, _ button: XCUIElement) {
         let screen = app.windows.firstMatch.frame
-        for _ in 0..<12 {
-            guard button.exists else { app.swipeUp(); continue }
+        // A drag moves the content further than the finger, by an amount that varies: each time it goes past the target the next
+        // one is made shorter, or it swings from one side to the other for ever.
+        var share: CGFloat = 1
+        var last: CGFloat = 0
+        for _ in 0..<16 {
+            guard button.exists else { app.swipeUp(); last = 0; continue }
             let frame = button.frame
             if frame.minY > 500 && frame.maxY < screen.height - 140 { return }
-            // Move it to about 600 pt down: a drag of that many points, the other way.
-            let delta = max(-0.3, min(0.45, (frame.minY - 600) / screen.height))
+            let away = frame.minY - 600
+            if away * last < 0 { share = max(0.3, share * 0.6) }
+            last = away
+            let delta = max(-0.3, min(0.45, away * share / screen.height))
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: delta > 0 ? 0.75 : 0.6))
-            start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: (delta > 0 ? 0.75 : 0.6) - delta)))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: (delta > 0 ? 0.75 : 0.6) - delta))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.3)
         }
     }
 
