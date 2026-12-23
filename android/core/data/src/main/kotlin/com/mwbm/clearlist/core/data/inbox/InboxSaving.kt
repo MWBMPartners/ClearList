@@ -13,8 +13,8 @@ import com.mwbm.clearlist.core.featureslogic.DestinationLearningState
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
 import com.mwbm.clearlist.core.featureslogic.FilingRule
-import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.Habit
+import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.ListPurpose
 import com.mwbm.clearlist.core.featureslogic.MeaningLearningState

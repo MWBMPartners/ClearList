@@ -537,7 +537,7 @@ class TripScreenTest {
         show()
         compose.onNodeWithTag("trip-add-stop").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("place-search-field").assertExists()
+        compose.onNodeWithTag("page-search").assertExists()
         compose.onAllNodesWithTag("stop-name").assertCountEquals(0)
         compose
             .onNode(

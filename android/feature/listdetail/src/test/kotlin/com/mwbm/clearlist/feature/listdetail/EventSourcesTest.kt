@@ -21,6 +21,7 @@ class EventSourcesTest {
     private val screen = "ViewsListDetailView.swift"
     private val search = "ViewsPlaceSearchView.swift"
     private val weather = "ViewsWeatherStrip.swift"
+    private val pageSearch = "ViewsComponentsPageSearch.swift"
 
     /** Each string: its name, the Swift file, the Swift text there, and the Android text. */
     private val table =
@@ -57,7 +58,12 @@ class EventSourcesTest {
             listOf("event_remove_place", sheet, "Button(\"Remove Place\", role: .destructive)", "Remove Place"),
             listOf("event_place_hint", sheet, ".accessibilityHint(\"Changes the place\")", "change the place"),
             listOf("place_search_title", search, ".navigationTitle(\"Find a Place\")", "Find a Place"),
-            listOf("place_search_prompt", search, "prompt: \"Search for a place\")", "Search for a place"),
+            listOf(
+                "place_search_prompt",
+                search,
+                ".pageSearch(text: \$search.query, prompt: \"Search for a place\"",
+                "Search for a place",
+            ),
             listOf(
                 "place_search_unavailable",
                 search,
@@ -175,7 +181,7 @@ class EventSourcesTest {
     /** Every M4 accessibility identifier iOS sets is a testTag here (and the weather chips' and hours' are built the same way). */
     @Test
     fun `the M4 identifiers are iOS's`() {
-        val ios = swift(sheet) + swift(search) + swift(weather)
+        val ios = swift(sheet) + swift(search) + swift(weather) + swift(pageSearch)
         val android = kotlinSources()
         val tags =
             listOf(
@@ -185,7 +191,7 @@ class EventSourcesTest {
                 "event-place-remove",
                 "event-place-field",
                 "event-place-search",
-                "place-search-field",
+                "page-search",
                 "place-search-error",
                 "place-search-empty",
                 "place-search-progress",

@@ -318,7 +318,10 @@ public object DestinationSuggest {
             add(
                 DestinationSuggestion(target.calendar, target.kind, target.id, "learned", count = rule.count, by = rule.by),
                 "learned",
-                usual.size == 1 && meaning.isClear && agrees(target) && holds(target.id) &&
+                usual.size == 1 &&
+                    meaning.isClear &&
+                    agrees(target) &&
+                    holds(target.id) &&
                     (habit.size < 2 || !ListPurpose.isClose(habit[0], habit[1])),
             )
         }
@@ -350,17 +353,17 @@ public object DestinationSuggest {
             fits(fit.id, fitOf(fit.id, choice), word)
         } else {
             add(
-            DestinationSuggestion(
-                calendar,
-                byId.getValue(fit.id).kind,
-                fit.id,
-                "purpose",
-                count = fit.items,
-                field = fit.from,
-                words = fit.words,
-            ),
-            word,
-            choose,
+                DestinationSuggestion(
+                    calendar,
+                    byId.getValue(fit.id).kind,
+                    fit.id,
+                    "purpose",
+                    count = fit.items,
+                    field = fit.from,
+                    words = fit.words,
+                ),
+                word,
+                choose,
             )
         }
 
@@ -383,7 +386,13 @@ public object DestinationSuggest {
                     named.any { it.container.id != best.id }
             purpose(
                 best,
-                if (rival) "close" else if (best.from == Habit.FITS) Habit.FITS else "strong",
+                if (rival) {
+                    "close"
+                } else if (best.from == Habit.FITS) {
+                    Habit.FITS
+                } else {
+                    "strong"
+                },
                 best.strong && holds(best.id) && best.id == own && !isDivided && !rival && meaning.isClear && evidence.isFirm,
             )
             lead.getOrNull(1)?.let { purpose(it, "strong") }

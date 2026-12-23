@@ -142,7 +142,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
@@ -1998,6 +1997,6 @@ private fun detailOrder(
 
 @Composable
 private fun today(): Int {
-    val date = LocalDate.ofInstant(LocalNow.current(), ZoneId.systemDefault())
+    val date = LocalNow.current().atZone(ZoneId.systemDefault()).toLocalDate()
     return date.toEpochDay().toInt()
 }

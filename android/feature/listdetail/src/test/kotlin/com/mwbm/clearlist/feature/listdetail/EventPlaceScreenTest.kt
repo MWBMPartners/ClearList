@@ -125,11 +125,11 @@ class EventPlaceScreenTest {
         show()
         openEventSheet()
         compose.onNodeWithTag("event-place-search").performScrollTo().performClick()
-        compose.waitUntil(5_000) { shows("place-search-field") }
+        compose.waitUntil(5_000) { shows("page-search") }
         compose.onNodeWithText("Find a Place").assertIsDisplayed()
         // The field has focus on open (design section 5), so typing can start at once.
-        compose.waitUntil(5_000) { runCatching { compose.onNodeWithTag("place-search-field").assertIsFocused() }.isSuccess }
-        compose.onNodeWithTag("place-search-field").performTextInput("Sagr")
+        compose.waitUntil(5_000) { runCatching { compose.onNodeWithTag("page-search").assertIsFocused() }.isSuccess }
+        compose.onNodeWithTag("page-search").performTextInput("Sagr")
         compose.waitUntil(10_000) { shows("place-result-0") }
         compose.onNodeWithTag("place-result-0").assertTextContains("Sagrada Família", substring = true)
         compose.onNodeWithTag("place-result-0").performClick()

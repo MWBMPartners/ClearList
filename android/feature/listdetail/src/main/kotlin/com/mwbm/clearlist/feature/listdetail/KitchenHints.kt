@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -29,7 +30,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 
@@ -115,7 +115,7 @@ internal fun LazyListScope.kitchenSections(
         }
         item(key = "estimate") {
             RecipeCard(Modifier.semantics(mergeDescendants = true) {}.testTag("kitchen-estimate")) {
-                val amount = MinorUnits.text(estimate.minor, estimate.currency, Locale.getDefault())
+                val amount = MinorUnits.text(estimate.minor, estimate.currency, LocalLocale.current.platformLocale)
                 BasicText(
                     stringResource(R.string.kitchen_about, amount),
                     style = appText(17f, ClearlistTheme.colors.text, FontWeight.SemiBold),

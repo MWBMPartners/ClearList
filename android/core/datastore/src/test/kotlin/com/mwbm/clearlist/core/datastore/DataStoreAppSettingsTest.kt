@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.featureslogic.StartScreen
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.CrossOutGesture
@@ -96,8 +97,11 @@ class DataStoreAppSettingsTest {
             is ListType -> ListType.TODO
             is CrossOutGesture -> CrossOutGesture.LONG_PRESS
             is TemperatureUnit -> TemperatureUnit.CELSIUS
+            is StartScreen -> StartScreen.HOME
             is com.mwbm.clearlist.core.featureslogic.TravelMode -> com.mwbm.clearlist.core.featureslogic.TravelMode.DRIVE
-            else -> if (setting == AppSetting.CURRENCY_CODE) "USD" else "#34C759"
+            is String -> if (setting == AppSetting.CURRENCY_CODE) "USD" else "#34C759"
+            // A new type needs its own other value here: a made-up one would fail far from the cause.
+            else -> error("${setting.key}: no other value for ${default?.javaClass}")
         } as T
 
     private fun <T> storedOther(setting: AppSetting<T>): Any? = setting.encode(other(setting))?.value

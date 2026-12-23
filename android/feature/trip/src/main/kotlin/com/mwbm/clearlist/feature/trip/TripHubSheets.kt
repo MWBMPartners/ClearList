@@ -602,7 +602,15 @@ internal fun TripCopySheet(
     val facts = ui.facts ?: return
     val words = rememberHubText()
     val zone = ZoneId.systemDefault()
-    var start by rememberSaveable { mutableStateOf(LocalDate.ofInstant(ui.now, zone).plusDays(7).toString()) }
+    var start by rememberSaveable {
+        mutableStateOf(
+            ui.now
+                .atZone(zone)
+                .toLocalDate()
+                .plusDays(7)
+                .toString(),
+        )
+    }
     var parts by rememberSaveable { mutableStateOf(COPY_PARTS.joinToString(",") { it.first }) }
     val token = rememberSaveable { UUID.randomUUID().toString() }
     var copied by rememberSaveable { mutableStateOf<String?>(null) }

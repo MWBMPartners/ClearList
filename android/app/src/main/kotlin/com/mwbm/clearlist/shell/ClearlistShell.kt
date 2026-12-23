@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -219,7 +220,7 @@ fun ClearlistAppShell(
                             }
                         val navController = rememberNavController()
                         val v2 by viewModel.v2.collectAsStateWithLifecycle()
-                        val context = LocalContext.current
+                        val resources = LocalResources.current
                         // Decided once, and kept: the graph's start never moves under a running app.
                         val startHome = rememberSaveable { viewModel.launchTab() == ShellTab.HOME }
                         // The template whose screen asked to start a list from it (its banner's Start List).
@@ -757,7 +758,8 @@ fun ClearlistAppShell(
                                             viewModel.opened(made.id)
                                             navController.openList(made.id)
                                         } else {
-                                            projectNotice = context.getString(ListDetailR.string.project_outside_group, made.name, problem)
+                                            projectNotice =
+                                                resources.getString(ListDetailR.string.project_outside_group, made.name, problem)
                                         }
                                     },
                                 )
