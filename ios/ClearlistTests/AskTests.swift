@@ -458,6 +458,19 @@ private func cards(_ session: AskSession) async -> [AskProposalCard] {
         #expect(!fixture.milk.isChecked)
     }
 
+    @Test func twoListsOfOneNameAreToldApart() throws {
+        let fixture = try Fixture()
+        fixture.context.insert(ClearList(name: "Groceries", listType: .grocery))
+        try fixture.context.save()
+        let actions = fixture.actions
+        let outcome = NativeCommand.read(actions.commandInput("add eggs to groceries", defaultListID: nil,
+                                                             locale: Locale(identifier: "en_GB")))
+        guard case .card(let card) = AskCommands(actions: actions).result(for: outcome, boxListID: nil) else {
+            Issue.record("no card"); return
+        }
+        #expect(card.buttons.map(\.title).sorted() == ["Groceries \u{00B7} 0", "Groceries \u{00B7} 1"])
+    }
+
     @Test func aRefusalSaysWhoAndOpensTheRightScreen() throws {
         let fixture = try Fixture()
         let card = run("share groceries", fixture).1

@@ -289,6 +289,26 @@ class AskFlowTest {
         }
 
     @Test
+    fun `two lists of one name are told apart`() =
+        runTest {
+            val h = harness()
+            h.store.insertList(ClearList(id = testId(77), name = "Groceries", createdAt = t0, updatedAt = t0), emptyList())
+
+            h.store.insertList(ClearList(id = testId(78), name = "Hardware", createdAt = t0, updatedAt = t0), emptyList())
+
+            assertTrue(h.home.submit("add bread to Groceries", testId(78)))
+
+            val card = checkNotNull(h.home.card.value)
+            val titles =
+                card.buttons.map {
+                    it.title.args
+                        .single()
+                        .toString()
+                }
+            assertEquals(listOf("Groceries \u00B7 0", "Groceries \u00B7 2"), titles.sorted())
+        }
+
+    @Test
     fun `dictated words are each an item with one Undo, typed words one`() =
         runTest {
             val h = harness()

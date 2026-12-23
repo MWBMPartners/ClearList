@@ -115,7 +115,7 @@ struct InboxSheet: View {
             recomputeLearned()
             await store.refresh()
         }
-        .overlay(alignment: .bottom) { InboxFiledNoticeView(store: store, inSheet: true).padding(.bottom, 8) }
+        .overlay(alignment: .bottom) { InboxFiledNoticeView(store: store, inSheet: true, covered: calendar != nil).padding(.bottom, 8) }
         .onAppear { store.isSheetOpen = true }
         .onDisappear { store.isSheetOpen = false }
         #if canImport(EventKitUI) && canImport(UIKit)
@@ -131,6 +131,7 @@ struct InboxSheet: View {
             recomputeHeadsUp()
             recomputeLearned()
         }
+        .onChange(of: store.learningRevision) { recomputeLearned() }
         .onChange(of: scenePhase) { if scenePhase == .active { recomputeHeadsUp() } }
     }
 

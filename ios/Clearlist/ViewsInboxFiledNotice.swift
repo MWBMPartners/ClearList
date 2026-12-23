@@ -15,6 +15,8 @@ struct InboxFiledNoticeView: View {
     let store: InboxStore
     /// This copy is inside the inbox sheet.
     var inSheet = false
+    /// Something covers the notice (the calendar's editor): its time waits until it can be seen again.
+    var covered = false
 
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var working = false
@@ -58,7 +60,8 @@ struct InboxFiledNoticeView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("inbox-filed")
             // The time runs only while this copy is the one on show.
-            .task(id: notice.serial) {
+            .task(id: "\(notice.serial) \(covered)") {
+                guard !covered else { return }
                 let undo = store.canUndoFiled && notice.note == nil ? ". Undo is available." : ""
                 AccessibilityNotification.Announcement((notice.note ?? "Added to \(notice.place)") + undo).post()
                 try? await Task.sleep(for: .seconds(seconds))

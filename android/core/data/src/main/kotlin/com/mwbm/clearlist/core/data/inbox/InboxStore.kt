@@ -242,6 +242,8 @@ public data class InboxStoreState(
     val universal: Boolean = false,
     /** The level set for each item type (§15.5); empty until read, or where choosing is off. */
     val levels: Map<String, String> = emptyMap(),
+    /** Moves whenever what was learned changes, so a suggestion or card already on screen is worked out again. */
+    val learningRevision: Int = 0,
     /** What was just filed (V2); null once dismissed. */
     val filed: InboxFiledNotice? = null,
     /** The inbox sheet covers the app, so it shows the notice itself and the app's copy waits. */
@@ -1086,6 +1088,7 @@ public class InboxStore(
     public fun forgetLearning() {
         InboxLearningStore.removeAll(scopeProvider(), applier.prefs)
         filing().forgetLearning()
+        learningChanged()
     }
 
     /** What this phone remembers about things of any kind, for the signed-in account. */
@@ -1142,6 +1145,8 @@ public class InboxStore(
         }
     }
 
+    private fun learningChanged() = mutable.update { it.copy(learningRevision = it.learningRevision + 1) }
+
     private fun learn(
         action: InboxActionRow,
         choice: Destination,
@@ -1154,6 +1159,7 @@ public class InboxStore(
         val today = CivilDate.day(TripTime.localDate(clock(), zone())) ?: return
         store.save(DestinationLearning.record(store.state, itemType(action), sender(action), choice, today))
         journal.update(id) { it.copy(learned = true) }
+        learningChanged()
     }
 
     /** An undone save stops counting. */
@@ -1166,6 +1172,7 @@ public class InboxStore(
             val meaning = meaningOf(action) ?: return
             val item = InboxItemPayloads.save(action.payload)?.itemId ?: return
             filing(account).forget(meaning, item, choice)
+            learningChanged()
             return
         }
         val store = InboxLearningStore(applier.prefs, account)
@@ -1174,6 +1181,7 @@ public class InboxStore(
             state = DestinationLearning.undo(state, itemType(action), sender(action), choice.copy(calendar = false))
         }
         store.save(state)
+        learningChanged()
     }
 
     private fun refused(problem: InboxChoiceProblem): InboxChoiceOutcome = InboxChoiceOutcome.Refused(problem)
@@ -1468,6 +1476,7 @@ public class InboxStore(
         val belongs = subjectWords(imports[action.importId]?.understanding, save.facts, "belongs")
         filing(account).record(meaning, item, choice, today, belongs)
         journal.update(id) { it.copy(learned = true) }
+        learningChanged()
     }
 
     public fun codeLinks(): List<String> = outbox()?.codeLinks(scopeProvider()).orEmpty()
@@ -1479,6 +1488,7 @@ public class InboxStore(
     public fun forgetLearned(key: String) {
         val store = learningStore()
         store.save(DestinationLearning.reset(store.state, key))
+        learningChanged()
     }
 
     /** What the weekly card has to tell. */
