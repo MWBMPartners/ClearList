@@ -1,7 +1,7 @@
 import XCTest
 
 /// Start Cooking on a made-up two-step recipe (`-ClearlistCooking`, ClearList V2 P6-4, P6-5).
-final class CookingUITests: XCTestCase {
+final class CookingUITests: UITestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     @MainActor
@@ -11,14 +11,6 @@ final class CookingUITests: XCTestCase {
                                "-ClearlistCooking", mode] + extra
         app.launch()
         return app
-    }
-
-    @MainActor
-    private func capture(_ name: String, _ app: XCUIApplication) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
     }
 
     /// The system's question, the first time a timer starts.

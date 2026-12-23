@@ -4,19 +4,10 @@ import XCTest
 /// map is swapped for a plain surface with the same numbered badges (`-clearlist.uiTestMapStub YES`), so the
 /// tests read the sheet's own stops, card and list, and never touch MapKit's servers. "Directions" is checked to
 /// exist and is never tapped.
-final class DayMapUITests: XCTestCase {
+final class DayMapUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
-    /// A day of the seeded trip, `offset` days after its first (the first is three days from today, London).
-    private func day(_ offset: Int) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/London")!
-        let date = calendar.date(byAdding: .day, value: 3 + offset, to: Date())!
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
     }
 
     @MainActor
@@ -29,8 +20,6 @@ final class DayMapUITests: XCTestCase {
         app.launch()
         return app
     }
-
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
     @MainActor
     private func openDay(_ stopName: String, offset: Int, in app: XCUIApplication) {
@@ -50,14 +39,6 @@ final class DayMapUITests: XCTestCase {
     private func rows(_ app: XCUIApplication) -> [XCUIElement] {
         let query = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "day-map-row-"))
         return query.allElementsBoundByIndex.sorted { $0.frame.minY < $1.frame.minY }
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 
     /// The Map button opens the sheet on the day's stops in order, the first stop selected; a tap on a row moves the

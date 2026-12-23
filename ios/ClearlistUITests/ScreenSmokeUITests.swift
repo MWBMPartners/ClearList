@@ -293,19 +293,6 @@ final class ScreenSmokeUITests: XCTestCase {
     }
 
     @MainActor
-    private func createList(_ name: String, in app: XCUIApplication) {
-        let newList = app.buttons["new-list"].firstMatch
-        XCTAssertTrue(newList.waitForExistence(timeout: 10))
-        newList.tap()
-        let field = app.textFields["new-list-name"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText(name)
-        app.buttons["create-list"].tapWhenStill()
-        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
-    }
-
-    @MainActor
     private func addItem(_ name: String, in app: XCUIApplication) {
         let field = app.textFields["add-item"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))

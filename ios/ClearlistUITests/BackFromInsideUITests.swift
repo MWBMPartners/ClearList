@@ -23,11 +23,6 @@ final class BackFromInsideUITests: XCTestCase {
     }
 
     @MainActor
-    private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
-        app.descendants(matching: .any)[identifier].firstMatch
-    }
-
-    @MainActor
     private func back(_ app: XCUIApplication) { app.buttons["BackButton"].firstMatch.tap() }
 
     /// Lists shows, and nothing is left over it.

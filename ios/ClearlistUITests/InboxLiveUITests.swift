@@ -95,9 +95,6 @@ final class InboxLiveUITests: XCTestCase {
     // MARK: The app
 
     @MainActor
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
-
-    @MainActor
     private func keep(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name

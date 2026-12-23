@@ -8,7 +8,9 @@ import Darwin
 ///     xcodebuild test … TEST_RUNNER_DUO_FOLD=/path/to/duo_fold
 ///
 /// and skip everywhere else, so a run on any other device stays green.
-final class DuoBarsUITests: XCTestCase {
+final class DuoBarsUITests: UITestCase {
+    override var waitPoll: TimeInterval { 0.2 }
+
     private var helper: String?
 
     override func setUpWithError() throws {
@@ -101,23 +103,5 @@ final class DuoBarsUITests: XCTestCase {
         waitpid(pid, &status, 0)
         Thread.sleep(forTimeInterval: 1.5)
         return status
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

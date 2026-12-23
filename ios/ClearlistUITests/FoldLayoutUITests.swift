@@ -6,7 +6,9 @@ import XCTest
 /// item you're on, the live camera for photos, the recipe beside its
 /// ingredients) stay out of the way. Opens each screen in a state through the
 /// debug gallery (`-ClearlistGallery`).
-final class FoldLayoutUITests: XCTestCase {
+final class FoldLayoutUITests: UITestCase {
+    override var waitPoll: TimeInterval { 0.2 }
+
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -99,23 +101,5 @@ final class FoldLayoutUITests: XCTestCase {
                                "-ClearlistGallery", screen, "-ClearlistStyle", "native"]
         app.launch()
         return app
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

@@ -2,7 +2,7 @@ import XCTest
 
 /// V2's trip screens (P7-1 to P7-4) on the seeded "Spring tour": the hub, copying a finished trip and where to stay.
 /// No network: the seed is local, and the place search and weather are canned.
-final class TripHubUITests: XCTestCase {
+final class TripHubUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
@@ -10,14 +10,6 @@ final class TripHubUITests: XCTestCase {
 
     override func tearDownWithError() throws {
         MainActor.assumeIsolated { XCUIDevice.shared.appearance = .light }
-    }
-
-    @MainActor
-    private func capture(_ name: String, _ app: XCUIApplication) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
     }
 
     @MainActor
@@ -47,11 +39,6 @@ final class TripHubUITests: XCTestCase {
             app.listRow("Spring tour").tap()
         }
         return app
-    }
-
-    @MainActor
-    private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
-        app.descendants(matching: .any)[identifier].firstMatch
     }
 
     @MainActor

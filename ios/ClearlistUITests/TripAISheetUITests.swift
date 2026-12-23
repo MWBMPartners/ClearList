@@ -3,7 +3,9 @@ import XCTest
 /// The Suggest Itinerary sheet (AI trips I3) on the seeded "Spring tour" with `-clearlist.uiTestSeedTripAI YES`: no
 /// server, the store's seeded state answers every step (consent, questions, a run that moves a stage a second, then
 /// two new suggestions).
-final class TripAISheetUITests: XCTestCase {
+final class TripAISheetUITests: UITestCase {
+    override var waitTimeout: TimeInterval { 20 }
+
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
@@ -82,10 +84,6 @@ final class TripAISheetUITests: XCTestCase {
 
     // MARK: Helpers
 
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id].firstMatch
-    }
-
     @MainActor
     private func launch(ai: Bool) -> XCUIApplication {
         let app = XCUIApplication()
@@ -101,23 +99,5 @@ final class TripAISheetUITests: XCTestCase {
     private func openTrip(in app: XCUIApplication) {
         app.listRow("Spring tour").tap()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 30))
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 20, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

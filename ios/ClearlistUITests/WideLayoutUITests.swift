@@ -4,7 +4,9 @@ import XCTest
 /// a large iPhone in landscape), and the open list carrying over as the screen
 /// widens and narrows. Each test skips on devices it doesn't describe, so a
 /// run on a standard iPhone stays green.
-final class WideLayoutUITests: XCTestCase {
+final class WideLayoutUITests: UITestCase {
+    override var waitPoll: TimeInterval { 0.2 }
+
     private static let listName = "Groceries"
 
     override func setUpWithError() throws {
@@ -140,24 +142,6 @@ final class WideLayoutUITests: XCTestCase {
     @MainActor
     private func listsColumn(in app: XCUIApplication) -> XCUIElement {
         app.collectionViews.containing(NSPredicate(format: "identifier BEGINSWITH %@", "list-")).firstMatch
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }
 

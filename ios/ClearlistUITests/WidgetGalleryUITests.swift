@@ -3,7 +3,7 @@ import XCTest
 /// The widgets in every style, light and dark (docs/widgets/DESIGN.md §11.1, P2-I11): `-ClearlistGallery widgets` draws each
 /// widget at each family's point size over sample values, and this attaches a screenshot of every widget's section for
 /// a person to look at. Nothing compares the images (W43). It needs a simulator.
-final class WidgetGalleryUITests: XCTestCase {
+final class WidgetGalleryUITests: UITestCase {
     private let styles = ["native", "ledger", "tint", "soft", "compact"]
     private let widgets = ["list", "today", "group", "chores", "inbox", "activities"]
     /// One tile per widget that must be on screen, by identifier, to know the section drew.
@@ -59,13 +59,5 @@ final class WidgetGalleryUITests: XCTestCase {
         while !visible() && swipes < 12 { app.swipeUp(); swipes += 1 }
         swipes = 0
         while !visible() && swipes < 24 { app.swipeDown(); swipes += 1 }
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

@@ -4,7 +4,7 @@ import XCTest
 /// writes a hotel's check-in and check-out, and the add bar keeps the keyboard for the next plan. A stay finds its leg
 /// from the hotel (docs/plans/designs/F6-stay-finds-its-leg.md §5). No network: the trip seed is local and the place
 /// search is canned ("Sagrada Família", "Sagrada Família Metro" and "Hôtel Plaza Athénée", in Paris).
-final class TripSetupUITests: XCTestCase {
+final class TripSetupUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
@@ -37,28 +37,8 @@ final class TripSetupUITests: XCTestCase {
         return app
     }
 
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
-
     private func plan(_ app: XCUIApplication, containing text: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 
     /// Whether `field` has the keyboard's focus: read from the element, so it holds with the simulator's hardware keyboard too.

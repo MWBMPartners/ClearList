@@ -4,7 +4,7 @@ import XCTest
 /// personal list never waits for anyone, so a payment counts at once. The two-sided flow (Waiting to Be Confirmed,
 /// the recipient's prompt) needs two accounts and is covered by the unit tests. Each test uses its own list name,
 /// because the app's store outlives a test.
-final class BalancesUITests: XCTestCase {
+final class BalancesUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
@@ -150,10 +150,6 @@ final class BalancesUITests: XCTestCase {
         return app
     }
 
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id].firstMatch
-    }
-
     /// A new personal list with its Add Expense sheet open.
     @MainActor
     private func openAddExpense(in app: XCUIApplication) {
@@ -287,35 +283,5 @@ final class BalancesUITests: XCTestCase {
     private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
         // Held drags that start clear of the keyboard (see `XCUIApplication.reveal`); a flinging swipe overshoots a row.
         app.reveal(target)
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-}
-
-private extension XCUIElement {
-    /// Replaces the field's text.
-    func clearAndType(_ text: String) {
-        // The cursor goes where the field was tapped: put it at the end first.
-        coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
-        if let current = value as? String, !current.isEmpty {
-            typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
-        }
-        typeText(text)
     }
 }

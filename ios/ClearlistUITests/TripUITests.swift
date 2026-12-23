@@ -3,19 +3,10 @@ import XCTest
 /// Trips and itineraries (holiday plan M5, docs/plans/designs/M5-trips.md §9.1) on the seeded "Spring tour"
 /// (`-clearlist.uiTestSeedTrip YES`): a London stop of three days with plans and two ideas, and a Paris stop.
 /// No network: the seed is local and the weather and place search are canned.
-final class TripUITests: XCTestCase {
+final class TripUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
-    /// The seed's first London day: three days from today (London), as `ServicesTripSeed.swift` lays it out.
-    private func day(_ offset: Int) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/London")!
-        let date = calendar.date(byAdding: .day, value: 3 + offset, to: Date())!
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
     }
 
     /// The stop opens day by day, on its first day (the seed's days are in the future): that day's plans only, no
@@ -544,10 +535,6 @@ final class TripUITests: XCTestCase {
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the system share sheet appears")
     }
 
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
-        app.descendants(matching: .any)[id].firstMatch
-    }
-
     @MainActor
     private func launch(seed: Bool) -> XCUIApplication {
         let app = XCUIApplication()
@@ -572,23 +559,5 @@ final class TripUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         card.tap()
         XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 10))
-    }
-
-    @MainActor
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

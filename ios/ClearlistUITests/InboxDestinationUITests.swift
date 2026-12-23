@@ -21,8 +21,6 @@ final class InboxDestinationUITests: XCTestCase {
         return app
     }
 
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
-
     @MainActor
     private func openSheet(_ app: XCUIApplication) {
         let button = element(app, "inbox-button")

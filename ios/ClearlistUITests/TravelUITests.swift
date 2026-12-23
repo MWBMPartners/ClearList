@@ -3,18 +3,10 @@ import XCTest
 /// Travel time between plans (holiday plan M6) on the seeded "Spring tour" with `-clearlist.uiTestSeedTravel stub`:
 /// plans get places, travel times come from a stub (walk 1.34 m/s, drive 6.7 m/s + 2 min) and the trip's clock stands
 /// at 08:00 on its first day. No MapKit, no network.
-final class TravelUITests: XCTestCase {
+final class TravelUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
-    private func day(_ offset: Int) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/London")!
-        let date = calendar.date(byAdding: .day, value: 3 + offset, to: Date())!
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
     }
 
     /// A gap row's menu button whose spoken label contains `text`.
@@ -65,14 +57,6 @@ final class TravelUITests: XCTestCase {
         XCTAssertTrue(gap(app, "walking to Lunch at Dishoom").waitForExistence(timeout: 10), "The gap before lunch stays")
         XCTAssertFalse(gap(app, "to Tower of London").waitForExistence(timeout: 3), "No gap after the plan that ends elsewhere")
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "gap-")).count, 1)
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 
     /// Between two plans with places: the time and "leave by"; the menu changes the mode and the time follows.

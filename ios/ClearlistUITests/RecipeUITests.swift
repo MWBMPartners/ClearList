@@ -1,16 +1,8 @@
 import XCTest
 
 /// Recipes and the week's meals (ClearList V2 Phase 6): type a recipe in, scale it, plan it, make its shopping list.
-final class RecipeUITests: XCTestCase {
+final class RecipeUITests: UITestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
-
-    @MainActor
-    private func capture(_ name: String, _ app: XCUIApplication) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
 
     @MainActor
     private func launch(_ extra: [String]) -> XCUIApplication {
@@ -20,9 +12,6 @@ final class RecipeUITests: XCTestCase {
         app.launch()
         return app
     }
-
-    @MainActor
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
     @MainActor
     private func tap(_ app: XCUIApplication, _ id: String, file: StaticString = #filePath, line: UInt = #line) {

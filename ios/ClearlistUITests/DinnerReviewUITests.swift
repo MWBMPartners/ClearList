@@ -1,7 +1,7 @@
 import XCTest
 
 /// Ask's field and Review Project (ClearList V2 G4, G5), against the DEBUG stand-in for the server: nothing is sent.
-final class DinnerReviewUITests: XCTestCase {
+final class DinnerReviewUITests: UITestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     @MainActor
@@ -11,14 +11,6 @@ final class DinnerReviewUITests: XCTestCase {
                                "-clearlist.v2.startScreen", "home", "-clearlist.uiTestAsk", "YES"]
         app.launch()
         return app
-    }
-
-    @MainActor
-    private func capture(_ name: String, _ app: XCUIApplication) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
     }
 
     @MainActor

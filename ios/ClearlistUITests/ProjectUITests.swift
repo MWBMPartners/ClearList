@@ -1,16 +1,8 @@
 import XCTest
 
 /// Projects (ClearList V2 A5): create one from Groups, add a task, see progress change, link a list.
-final class ProjectUITests: XCTestCase {
+final class ProjectUITests: UITestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
-
-    @MainActor
-    private func capture(_ name: String, _ app: XCUIApplication) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
 
     @MainActor
     private func launch(_ extra: [String] = []) -> XCUIApplication {

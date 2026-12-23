@@ -3,19 +3,10 @@ import XCTest
 /// Itinerary first (docs/plans/designs/F4-itinerary-first.md §5) on the seeded "Spring tour": Now and next with
 /// Directions on the stop a trip under way opens on, and an empty day's ideas one tap from it. No network: the seed is
 /// local, the weather and place search are canned, and Directions is only checked, never tapped (it would leave the app).
-final class ItineraryFirstUITests: XCTestCase {
+final class ItineraryFirstUITests: UITestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
-    /// A day of the seeded trip, `offset` days after its first, with the first at `firstOffset` days from today (London).
-    private func day(_ offset: Int, firstOffset: Int) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/London")!
-        let date = calendar.date(byAdding: .day, value: firstOffset + offset, to: Date())!
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
     }
 
     @MainActor
@@ -28,19 +19,9 @@ final class ItineraryFirstUITests: XCTestCase {
         return app
     }
 
-    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
-
     @MainActor
     private func openTrip(in app: XCUIApplication) {
         app.listRow("Spring tour").tap()
-    }
-
-    @MainActor
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 
     /// F4 §1-2: a trip under way opens on today's stop (F2 §2.2), whose today starts with Now and next. With the card's
