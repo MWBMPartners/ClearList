@@ -152,7 +152,7 @@ struct RecipePage: View {
         .cookingCover($cooking)
         .task { await load() }
         .task(id: document) { readKitchen() }
-        .navigationDestination(item: $reused) { RecipePage(subject: .mine($0)) }
+        .insideList(item: $reused) { RecipePage(subject: .mine($0)) }
     }
 
     private func readKitchen() {

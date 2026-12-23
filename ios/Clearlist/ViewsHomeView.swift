@@ -72,10 +72,11 @@ struct HomeView: View, Equatable {
     private var smartFilingOn: Bool { SmartFilingSwitch.shared.isOn }
     /// The open list: beside Lists on a wide screen, pushed over it on a narrow one.
     @State private var selectedList: ClearList?
-    /// What a narrow (collapsed) Lists shows: Lists itself, or the open list over it.
+    /// What a narrow (collapsed) Lists shows, as the split view last said or was last told. After Back from a screen inside the
+    /// open list it is `.sidebar` with the list still showing: see `OpenListColumn`.
     @State private var compactColumn: NavigationSplitViewColumn = .sidebar
-    /// Screens pushed inside the open list's column (a trip's stops and days), reported by those screens.
-    @State private var detailPushDepth = 0
+    /// What is on screen of Lists, the open list and the screens opened inside it, as they report it. Never read while drawing.
+    @State private var openColumn = OpenListColumn()
     /// Both columns, always: the styles' own Lists/Analytics bar lives in the Lists column.
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     #if canImport(UIKit)
@@ -242,8 +243,10 @@ struct HomeView: View, Equatable {
     /// SwiftUI collapses and expands it as the scene narrows and widens (fold,
     /// unfold, rotate, resize), so the open list and Lists' state carry over.
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
+        NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: reportedColumn) {
             listActionDialogs(homeScreen)
+                .onAppear { openColumn.listsAppeared(listOpen: selectedList != nil && !isSideBySide) }
+                .onDisappear { openColumn.listsDisappeared() }
                 .navigationSplitViewColumnWidth(min: 320, ideal: 350, max: 400)
                 // Lists stays beside the list: hiding it would hide the styles' tab bar too.
                 .toolbar(removing: .sidebarToggle)
@@ -256,27 +259,36 @@ struct HomeView: View, Equatable {
         .environment(\.listsBesideList, isSideBySide)
         // On the split view itself: a collapsed split view builds the detail stack's pushed screens from its own
         // environment, not the detail column's.
-        .environment(\.detailPushReport, DetailPushReport { detailPushDepth = max(0, detailPushDepth + $0) })
-        // Opening a list (a tap, New List, a template, a widget or link) shows it
-        // on a narrow screen too; closing one returns to Lists.
-        .onChange(of: selectedList?.id) { _, id in
-            compactColumn = id == nil ? .sidebar : .detail
+        .environment(\.detailPushReport, DetailPushReport { closeList(if: openColumn.insideChanged(by: $0)) })
+        // Opening a list (a tap, New List, a template, a widget or link) shows it on a narrow screen too; closing one returns to
+        // Lists. One opened over another takes its place, so the column stays as it is.
+        .onChange(of: selectedList?.id) { old, id in
+            if id == nil { compactColumn = .sidebar } else if old == nil || openColumn.listsShows { compactColumn = .detail }
             if let id { HomeFeedStore.shared.recordOpen(id) }
         }
-        // Back to Lists on a narrow screen closes the list, as it always has, so
-        // widening afterwards shows no list rather than one the person left.
-        .onChange(of: compactColumn) { _, column in
-            switch CompactColumnChange.reaching(sidebar: column == .sidebar, sideBySide: isSideBySide,
-                                                pushedDepth: detailPushDepth) {
-            case .closeList: selectedList = nil
-            // Back from a pushed screen: the open list stays, so the column goes back to it.
-            case .keepDetail: if selectedList != nil { compactColumn = .detail }
-            case .ignore: break
-            }
+        // Side by side, the column is only what a narrow screen will start from: the open list, or Lists.
+        .onChange(of: isSideBySide) { _, wide in
+            guard wide else { return }
+            openColumn.widened()
+            compactColumn = selectedList == nil ? .sidebar : .detail
         }
         .onChange(of: columnVisibility) { _, visibility in
             if visibility != .all { columnVisibility = .all }
         }
+    }
+
+    /// Back to Lists on a narrow screen closes the list, so widening afterwards shows no list rather than one the person left.
+    private var reportedColumn: Binding<NavigationSplitViewColumn> {
+        Binding {
+            compactColumn
+        } set: { column in
+            compactColumn = column
+            closeList(if: column == .sidebar && openColumn.inside == 0)
+        }
+    }
+
+    private func closeList(if left: Bool) {
+        if left, !isSideBySide { selectedList = nil }
     }
 
     /// The detail column: the open list, or (only ever seen side by side) a
@@ -287,6 +299,8 @@ struct HomeView: View, Equatable {
             // A new identity per list, so opening another list over this one
             // (template start, widget) never inherits its state.
             ListDestination(list: list) { selectedList = $0 }.equatable()
+                .onAppear { openColumn.listAppeared() }
+                .onDisappear { closeList(if: openColumn.listDisappeared()) }
         } else {
             ListsEmptyDetail(hasLists: hasAnyLists) { showNewListSheet = true }
                 .styleRail(tabs: tabsInDetailRail ? railTabs(hasLists: hasAnyLists) : nil) { EmptyView() }

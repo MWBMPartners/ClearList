@@ -90,10 +90,10 @@ struct MealPlanPage: View {
         .stage { $0
             .sheet(isPresented: $showEdit) { ProjectSheet(project: plan) }
             .sheet(isPresented: $showShare) { ShareEntrySheet(list: plan) }
-            .navigationDestination(isPresented: $showDetails) { ProjectPage(project: plan, onOpen: onOpen) }
-            .navigationDestination(isPresented: $showAsList) { ListDetailView(list: plan) }
-            .navigationDestination(item: $opened) { ListDestination(list: $0, onOpen: onOpen) }
-            .navigationDestination(item: $reused) { RecipePage(subject: .mine($0)) }
+            .insideList(isPresented: $showDetails) { ProjectPage(project: plan, onOpen: onOpen) }
+            .insideList(isPresented: $showAsList) { ListDetailView(list: plan) }
+            .insideList(item: $opened) { ListDestination(list: $0, onOpen: onOpen) }
+            .insideList(item: $reused) { RecipePage(subject: .mine($0)) }
         }
         .stage { $0
             .task(id: meals.map { "\($0.id)|\($0.meal.link ?? "")|\($0.item.isChecked)" }) { await readKitchen(meals) }

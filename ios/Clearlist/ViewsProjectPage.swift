@@ -169,9 +169,9 @@ struct ProjectPage: View {
             .sheet(item: $detailItem) { item in
                 ItemDetailSheet(item: item, accentColor: accent, people: people, onAssign: { assign(item, to: $0) })
             }
-            .navigationDestination(isPresented: $showAsList) { ListDetailView(list: project) }
-            .navigationDestination(item: $opened) { ListDestination(list: $0, onOpen: onOpen) }
-            .navigationDestination(item: $openedRecipe) { row in
+            .insideList(isPresented: $showAsList) { ListDetailView(list: project) }
+            .insideList(item: $opened) { ListDestination(list: $0, onOpen: onOpen) }
+            .insideList(item: $openedRecipe) { row in
                 if let recipe = recipes.first(where: { $0.id == row.recipeID }) {
                     RecipePage(subject: .mine(recipe))
                 } else if let id = row.recipeID {

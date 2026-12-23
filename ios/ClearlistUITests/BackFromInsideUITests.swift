@@ -2,7 +2,7 @@ import XCTest
 
 /// Back from a screen opened inside a list, from Lists: it returns to the list, once, and Back from there to Lists. On a phone the
 /// split view says Lists shows for both kinds of Back (`OpenListColumn`), so the list was once closed by the first, and later
-/// opened a second time over itself.
+/// now and then opened a second time over itself.
 final class BackFromInsideUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -70,8 +70,10 @@ final class BackFromInsideUITests: XCTestCase {
         app.listRow("Spring tour").tap()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         openLondon(app)
-        app.buttons["BackButton"].firstMatch.press(forDuration: 1.2)
-        let lists = app.collectionViews.buttons["Lists"].firstMatch
+        // Let go as soon as the menu is up: held longer, the finger is on its first row and picks it.
+        app.buttons["BackButton"].firstMatch.press(forDuration: 0.7)
+        // The menu's row, told from the Lists tab by the tab's symbol.
+        let lists = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Lists", "list.bullet")).firstMatch
         XCTAssertTrue(lists.waitForExistence(timeout: 5), "Back's menu names Lists")
         lists.tap()
         assertOnLists(app, "Back's menu reaches Lists")
@@ -79,6 +81,32 @@ final class BackFromInsideUITests: XCTestCase {
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10), "The trip opens again")
         back(app)
         assertOnLists(app, "and closes")
+    }
+
+    /// A Back swipe let go before halfway leaves the trip, and then the stop, where they were.
+    @MainActor
+    func testABackSwipeLetGoKeepsTheScreen() {
+        let app = launch(trip: true)
+        app.listRow("Spring tour").tap()
+        XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
+        let nudge = {
+            let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5))
+            edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)), withVelocity: .slow,
+                       thenHoldForDuration: 0.4)
+        }
+        nudge()
+        XCTAssertTrue(element(app, "trip-overview").isHittable, "Still on the trip")
+        openLondon(app)
+        nudge()
+        XCTAssertTrue(element(app, "stop-agenda").exists, "Still on the stop")
+        app.buttons["Home"].firstMatch.tap()
+        app.buttons["Lists"].firstMatch.tap()
+        XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 10), "and after another tab")
+        back(app)
+        XCTAssertTrue(element(app, "stop-agenda").waitForNonExistence(timeout: 10))
+        XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
+        back(app)
+        assertOnLists(app, "The trip was open once")
     }
 
     @MainActor
@@ -149,7 +177,7 @@ final class BackFromInsideUITests: XCTestCase {
         // Lists opens a group from the title of its card.
         let lists = launch()
         XCTAssertTrue(lists.navigationBars["Lists"].waitForExistence(timeout: 20))
-        let card = lists.buttons["group-open-\(name)"].firstMatch
+        let card = lists.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(name), ")).firstMatch
         lists.reveal(card)
         card.tap()
         let rules = element(lists, "group-rules")

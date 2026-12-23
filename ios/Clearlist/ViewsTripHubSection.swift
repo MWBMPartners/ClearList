@@ -307,7 +307,7 @@ private struct TripHubCards: View {
                 }
                 ForEach(checklists, id: \.id) { list in
                     NavigationLink {
-                        ListDetailView(list: list)
+                        ListDetailView(list: list).countsAsPushedInDetail()
                     } label: {
                         actionLabel("\(list.emoji) \(list.name)", symbol: "list.bullet")
                     }
