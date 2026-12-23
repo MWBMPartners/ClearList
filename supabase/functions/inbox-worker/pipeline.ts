@@ -47,7 +47,7 @@ import {
 import { type ChangeDraft, SCHEMA_VERSION, SCHEMAS } from "../_shared/inbox/schemas.ts";
 import { type ChangeRoute, type Extraction, type RouteResult, routeChange, routeImport } from "../_shared/inbox/router.ts";
 import { ALL_ADAPTERS, proposeBareLink, proposeKeptLines } from "../_shared/inbox/adapters/index.ts";
-import { describedBefore, describedRow, type General, generalFor, itemActions } from "./items.ts";
+import { describedBefore, describedRow, detailsForSaved, type General, generalFor, itemActions } from "./items.ts";
 import { allocateSiblings, hasAdapter, proposeActions, siblingRows, typedProposals, writeTypedDrafts } from "./domains.ts";
 import { type InboxStorage, StorageUnavailable } from "../_shared/inbox/storage.ts";
 import type { PurgeResult } from "../_shared/inbox/purge.ts";
@@ -567,7 +567,7 @@ const gatesOf = (l: Loaded, deps: WorkerDeps): ReconcileGates => ({
 async function reconcileFor(ctx: Context, deps: WorkerDeps, extra: Partial<ReconcileInput>): Promise<ReconcileDecision | null> {
   if (!ctx.loaded.consent) return null;
   try {
-    return await reconcile({ owner: ctx.job.owner_id, importId: ctx.job.import_id, input: ctx.input, gates: gatesOf(ctx.loaded, deps), ...extra }, ctx.reconcile);
+    return await reconcile({ owner: ctx.job.owner_id, importId: ctx.job.import_id, input: ctx.input, gates: gatesOf(ctx.loaded, deps), described: ctx.general !== null, ...extra }, ctx.reconcile);
   } catch (e) {
     if (e instanceof StoreError && e.stale) throw e;
     log(deps, { event: "reconcile_unavailable", code: e instanceof StoreError ? logCode(e.hint ?? e.code) : e instanceof Error ? e.name : "unknown" });
@@ -890,6 +890,12 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
     question: decision.question, policy: decision.policy, state: decision.policy === "auto" && decision.status === "ready" ? "approved" : "proposed",
   }];
   const actions: ActionRow[] = items.length ? items : [...first, ...(first.length ? siblingRows(first[0], allocatedMore) : [])];
+  // A booking whose earlier message no reader found one in: that message was saved as an item, and this one prints its reference.
+  // Which of the two it is, is theirs to say, so neither is filed by itself.
+  if (g?.saved.length && first[0]?.kind === "trip.add_plans" && !post?.entity) {
+    const u = await understood(), same = u ? detailsForSaved(u, g, loaded, reasons, actions.length, true) : [];
+    if (same.length) actions.splice(0, 1, { ...actions[0], policy: "review", state: "proposed" }), actions.push(...same);
+  }
   const written = await store.write(job, extractionRow as ExtractionRow | null, actions, route.domain, null);
   // Typed drafts go in under the same lease and extraction, after the write (S2-10); never for a held import.
   const drafted = isHeld ? 0 : await writeTypedDrafts(store, job, decision.typedDrafts.length === typedDrafts.length ? typedDrafts : [], written.version);

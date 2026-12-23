@@ -83,6 +83,16 @@ test("near misses stay apart: the same name somewhere else, the same organiser's
   assert.deepEqual(fits("Canal boat day", { fields: [text("Booking", "CB-77120")], places: [at("Lower Lock")] }, saved("Canal boat day", { fields: [text("Booking", "CB-77120")], places: [at("Stone Wharf")] })), []);
 });
 
+test("one reference read with two places is one thing only when both start at the same minute, or one names the other's place", () => {
+  const boat = (more) => ({ fields: [text("Booking", "CB-77120")], ...more }), wharf = saved("Canal boat day", boat({ places: [at("Stone Wharf")], dates: [on("2027-05-08T10:30")] }));
+  const count = (more, earlier = wharf) => fits("Narrowboat hire", boat({ places: [at("Kingfisher Hire")], ...more }), earlier).length;
+  assert.equal(count({ dates: [on("2027-05-08T10:30")] }), 1, "the same minute");
+  assert.equal(count({ fields: [text("Booking", "CB-77120"), text("From", "Stone Wharf")] }), 1, "the place is a detail to this reading");
+  assert.equal(count({}, saved("Canal boat day", boat({ places: [at("Stone Wharf")], fields: [text("Booking", "CB-77120"), text("With", "Kingfisher Hire")] }))), 1, "and to the other");
+  for (const dates of [[], [on("2027-05-08")], [on("2027-05-08T15:00")], [on("2027-05-09T10:30")], [on("2027-05-08T10:30", "ends")]]) assert.equal(count({ dates }), 0, JSON.stringify(dates));
+  assert.equal(count({ fields: [text("Booking", "CB-88431")], dates: [on("2027-05-08T10:30")] }), 0, "another reference");
+});
+
 test("several that fit are all offered, a numbered one before any by name, three at most and each item once", () => {
   const a = saved("Lido season pass", { type: "pass", ...B }), b = saved("Lido season pass", { type: "swim pass", ...B });
   assert.deepEqual(fits("Lido season pass", { type: "pass", ...A }, a, b), [["Lido season pass", "name"], ["Lido season pass", "name"]]);
@@ -231,10 +241,32 @@ test("a capture that prints the reference of a booking saved before is read by t
 
 test("a cancellation the rules can't tie to the booking is read once more and still waits for the person", () => withReaders(async ({ capture }) => {
   await capture(CRUISE);
-  // The booking reader gives no booking for a notice that only cancels one, so what the capture is stays the proposal.
+  // The booking reader gives no booking for a notice that only cancels one. The general reading says it is cancelled and has its number.
   const off = await capture("Skerry Point: sailing is cancelled\nHSC-4418");
-  assert.deepEqual([off.asked, kinds(off.rows)], [["understand", "booking"], [[0, "item.save", "review", "proposed"]]]);
+  assert.deepEqual([off.asked, kinds(off.rows)], [["understand", "booking"], [[0, "trip.cancel_plans", "review", "proposed"]]]);
 }, { "Skerry Point: sailing is cancelled": { helper: "none", subjects: [subject({ title: "Sailing cancelled", type: "message", fields: [field("Number", "HSC-4418")] })] } }));
+
+test("a booking whose first message was saved as an item is offered for that item too, and so is its cancellation", () => {
+  const FIRST = "Weaving morning\n12 June 2027 at 10:00\nCode HSC-5520", AGAIN = "Weaving morning, all set\n19 June 2027 at 10:00\nCode HSC-5520", OFF = "Weaving morning: your booking has been cancelled\nBooking reference: HSC-5520";
+  const ELSE = "Weaving morning, spring\n19 June 2027 at 10:00\nCode HSC-5521";
+  const says = (day, code, more = {}) => ({ helper: "booking", subjects: [subject({ title: "Weaving morning", type: "class", fields: [field("Code", code)], dates: day ? [date(`2027-06-${day}T10:00`, `${day} June 2027 at 10:00`)] : [], ...more })] });
+  const booked = (code, day) => [seat({ title: "Weaving morning", reference: code, start: end({ date: `2027-06-${day}`, time: "10:00", quote: `${day} June 2027 at 10:00` }) })];
+  Object.assign(bookings, { [AGAIN]: booked("HSC-5520", "19"), [ELSE]: booked("HSC-5521", "19") });
+  return withReaders(async ({ capture }) => {
+    const first = await capture(FIRST);
+    assert.deepEqual(kinds(first.rows), [[0, "item.save", "review", "proposed"]], "the booking reader found none");
+    const item = first.rows[0].payload.new_ids.item;
+    const other = await capture(ELSE);
+    assert.deepEqual(kinds(other.rows), [[0, "trip.add_plans", "review", "proposed"]], "the same name with another reference is only a new booking");
+    const again = await capture(AGAIN);
+    assert.deepEqual(kinds(again.rows), [[0, "trip.add_plans", "review", "proposed"], [1, "item.set_details", "review", "proposed"]]);
+    assert.deepEqual(again.rows[1].payload.target, { item, checked: false });
+  }, { [FIRST]: says("12", "HSC-5520"), [AGAIN]: says("19", "HSC-5520"), [ELSE]: says("19", "HSC-5521") }).then(() => withReaders(async ({ capture }) => {
+    const item = (await capture(FIRST)).rows[0].payload.new_ids.item, off = await capture(OFF);
+    assert.deepEqual(kinds(off.rows), [[0, "item.save", "review", "proposed"], [1, "item.set_details", "review", "proposed"]]);
+    assert.equal(off.rows[1].payload.target.item, item);
+  }, { [FIRST]: says("12", "HSC-5520"), [OFF]: { ...says(null, "HSC-5520", { type: "cancelled class" }), helper: "none" } }));
+});
 
 test("no booking of theirs with that reference: no second call", () => withReaders(async ({ w, capture }) => {
   const alone = await capture(LATER);
