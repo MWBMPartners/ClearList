@@ -2,8 +2,6 @@ import XCTest
 
 /// Recipes and the week's meals (ClearList V2 Phase 6): type a recipe in, scale it, plan it, make its shopping list.
 final class RecipeUITests: UITestCase {
-    override func setUpWithError() throws { continueAfterFailure = false }
-
     @MainActor
     private func launch(_ extra: [String]) -> XCUIApplication {
         let app = XCUIApplication()

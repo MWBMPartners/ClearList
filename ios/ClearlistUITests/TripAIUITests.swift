@@ -11,10 +11,6 @@ final class TripAIUITests: UITestCase {
     private let idea = "00000000-0000-4000-c000-0000000000a2"
     private let poll = "00000000-0000-4000-c000-0000000000a3"
 
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-    }
-
     /// Cards sit at their time and in Ideas, say they aren't confirmed, and Accept makes a plan on a local trip.
     @MainActor
     func testACardSitsAtItsTimeAndAcceptMakesAPlan() {

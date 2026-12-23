@@ -12,10 +12,6 @@ final class InboxUITests: UITestCase {
     private let receiptAction = "11111111-0000-4000-8000-0000000000a2"
     private let receiptImport = "11111111-0000-4000-8000-000000000002"
 
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-    }
-
     @MainActor
     private func launch(seeded: Bool, nothingFound: Bool = false, failsOnceEmpty: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()

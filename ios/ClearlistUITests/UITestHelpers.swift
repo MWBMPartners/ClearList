@@ -29,12 +29,14 @@ extension XCTestCase {
     }
 }
 
-/// The screenshots and waiting of most classes. `capture` is here and not on `XCTestCase`, where it would clash with the
-/// class `android/tools/capture_ios_analytics.sh` adds to this target. A class whose `waitUntil` waits longer, or looks less often,
-/// says so here.
+/// Stops at the first failure. The screenshots and waiting of most classes; `capture` is here and not on
+/// `XCTestCase`, where it would clash with the class `android/tools/capture_ios_analytics.sh` adds to this target.
+/// A class whose `waitUntil` waits longer, or looks less often, says so here.
 class UITestCase: XCTestCase {
     var waitTimeout: TimeInterval { 5 }
     var waitPoll: TimeInterval { 0.1 }
+
+    override func setUpWithError() throws { continueAfterFailure = false }
 
     /// Keeps a screenshot of the app with the test's results.
     @MainActor
@@ -59,8 +61,16 @@ class UITestCase: XCTestCase {
     }
 }
 
+/// Starts each test with the phone upright: a simulator left in landscape puts the keyboard over the fields tests type into.
+class PortraitUITestCase: UITestCase {
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
+    }
+}
+
 /// A list's items, for the classes that add and tick them.
-class ItemListUITestCase: UITestCase {
+class ItemListUITestCase: PortraitUITestCase {
     @MainActor
     func addItem(_ name: String, in app: XCUIApplication) {
         let field = app.textFields["add-item"]

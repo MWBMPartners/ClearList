@@ -4,11 +4,6 @@ import XCTest
 final class StylesAndKindsUITests: ItemListUITestCase {
     override var waitPoll: TimeInterval { 0.2 }
 
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
     // MARK: Flip clock
 
     /// The flip-clock countdown on a list header, in each style and at the largest text sizes.

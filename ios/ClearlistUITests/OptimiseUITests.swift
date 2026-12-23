@@ -4,12 +4,7 @@ import XCTest
 /// then three untimed plans in a deliberately bad order (`-clearlist.uiTestSeedTravel stub`). The tests are signed out
 /// (`-clearlist.skippedAuth`), so the sheet never calls the `places` function: it uses the stubbed gap-row cache where it
 /// has a time and straight-line estimates for the rest, and says so. No network, no MapKit routing, no live service.
-final class OptimiseUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class OptimiseUITests: PortraitUITestCase {
     @MainActor
     private func launch(extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()

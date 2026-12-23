@@ -9,10 +9,6 @@ import XCTest
 final class FoldLayoutUITests: UITestCase {
     override var waitPoll: TimeInterval { 0.2 }
 
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-    }
-
     /// The checklist and its header as always; no focus panel hidden behind it.
     @MainActor
     func testShoppingModeFlatIsTheOneColumnChecklist() {

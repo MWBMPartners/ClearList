@@ -2,8 +2,6 @@ import XCTest
 
 /// ClearList V2's tabs, start screen, Home and Insights (docs/clearlist-v2/ARCHITECTURE.md A2). V1's shell keeps its own tests.
 final class V2ShellUITests: UITestCase {
-    override func setUpWithError() throws { continueAfterFailure = false }
-
     @MainActor
     private func launch(start: String, _ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()

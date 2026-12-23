@@ -8,10 +8,6 @@ import XCTest
 final class MembershipUITests: UITestCase {
     override var waitTimeout: TimeInterval { 20 }
 
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-    }
-
     @MainActor
     private func launch(_ screen: String) -> XCUIApplication {
         let app = XCUIApplication()

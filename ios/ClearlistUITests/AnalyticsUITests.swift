@@ -5,12 +5,7 @@ import XCTest
 /// The seeded receipts never have the same product twice, so the price change itself (the chart's first-to-last figure
 /// and the highlights) is covered by the unit tests of `BasketCost` (`TrackedBasketPriceTests`), not here. Each run's
 /// basket has its own name and is deleted at the end, because the app's store outlives a test.
-final class AnalyticsUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class AnalyticsUITests: PortraitUITestCase {
     /// Create Basket ▸ search the receipts' items ▸ Save: the card adds up the items' latest prices (£2.10 + 39p = £2.49);
     /// the basket's screen shows each price with its shop, and one receipt is too few for a trend. Then it's deleted.
     @MainActor

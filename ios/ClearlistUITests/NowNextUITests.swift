@@ -4,12 +4,7 @@ import XCTest
 /// on today's Day screen and a day link opening the day it names. No network and no system permission alert: the card
 /// is forced to "not asked yet" with `-clearlist.uiTestLeavePrompt show` (its clock is 08:00 London today), and the
 /// link is the key a tap writes (`-clearlist.uiTestOpenTripDay London:1`).
-final class NowNextUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class NowNextUITests: PortraitUITestCase {
     @MainActor
     private func launch(_ extra: [String]) -> XCUIApplication {
         let app = XCUIApplication()

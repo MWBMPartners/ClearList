@@ -4,12 +4,7 @@ import XCTest
 /// personal list never waits for anyone, so a payment counts at once. The two-sided flow (Waiting to Be Confirmed,
 /// the recipient's prompt) needs two accounts and is covered by the unit tests. Each test uses its own list name,
 /// because the app's store outlives a test.
-final class BalancesUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class BalancesUITests: PortraitUITestCase {
     // MARK: Tests
 
     /// New list ▸ More ▸ Add Expense: "Taxi" £30.00 with Sam and Alex; Balances says Sam owes you £10.00; Settle Up

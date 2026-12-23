@@ -3,17 +3,12 @@ import XCTest
 /// The reference journeys of docs/clearlist-v2/BRIEF.md §11, each from start to end through the real screens, on made-up
 /// data with the DEBUG stand-ins: no network and no model. A step a simulator can't show is not faked; the journey stops
 /// before it and the comment says why. The table in docs/clearlist-v2/ACCEPTANCE.md repeats those limits.
-final class JourneyUITests: UITestCase {
+final class JourneyUITests: PortraitUITestCase {
     private let concert = "11111111-0000-4000-8000-0000000000a3"
     private let repeats = ["11111111-0000-4000-8000-0000000000b1", "11111111-0000-4000-8000-0000000000b2",
                            "11111111-0000-4000-8000-0000000000b3"]
     private let stay = "11111111-0000-4000-8000-0000000000a4"
     private let daysOut = "33333333-0000-4000-8000-000000000001"
-
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
 
     // MARK: A. Lists first
 

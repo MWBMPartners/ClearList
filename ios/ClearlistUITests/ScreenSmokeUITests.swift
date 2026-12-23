@@ -3,12 +3,7 @@ import XCTest
 /// Smoke tests for screens little else exercises: Household, Loyalty Cards, Store Locations, Export, Combined
 /// shopping, the list scanner's source sheet and the Currency picker. Each opens the screen the way a person
 /// does and does its one main thing. Nothing here asks for a system permission (no camera, location or photos).
-final class ScreenSmokeUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class ScreenSmokeUITests: PortraitUITestCase {
     // MARK: Household
 
     @MainActor

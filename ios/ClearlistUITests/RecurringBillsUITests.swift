@@ -4,12 +4,7 @@ import XCTest
 /// shop", a shared list the device's user (Alex, an editor) can bill on with Sam and Jo, with the shared bills seeded in
 /// memory. Signed out, nothing is sent and no bill is made from the template: the template lives as this phone's own
 /// change, and the screen shows it from there.
-final class RecurringBillsUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class RecurringBillsUITests: PortraitUITestCase {
     // MARK: Tests
 
     /// Bills ▸ More ▸ Recurring Bills: a monthly £900.00 rent is listed with its next date; edited to £950.50 and paused it

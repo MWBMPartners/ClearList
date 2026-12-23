@@ -3,12 +3,7 @@ import XCTest
 /// Travel time between plans (holiday plan M6) on the seeded "Spring tour" with `-clearlist.uiTestSeedTravel stub`:
 /// plans get places, travel times come from a stub (walk 1.34 m/s, drive 6.7 m/s + 2 min) and the trip's clock stands
 /// at 08:00 on its first day. No MapKit, no network.
-final class TravelUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class TravelUITests: PortraitUITestCase {
     /// A gap row's menu button whose spoken label contains `text`.
     @MainActor
     private func gap(_ app: XCUIApplication, _ text: String) -> XCUIElement {

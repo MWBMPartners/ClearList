@@ -2,8 +2,6 @@ import XCTest
 
 /// Start Cooking on a made-up two-step recipe (`-ClearlistCooking`, ClearList V2 P6-4, P6-5).
 final class CookingUITests: UITestCase {
-    override func setUpWithError() throws { continueAfterFailure = false }
-
     @MainActor
     private func launch(_ mode: String, _ extra: [String]) -> XCUIApplication {
         let app = XCUIApplication()

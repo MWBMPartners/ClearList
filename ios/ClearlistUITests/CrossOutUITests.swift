@@ -3,11 +3,6 @@ import XCTest
 /// Crossing out an item (holiday plan M2): the row's double tap (Settings ▸ Lists ▸ Cross Out With),
 /// the long-press menu, and what the cross-out does to counts and the Collected section.
 final class CrossOutUITests: ItemListUITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
     @MainActor
     func testDoubleTapCrossesOutAndRestoresAnItem() {
         let app = launch(gesture: "doubleTap")

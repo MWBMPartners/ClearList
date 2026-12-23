@@ -4,15 +4,10 @@ import XCTest
 /// trip by `-clearlist.uiTestSeedVotes YES`: the London stop has three ideas (Borough Market, Thames walk, Camden Market,
 /// by sort order) and Camden Market already has two votes from other people. No server: `SharedVotes` is seeded in memory
 /// and a tap stays there as an unsent vote.
-final class TripVotesUITests: UITestCase {
+final class TripVotesUITests: PortraitUITestCase {
     override var waitTimeout: TimeInterval { 20 }
 
     private static let ideaNames = ["Borough Market", "Thames walk", "Camden Market", "Old idea"]
-
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
 
     /// I3 (2 votes) first; voting for I2 puts it second (1 vote beats 0), and taking the vote back puts it last again.
     @MainActor

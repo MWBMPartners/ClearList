@@ -3,12 +3,7 @@ import XCTest
 /// Back from a screen opened inside a list, from Lists: it returns to the list, once, and Back from there to Lists. On a phone the
 /// split view says Lists shows for both kinds of Back (`OpenListColumn`), so the list was once closed by the first, and later
 /// now and then opened a second time over itself.
-final class BackFromInsideUITests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class BackFromInsideUITests: PortraitUITestCase {
     @MainActor
     private func launch(start: String = "lists", trip: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()

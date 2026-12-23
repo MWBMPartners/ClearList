@@ -4,12 +4,7 @@ import XCTest
 /// server: `-ClearlistGallery receiptsplit` opens a read receipt (milk, eggs, bread) for review on a shared list the device's
 /// user, Alex, can bill on ("Split shop": Milk is Sam's, Eggs were added by Jo, Rice is unrelated), with the shared bills
 /// and the list's members seeded in memory. Signed out, nothing is sent: the bill lives as this phone's own change.
-final class GrocerySplitUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class GrocerySplitUITests: PortraitUITestCase {
     // MARK: Tests
 
     /// Save Receipt ▸ Skip check-off ▸ "Split This Shop?" ▸ Split Receipt: the editor lists who had what (Milk Sam's, Eggs

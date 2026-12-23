@@ -2,8 +2,6 @@ import XCTest
 
 /// Ask ClearList on V2's Home, against the DEBUG stand-in for the server (`-clearlist.uiTestAsk`): nothing is sent.
 final class AskUITests: UITestCase {
-    override func setUpWithError() throws { continueAfterFailure = false }
-
     @MainActor
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()

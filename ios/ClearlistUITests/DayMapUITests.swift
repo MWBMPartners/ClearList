@@ -4,12 +4,7 @@ import XCTest
 /// map is swapped for a plain surface with the same numbered badges (`-clearlist.uiTestMapStub YES`), so the
 /// tests read the sheet's own stops, card and list, and never touch MapKit's servers. "Directions" is checked to
 /// exist and is never tapped.
-final class DayMapUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class DayMapUITests: PortraitUITestCase {
     @MainActor
     private func launch(travel: Bool, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()

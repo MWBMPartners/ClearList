@@ -3,12 +3,7 @@ import XCTest
 /// Scan and split bills (holiday plan M7, docs/plans/designs/M7-bills.md §8.2), without the camera: a bill is typed
 /// in (Enter Bill Manually) as a personal bill, so nothing reaches a server. Each test uses its own restaurant
 /// name, because the app's store outlives a test.
-final class BillUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class BillUITests: PortraitUITestCase {
     // MARK: Tests
 
     /// Cancel on a bill with a line in it asks first (Keep Editing stays); a blank bill closes at once.

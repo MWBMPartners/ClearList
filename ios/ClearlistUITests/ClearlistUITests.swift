@@ -1,12 +1,6 @@
 import XCTest
 
-final class ClearlistUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        // A simulator left in landscape puts the keyboard over the fields tests type into.
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class ClearlistUITests: PortraitUITestCase {
     @MainActor
     func testWelcomeScreenShowsLocalUseOption() {
         let app = XCUIApplication()

@@ -6,10 +6,6 @@ import XCTest
 final class TripAISheetUITests: UITestCase {
     override var waitTimeout: TimeInterval { 20 }
 
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-    }
-
     /// Scope, consent, questions, progress and done, with the consent asked before the questions.
     @MainActor
     func testTheSheetWalksFromScopeThroughConsentAndQuestionsToDone() {

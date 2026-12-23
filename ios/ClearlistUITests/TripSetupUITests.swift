@@ -4,12 +4,7 @@ import XCTest
 /// writes a hotel's check-in and check-out, and the add bar keeps the keyboard for the next plan. A stay finds its leg
 /// from the hotel (docs/plans/designs/F6-stay-finds-its-leg.md §5). No network: the trip seed is local and the place
 /// search is canned ("Sagrada Família", "Sagrada Família Metro" and "Hôtel Plaza Athénée", in Paris).
-final class TripSetupUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class TripSetupUITests: PortraitUITestCase {
     /// A day of the seeded London stop: three days from today (London), as `ServicesTripSeed.swift` lays it out.
     private func londonDay(_ offset: Int) -> String {
         var calendar = Calendar(identifier: .gregorian)

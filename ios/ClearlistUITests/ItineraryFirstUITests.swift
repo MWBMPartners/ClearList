@@ -3,12 +3,7 @@ import XCTest
 /// Itinerary first (docs/plans/designs/F4-itinerary-first.md §5) on the seeded "Spring tour": Now and next with
 /// Directions on the stop a trip under way opens on, and an empty day's ideas one tap from it. No network: the seed is
 /// local, the weather and place search are canned, and Directions is only checked, never tapped (it would leave the app).
-final class ItineraryFirstUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class ItineraryFirstUITests: PortraitUITestCase {
     @MainActor
     private func launch(_ extra: [String]) -> XCUIApplication {
         let app = XCUIApplication()

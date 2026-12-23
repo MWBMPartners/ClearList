@@ -3,12 +3,7 @@ import XCTest
 /// Trips and itineraries (holiday plan M5, docs/plans/designs/M5-trips.md §9.1) on the seeded "Spring tour"
 /// (`-clearlist.uiTestSeedTrip YES`): a London stop of three days with plans and two ideas, and a Paris stop.
 /// No network: the seed is local and the weather and place search are canned.
-final class TripUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class TripUITests: PortraitUITestCase {
     /// The stop opens day by day, on its first day (the seed's days are in the future): that day's plans only, no
     /// Ideas and no other day, with the strip's Ideas, day and All chips.
     @MainActor

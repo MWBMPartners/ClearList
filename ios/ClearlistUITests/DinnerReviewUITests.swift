@@ -2,8 +2,6 @@ import XCTest
 
 /// Ask's field and Review Project (ClearList V2 G4, G5), against the DEBUG stand-in for the server: nothing is sent.
 final class DinnerReviewUITests: UITestCase {
-    override func setUpWithError() throws { continueAfterFailure = false }
-
     @MainActor
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()

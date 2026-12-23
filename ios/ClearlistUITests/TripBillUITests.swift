@@ -4,12 +4,7 @@ import XCTest
 /// reaches a server: a bill typed in (Enter Bill Manually) from a stop's More menu shows under the stop and under the
 /// trip, and a list's bill is still there once the list is made a trip. Each test uses its own names, because the
 /// app's store outlives a test.
-final class TripBillUITests: UITestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
-    }
-
+final class TripBillUITests: PortraitUITestCase {
     // MARK: Tests
 
     /// New List ▸ Trip, Add Stop, then the stop's More ▸ Scan Bill ▸ Enter Bill Manually: the stop's Bills (1) lists it,
