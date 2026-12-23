@@ -2,6 +2,8 @@ package com.mwbm.clearlist.di
 
 import com.mwbm.clearlist.core.data.CalendarEvents
 import com.mwbm.clearlist.core.data.FakeCalendarEvents
+import com.mwbm.clearlist.core.data.FakePhoneCalendar
+import com.mwbm.clearlist.core.data.PhoneCalendar
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.components.SingletonComponent
@@ -18,4 +20,9 @@ object TestCalendarModule {
 
     @Provides
     fun calendarEvents(calendar: FakeCalendarEvents): CalendarEvents = calendar
+
+    /** No access, so nothing about the calendar shows or is read. */
+    @Provides
+    @Singleton
+    fun phoneCalendar(): PhoneCalendar = FakePhoneCalendar(read = false, write = false)
 }

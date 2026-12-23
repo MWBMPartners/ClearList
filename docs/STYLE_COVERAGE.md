@@ -134,6 +134,7 @@ The Roborazzi pictures were recorded again where the app's drawing had changed, 
 | Recipe editor: step order | all five | all five (light) | not drawn | PantryAndStepsScreenshotTest (`v2-recipe-editor-steps`) |
 | List ▸ Details menu and "Some items are hidden" | all five | all five (light) | not drawn | ListDetailsHiddenScreenshotTest (`details-*`) |
 | Smart Inbox: File by Hand row, nothing-found row | all five | File by Hand only (light) | not drawn | InboxStylesScreenshotTest (`inbox-styles/`) |
+| Smart Inbox: adding to the calendar (the clash line, the two questions, what Undo did) | all five | all five | all five | InboxCalendarScreenshotTest (`inbox-calendar/`) |
 | Home: Kept for Later row | all five | all five (light) | not drawn | DashboardScreenshotTest (`dashboard/home-kept-*`) |
 | Ask sheet, preview, cards, a change that names its list, a booking's move | all five | all five | all five | AskScreenshotTest (`feature/home` `ask/`) |
 

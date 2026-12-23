@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import kotlinx.serialization.Serializable
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.math.abs
@@ -28,6 +29,7 @@ public data class CalendarDraftInput(
     val includeReference: Boolean = false,
 )
 
+@Serializable
 public data class CalendarDraft(
     val title: String,
     val allDay: Boolean,

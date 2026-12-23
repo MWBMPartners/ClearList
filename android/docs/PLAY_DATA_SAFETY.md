@@ -119,7 +119,8 @@ Every permission in the release build's merged manifest (`app/build/intermediate
 | `android.permission.ACCESS_FINE_LOCATION` | core/platform (M12i) | Saving a store where the person stands and its geofence | Runtime, Enable Location on Store Locations | Part of §8.1. |
 | `android.permission.ACCESS_COARSE_LOCATION` | core/platform (M12i) | Asked with fine, as Android 12+ requires | With fine | Part of §8.1. |
 | `android.permission.ACCESS_BACKGROUND_LOCATION` | core/platform (M12i) | Arrival alerts: Android reports a geofence entry only to an app allowed location all the time | Runtime, second step ("Allow all the time"), Android 10+ | **High (§8.1).** Location permissions declaration, a video, and a prominent in-app disclosure. |
-| `android.permission.READ_CALENDAR` | core/platform (M12j) | Travel detection reads the next 60 days' events on the phone | Runtime, when Settings ▸ Calendar Scanning is turned on | **Low (§8.4).** Not a restricted permission; no form. |
+| `android.permission.READ_CALENDAR` | core/platform (M12j) | Travel detection reads the next 60 days' events on the phone; adding to the calendar reads the events at the time of the thing being added | Runtime, when Settings ▸ Calendar Scanning is turned on, or at the first tap of Add to Calendar (ClearList V2) | **Low (§8.4).** Not a restricted permission; no form. |
+| `android.permission.WRITE_CALENDAR` | core/platform (V2, ARCHITECTURE A9) | Undo removes the one event a capture added. ClearList never adds or changes an event itself | Runtime, at the first tap of Add to Calendar, with READ_CALENDAR | **Low (§8.4).** Not a restricted permission; no form. |
 
 ---
 
@@ -192,7 +193,7 @@ Play Console ▸ App content ▸ Sensitive app permissions ▸ Location permissi
 `SCHEDULE_EXACT_ALARM` only, for reminders the person sets; the app copes when it is refused (an inexact window). M9a's leave reminders (on by default, `clearlist.trip.leaveReminders`) are set by the app from the person's timed plans and their travel time, and use the same permission (to confirm with the owner whether "reminders the user schedules" still answers the form, or needs other wording). No declaration expected; if Play Console's App content shows an exact-alarm question, answer "reminders the user schedules". Never add `USE_EXACT_ALARM`.
 
 ### 8.4 Microphone and calendar, **low**
-`RECORD_AUDIO` and `READ_CALENDAR` aren't restricted permissions and need no form. Both are asked at the moment of use (the mic's first tap; Calendar Scanning's switch), which is Play's expectation. Neither's data leaves the phone through the app (§2.2), so the Data safety answers stay "not collected"; keep it that way or revisit §2.
+`RECORD_AUDIO`, `READ_CALENDAR` and `WRITE_CALENDAR` aren't restricted permissions and need no form. All are asked at the moment of use (the mic's first tap; Calendar Scanning's switch or the first tap of Add to Calendar), which is Play's expectation. None of their data leaves the phone through the app (§2.2), so the Data safety answers stay "not collected"; keep it that way or revisit §2.
 
 ### 8.5 Account deletion, **blocking**
 In-app: every Android account, as Android signs in with Google only (§6.1). Web: the page in §6.3, entered as the Data safety form's delete-account URL.
