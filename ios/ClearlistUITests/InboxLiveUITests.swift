@@ -251,10 +251,23 @@ final class InboxLiveUITests: XCTestCase {
     /// A choice that includes the phone's calendar opens the system's own editor: the event is added, as the person asked.
     @MainActor
     private func finishCalendar(_ app: XCUIApplication) {
-        // The first time, the system asks for calendar access (ARCHITECTURE A9); this run goes on without it.
+        // The first time, the system asks for calendar access (ARCHITECTURE A9); this run goes on without it. Whichever comes is
+        // dealt with as it comes: the notice with Undo is up for ten seconds, and two of them show that nothing else will.
         let refuse = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Don\u{2019}t Allow"].firstMatch
-        if refuse.waitForExistence(timeout: 3) { refuse.tap() }
-        guard app.navigationBars["New Event"].waitForExistence(timeout: 5) else { return }
+        let editor = app.navigationBars["New Event"], notice = element(app, "inbox-filed")
+        let deadline = Date().addingTimeInterval(20)
+        var seen: Date?
+        while !editor.exists {
+            if refuse.exists {
+                refuse.tap()
+                seen = nil
+            } else if notice.exists {
+                if let seen, Date().timeIntervalSince(seen) > 2 { return }
+                seen = seen ?? Date()
+            }
+            guard Date() < deadline else { return }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
         // iOS 27 calls it Done.
         let add = app.navigationBars["New Event"].buttons.matching(NSPredicate(format: "identifier == 'add-button' OR label == 'Add'")).firstMatch
         if add.exists, add.isEnabled { add.tap() } else { app.buttons["Cancel"].firstMatch.tap() }

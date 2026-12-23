@@ -2,6 +2,18 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 15:05: the lag fix hid the Inbox button until the app was restarted
+
+- **Found by the picture run through the real app.** After Smart Filing was turned on in Settings, Home had no Inbox button until a restart. In the pushed branch from 13:39 to now.
+- **Cause:** the lag fix (`bba2e8583`) draws Home and Lists again only for what they hear. The switch was written through another store of the shared settings than the one they read.
+  The constant redraws had hidden that.
+- **Fix** (`cbfe61d0b`): one store for the shared settings, and both screens follow the switch itself (`SmartFilingSwitch`), which announces real changes only. The four screens of
+  the lag fix were read for the same weakness: the people on a shared list (`ListPeople`), and the signed-in person and the currency in an open list (`ShownFor`), are followed too.
+- **Shown:** 84 of 84 unit tests around it on both iOS versions; in the real app the button now comes without a restart. The two follow-ups (people, currency) have no screen test.
+- **The lag stays fixed:** three warm taps drew Lists twice, the list 3 times and 13 rows, as after the lag fix; busy 467 to 651 ms over the three.
+- **Android's whole check on this code:** 12,084 tests, 4 failed: three quote iPhone code that moved today, one had a stand-in server that didn't say which lists are private
+  (so Ask rightly checked first). All corrected and passed when run again. To be run whole once more on the final code.
+
 ## 23 December 2026, 14:05: letters typed into an item's name could be lost
 
 - **Seen in the screen tests on iOS 27.2** ("Cycle 1updated" for "Cycle 2 updated"). A real fault, not the test's: the field stored the item on every key, so each letter
