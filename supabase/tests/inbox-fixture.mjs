@@ -796,6 +796,14 @@ SERVICE_RPCS.push(...SAVED_BEFORE_SERVICE_RPCS);
 /** 20270107100000_list_about: a third feature on the ledger, 'lists' (docs/clearlist-v2/ARCHITECTURE.md A12). It widens the gateway
  *  file's checks and edits clearlist_ai_reserve, so a database without that file leaves it out too. */
 export const LIST_ABOUT_VERSION = "20270107100000";
+/** 20270108100000_ai_lists: the lists the AI may see. It builds on the file above, so a database without that leaves it out too. */
+export const AI_LISTS_VERSION = "20270108100000";
+/** The worker's (EXECUTE to service_role only). */
+export const AI_LISTS_SERVICE_RPCS = ["inbox_worker_list_menu(uuid,uuid)"];
+/** Its switch, seeded 'off'. */
+export const AI_LISTS_FLAG = "lists_menu";
+SERVICE_RPCS.push(...AI_LISTS_SERVICE_RPCS);
+FLAGS.push(AI_LISTS_FLAG);
 /** 20270105100000_inbox_paused_reason: edits inbox_defer_job, so a database without the queue's files leaves it out too. */
 export const PAUSED_REASON_VERSION = "20270105100000";
 TRIGGER_FUNCTIONS.push(...UNIVERSAL_TRIGGER_FUNCTIONS);

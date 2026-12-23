@@ -9,12 +9,14 @@ import { readRequest, type Scope } from "../_shared/ai/contract.ts";
 import { ask, type GatewayDeps, type GatewayError, oversized } from "../_shared/ai/gateway.ts";
 import { ledgerOver } from "../_shared/ai/ledger.ts";
 import { approvalToken, boundsOf, checkApproval, idempotencyKey, MAX_PROPOSALS, only, type Proposal, readProposal, readUndo, rebound, type Step, type Undo, undoToken } from "../_shared/ai/proposals.ts";
-import { aboutLists, LIST_KINDS, LIST_LIMITS, type ListToRead, mayRead } from "../_shared/ai/lists.ts";
+import { aboutLists, LIST_KINDS, LIST_LIMITS, type ListToRead, mayRead, readMenu } from "../_shared/ai/lists.ts";
 import { PURPOSES } from "../_shared/ai/purposes.ts";
 import { current, isUuid, namesIn, type PersonRpc, resolve } from "./records.ts";
 
 export const MAX_BODY_BYTES = 262_144;
 const FEATURE = "assistant", LISTS = "lists", PURPOSE = "assistant.command";
+/** The notice that covers the menu (API_CONTRACT §20); version 1 covers `lists` alone. */
+const MENU_NOTICE = 2, MAX_LOCKS_SET = 200;
 
 export interface AssistantDeps {
   /** The service role's client: who a session belongs to, the switch, consent and the ledger. */
@@ -31,6 +33,8 @@ export interface AssistantDeps {
   sleep?: GatewayDeps["sleep"];
 }
 
+type Lock = { id: string; state: "private" | "open" };
+type ListsState = { agreed: number | null; menu: boolean; private: Lock[] };
 type Status = { available: boolean; consent: boolean; consent_version: number; rate_limited: boolean };
 /** The actions the server carries out itself on a shared list. Anything else, once approved, is the app's to do. */
 const CARRIED: ReadonlySet<string> = new Set(["item.add", "item.mark", "assignment.propose", "trip.change"]);
@@ -79,6 +83,13 @@ function readLists(v: unknown): { id: string; own: ListToRead | null }[] | null 
   return out.includes(null) || new Set(out.map((l) => l!.id)).size !== out.length ? null : out as { id: string; own: ListToRead | null }[];
 }
 
+/** The locks a phone sets (API_CONTRACT §20.3), strictly. */
+function readLocks(v: unknown): { id: string; state: string }[] | null {
+  if (!Array.isArray(v) || v.length > MAX_LOCKS_SET) return null;
+  const out = v.map((l) => only(l, ["id", "state"]) && isUuid(l.id) && ["private", "open", "auto"].includes(l.state as string) ? { id: l.id.toLowerCase(), state: l.state as string } : null);
+  return out.includes(null) || new Set(out.map((l) => l!.id)).size !== out.length ? null : out as { id: string; state: string }[];
+}
+
 // ---------------------------------------------------------------- the database
 
 /** `rpc` that gives the function's result or throws the database's refusal. */
@@ -91,6 +102,9 @@ const over = (client: Pick<ServiceClient, "rpc">): PersonRpc => async (fn, args)
 function known(e: unknown): Response {
   const refusal = isObject(e) && isObject((e as { refusal?: unknown }).refusal) ? (e as { refusal: { code?: unknown; hint?: unknown } }).refusal : null;
   if (refusal?.hint === "account_unavailable") return fail(403, "account_unavailable", "Account unavailable");
+  if (refusal?.hint === "ask_unavailable") return unavailable();
+  if (refusal?.hint === "consent_required") return fail(403, "consent_required", "Consent is needed first", { consent_version: MENU_NOTICE });
+  if (refusal?.hint === "too_large") return refused("too_large", null);
   // 22023 is ours, or an unknown time zone.
   if (refusal?.code === "22023") return invalid();
   throw e;
@@ -127,6 +141,30 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
     const { available, consent, consent_version } = await statusOf(user, feature);
     return json({ v: 1, available, consent, consent_version });
   }
+  /** What the server keeps of the person's lists for the AI: which notice they agreed to and their locks. */
+  async function listsState(user: string): Promise<ListsState> {
+    const s = await service("clearlist_ai_lists_state", { p_user: user });
+    if (!isObject(s) || typeof s.menu !== "boolean" || !Array.isArray(s.private)) throw new Error("Invalid lists state");
+    return s as ListsState;
+  }
+  async function listsStatus(user: string): Promise<Response> {
+    const [s, l] = await Promise.all([statusOf(user, LISTS), listsState(user)]);
+    return json({ v: 1, available: s.available, consent: s.consent, consent_version: s.consent_version, agreed: l.agreed, menu: s.available && l.menu, private: l.private });
+  }
+  /** Locks, which need no agreement and no switch: they only keep something back. */
+  async function setLocks(user: string, body: Record<string, unknown>): Promise<Response> {
+    const set = readLocks(body.set);
+    return set ? json({ v: 1, private: await service("clearlist_ai_set_list_locks", { p_user: user, p_set: set }) }) : invalid();
+  }
+  /** The menu the person's captures are read with. The database holds back what is locked, whatever was sent. */
+  async function setMenu(user: string, body: Record<string, unknown>): Promise<Response> {
+    const lists = readMenu(body.lists);
+    if (!lists) return invalid();
+    if (lists.length > 0 && !(await statusOf(user, LISTS)).available) return unavailable();
+    const r = await service("clearlist_ai_set_list_menu", { p_user: user, p_lists: lists });
+    if (!isObject(r)) throw new Error("Invalid menu");
+    return typeof r.retry_after === "number" ? refused("rate_limited", r.retry_after) : json({ v: 1, kept: r.kept, left_out: r.left_out });
+  }
   /** Where a proposal was shown: signed into its approval, so it is good for that place only. */
   const stepOf = (user: string, { requestId, index }: Record<string, unknown>): Step | null =>
     isUuid(requestId) && Number.isInteger(index) && index as number >= 0 && index as number < MAX_PROPOSALS ? { user, requestId, index: index as number } : null;
@@ -159,11 +197,14 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
     const held = await person("clearlist_lists_to_read", { p_lists: asked.map((l) => l.id) });
     if (!Array.isArray(held) || held.length !== asked.length) throw new Error("Invalid lists");
     const names = [...user.names, ...await service("clearlist_assistant_names", { p_user: user.userId }) as string[]];
+    const { agreed, private: locks } = await listsState(user.userId), lock = new Map(locks.map((l) => [l.id, l.state]));
     const read: { id: string; list: ListToRead }[] = [], skipped = new Map<string, string>();
     asked.forEach(({ id, own }, i) => {
       const h = held[i] as { personal: boolean; name: string; type: string; items: string[]; unknown: boolean } | null;
       // Not theirs, or only on their phone; or the phone took it for private and it is shared, or the other way round.
       if (h === null || h.personal !== (own !== null)) return skipped.set(id, "not_found");
+      // Locked by the person; or shared, which starts locked for whoever agreed to the notice that says so.
+      if (lock.get(id) === "private" || ((agreed ?? 0) >= MENU_NOTICE && own === null && lock.get(id) !== "open")) return skipped.set(id, "private");
       const list = own ?? { name: h.name, kind: h.type, items: h.items };
       if (own === null && h.items.length === 0 && h.unknown) return skipped.set(id, "unknown");
       if (cleanText(list.name) === "") return skipped.set(id, "empty");
@@ -245,15 +286,17 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
     const person = over({ rpc: (fn, args) => (own ??= deps.person(jwt)).rpc(fn, args) });
     try {
       if (body.op === "status" && only(body, ["op"])) return await status(user.id, FEATURE);
-      if (body.op === "lists_status" && only(body, ["op"])) return await status(user.id, LISTS);
+      if (body.op === "lists_status" && only(body, ["op"])) return await listsStatus(user.id);
       if ((body.op === "consent" || body.op === "lists_consent") && only(body, ["op", "version"]) && (body.version === null || Number.isSafeInteger(body.version))) {
         const feature = body.op === "consent" ? FEATURE : LISTS;
         // Agreeing needs the feature to be there. Taking it back never does.
         if (body.version !== null && !(await statusOf(user.id, feature)).available) return unavailable();
         await service("clearlist_ai_set_consent", { p_user: user.id, p_feature: feature, p_version: body.version });
-        return await status(user.id, feature);
+        return feature === LISTS ? await listsStatus(user.id) : await status(user.id, feature);
       }
       if (body.op === "undo" && only(body, ["op", "undo"])) return await undo(user.id, person, body);
+      if (body.op === "lists_private" && only(body, ["op", "set"])) return await setLocks(user.id, body);
+      if (body.op === "lists_menu" && only(body, ["op", "lists"])) return await setMenu(user.id, body);
       if (body.op === "lists" && only(body, ["op", "unit", "locale", "lists"])) {
         return await closed(user.id, true, LISTS) ?? await lists({ userId: user.id, names: user.knownNames }, person, body);
       }

@@ -2,6 +2,7 @@
  *  worker RPCs of 20261218100300, behind one small typed class. The client is rpc-only, so this module, the handler and
  *  the pipeline run unchanged on PGlite in node tests and on the service client in production. Nothing here logs. */
 
+import type { MenuList } from "../_shared/ai/choice.ts";
 import type { StructuredData } from "../_shared/inbox/adapter.ts";
 import type { MessagesBody } from "../_shared/inbox/model.ts";
 import type { ItemDetails, VisibleTrip } from "../_shared/inbox/details.ts";
@@ -144,6 +145,10 @@ export class WorkerStore {
   /** 20270106100000: what the same person's other captures were saved as (waiting or accepted), newest first. */
   saved(job: Pick<Job, "job_id" | "lease_token">): Promise<SavedBefore[]> {
     return this.call("inbox_worker_saved", { p_job: job.job_id, p_token: job.lease_token });
+  }
+  /** 20270108100000 (A13): the lists the job's owner lets the AI see, as they may be sent now; null when there are none. */
+  listMenu(job: Pick<Job, "job_id" | "lease_token">): Promise<MenuList[] | null> {
+    return this.call("inbox_worker_list_menu", { p_job: job.job_id, p_token: job.lease_token });
   }
   understood(job: Pick<Job, "job_id" | "lease_token">, key: Record<string, string>): Promise<{ understanding: unknown; own: boolean } | null> {
     return this.call("inbox_worker_understood", { p_job: job.job_id, p_token: job.lease_token, p_key: key });
