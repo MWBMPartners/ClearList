@@ -11,8 +11,9 @@ import { plain, withHosts } from "../../trip-ai/sanitize.ts";
 import { blankLeft, certain, placeholderAll, tokenise, type Tokenised } from "../pii/tokenise.ts";
 
 /** v3 (S2-09): receipt adjustments and kind, place categories, shopping lists and invoices, and one-pass reading of text.
- *  v4 (G-D1): personal values reach the model as placeholders, which it copies where their values belong. */
-export const PROMPT_VERSION = "inbox-prompts-v4";
+ *  v4 (G-D1): personal values reach the model as placeholders, which it copies where their values belong.
+ *  v5 (23 December 2026): the booking reader's title says what is booked, not who it is from or where it is. */
+export const PROMPT_VERSION = "inbox-prompts-v5";
 /** The general reading's prompt has its own version, so changing it leaves the readers' stored rows and replies alone. A
  *  stored understanding is reused only while this, the schema, the model and the policy stay the same (understand.ts).
  *  v8 (22 December 2026): what a capture is of comes first, so what surrounds or carries it is no subject even when it is
@@ -76,9 +77,14 @@ const INTRO: Readonly<Record<ExtractDomain, string>> = {
   invoice: "You read one invoice or bill to pay a person shared to their ClearList inbox and extract it, so that they can review it before it is recorded or a reminder is suggested.",
 };
 
+/** What a booking is called: V1's words, and since 23 December 2026 the booking reader's own, by the general reading's v9 principle.
+ *  The one-pass prompts keep V1's until they are measured. */
+const BOOKING_TITLE = "title: the airline or train operator, the hotel, or the event, as printed.";
+const BOOKING_TITLE_OWN = "title: for a flight or a train, its operator; for a hotel stay, the hotel; for anything else, the printed words that say what is booked, never who sells, sends or runs it or where it is, while the content prints what it is. As printed. Where it is goes in place.";
+
 const FIELDS: Readonly<Record<ExtractDomain, string>> = {
   booking: `1. bookings: one entry per thing the traveller will be at: each flight or train leg (a connection or a return is several entries), each hotel stay, each event. kind is flight, hotel, train or event. Ignore adverts, offers, suggestions and past trips. If the content is not a booking, return no entries.
-2. title: the airline or train operator, the hotel, or the event, as printed. number: the flight or train number, as printed. reference: the booking reference, PNR or confirmation number, as printed.
+2. ${BOOKING_TITLE} number: the flight or train number, as printed. reference: the booking reference, PNR or confirmation number, as printed.
 3. start and end: for transport the departure and the arrival; for a hotel the check-in and the check-out; for an event its start and, if printed, its end. date is YYYY-MM-DD and time is 24-hour HH:MM, both local to the place and as printed; never convert between time zones. quote is the exact printed text the date and time come from. place is the airport, station, hotel or venue, as printed. time_zone is the IANA time zone of that place only when you are certain; otherwise empty.
 4. price: amount is the price printed for this entry, currency its ISO 4217 code, and quote the exact printed price. If one price covers several entries, give it on the first only. Empty when no price is printed.
 5. A booking that was changed (new times, dates or places, or an itinerary that replaces an earlier one) is extracted as it now stands. A notice that only cancels a booking or reports a refund has no entries.`,
@@ -187,7 +193,7 @@ Fields:
 3. statement: the exact printed sentence or heading that says what happened, at most 300 characters; empty when kind is none.
 4. cancellation: for a cancellation, scope is all when the whole booking is cancelled, part when only some legs, nights or tickets are, and unknown otherwise; numbers lists the flight or train numbers of the cancelled legs, as printed. Otherwise unknown and an empty list.
 5. refund: when the notice prints an amount paid back, amount is that amount as a number, currency its ISO 4217 code and quote the exact printed line holding it; date is the day it was refunded as YYYY-MM-DD with its exact printed quote, or empty. Otherwise null and empty.`,
-  booking: extraction("booking"),
+  booking: extraction("booking").replace(BOOKING_TITLE, BOOKING_TITLE_OWN),
   receipt: extraction("receipt"),
   recipe: extraction("recipe"),
   link: extraction("link"),
