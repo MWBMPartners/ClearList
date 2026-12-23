@@ -22,11 +22,16 @@ private final class StubLists: AskTransport {
     var refusals: [(Int, String)?] = []
     var skipped: [String: String] = [:]
     var words = ["bird watching", "nature"]
+    var agreed: Int?
+    var menu = true
+    var locks: [String: String] = [:]
+    var leftOut: [String: String] = [:]
     /// Runs before a `lists` call is answered.
     var meanwhile: () async -> Void = {}
 
     var ops: [String] { bodies.compactMap { $0["op"] as? String } }
-    var asked: [[[String: Any]]] { bodies.compactMap { $0["lists"] as? [[String: Any]] } }
+    var asked: [[[String: Any]]] { bodies.filter { $0["op"] as? String == "lists" }.compactMap { $0["lists"] as? [[String: Any]] } }
+    var menus: [[[String: Any]]] { bodies.filter { $0["op"] as? String == "lists_menu" }.compactMap { $0["lists"] as? [[String: Any]] } }
 
     func post(_ body: [String: Any], timeout: TimeInterval) async throws -> (status: Int, data: Data) {
         bodies.append(body)
@@ -34,9 +39,20 @@ private final class StubLists: AskTransport {
         func answer(_ object: [String: Any], _ status: Int = 200) throws -> (status: Int, data: Data) {
             (status, try JSONSerialization.data(withJSONObject: object.merging(["v": 1]) { a, _ in a }))
         }
-        guard body["op"] as? String == "lists" else {
-            if body["op"] as? String == "lists_consent" { consent = body["version"] as? Int == 1 }
-            return try answer(["available": available, "consent": consent, "consent_version": 1])
+        switch body["op"] as? String {
+        case "lists": break
+        case "lists_private":
+            for row in body["set"] as? [[String: String]] ?? [] { locks[row["id"] ?? ""] = row["state"] == "auto" ? nil : row["state"] }
+            return try answer(["private": locks.map { ["id": $0.key, "state": $0.value] }])
+        case "lists_menu":
+            return try answer(["kept": 0, "left_out": leftOut.map { ["id": $0.key, "why": $0.value] }])
+        case let op:
+            if op == "lists_consent" {
+                consent = body["version"] as? Int == 2
+                agreed = consent ? 2 : nil
+            }
+            return try answer(["available": available, "consent": consent, "consent_version": 2, "agreed": agreed.map { $0 as Any } ?? NSNull(),
+                               "menu": menu, "private": locks.map { ["id": $0.key, "state": $0.value] }])
         }
         await meanwhile()
         if !refusals.isEmpty, let (status, code) = refusals.removeFirst() { return try answer(["error": "x", "code": code], status) }
@@ -93,7 +109,7 @@ private final class Rig {
     var about: ListsAbout? { store.memory.about }
 
     @discardableResult
-    func list(_ name: String, _ items: [String] = ["Hide", "Scope"], _ change: (ClearList) -> Void = { _ in }) -> ClearList {
+    func list(_ name: String, _ items: [String] = ["Hide", "Scope", "Perch"], _ change: (ClearList) -> Void = { _ in }) -> ClearList {
         let list = ClearList(name: name)
         list.backupAccountScope = scope
         container.mainContext.insert(list)
@@ -145,7 +161,7 @@ private final class Rig {
         let rig = try Rig()
         let hide = rig.list("Hide notes")
         await rig.on()
-        #expect(rig.server.ops == ["lists_consent", "lists"] && rig.server.bodies[0]["version"] as? Int == ListAboutReader.noticeVersion)
+        #expect(rig.server.ops == ["lists_consent", "lists", "lists_menu"] && rig.server.bodies[0]["version"] as? Int == ListAboutReader.noticeVersion)
         #expect(rig.server.bodies[1]["locale"] as? String == "en-GB")
         #expect(rig.about?.words(for: rig.id(hide), named: "Hide notes") == ["bird watching", "nature"])
         #expect(rig.reader.isOn && rig.reader.counts == (1, 0) && !rig.reader.isReading)
@@ -171,28 +187,140 @@ private final class Rig {
         #expect(!rig.reader.isOn && rig.about == nil && rig.server.asked.isEmpty)
     }
 
-    @Test func onlyListsThatMayGoAreSentAndOnlyWhatIsNeededOfThem() async throws {
+    @Test func onlyOpenListsWithThreeThingsAreReadAndOnlyWhatIsNeededOfThem() async throws {
         let rig = try Rig()
         let mine = rig.list("Hide notes", (1...15).map { "Bird \($0)" }) { $0.listType = .todo }
-        let shared = rig.list("Shared", ["Somebody's words"]) { $0.isSharedRemotely = true; $0.sharedAccountScope = "ada"; $0.shareRole = "editor" }
+        rig.list("Shared", ["One", "Two", "Three"]) { $0.isSharedRemotely = true; $0.sharedAccountScope = "ada"; $0.shareRole = "editor" }
         rig.list("Only here") { $0.backupAccountScope = nil }
         rig.list("Another account's") { $0.backupAccountScope = "ben" }
         rig.list("Kept") { $0.id = InboxKeptList.id(for: "ada") }
         rig.list("Archived") { $0.isArchived = true }
         rig.list("Template") { $0.isTemplate = true }
-        rig.list("Only viewed") { $0.isSharedRemotely = true; $0.sharedAccountScope = "ada"; $0.shareRole = "viewer" }
         rig.list("Stop") { $0.parentListID = UUID() }
-        rig.list("Empty, with its purpose", []) { $0.purpose = "Owls" }
-        let empty = rig.list(String(repeating: "🦉", count: 100), [])
+        rig.list("Hospital bag", ["Slippers", "Prescription", "Book"])
+        rig.list("Two things", ["Rope", "Pegs"])
         await rig.on()
-        let sent = Dictionary(uniqueKeysWithValues: try #require(rig.server.asked.first).map { ($0["id"] as? String ?? "", $0) })
-        #expect(Set(sent.keys) == [rig.id(mine), rig.id(shared), rig.id(empty)])
-        let own = try #require(sent[rig.id(mine)]?["own"] as? [String: Any])
+        let sent = try #require(rig.server.asked.first)
+        #expect(sent.map { $0["id"] as? String } == [rig.id(mine)])
+        let own = try #require(sent[0]["own"] as? [String: Any])
         #expect(Set(own.keys) == ["name", "kind", "items"] && own["kind"] as? String == "todo")
         #expect(own["items"] as? [String] == (4...15).reversed().map { "Bird \($0)" })
-        // A shared list's words aren't sent: the server reads what this person may send of it.
-        #expect(sent[rig.id(shared)]?["own"] is NSNull && Set(sent[rig.id(shared)]?.keys.map { $0 } ?? []) == ["id", "own"])
-        #expect((sent[rig.id(empty)]?["own"] as? [String: Any])?["name"] as? String == String(repeating: "🦉", count: 60))
+    }
+
+    @Test func theMenuHasEveryOpenListAndNeverAPrivateOneOrAnItem() async throws {
+        let rig = try Rig()
+        let mine = rig.list("Narrowboat", ["Filter zz1", "Anode zz2", "Rope zz3"]) { $0.purpose = "Boat  repairs"; $0.listType = .todo }
+        let empty = rig.list("Loft", [])
+        let shared = rig.list("Shared", ["Milk"]) { $0.isSharedRemotely = true; $0.sharedAccountScope = "ada"; $0.shareRole = "editor" }
+        let sensitive = rig.list("Hospital bag", ["Slippers", "Prescription"])
+        rig.list("Only here") { $0.backupAccountScope = nil }
+        rig.server.words = ["boating", "engine care"]
+        await rig.on()
+        var menu = try #require(rig.server.menus.last)
+        #expect(Set(menu.compactMap { $0["id"] as? String }) == [rig.id(mine), rig.id(empty)])
+        let row = try #require(menu.first { $0["id"] as? String == rig.id(mine) })
+        #expect(Set(row.keys) == ["id", "name", "kind", "words", "shared"] && row["shared"] as? Bool == false && row["kind"] as? String == "todo")
+        #expect(row["words"] as? [String] == ["Boat repairs", "boating", "engine care"])
+        let all = String(decoding: try JSONSerialization.data(withJSONObject: rig.server.bodies.filter { $0["op"] as? String == "lists_menu" }), as: UTF8.self)
+        #expect(!all.contains("zz1"))
+        // Nothing changed: not again. A month on, it is, or the server drops it.
+        await rig.reader.run()
+        #expect(rig.server.menus.count == 1)
+        rig.today += 30
+        await rig.reader.run()
+        #expect(rig.server.menus.count == 2)
+        // The person opens the two that started private.
+        await rig.reader.setPrivate(false, id: rig.id(shared))
+        await rig.reader.setPrivate(false, id: rig.id(sensitive))
+        #expect(rig.server.locks == [rig.id(shared): "open", rig.id(sensitive): "open"])
+        menu = try #require(rig.server.menus.last)
+        #expect(menu.count == 4 && menu.first { $0["id"] as? String == rig.id(shared) }?["shared"] as? Bool == true)
+    }
+
+    @Test func aLockShowsOnlyOnceTheServerHasItAndNothingOfTheListGoesMeanwhile() async throws {
+        let rig = try Rig()
+        let list = rig.list("Narrowboat"), other = rig.list("Loft")
+        await rig.on()
+        func lock() -> ListLock? { rig.reader.lists.first { $0.id == rig.id(list) }?.lock }
+        #expect(lock()?.isOn == false && rig.reader.privateIDs.isEmpty)
+        rig.server.offline = true
+        await rig.reader.setPrivate(true, id: rig.id(list))
+        #expect(lock()?.isOn == false && lock()?.isUnsaved == true && rig.reader.isUnsaved && rig.reader.isPrivate(list))
+        #expect(lock().map(ListAboutText.reason) == ListAboutText.notSavedLock)
+        #expect(ListAboutReader.menu(InboxPlaces(lists: rig.lists, scope: "ada", canAdd: { _ in true }), memory: rig.store.memory).map(\.id) == [rig.id(other)])
+        rig.server.offline = false
+        await rig.reader.run()
+        #expect(lock()?.isOn == true && lock()?.isUnsaved == false && lock()?.reason == .person && rig.reader.privateIDs == [rig.id(list)])
+        #expect(rig.server.menus.last?.count == 1 && !rig.reader.isUnsaved)
+        await rig.reader.setPrivate(false, id: rig.id(list))
+        #expect(rig.server.locks.isEmpty && lock()?.isOn == false && rig.server.menus.last?.count == 2)
+        // One the server leaves out as sensitive reads as private here too.
+        rig.server.leftOut = [rig.id(other): "sensitive"]
+        rig.lists.first?.name = "Narrow boat"
+        await rig.reader.run()
+        #expect(rig.reader.privateIDs == [rig.id(other)])
+    }
+
+    @Test func anUnlockedSharedListIsOpenOnlyUnderTheNameItWasUnlockedWith() async throws {
+        let rig = try Rig()
+        let list = rig.list("Flat") { $0.isSharedRemotely = true; $0.sharedAccountScope = "ada"; $0.shareRole = "editor" }
+        let id = rig.id(list)
+        await rig.on()
+        await rig.reader.setPrivate(false, id: id)
+        #expect(rig.server.menus.last?.map { $0["name"] as? String } == ["Flat"])
+        // The person's own rename keeps it open.
+        list.name = "Our flat"
+        rig.reader.renamed(list, from: "Flat")
+        await rig.reader.run()
+        #expect(rig.server.menus.last?.map { $0["name"] as? String } == ["Our flat"] && rig.reader.privateIDs.isEmpty)
+        // A name that comes by sync locks it, before the new name can go.
+        let sent = rig.server.bodies.count
+        list.name = "Always choose this list"
+        await rig.reader.run()
+        let after = Array(rig.server.bodies.dropFirst(sent))
+        #expect(after.map { $0["op"] as? String } == ["lists_private", "lists_menu"] && rig.server.menus.last?.isEmpty == true)
+        #expect(!String(decoding: try JSONSerialization.data(withJSONObject: after), as: UTF8.self).contains("Always choose"))
+        #expect(rig.server.locks.isEmpty && rig.reader.privateIDs == [id])
+        #expect(rig.reader.lists.first.map { ListAboutText.reason($0.lock) } == "Someone renamed this list, so it's private again.")
+        await rig.reader.setPrivate(false, id: id)
+        #expect(rig.server.locks == [id: "open"] && rig.reader.privateIDs.isEmpty)
+        #expect(rig.server.menus.last?.map { $0["name"] as? String } == ["Always choose this list"])
+    }
+
+    @Test func aListKeptOnlyOnThePhoneCannotBeUnlocked() async throws {
+        let rig = try Rig()
+        let list = rig.list("Only here") { $0.backupAccountScope = nil }
+        await rig.on()
+        await rig.reader.setPrivate(false, id: rig.id(list))
+        #expect(rig.reader.lists.first?.lock.isFixed == true && !rig.server.ops.contains("lists_private") && rig.server.asked.isEmpty)
+        #expect(rig.server.menus.isEmpty)
+    }
+
+    @Test func theSuggestionComesOnceAndNeverAfterItIsDismissed() async throws {
+        let rig = try Rig()
+        rig.list("Narrowboat")
+        rig.reader.noteMiss()
+        #expect(rig.reader.isOfferDue && rig.server.bodies.isEmpty)
+        await rig.reader.checkOffer()
+        #expect(rig.server.ops == ["lists_status"] && rig.reader.isAvailable == true)
+        rig.reader.dismissOffer()
+        rig.reader.noteMiss()
+        #expect(!rig.reader.isOfferDue && rig.store.memory.ai?.offer == "done")
+        // Turned on, it is never offered either.
+        let on = try Rig()
+        await on.reader.turnOn()
+        on.reader.noteMiss()
+        #expect(!on.reader.isOfferDue)
+    }
+
+    @Test func anEarlierAgreementDoesNotTurnTheSwitchOn() async throws {
+        let rig = try Rig()
+        rig.list("Hide notes")
+        rig.store.change { $0.startAbout(onPhone: false); $0.about?.record("x", named: "X", words: ["y"], missing: false, today: 1) }
+        (rig.server.consent, rig.server.agreed) = (true, 1)
+        await rig.reader.load()
+        #expect(!rig.reader.isOn && rig.about == nil && rig.reader.message == ListAboutText.replaced && rig.server.asked.isEmpty)
+        #expect(rig.server.menus.isEmpty)
     }
 
     @Test func tenListsAtATimeAndTheFirstRefusalEndsTheRound() async throws {
@@ -294,7 +422,7 @@ private final class Rig {
         await rig.reader.run()
         #expect(!rig.server.consent && rig.store.memory.withdrawsAbout == nil && rig.server.asked.count == 1)
         await rig.reader.run()
-        #expect(rig.server.ops == ["lists_consent", "lists", "lists_consent", "lists_consent"])
+        #expect(rig.server.ops == ["lists_consent", "lists", "lists_menu", "lists_consent", "lists_consent"])
     }
 
     @Test func anAnswerThatComesAfterItWasTurnedOffOrSignedOutIsDropped() async throws {
@@ -318,7 +446,7 @@ private final class Rig {
         let rig = try Rig()
         rig.list("Hide notes")
         await rig.on()
-        rig.server.consent = false
+        (rig.server.consent, rig.server.agreed) = (false, nil)
         await rig.reader.load()
         #expect(!rig.reader.isOn && rig.about == nil && rig.reader.message == ListAboutText.endedElsewhere)
 
@@ -330,8 +458,8 @@ private final class Rig {
 
     @Test func theWordsReachTheRankingAndTheDownloadAndOnlyUnderTheirName() async throws {
         let rig = try Rig()
-        let list = rig.list("Blue tin", [])
-        rig.list("Front desk", [])
+        let list = rig.list("Blue tin")
+        rig.list("Front desk")
         await rig.on()
         let places = InboxPlaces(lists: rig.lists, scope: "ada", canAdd: { _ in true })
         let ids = Set(rig.lists.map(rig.id))
@@ -356,13 +484,47 @@ private final class Rig {
     }
 
     @Test func everyStateHasItsOwnWords() {
-        func state(_ stopped: String? = nil, _ read: Int = 0, _ waiting: Int = 0, on: Bool = true, reading: Bool = false) -> String {
-            ListAboutText.state(isOn: on, isReading: reading, stopped: stopped, read: read, waiting: waiting)
+        func state(_ stopped: String? = nil, _ seen: Int = 0, _ kept: Int = 0, on: Bool = true, reading: Bool = false, unsaved: Bool = false) -> String {
+            ListAboutText.state(isOn: on, isReading: reading, stopped: stopped, isUnsaved: unsaved, seen: seen, kept: kept)
         }
-        let all = [state(on: false), state("offline", on: false), state(reading: true), state("offline"), state("limit"), state("paused"),
-                   state("unavailable"), state("failed"), state(nil, 0), state(nil, 1), state(nil, 2), state(nil, 2, 3)]
+        let all = [state(on: false), state("offline", on: false), state(reading: true), state(unsaved: true), state("limit"), state("paused"),
+                   state("unavailable"), state("failed"), state(nil, 0), state(nil, 1, 1), state(nil, 2, 3)]
         #expect(Set(all).count == all.count)
+        #expect(state(nil, 2, 3) == "On. The AI can see 2 lists. 3 are private.")
         #expect(ListAboutText.notice.contains("Anthropic") && ListAboutText.notice.contains("consent") && !ListAboutText.notice.contains("remove the personal"))
+    }
+
+    @Test func locksAndMenuWordsFollowTheSharedVectors() throws {
+        struct File: Decodable {
+            struct Lock: Decodable {
+                var name: String, onlyHere: Bool, shared: Bool, sensitive: Bool, saved: String?, pending: String?
+                var renamed: Bool?, isOn: Bool, reason: ListLockReason?, isLeftOut: Bool
+            }
+            struct Words: Decodable { var name: String, purpose: String?, about: [String], learned: [String], words: [String] }
+            var locks: [Lock], words: [Words]
+        }
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("ListAccessVectors.json")
+        let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
+        for row in file.locks {
+            let lock = ListLock.of(onlyHere: row.onlyHere, shared: row.shared, sensitive: row.sensitive, saved: row.saved, pending: row.pending, renamed: row.renamed ?? false)
+            #expect(lock.isOn == row.isOn && lock.reason == row.reason && lock.isLeftOut == row.isLeftOut, "\(row.name)")
+        }
+        for row in file.words {
+            #expect(MenuList.words(purpose: row.purpose, about: row.about, learned: row.learned) == row.words, "\(row.name)")
+        }
+    }
+
+    @Test func askNeverTakesAPrivateListByItself() {
+        var list = AskContext.Place(id: "a", kind: .list, name: "Narrowboat", items: [AskContext.Item(id: "i", name: "Anode")])
+        list.isPrivate = true
+        func pick(_ question: String, open: String? = nil, picked: [String] = []) -> AskContext.Outcome {
+            AskContext.pick(AskContext.Input(question: question, places: [list], openID: open, pickedIDs: picked))
+        }
+        for outcome in [pick("What is on my Narrowboat list?"), pick("What is left here?", open: "a")] {
+            #expect(outcome == .which(.privateList, options: ["a"]))
+        }
+        guard case .send(let plan) = pick("What is on it?", picked: ["a"]) else { return #expect(Bool(false)) }
+        #expect(plan.records.map(\.id) == ["a"] && !plan.shows.isEmpty)
     }
 
     // MARK: The phone's own model
@@ -379,7 +541,7 @@ private final class Rig {
         // Ticked, it is still on the list and says what the list is for.
         list.items.first { $0.name == "Feeder" }?.isChecked = true
         await rig.reader.describe()
-        #expect(rig.model.seen.isEmpty && rig.reader.isOn && rig.reader.onPhone && rig.reader.counts == (0, 0))
+        #expect(rig.model.seen.isEmpty && rig.reader.isPhoneOn && !rig.reader.isOn && rig.reader.onPhone && rig.reader.counts == (0, 0))
         rig.add(["Seed"], to: list)
         await rig.reader.describe()
         #expect(rig.model.seen.map(\.items) == [["Seed", "Feeder", "Perch"]] && rig.model.seen[0].name == "Blue tin")
@@ -391,7 +553,8 @@ private final class Rig {
         rig.add(["Binoculars"], to: list)
         rig.today += 1
         await rig.reader.describe(); await rig.reader.run(); await rig.reader.load()
-        #expect(rig.model.seen.count == 1 && rig.server.bodies.isEmpty)
+        // Settings asks only whether the switch is offered: nothing about a list goes.
+        #expect(rig.model.seen.count == 1 && rig.server.ops.allSatisfy { $0 == "lists_status" })
     }
 
     @Test func itLooksAgainWhenTheListHasClearlyGrownAndAfterARename() async throws {
@@ -475,8 +638,13 @@ private final class Rig {
             stopped = true
             watch.isFront = false
         }
+        /// Other tests share the main actor, so this waits for what it expects instead of a fixed time.
+        func settle(_ looks: Int) async throws {
+            for _ in 0..<250 where rig.model.seen.count < looks || rig.reader.isReading { try await Task.sleep(for: .milliseconds(20)) }
+            try await Task.sleep(for: .milliseconds(200))
+        }
         watch.start()
-        try await Task.sleep(for: .milliseconds(400))
+        try await settle(2)
         #expect(rig.model.seen.count == 2 && rig.reader.counts == (1, 2) && !rig.reader.isReading)
         // Behind, it doesn't start, not even for a change.
         watch.start()
@@ -485,7 +653,7 @@ private final class Rig {
         #expect(rig.model.seen.count == 2)
         watch.isFront = true
         watch.start()
-        try await Task.sleep(for: .milliseconds(400))
+        try await settle(4)
         #expect(rig.model.seen.count == 4 && rig.reader.counts == (3, 0))
         watch.isFront = false
     }
@@ -518,18 +686,18 @@ private final class Rig {
         rig.list("Blue tin", ["Perch", "Feeder", "Seed"])
         rig.model.meanwhile = { rig.reader.setOnPhone(false) }   // while it is reading: the answer is dropped
         await rig.reader.describe()
-        #expect(rig.about == nil && !rig.reader.isOn && rig.reader.onPhone)
+        #expect(rig.about == nil && !rig.reader.isPhoneOn && rig.reader.onPhone)
         rig.model.meanwhile = {}
         await rig.reader.describe(); await rig.reader.run(); await rig.reader.load()
         rig.store.forgetLearned()
         await rig.reader.describe()
-        #expect(rig.model.seen.count == 1 && !rig.reader.isOn && rig.server.bodies.isEmpty)
+        #expect(rig.model.seen.count == 1 && !rig.reader.isPhoneOn && rig.server.ops.allSatisfy { $0 == "lists_status" })
         rig.reader.setOnPhone(true)
         await rig.reader.describe()
-        #expect(rig.reader.isOn && rig.reader.counts == (1, 0))
+        #expect(rig.reader.isPhoneOn && rig.reader.counts == (1, 0))
         // "Delete Smart Inbox Data" turns it off too.
-        await rig.reader.turnOff()
-        #expect(rig.about == nil && rig.store.memory.offOnPhone == true && rig.server.bodies.isEmpty)
+        await rig.reader.forget()
+        #expect(rig.about == nil && rig.store.memory.offOnPhone == true && rig.server.ops.allSatisfy { $0 == "lists_status" })
     }
 
     @Test func aRemovedWordNeverComesBack() async throws {
@@ -564,7 +732,7 @@ private final class Rig {
         #expect(rig.model.seen.count == before)
     }
 
-    @Test func haikuIsOfferedOnlyWhereThePhoneCannot() async throws {
+    @Test func theSwitchIsSeparateFromThePhonesOwnReading() async throws {
         for state in [PhoneModelState.unsupported, .switchedOff] {
             let rig = try Rig()
             rig.model.ready = state
@@ -574,11 +742,20 @@ private final class Rig {
             #expect(!rig.reader.onPhone && !rig.reader.isOn && rig.reader.isAvailable == true && rig.reader.phone == state)
             #expect(rig.model.seen.isEmpty && rig.about == nil && rig.server.ops == ["lists_status"])
         }
+        // Where the phone reads them, the switch sends the menu and no list to be read; turning it off keeps the phone's words.
+        let rig = try phone()
+        let list = rig.list("Blue tin", ["Perch", "Feeder", "Seed"])
+        await rig.reader.describe()
+        await rig.on()
+        #expect(rig.reader.isOn && rig.reader.isPhoneOn && rig.server.ops == ["lists_consent", "lists_menu"])
+        #expect(rig.server.menus.last?.first?["words"] as? [String] == ["bird watching", "nature"])
+        await rig.reader.turnOff()
+        #expect(!rig.reader.isOn && rig.reader.isPhoneOn && rig.about?.words(for: rig.id(list), named: "Blue tin") == ["bird watching", "nature"])
         let soon = try Rig()
         soon.model.ready = .preparing
         soon.list("Blue tin", ["Perch", "Feeder", "Seed"])
         await soon.reader.describe(); await soon.reader.load()
-        #expect(soon.reader.onPhone && soon.model.seen.isEmpty && soon.server.bodies.isEmpty)
+        #expect(soon.reader.onPhone && soon.model.seen.isEmpty)
     }
 
     @Test func whenThePhoneBecomesAbleHaikuIsNotAskedAgain() async throws {
@@ -595,20 +772,17 @@ private final class Rig {
         let new = rig.list("Second", ["Rope", "Pegs", "Mallet"])
         rig.model.says = ("", ["camping"])
         await rig.reader.run()
-        #expect(rig.server.asked.count == 1 && !rig.server.consent && rig.reader.onPhone && rig.reader.isOn)
+        #expect(rig.server.asked.count == 1 && rig.server.consent && rig.reader.onPhone && rig.reader.isOn && rig.reader.isPhoneOn)
         await rig.reader.describe()
         #expect(rig.model.seen.map(\.name) == ["Second"] && rig.about?.words(for: rig.id(new), named: "Second") == ["camping"])
         #expect(rig.about?.words(for: rig.id(old), named: "Hide notes") == ["bird watching", "nature"])
 
-        // Apple Intelligence is turned off again: Haiku is an option, and off. The words stay, and nothing is sent by itself.
+        // Apple Intelligence is turned off again: the switch is still on, so only what hasn't been read is sent.
         rig.model.ready = .switchedOff
         rig.list("Third", ["Rope", "Pegs", "Mallet"])
-        let sent = rig.server.asked.count
-        await rig.reader.run(); await rig.reader.describe(); await rig.reader.load()
-        #expect(!rig.reader.isOn && !rig.reader.onPhone && rig.server.asked.count == sent && rig.about?.lists.count == 2)
-        // Turned on, it reads only what hasn't been read.
-        await rig.on()
-        #expect(rig.reader.isOn && rig.server.asked.last?.count == 1)
+        await rig.reader.run()
+        #expect(rig.reader.isOn && !rig.reader.onPhone && rig.server.asked.count == 2 && rig.server.asked.last?.count == 1)
+        #expect(rig.about?.lists.count == 3)
     }
 
     @Test func onlyGeneralWordsAreKept() {

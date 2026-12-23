@@ -16,6 +16,7 @@ final class UITestAskService: AskTransport {
 
     private var consented = false
     private var readsLists = false
+    private var locks: [String: String] = [:]
 
     func post(_ body: [String: Any], timeout: TimeInterval) async throws -> (status: Int, data: Data) {
         var reply: [String: Any] = ["v": 1]
@@ -26,7 +27,15 @@ final class UITestAskService: AskTransport {
             reply.merge(["available": true, "consent": consented, "consent_version": 1]) { _, new in new }
         case "lists_status", "lists_consent":
             if op == "lists_consent" { readsLists = !(body["version"] is NSNull) }
-            reply.merge(["available": true, "consent": readsLists, "consent_version": 1]) { _, new in new }
+            reply.merge(["available": true, "consent": readsLists, "consent_version": 2, "agreed": readsLists ? 2 : NSNull(), "menu": true,
+                         "private": locks.map { ["id": $0.key, "state": $0.value] }] as [String: Any]) { _, new in new }
+        case "lists_private":
+            for row in body["set"] as? [[String: String]] ?? [] {
+                if let id = row["id"] { locks[id] = row["state"] == "auto" ? nil : row["state"] }
+            }
+            reply["private"] = locks.map { ["id": $0.key, "state": $0.value] }
+        case "lists_menu":
+            reply.merge(["kept": (body["lists"] as? [Any])?.count ?? 0, "left_out": [Any]()]) { _, new in new }
         case "lists":
             let lists = body["lists"] as? [[String: Any]] ?? []
             reply["lists"] = lists.map { ["id": $0["id"] ?? "", "words": ["weekly shop", "cooking at home"]] as [String: Any] }

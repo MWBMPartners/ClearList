@@ -667,7 +667,9 @@ struct HomeView: View {
                 Button("Save") {
                     if let list = listToRename, isAvailable(list),
                        !renameText.trimmingCharacters(in: .whitespaces).isEmpty {
+                        let old = list.name
                         list.name = renameText.trimmingCharacters(in: .whitespaces)
+                        ListAboutReader.shared.renamed(list, from: old)
                         list.markAsUpdated()
                     }
                 }

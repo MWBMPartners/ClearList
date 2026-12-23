@@ -3,7 +3,8 @@
 //  Clearlist
 //
 //  What this device remembers about where a person puts things of any kind (ClearList V2 A12, UNI-03): their own choices,
-//  the rules they wrote or accepted, and the suggestions they turned down. Per account, on this device only, never sent.
+//  the rules they wrote or accepted, and the suggestions they turned down. Per account, on this device. Only
+//  general words and locks leave it, while the person lets the AI see their lists (`ListAboutReader`).
 //  Only a choice the person made themselves is recorded: nothing filed for them and nothing merely suggested.
 //
 
@@ -138,6 +139,8 @@ nonisolated struct FilingMemory: Codable, Equatable, Sendable {
     var offOnPhone: Bool?
     /// `ListsAbout.refused` while the setting is off, so what the person removed doesn't come back with it.
     var refusedAbout: [String: [String]]?
+    /// The switch that lets the AI see the lists, and the locks (`ListAboutReader`). Absent: never touched.
+    var ai: AIListState?
 
     static let maxChosen = 500
     static let maxRules = 100
@@ -227,7 +230,7 @@ nonisolated struct FilingMemory: Codable, Equatable, Sendable {
 
     /// Nothing learned is left, only the rules in `keeping`. The setting for reading the lists stays as the person has it.
     func emptied(keeping rules: [StoredFilingRule] = []) -> FilingMemory {
-        var new = FilingMemory(rules: rules, about: about, withdrawsAbout: withdrawsAbout, offOnPhone: offOnPhone, refusedAbout: refusedAbout)
+        var new = FilingMemory(rules: rules, about: about, withdrawsAbout: withdrawsAbout, offOnPhone: offOnPhone, refusedAbout: refusedAbout, ai: ai)
         new.about?.clear()
         return new
     }
