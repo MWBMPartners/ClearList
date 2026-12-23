@@ -37,6 +37,7 @@ import { restore, restoreJson, type Tokenised } from "../pii/tokenise.ts";
 import {
   type ChangeDraft, parseReply, rejected, SCHEMA_VERSION, SCHEMAS, validateChange, validateDraft, type ValidationContext,
 } from "./schemas.ts";
+import { toldOf, toldReference } from "./happened.ts";
 import { printedNumbers } from "./same.ts";
 import { readUnderstanding, type Understanding, withoutCoordinates } from "./understand.ts";
 
@@ -651,7 +652,7 @@ function generalStart(run: Run, g: GeneralReading): { result: RouteResult } | { 
 async function readerOf(run: Run, g: GeneralReading, u: Understanding): Promise<ExtractDomain | null> {
   if (g.forItem) return null;
   if (u.helper) return hasExtractor(run, u.helper) ? u.helper : null;
-  const numbers = g.booked && hasExtractor(run, "booking") ? printedNumbers(u) : [];
+  const numbers = g.booked && hasExtractor(run, "booking") ? [...toldReference(u), ...printedNumbers(u)] : [];
   return numbers.length && await g.booked!(numbers) ? "booking" : null;
 }
 
@@ -668,8 +669,9 @@ async function interpretGeneral(run: Run, g: GeneralReading, p: Planned, r: Mode
     haystack: run.source.hasText ? run.source.evidence : null, locale: run.input.locale, map: run.pii.map, knownNames: run.input.knownNames, url: run.input.url, capturedAt: run.input.capturedAt,
   });
   if (sensitive) { run.sensitive = sensitive; return done(run, "review", "sensitive"); }
-  await g.save(understanding);
-  return { u: understanding, read: true };
+  const change = toldOf(parsed.raw, run.source.hasText ? run.source.evidence : null, run.pii.map), u: Understanding = change ? Object.assign(understanding, { change }) : understanding;
+  await g.save(u);
+  return { u, read: true };
 }
 
 /** `nothing`: why the reader before it found nothing, kept before the call so that a retry of the call is only that. */

@@ -22,11 +22,11 @@ import {
 } from "./contract.ts";
 import { placeWords } from "./match.ts";
 import { BOOKING_REF_LABELS } from "../pii/lexicon.ts";
-import { localDay, norm, prepareSource, suspectLine } from "./prompts.ts";
+import { localDay, norm, prepareSource, suspectLine, unwrappedLines } from "./prompts.ts";
 import type { RouteResult } from "./router.ts";
 import { type ChangeDraft, changeCues, type ChangeKind, dateInQuote, noticeLines, validateChange, type ValidationContext } from "./schemas.ts";
 import { looksLikeIcs, readIcs } from "../ics.ts";
-import { happened } from "./happened.ts";
+import { happened, toldReference } from "./happened.ts";
 import { printedNumbers } from "./same.ts";
 import { proposeBookings } from "./adapters/booking.ts";
 import { proposeReceipt } from "./adapters/receipt.ts";
@@ -70,18 +70,18 @@ const MIN_REFERENCE = 5;
 
 // "Booking reference: ZK4M9P", "Order ref: HLT-31877", "Confirmation number: 7740215", "Ticket no. WT-71204". The "#" owns
 // the whitespace after it (S2-H1): "\s*#?\s*" split a long run of spaces every possible way.
-const LABELLED_REF = /\b(?:booking|reservation|confirmation|ticket|pnr|order|receipt|transaction|invoice)(?:\s+(?:reference|ref\.?|number|no\.?|code|id))?\s*(?:[:#]|\bno\.)\s*(?:#\s*)?([A-Za-z0-9][A-Za-z0-9-]{3,24})(?![A-Za-z0-9-])/giu;
+const LABELLED_REF = /\b(?:booking|reservation|confirmation|ticket|pnr|order|receipt|transaction|invoice)(?:\s+(?:reference|ref\.?|number|no\.?|code|id))?\s*(?:[:#]|\bno\.)\s*(?:#\s*)?([A-Za-z0-9][A-Za-z0-9/-]{3,24})(?![A-Za-z0-9/-])/giu;
 // "Refund for order RH-55120", "booking ZK4M9P has been changed": unlabelled, so a digit is required.
-const NAMED_REF = /\b(?:[Oo]rder|[Bb]ooking|[Rr]eservation|[Tt]icket)\s+(?:no\.?\s*|number\s*|#\s*)?([A-Z0-9][A-Z0-9-]{3,24})(?![A-Za-z0-9-])/gu;
+const NAMED_REF = /\b(?:[Oo]rder|[Bb]ooking|[Rr]eservation|[Tt]icket)\s+(?:no\.?\s*|number\s*|#\s*)?([A-Z0-9][A-Z0-9/-]{3,24})(?![A-Za-z0-9/-])/gu;
 // The other ways a booking's own reference is printed: "Ref QV771803", "Your reference is QV-771803", "Booking ref QV 771803",
 // "Buchungsnummer QV771803". The label says less than those above, so a digit is required; a number that is the person's and not a
 // booking's ("Customer ref", "Membership reference"), or what a payment is to say, is left out.
 const NOT_A_BOOKING = "customer|client|member|membership|loyalty|account|policy|payment|supplier|tax|employee|staff|patient|student|case|claim";
 const OWN_REF = new RegExp(`(?<![\\p{L}\\p{N}])(?<!(?:${NOT_A_BOOKING})[ \\t]{1,3})(?:(?:(?:booking|reservation|confirmation|ticket|order)\\s{1,3})?(?:reference|ref\\.?)(?:\\s{1,3}(?:number|no\\.?|code))?`
   + `|(?:booking|reservation|confirmation|ticket|order)\\s{1,3}(?:number|code|no\\.?|id)|${BOOKING_REF_LABELS})`
-  + `(?:\\s{0,3}[:：#=–-]{1,2}|\\s{1,3}(?:is|ist|es|est|è|é)(?![\\p{L}]))?\\s{0,3}(?<![\\p{L}\\p{N}])([A-Za-z]{2,3} \\d{4,10}|[A-Za-z0-9][A-Za-z0-9-]{3,24})(?![\\p{L}\\p{N}-])`, "giu");
+  + `(?:\\s{0,3}[:：#=–-]{1,2}|\\s{1,3}(?:is|ist|es|est|è|é)(?![\\p{L}]))?\\s{0,3}(?<![\\p{L}\\p{N}])([A-Za-z]{2,3} \\d{4,10}|[A-Za-z0-9][A-Za-z0-9/-]{3,24})(?![\\p{L}\\p{N}/-])`, "giu");
 /** A date is no reference, whatever is printed before it. */
-const DATE_SHAPE = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}-\d{1,2}-(?:\d{4}|\d{2}))$/;
+const DATE_SHAPE = /^(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/](?:\d{4}|\d{2})|\d{1,2}[-/]\d{4}|\d{4}[-/]\d{1,2})$/;
 // "Flight BB 108", "Train service 1A24": a leg's number, labelled.
 const LEG_NUMBER = /\b(?:[Ff]light|[Tt]rain(?: service)?|[Ss]ervice)\s+([A-Z0-9]{2}\s?\d{1,4}[A-Z]?|\d[A-Z]\d{2})(?![A-Za-z0-9])/gu;
 
@@ -92,11 +92,12 @@ function referenceLines(text: string | null): string[] {
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const next = lines[i + 1] ?? "";
-    if (/[A-Z0-9]-$/.test(lines[i]) && /^[A-Z0-9]/.test(next)) { out.push(lines[i] + next); i++; }
-    else if (/^[A-Z0-9][A-Z0-9-]{4,24}$/.test(next) && /\p{L}/u.test(lines[i]) && lines[i].length <= 40 && !/\d/.test(lines[i])) out.push(`${lines[i]} ${next}`);
+    if (/[A-Z0-9][-/]$/.test(lines[i]) && /^[A-Z0-9]/.test(next)) { out.push(lines[i] + next); i++; }
+    else if (/^[A-Z0-9][A-Z0-9/-]{4,24}$/.test(next) && /\p{L}/u.test(lines[i]) && lines[i].length <= 40 && !/\d/.test(lines[i])) out.push(`${lines[i]} ${next}`);
     else out.push(lines[i]);
   }
-  return out;
+  // A label that wraps itself ("quote your booking" / "reference QV771803").
+  return [...out, ...unwrappedLines(text).filter((l) => !out.includes(l) && !suspectLine(l))];
 }
 
 /** The references `text` prints after a label, as printed, at most 10: upper-case, at least 5 letters and digits, and a
@@ -105,7 +106,7 @@ function referenceLines(text: string | null): string[] {
 function scanReferences(text: string | null, named = false): string[] {
   const out: string[] = [], seen: string[] = [];
   const take = (raw: string, needDigit: boolean) => {
-    if (!/^[A-Z0-9-]+(?: \d+)?$/.test(raw) || DATE_SHAPE.test(raw)) return;
+    if (!/^[A-Z0-9/-]+(?: \d+)?$/.test(raw) || DATE_SHAPE.test(raw)) return;
     const ref = normalizeReference(raw);
     const digit = /\d/.test(ref);
     if (ref.length < MIN_REFERENCE || (needDigit && !digit) || (!digit && ref.length < 6) || seen.includes(ref)) return;
@@ -770,13 +771,13 @@ const describedNumbers = (route: RouteResult): string[] => printedNumbers({ subj
   ({ title: s.title, facts: { ...s.facts, fields: s.facts.fields?.filter((f) => !NOT_A_BOOKING_LABEL.test(f.label)) } })) });
 
 /**
- * The bookings this capture prints the reference of: by a labelled one, or else by a number the general reading wrote down. How a
+ * The bookings this capture prints the reference of: by a labelled one or the one the general reading says it goes by, or else by a number the general reading wrote down. How a
  * page labels its reference is its own affair, but a number with no label we know says less: it counts only when the capture has no
  * labelled one, and prints the booking's whole name or its place too, or says that something was changed or cancelled.
  */
 async function bookingsOf(input: ReconcileInput, deps: ReconcileDeps, route: RouteResult): Promise<{ k: Keys; found: EntityView[] }> {
   const drafted = route.extraction?.draft && "bookings" in route.extraction.draft ? route.extraction.draft.bookings.flatMap((b) => b.reference ?? []) : [];
-  const k = await keysFor(input.owner, input.input.text, [...printedReferences(input.input.text), ...drafted]);
+  const k = await keysFor(input.owner, input.input.text, [...printedReferences(input.input.text), ...drafted, ...toldReference(route.understanding)]);
   if (k.refs.size > 0) return { k, found: byRef(await deps.lookup(k.keys)) };
   const numbered = await keysFor(input.owner, input.input.text, describedNumbers(route)), page = pageOf(input, route), says = happened(route.understanding);
   const found = numbered.refs.size ? byRef(await deps.lookup(numbered.keys)) : [];
@@ -798,8 +799,8 @@ async function cancelledAfter(input: ReconcileInput, deps: ReconcileDeps, route:
  * A capture with a saved booking's reference, in which the booking reader found no booking: a notice that says what changed
  * (`changes`) and leaves out what the booking is, or the same booking once more. The reference says which one. A change's new
  * start is suggested when one is printed and the booking has one leg; otherwise the notice is only shown with the booking it is
- * about. Without a word of a change, it has to print the booking's whole name too: with the same start it is the same booking once
- * more, and with another start, which is then suggested, only when that name is what the capture itself is called. Null when it
+ * about. Without a word of a change, it is the same booking once more when it prints its whole name and its start, or its place and
+ * its start to the minute; and with another start, which is then suggested, only when that name is what the capture itself is called. Null when it
  * is neither.
  */
 async function describedAgain(input: ReconcileInput, deps: ReconcileDeps, route: RouteResult, changes: boolean): Promise<ReconcileDecision | null> {
@@ -811,8 +812,10 @@ async function describedAgain(input: ReconcileInput, deps: ReconcileDeps, route:
     const [e] = known, legs = known.length === 1 && e.state === "active" && !originGone(e) && e.snapshot?.kind === "booking" ? e.snapshot.legs.filter((l) => !l.cancelled) : [];
     if (legs.length !== 1) return null;
     const [l] = legs, start = printedStart(route, input.input, l);
-    if (!start || !prints(pageOf(input, route), l.title)) return null;
+    const page = pageOf(input, route), named = prints(page, l.title);
+    if (!start || !(named || (l.starts_at && start.time && prints(page, l.place)))) return null;
     if (startsAt(l, start, input.input)) return duplicate("extracted", input, e, "same_facts", k.keys, null);
+    if (!named) return null;
     // Another day under the firm's name is as well its other booking: the capture has to be about the thing itself.
     const title = route.understanding?.subjects[0]?.title;
     if (!prints(new Set(wordsOf(title)), l.title) && !prints(new Set(wordsOf(l.title)), title)) return null;
@@ -876,7 +879,7 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
   // A calendar's UIDs are read by rules from the file, so they are verified references: a later cancellation (or the same
   // entry sent again) is matched by them.
   for (const uid of icsUidsOf(input.input).map(normalizeReference)) if (uid.length >= MIN_REFERENCE) verified.add(uid);
-  const k = await keysFor(input.owner, input.input.text, [...verified, ...unverified, ...printedReferences(input.input.text)]);
+  const k = await keysFor(input.owner, input.input.text, [...verified, ...unverified, ...printedReferences(input.input.text), ...toldReference(route.understanding)]);
   const found = await deps.lookup(k.keys);
   // Kept with the booking, for a later message that labels its reference another way.
   const described = (await keysFor(input.owner, null, describedNumbers(route))).keys;
@@ -931,18 +934,20 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
   const providerShared = provider.some((w) => snap.provider.includes(w));
   // A title is what a reading made of the page, not who the booking is with. Two titles under one reference may still be two things
   // booked together, so more has to agree. Of a notice that says it changes a booking: it names this one or prints its place, or this
-  // one has only the name of its place. Of any other: it prints this one's whole name and the same start, and no other place or price.
+  // one has only the name of its place. Of any other: the same start, with this one's whole name, or to the minute with its place or its
+  // price, and nothing that says otherwise.
   const page = pageOf(input, route), changes = cues.includes("amendment") || happened(route.understanding).changed;
   const retitled = provider.length > 0 && snap.provider.length > 0 && !providerShared && byNumber === 0;
   const named = retitled && placeWords([...page].join(" ")).some((w) => snap.provider.includes(w));
   const again = () => pairs.length === items.length && !otherPrice(snap.price, origin.price) && pairs.every(([i, j]) => {
     const l = snap.legs[i], p = plans[j];
-    return p && prints(page, l.title) && (day(l) === null || sameStart(l, p)) && !(l.place && p.place && !prints(page, l.place));
+    if (!p || (l.place && p.place && !prints(page, l.place)) || (day(l) !== null && !sameStart(l, p))) return false;
+    return prints(page, l.title) || (!!l.starts_at && !!p.starts_at && (prints(page, l.place) || (!!snap.price && !!origin.price)));
   });
   if (retitled && !(changes ? named || namedByPlace(snap.legs) || snap.legs.some((l) => !l.cancelled && prints(page, l.place)) : again())) return flag(["provider_conflict"]);
   const placeShared = pairs.some(([i, j]) => placeWords(snap.legs[i].place, snap.legs[i].title).some((w) => placeWords(plans[j]?.place, plans[j]?.title).includes(w)));
   const dayShared = pairs.some(([i, j]) => plans[j] && day(snap.legs[i]) === day(plans[j]));
-  if (retitled ? !named : !(providerShared || byNumber > 0 || placeShared || dayShared)) reasons.push("uncorroborated");
+  if (retitled ? changes && !named : !(providerShared || byNumber > 0 || placeShared || dayShared)) reasons.push("uncorroborated");
   if (pairs.length === 0) return flag(uniq([...reasons, "legs_changed"]));
   if (newOnly.length > 0) reasons.push("legs_changed");
 

@@ -268,6 +268,13 @@ test("a booking whose first message was saved as an item is offered for that ite
   }, { [FIRST]: says("12", "HSC-5520"), [OFF]: { ...says(null, "HSC-5520", { type: "cancelled class" }), helper: "none" } }));
 });
 
+test("a notice in words and with a label nobody foresaw is a cancellation of its booking when the reading says so, and only then", () => {
+  const OFF = "The skipper has the flu, so everybody stays ashore\nSkerry Point\nyour slip: HSC/4418", said = (what) => ({ helper: "none", subjects: [subject({ title: "Skipper ill", type: "message" })], change: { what, said: what === "none" ? "" : "everybody stays ashore", reference: "HSC/4418" } });
+  const outcome = (what) => { let rows; return withReaders(async ({ capture }) => { await capture(CRUISE); rows = kinds((await capture(OFF)).rows); }, { [OFF]: said(what) }).then(() => rows); };
+  return outcome("cancelled").then((rows) => assert.deepEqual(rows, [[0, "trip.cancel_plans", "review", "proposed"]]))
+    .then(() => outcome("none")).then((rows) => assert.deepEqual(rows, [[0, "item.save", "review", "proposed"]]));
+});
+
 test("no booking of theirs with that reference: no second call", () => withReaders(async ({ w, capture }) => {
   const alone = await capture(LATER);
   assert.deepEqual([alone.asked, kinds(alone.rows)], [["understand"], [[0, "item.save", "review", "proposed"]]], "nothing saved before");
