@@ -77,7 +77,6 @@ final class TripHubUITests: XCTestCase {
         for _ in 0..<3 {
             timed("down") { app.swipeUp(velocity: .fast) }
             timed("up") { app.swipeDown(velocity: .fast) }
-            // A tap while the bar still moves with the page's bounce opens nothing.
             let more = app.buttons["trip-more"].firstMatch
             XCTAssertTrue(app.waitUntilSettledInView(more), "The trip's More button is on screen")
             more.tap()
@@ -85,8 +84,12 @@ final class TripHubUITests: XCTestCase {
             XCTAssertTrue(item.waitForExistence(timeout: 5))
             timed("open Add Stay") { item.tap() }
             XCTAssertTrue(app.navigationBars["Find a Place"].waitForExistence(timeout: 10))
-            timed("close Add Stay") { app.navigationBars["Find a Place"].buttons.firstMatch.tap() }
-            XCTAssertTrue(app.navigationBars["Find a Place"].waitForNonExistence(timeout: 10))
+            // Back from the search to the sheet it is in, then the sheet itself.
+            app.navigationBars["Find a Place"].buttons.firstMatch.tap()
+            let cancel = app.navigationBars["Add Stay"].buttons["Cancel"].firstMatch
+            XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+            timed("close Add Stay") { cancel.tap() }
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
         }
         XCTAssertLessThan(slowest.seconds, 15, "The page stood still at \"\(slowest.step)\"")
     }

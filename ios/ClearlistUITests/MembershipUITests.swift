@@ -23,18 +23,6 @@ final class MembershipUITests: XCTestCase {
         app.descendants(matching: .any)[id].firstMatch
     }
 
-    /// Swipes up (opening the sheet to its large height, then scrolling) until `target` is on screen. Never down: at
-    /// the top of a sheet's content that would close it.
-    @MainActor
-    private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
-        let height = app.windows.firstMatch.frame.height
-        for _ in 0..<8 {
-            if target.exists, target.isHittable, target.frame.midY < height * 0.8 { return }
-            app.swipeUp()
-        }
-        XCTAssertTrue(target.exists && target.isHittable, "\(target) can be reached")
-    }
-
     @MainActor
     private func waitUntil(timeout: TimeInterval = 20, _ condition: @escaping () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
@@ -52,7 +40,7 @@ final class MembershipUITests: XCTestCase {
         let app = launch("sharesheet")
         XCTAssertTrue(app.navigationBars["Shared List"].waitForExistence(timeout: 30))
         let manage = app.buttons["Manage Sam"]
-        reveal(manage, in: app)
+        app.revealInSheet(manage)
         manage.tap()
         let transfer = element(app, "member-transfer-ownership")
         XCTAssertTrue(transfer.waitForExistence(timeout: 10), "The owner can transfer ownership")
@@ -83,7 +71,7 @@ final class MembershipUITests: XCTestCase {
         let app = launch("sharesheettrip")
         XCTAssertTrue(app.navigationBars["Shared Trip"].waitForExistence(timeout: 30))
         let leave = element(app, "share-leave")
-        reveal(leave, in: app)
+        app.revealInSheet(leave)
         XCTAssertEqual(leave.label, "Leave Trip")
         XCTAssertTrue(element(app, "share-stop-sharing").exists, "The owner keeps Stop Sharing")
         leave.tap()
@@ -105,7 +93,7 @@ final class MembershipUITests: XCTestCase {
         let app = launch("sharesheetlast")
         XCTAssertTrue(app.navigationBars["Shared Trip"].waitForExistence(timeout: 30))
         let leave = element(app, "share-leave")
-        reveal(leave, in: app)
+        app.revealInSheet(leave)
         XCTAssertTrue(leave.isEnabled)
         leave.tap()
         let delete = element(app, "share-leave-delete-confirm")
@@ -125,7 +113,7 @@ final class MembershipUITests: XCTestCase {
         let app = launch("sharesheetadmin")
         XCTAssertTrue(app.navigationBars["Shared Trip"].waitForExistence(timeout: 30))
         let jo = app.buttons["Manage Jo"]
-        reveal(jo, in: app)
+        app.revealInSheet(jo)
         XCTAssertTrue(app.buttons["Manage Sam"].exists, "Their own row steps down")
         XCTAssertFalse(app.buttons["Manage Mia"].exists, "Another admin's row has no menu")
         XCTAssertFalse(app.buttons["Manage Alex"].exists, "The owner's row has no menu")
@@ -140,7 +128,7 @@ final class MembershipUITests: XCTestCase {
         app.tap()   // closes the menu
 
         let sam = app.buttons["Manage Sam"]
-        reveal(sam, in: app)
+        app.revealInSheet(sam)
         sam.tap()
         XCTAssertTrue(element(app, "trip-admin-stepDown").waitForExistence(timeout: 10), "Step Down as Admin on their own row")
         XCTAssertFalse(element(app, "member-remove").exists)

@@ -23,19 +23,6 @@ final class InboxDestinationUITests: XCTestCase {
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
-    /// Short, held drags, either way: a swipe flings the sheet past the button, and only swiping up never came back.
-    @MainActor
-    private func reveal(_ target: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<12 {
-            if app.canTap(target) { return }
-            let up = !target.exists || target.frame.midY > app.frame.midY
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.85 : 0.65))
-            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.65 : 0.85)),
-                       withVelocity: .slow, thenHoldForDuration: 0.2)
-        }
-        XCTAssertTrue(app.canTap(target), "\(target) can be reached")
-    }
-
     @MainActor
     private func openSheet(_ app: XCUIApplication) {
         let button = element(app, "inbox-button")
@@ -63,12 +50,12 @@ final class InboxDestinationUITests: XCTestCase {
         XCTAssertTrue(element(app, "inbox-suggestion-\(concert)").label.contains("Suggested"))
         XCTAssertTrue(element(app, "inbox-provider-\(concert)").label.hasPrefix("Says it is from Ticketmaster"))
         let change = element(app, "inbox-change-\(concert)")
-        reveal(change, in: app)
+        app.revealInSheet(change)
         change.tap()
         let place = element(app, "inbox-picker-place-\(daysOut)")
         XCTAssertTrue(element(app, "inbox-picker-calendar").waitForExistence(timeout: 20))
         keep(app, "picker")
-        reveal(place, in: app)
+        app.revealInSheet(place)
         place.tap()
         // The calendar off: the list alone.
         let calendar = app.switches["inbox-picker-calendar"].firstMatch
@@ -81,7 +68,7 @@ final class InboxDestinationUITests: XCTestCase {
         element(app, "inbox-filed-close").tap()
         let saved = element(app, "inbox-saved-to-\(concert)")
         XCTAssertTrue(saved.waitForExistence(timeout: 30) || app.swipeUpUntil(saved))
-        reveal(saved, in: app)
+        app.revealInSheet(saved)
         XCTAssertEqual(saved.label, "Saved to: Days Out")
         keep(app, "saved")
     }
@@ -91,7 +78,7 @@ final class InboxDestinationUITests: XCTestCase {
         let app = launch()
         openSheet(app)
         let save = element(app, "inbox-save-to-\(concert)")
-        reveal(save, in: app)
+        app.revealInSheet(save)
         save.tap()
         // The system's editor, filled in.
         let cancel = app.buttons["Cancel"].firstMatch
@@ -111,7 +98,7 @@ final class InboxDestinationUITests: XCTestCase {
         let app = launch(calendar: true)
         openSheet(app)
         let save = element(app, "inbox-save-to-\(concert)")
-        reveal(save, in: app)
+        app.revealInSheet(save)
         save.tap()
         let question = app.alerts["Add to your calendar?"]
         XCTAssertTrue(question.waitForExistence(timeout: 30), "The clash wasn't on screen before the tap")
@@ -121,7 +108,7 @@ final class InboxDestinationUITests: XCTestCase {
         let card = element(app, "inbox-suggestion-\(concert)")
         XCTAssertTrue(card.waitForExistence(timeout: 30) || app.swipeUpUntil(card))
         XCTAssertTrue(card.wait(for: NSPredicate(format: "label CONTAINS 'At the same time: Swimming'")), card.label)
-        reveal(save, in: app)
+        app.revealInSheet(save)
         keep(app, "clash-line")
         save.tap()
         // Seen now, so no question.
@@ -132,7 +119,7 @@ final class InboxDestinationUITests: XCTestCase {
         XCTAssertTrue(undo.waitForExistence(timeout: 30) || app.swipeUpUntil(undo))
         // Filed now, so its row is further down, under Organised.
         for _ in 0..<6 where !app.canTap(undo) { app.swipeUp() }
-        reveal(undo, in: app)
+        app.revealInSheet(undo)
         keep(app, "added")
         undo.tap()
         // The row leaves with the Undo; the notice says what became of the entry.

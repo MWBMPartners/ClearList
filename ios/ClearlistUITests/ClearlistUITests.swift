@@ -1273,7 +1273,7 @@ final class ClearlistUITests: XCTestCase {
         capture("Share sheet: the editor link revoked", app: app)
 
         let jo = labelled("Jo, Viewer", in: app)
-        revealShareRow(jo, in: app)
+        app.revealInSheet(jo)
         XCTAssertTrue(labelled("Alex (You), Owner", in: app).exists, "The owner is this account")
         XCTAssertTrue(labelled("Sam, Editor", in: app).exists)
         XCTAssertTrue(app.buttons["Manage Sam"].exists && app.buttons["Manage Jo"].exists, "The other members can be managed")
@@ -1287,18 +1287,6 @@ final class ClearlistUITests: XCTestCase {
     @MainActor
     private func labelled(_ label: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
-    }
-
-    /// Swipes up (opening the sheet to its large height, then scrolling) until `target` is on screen. Never down: at
-    /// the top of a sheet's content that would close it.
-    @MainActor
-    private func revealShareRow(_ target: XCUIElement, in app: XCUIApplication) {
-        let height = app.windows.firstMatch.frame.height
-        for _ in 0..<6 {
-            if target.exists, target.isHittable, target.frame.midY < height * 0.8 { return }
-            app.swipeUp()
-        }
-        XCTAssertTrue(target.exists && target.isHittable, "\(target) can be reached")
     }
 
     @MainActor
