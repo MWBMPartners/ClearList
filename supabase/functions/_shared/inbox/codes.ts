@@ -4,6 +4,7 @@
 // pages print the same one. Pure.
 
 import { detect } from "../pii/detect.ts";
+import { saysChange } from "./happened.ts";
 import { suspectLine } from "./prompts.ts";
 
 /** A day in numbers, or with its month's name in capitals. */
@@ -11,7 +12,7 @@ const DATE = /^(?:\d{1,4}[-/.]\d{1,2}(?:[-/.]\d{1,4})?|\d{1,2}[-/.]\d{4}|\d{0,2}
 /** A number that says it is the person's own, the firm's or a payment's: every page from that sender prints it. */
 const NOT_ITS_OWN = /(?<!\p{L})(?:customer|client|member(?:ship)?|loyalty|account|policy|payment|supplier|tax|vat|employee|staff|patient|student|case|claim|registration|registered|company|charity|licen[cs]e|passport|insurance|iban|bic|swift|sort code|phone|tel|fax|mobile|whatsapp|sms|(?:kund|mitglied|steuer|telefon|klant|medlem|zákazn)\p{L}*|ust|cliente|soci[oa]|sóci[oa]|membre|siret|siren|tva|nif|cif|p\.? ?iva|kvk|btw|lid|klient|nip|regon|org|müşteri|üye|vergi)(?!\p{L})/iu;
 /** What gives something off: a line that calls it so, or a word with one or two digits after it ("SAVE20"). */
-const VOUCHER = /(?<!\p{L})(?:voucher|coupon|gift|discount|promo\p{L}*|gutschein\p{L}*|rabat\p{L}*|bon|remise|vale|cup[oó]n|cupom|descuento|desconto|buono|sconto|korting\p{L}*|tegoed\p{L}*|kupon\p{L}*|kup[oó]n|bony?|sleva|poukaz|indirim|hediye|tillgodo\p{L}*|gavekort|presentkort)(?!\p{L})/iu;
+const VOUCHER = /(?<!\p{L})(?:voucher|coupon|gift|discount|promo\p{L}*|gutschein\p{L}*|rabat\p{L}*|bon|remise|vale|cup[oó]n|cupom|descuento|desconto|buono|sconto|korting\p{L}*|tegoed\p{L}*|kupon\p{L}*|kup[oó]n|bony?|sleva|poukaz|indirim|hediye|tillgodo\p{L}*|gavekort|presentkort|offer|offre|angebot|erbjudande|oferta|offerta|aanbieding)(?!\p{L})/iu;
 const SAVE20 = /^[A-Z]{4,}[ -]?\d{1,2}$/;
 
 /** `text` with a code that a scan or a narrow line parted beside its slash or hyphen ("GL/ 4234") put together. A mark with room on
@@ -35,8 +36,13 @@ export function strengthOf(code: string): "strong" | "weak" | null {
   return /^[A-Z]{5,12}$/.test(plain) ? "weak" : null;
 }
 
-/** `code` as two readings of one print agree on it: no marks, no capitals, and the letters a camera takes for noughts and ones. */
-export const fold = (code: string): string => code.normalize("NFKC").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+/** `code` as two readings of one print agree on it: no marks, no capitals, and the letters a camera takes for digits. */
+export const fold = (code: string): string => code.normalize("NFKC").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/[OQ]/g, "0").replace(/[IL]/g, "1").replace(/S/g, "5");
+
+/** `code`, folded, and the longer run on the same page that it begins or ends: a reading may write down the half that its line had. */
+export const wholeOf = (code: string, tokens: readonly string[]): string[] => [code, ...tokens.filter((t) => t !== code && partOf(code, t))];
+/** Whether one of two folded codes is the other cut short, at least five characters of it. */
+export const partOf = (a: string, b: string): boolean => { const [x, y] = a.length < b.length ? [a, b] : [b, a]; return x.length >= 5 && (y.startsWith(x) || y.endsWith(x)); };
 
 /** What is somebody's and no booking's, whatever a page calls it. A phone number only when it is written as one. */
 const personal = (page: string) => detect(page, { codes: true }).filter((s) => ["card", "iban", "email", "dob", "secret"].includes(s.kind)
@@ -96,6 +102,12 @@ export function tokensOf(text: string | null): { tokens: string[]; own: string[]
   return { whole, tokens: [...tokens].filter((t) => !own.has(t)).slice(0, 16), own: [...own] };
 }
 
+/** What `tokensOf` found on a page, with what its reading says is a voucher or the person's own (by the label it put it under) among `own`. */
+export function withRead(found: ReturnType<typeof tokensOf>, u: { subjects: { facts: { fields?: { kind: string; label: string; text?: string }[] } }[] } | null | undefined): ReturnType<typeof tokensOf> {
+  const said = tokensOf((u?.subjects ?? []).flatMap((s) => s.facts.fields ?? []).flatMap((f) => f.kind === "text" && f.text ? [`${f.label}: ${f.text}`] : []).join("\n")).own.filter((c) => !found.own.includes(c));
+  return said.length === 0 ? found : { tokens: found.tokens.filter((c) => !said.includes(c)), whole: found.whole.filter((c) => !said.includes(c)), own: [...found.own, ...said] };
+}
+
 /** What on the page has the shape of a short code or one of only letters: any word in capitals, any four characters with a digit that
  *  aren't a year or a number with its unit. Most are neither, so these are only ever held against codes that an earlier capture called its reference. */
 export function mayBeCodes(text: string | null): string[] {
@@ -114,8 +126,10 @@ export function mayBeCodes(text: string | null): string[] {
   return [...out];
 }
 
-/** Whether what `mayBeCodes` found is more likely a code than a word: a digit in it, or hardly a letter that makes it sayable. */
-export const unsayable = (code: string): boolean => /\d/.test(code) || (code.match(/[AEIOUY]/g) ?? []).length * 5 <= code.length;
+/** Of what `mayBeCodes` found on the page, what is more likely a code than a word: it has a digit, or hardly a letter that makes it sayable,
+ *  or stands in capitals after words that don't ("Your number is …"), and isn't what the page says happened ("Status: CANCELLED"). */
+export const unsayable = (text: string | null, codes: string[]): string[] => codes.filter((c) => /\d/.test(c) || (c.match(/[AEIOUY]/g) ?? []).length * 4 <= c.length
+  || (!saysChange(c) && (text ?? "").split(/\r\n|\r|\n|\f/u).some((l) => { const at = l.search(new RegExp(`(?<![\\p{L}\\p{N}])${c}(?![\\p{L}\\p{N}])`, "u")); return at > 0 && /\p{Ll}{2}/u.test(l.slice(Math.max(0, at - 200), at)); })));
 
 /** Whether `page` has most of the words of `name`: two readings of one page call a thing by nearly the same words. */
 export function mostOf(name: readonly string[], page: ReadonlySet<string>): boolean {

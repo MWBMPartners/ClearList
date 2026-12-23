@@ -445,9 +445,12 @@ test("a change notice with no booking in it is linked by its reference: the prin
     const none = await notice(text, { starts });
     assert.deepEqual([none.outcome, none.action, none.entity !== null, none.reasons], ["uncertain", null, true, ["nothing_to_apply"]]);
   }
-  // An end the new start has passed, several legs, a cancelled booking, a plan that isn't the booking's: no change is proposed.
+  // An end the new start has passed is taken off, since the notice doesn't say where it went.
+  const passed = await notice(text, { starts: ["2027-04-02T18:30"], leg: { ends_at: "2027-03-20T22:00:00+00:00" } });
+  assert.deepEqual([passed.policy, passed.action.payload.plans[0].changes.map((c) => [c.field, c.to])], ["review", [["starts_at", "2027-04-02T18:30:00+01:00"], ["ends_at", null]]]);
+  // Several legs, a cancelled booking, a plan that isn't the booking's: no change is proposed.
   const other = { plan: randomUUID(), kind: "event", number: null, title: "Weir walk", starts_at: "2027-03-21T10:00:00+00:00" };
-  for (const over of [{ leg: { ends_at: "2027-03-20T22:00:00+00:00" } }, { more: [other] }, { entity: { state: "cancelled" } }, { entity: { origin_state: "dismissed" } }, { entity: { origin_ids: { plans: [randomUUID()], receipt: null } } }]) {
+  for (const over of [{ more: [other] }, { entity: { state: "cancelled" } }, { entity: { origin_state: "dismissed" } }, { entity: { origin_ids: { plans: [randomUUID()], receipt: null } } }]) {
     assert.equal((await notice(text, { starts: ["2027-04-02T18:30"], ...over })).action, null, JSON.stringify(over));
   }
 });

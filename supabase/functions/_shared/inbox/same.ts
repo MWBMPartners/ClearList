@@ -5,11 +5,13 @@
 // network, no database, no logs.
 
 import type { FactField, ItemFacts } from "./facts.ts";
-import { fold, joined, mostOf, tokensOf } from "./codes.ts";
+import { fold, joined, mostOf, partOf, tokensOf, wholeOf } from "./codes.ts";
+import { SENDER } from "./names.ts";
 import { norm } from "./prompts.ts";
 
 export type SavedBefore = { import: string; state: string; item: string; title: string | null; facts: ItemFacts | null };
-export type Fit = { item: string; import: string; by: "reference" | "name" };
+/** `day`: by its name and the day it had, for a capture that says something happened to it. */
+export type Fit = { item: string; import: string; by: "reference" | "name"; day?: true };
 
 /** The words of a text, as things are compared by them. */
 export const words = (s: string | null | undefined): string[] => norm(s ?? "").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
@@ -37,13 +39,14 @@ function references(title: string | null, facts: ItemFacts | null, more: string[
 export const printedNumbers = (u: { subjects: { title: string | null; facts: ItemFacts }[] }): string[] => [...new Set(u.subjects.flatMap((s) => references(s.title, s.facts)))];
 
 /** Every distinctive run among its details, as a page's are found: under its label, so that one of the person's own is none. */
-const runsOf = (s: SavedBefore) => tokensOf([s.title ?? "", ...(s.facts?.fields ?? []).flatMap((f) => f.kind === "text" ? [`${f.label}: ${f.text}`] : f.kind === "number" && !f.unit ? [`${f.label}: ${f.number}`] : [])].join("\n"));
+const detailsOf = (title: string | null, facts: ItemFacts | null) => [title ?? "", ...(facts?.fields ?? []).flatMap((f) => f.kind === "text" ? [`${f.label}: ${f.text}`] : f.kind === "number" && !f.unit ? [`${f.label}: ${f.number}`] : [])].join("\n");
+const runsOf = (s: SavedBefore) => tokensOf(detailsOf(s.title, s.facts));
 /** The days of the year it prints, but for those `but`. */
 const yearDays = (f: ItemFacts | null, but: string[] = []) => (f?.dates ?? []).filter((d) => d.basis !== "guessed").map((d) => d.start.startsWith("--") ? d.start.slice(2, 7) : d.start.slice(5, 10)).filter((d) => d.length === 5 && !but.includes(d));
 
 /** Whether a detail of it, or its name, is or has in it the short or all-letter code `code`, as a word of its own. */
 const saysCode = (s: SavedBefore, code: string) => [s.title ?? "", ...(s.facts?.fields ?? []).flatMap((f) => f.kind === "text" ? [f.text] : f.kind === "number" ? [f.number] : [])]
-  .some((t) => t.normalize("NFKC").split(/[^\p{L}\p{N}/-]+/u).some((w) => w.replace(/[/-]/g, "") === code));
+  .some((t) => t.normalize("NFKC").split(/[^\p{L}\p{N}/-]+/u).some((w) => fold(w) === fold(code)));
 
 /** Its details that are nothing but a short code or one word in capitals. */
 const shortCodes = (f: ItemFacts | null) => (f?.fields ?? []).flatMap((x) => x.kind === "text" && /^(?:[A-Z]{5,12}|(?=.*\d)[A-Z0-9]{3,4})$/.test(x.text.trim()) ? [x.text.trim()] : []);
@@ -80,38 +83,50 @@ const days = (f: ItemFacts | null) => (f?.dates ?? []).map((d) => d.start.slice(
  * `codes`: every distinctive run the page prints (codes.ts), whatever it is: one in common counts when most of the name or the start is the same too.
  * `loose`: those of them that stand on one line. `words`: what may be a short code or one of only letters. `page`: the words the page prints.
  * `had`: for a capture that says something was changed or cancelled, the days that thing may have had. The same name and one of them say which
- * it is without a code, unless each goes by a code and not by the same one; with none of them, it is another thing.
+ * it is without a code, unless each goes by a code and not by the same one; with none of them, or beside a code the
+ * earlier one doesn't hold, a name says nothing. Nor does the sender's name, on its own, for any capture.
  */
 export function savedBefore(title: string | null, facts: ItemFacts, saved: SavedBefore[], { told = [], weak = [], codes = [], loose = codes, words: short = [], page = new Set(), had }: { told?: string[]; weak?: string[]; codes?: string[]; loose?: string[]; words?: string[]; page?: ReadonlySet<string>; had?: string[] } = {}): Fit[] {
   const refs = references(title, facts, told), name = words(title), where = places(facts), kind = words(facts.type), said = values(facts), on = days(facts);
-  const fits: Fit[] = [];
+  const mine = tokensOf(detailsOf(title, facts)).tokens;
+  const fits: (Fit & { on: boolean })[] = [];
   for (const s of saved) {
     if (!s.item || fits.some((f) => f.item === s.item)) continue;
     const theirs = places(s.facts);
     const their = references(s.title, s.facts), theirKind = words(s.facts?.type);
     // A page heads one thing several ways, and a reading keeps one as its name and the others among its details.
-    const named = mostOf(name, new Set(words(s.title))) || mostOf(words(s.title), new Set(name)) || (codes.length > 0 && mostOf(words(s.title), page)) || (name.length > 1 && (s.facts?.fields ?? []).some((f) => f.kind === "text" && sameSet(name, words(f.text))));
-    const alike = theirKind.length > 1 && [name, kind, [...page]].some((w) => theirKind.every((x) => w.includes(x)));
+    const named = mostOf(name, new Set(words(s.title))) || mostOf(words(s.title), new Set(name)) || (codes.length > 0 && mostOf(words(s.title), page)) || (name.length > 1 && (s.facts?.fields ?? []).some((f) => f.kind === "text" && !SENDER.test(f.label.trim()) && words(f.text).length > 1 && mostOf(words(f.text), new Set(name))));
+    const alike = (theirKind.length > 0 && (sameSet(name, theirKind) || sameSet(kind, theirKind))) || (theirKind.length > 1 && [name, kind, [...page]].some((w) => mostOf(theirKind, new Set(w))));
     const { tokens: runs, own } = runsOf(s), theirDays = yearDays(s.facts), onOne = !!had && meet(had, theirDays), other = !!had?.length && theirDays.length > 0 && !onOne;
-    const known = [...told, ...weak].map(fold), another = known.length > 0 && runs.length > 0 && !meet(known, runs) && !weak.some((c) => saysCode(s, c));
-    const numbered = meet(refs.filter((x) => !own.includes(fold(x))), their) || (meet(codes.map(fold), runs) && !another && !other && (named || alike || onOne || sameMoment(facts, s.facts))) || (weak.some((c) => saysCode(s, c)) && (named || alike || meet(on, days(s.facts))));
+    const known = [...told, ...weak].map(fold).flatMap((c) => wholeOf(c, codes.map(fold))), another = known.length > 0 && runs.length > 0 && !runs.some((r) => known.some((c) => c === r || partOf(c, r))) && !weak.some((c) => saysCode(s, c));
+    const strange = loose.filter((c) => !runs.some((r) => partOf(fold(c), r) || r === fold(c)) && !codes.some((x) => x !== c && partOf(fold(c), fold(x)) && runs.includes(fold(x))));
+    const detail = (facts.fields ?? []).some((f) => f.kind === "text" && !SENDER.test(f.label.trim()) && words(f.text).length > 1 && !/\d{3}/.test(f.text) && (s.facts?.fields ?? []).some((x) => x.kind === "text" && !SENDER.test(x.label.trim()) && sameSet(words(f.text), words(x.text))));
+    const numbered = meet(refs.filter((x) => !own.includes(fold(x))), their) || (!other && meet(told.map(fold), runs)) || (codes.map(fold).some((c) => runs.some((r) => r === c || (r.length > 5 && partOf(c, r)))) && !another && !other && (named || alike || onOne || detail || sameMoment(facts, s.facts))) || (weak.some((c) => saysCode(s, c)) && (named || alike || meet(on, days(s.facts))));
     if (where.length && theirs.length && !where.some((a) => theirs.some((b) => a.includes(b) || b.includes(a)))
       && !(numbered && (sameMoment(facts, s.facts) || saidIn(where, s.facts) || saidIn(theirs, facts)))) continue;
-    if (numbered) { fits.push({ item: s.item, import: s.import, by: "reference" }); continue; }
-    if (onOne && named && !another && loose.length === 0 && short.every((c) => saysCode(s, c))) { fits.push({ item: s.item, import: s.import, by: "name" }); continue; }
-    // Something happened to a thing of another day, or to one that goes by a code nothing says is this one's.
-    if (had && !onOne && (other || known.length + loose.length > 0)) continue;
+    if (numbered) { fits.push({ item: s.item, import: s.import, on: onOne, by: "reference" }); continue; }
     // Each goes by a code, and not by the same one.
-    if (refs.length + weak.length && their.length + shortCodes(s.facts).length) continue;
+    if (mine.length > 0 && runs.length > 0 && !mine.some((c) => runs.some((r) => r === c || partOf(c, r)))) continue;
+    if (onOne && named && !another && strange.length === 0 && short.every((c) => saysCode(s, c))) { fits.push({ item: s.item, import: s.import, on: onOne, by: "name", day: true }); continue; }
+    // The same page in other words: one kind of thing at one minute, with a detail in common.
+    if (!had && alike && detail && !another && strange.length === 0 && sameMoment(facts, s.facts)) { fits.push({ item: s.item, import: s.import, on: onOne, by: "name" }); continue; }
+    // Something happened to a thing of another day, or to one that goes by a code nothing says is this one's.
+    if (had && ((!onOne && theirDays.length > 0) || known.length + strange.length > 0)) continue;
+    // Of another day, and under a code that nothing says is this one's.
+    if (known.length > 0 && !known.some((c) => runs.includes(c)) && yearDays(facts).length > 0 && theirDays.length > 0 && !meet(yearDays(facts), theirDays)) continue;
+    if (another || refs.length + weak.length && their.length + shortCodes(s.facts).length) continue;
     // A name of one word is a heading as often as a name ("Rota"): then only where or when it is says it is the same one.
+    // Nor is the name of who it is from: everything they send has it.
+    const signed = [facts, s.facts].some((f) => (f?.fields ?? []).some((x) => x.kind === "text" && SENDER.test(x.label.trim()) && sameSet(name, words(x.text))));
     const firm = meet(where, theirs) || meet(on, days(s.facts));
-    const more = firm || (new Set(name).size > 1 && (meet(kind, theirKind) || meet(said, values(s.facts))));
+    const more = firm || (new Set(name).size > 1 && !signed && (meet(kind, theirKind) || meet(said, values(s.facts))));
     // Against both kinds together: "Gym membership renewal", a gym membership to one reading and a renewal notice to the
     // other, says what kind of thing they are and no more. Then only where or when it is, or a detail of it, joins them.
     const generic = name.every((w) => kind.includes(w) || theirKind.includes(w));
     const same = (firm || !generic || meet(said, values(s.facts))) && name.some((w) => !kind.includes(w)) && name.some((w) => !theirKind.includes(w)) && printed(facts) && printed(s.facts);
-    if (same && sameSet(name, words(s.title)) && more && !differs(facts, s.facts)) fits.push({ item: s.item, import: s.import, by: "name" });
+    if (same && sameSet(name, words(s.title)) && more && !differs(facts, s.facts)) fits.push({ item: s.item, import: s.import, on: onOne, by: "name" });
   }
-  const numbered = fits.filter((f) => f.by === "reference");
-  return (numbered.length ? numbered : fits).slice(0, 3);
+  const numbered = fits.filter((f) => f.by === "reference"), some = numbered.length ? numbered : fits;
+  // One code on several things: the one that had the day this capture gives.
+  return (some.some((f) => f.on) ? some.filter((f) => f.on) : some).slice(0, 3).map(({ on: _, ...f }) => f);
 }
