@@ -9,6 +9,7 @@ import { detailParts } from "../functions/_shared/inbox/facts.ts";
 import { cannedMessage, emptyReply } from "../functions/_shared/inbox/model.ts";
 import { INSTRUCTION_PATTERN, instruction, placeholdered, prepareSource, SYSTEM_PROMPTS } from "../functions/_shared/inbox/prompts.ts";
 import { pageOf } from "../functions/_shared/inbox/printed.ts";
+import { blocksOf, wider } from "../functions/_shared/inbox/quotes.ts";
 import { conforms, SCHEMAS, validateDraft } from "../functions/_shared/inbox/schemas.ts";
 import { BOUNDS, finishedSubjects, readUnderstanding, withoutCoordinates } from "../functions/_shared/inbox/understand.ts";
 
@@ -845,4 +846,12 @@ test("one flag without the other changes nothing", async () => {
     await w.run();
     assert.deepEqual([asked, await understood()], [["classify"], []]);
   }, { on: false });
+});
+
+test("a quote a page prints thousands of times is looked for in its first places only, so the page takes no longer to read than another", () => {
+  let text = "";
+  for (let i = 0; text.length < 100_000; i++) text += `ab ${i.toString(36)}\n`;
+  const round = wider(blocksOf(text), "ab", BOUNDS.said);
+  assert.ok(round.length > 40 && round.length <= 121, String(round.length));
+  assert.ok(round.includes("ab 0") && round.includes("ab 9"));
 });

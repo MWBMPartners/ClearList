@@ -595,6 +595,22 @@ test("what a reply says of a change is kept only as far as the content prints it
   assert.equal(toldOf({ subjects: [] }, page, map), null, "a reply made before it was asked");
 });
 
+test("a number that is somebody's isn't kept as what a booking goes by, from words or from a picture", () => {
+  const page = (line) => `Your appointment has been moved\n${line}\nNew time: Tuesday 12 January 2027 at 14:30`;
+  for (const [line, label, value] of [
+    ["Call us on 07700 900123", "PHONE", "07700 900123"], ["Passport number: 533380006", "ID", null], ["NHS number: 943 476 5919", "ID", null], ["Date of birth: 11/03/1976", "DOB", null],
+    ["IBAN GB29 NWBK 6016 1331 9268 19", "IBAN", "GB29 NWBK 6016 1331 9268 19"], ["Account number: 55779911 Sort code 20-00-00", "BANK", null], ["Email anna2027@example.test", "EMAIL", "anna2027@example.test"],
+  ]) {
+    const { text, map } = tokenise(page(line)), reference = new RegExp(`⟦${label}_1⟧`).exec(text)?.[0];
+    assert.ok(reference, line);
+    assert.deepEqual(toldOf({ change: { what: "changed", said: "has been moved", reference } }, page(line), map), { what: "changed" }, line);
+    // A picture's own words have no placeholders: what shows by itself what it is isn't kept either.
+    if (value) assert.deepEqual(toldOf({ change: { what: "changed", said: "has been moved", reference: value } }, null, tokenise("").map), { what: "changed" }, line);
+  }
+  const { text, map } = tokenise(page("Booking reference: QX7RTZ"));
+  assert.deepEqual(toldOf({ change: { what: "changed", said: "has been moved", reference: /⟦REF_1⟧|QX7RTZ/.exec(text)[0] } }, page("Booking reference: QX7RTZ"), map), { what: "changed", reference: "QX7RTZ" });
+});
+
 test("what may happen, a page of conditions, a person's own number and another booking's reference change and cancel nothing", async () => {
   const text = "Lantern supper\nWeir House\nLK-440917", starts = ["2027-03-20T19:00"], number = { Quote: "LK-440917" };
   for (const says of [{ fields: { ...number, Cancelling: "Free until 3 March" } }, { fields: { ...number, Note: "Can be moved once" } }, { type: "cancellation policy", fields: number }, { fields: { ...number, Note: "Two days' notice to change it" } }, { fields: { ...number, Stornierung: "Bis 3. März kostenlos storniert" } }]) {

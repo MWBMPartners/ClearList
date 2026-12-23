@@ -723,6 +723,38 @@ test("a value a line break splits is one value: after its hyphen, between its gr
   }
 });
 
+test("a value whole on its line stays whole, or at least hidden, whatever begins the next line", () => {
+  const values = [["phone", "07700 900 461"], ["phone", "+44 7700 900461"], ["phone", "(020) 7946 0958"], ["iban", "GB33 BUKB 2020 1555 5555 55"], ["card", "4111 1111 1111 1111"], ["ip", "203.0.113.42"],
+    ["dob", "14/03/1987", "Date of birth: "], ["id", "943 476 5919", "NHS number: "], ["bank", "5577 1204", "Account number: "], ["plate", "CW23 KRV", "Registration: "], ["ref", "QV771803", "Booking reference: "]];
+  // An address, a contact or a payment block: an e-mail address under a number begins with its own first letter.
+  for (const [kind, value, label = ""] of values) for (const email of ["ana.ruiz@example.test", "j_ruiz77@mail.example.com", "billing@brook.example"]) for (const br of ["\n", "\r\n", "\n  "]) {
+    const text = `${label}${value}${br}${email}\nSee you soon`;
+    for (const context of [{}, { wide: true }, { codes: true }]) {
+      assert.deepEqual(detect(text, context).map((s) => [s.kind, s.value]), [[kind, value], ["email", email]], JSON.stringify([text, context]));
+    }
+  }
+  // Two lines that do read as one value: what is left of the other is hidden too.
+  for (const [first, label = ""] of [["QV771803", "Booking reference: "], ["SMITH903116A99AB", "5. "], ["533380006", "Passport number: "]]) for (const next of ["07700 900 461", "203.0.113.42", "14 Mill Row, Leeds", "GB33 BUKB 2020 1555 5555 55"]) {
+    const { text: sent, map } = tokenise(`${label}${first}\n${next}\nSee you soon`);
+    for (const part of [first, ...next.split(/[ .]/).filter((p) => /\d/.test(p))]) assert.ok(!sent.replace(/⟦\w+⟧/g, "").includes(part), JSON.stringify([part, sent]));
+    assert.equal(restore(sent, map), `${label}${first}\n${next}\nSee you soon`);
+  }
+});
+
+test("a whole reference leaves the first number of the line under it alone", () => {
+  // Six characters is what most bookings go by: what is under them is a date, a flight, a seat or somebody's number.
+  for (const label of ["Booking reference: ", "PNR: ", "Confirmation code: "]) for (const next of ["12 January 2027", "3rd of May 2027", "2 adults, 1 child", "BA0117 London to Porto", "24A window seat", "12 Mill Row", "19:30 Tuesday"]) {
+    const text = `Weir House\n${label}QV7RTZ\n${next}\nSee you soon`;
+    for (const context of [{}, { wide: true }]) {
+      assert.deepEqual(detect(text, context).filter((s) => s.kind === "ref").map((s) => s.value), ["QV7RTZ"], JSON.stringify([text, context]));
+    }
+    if (/20\d\d|adults|:/.test(next)) assert.ok(tokenise(text).text.includes(next), JSON.stringify(tokenise(text).text));
+  }
+  assert.deepEqual(detect("Booking reference: QV7RTZ\n07700 900 461").map((s) => [s.kind, s.value]), [["ref", "QV7RTZ"], ["phone", "07700 900 461"]]);
+  // The line begins with a day, however long the reference over it is.
+  assert.deepEqual(detect("Booking reference: QV77\n12 January 2027").map((s) => s.value), ["QV77"]);
+});
+
 test("a birth date is found with the spaces a picture's reader leaves at its marks", () => {
   for (const value of ["14/03 / 1988", "14 / 03 / 1988", "14 -03- 1988", "1988. 03 .14"]) {
     assert.deepEqual(detect(`Date of birth: ${value}\nWard 6`).map((s) => [s.kind, s.value]), [["dob", value]], value);

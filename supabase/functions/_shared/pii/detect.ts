@@ -30,8 +30,9 @@ export type Span = { start: number; end: number; kind: PiiKind; value: string };
  *  alone, whatever its label says and in whatever language (`codes` below). Only the inbox's general reading sets it. */
 export type PiiContext = { knownNames?: readonly string[]; strict?: boolean; wide?: boolean; codes?: boolean };
 
-/** `label`: where the label that names a labelled value begins. */
-type Found = { start: number; end: number; kind: PiiKind | "keep"; priority: number; label?: number };
+/** `label`: where the label that names a labelled value begins. `sharing`: it was read across a line break or by its place on a
+ *  document, so it can take in the end of another value: the rest of that one is still found. */
+type Found = { start: number; end: number; kind: PiiKind | "keep"; priority: number; label?: number; sharing?: true };
 
 // ---------------------------------------------------------------- regex helpers
 
@@ -970,8 +971,8 @@ function opaqueIds(c: Ctx) {
  *  in before `names`, so it is found wherever else it is printed. */
 function identity(c: Ctx) {
   for (const f of identityFields(c.text, c.lines)) {
-    if (f.kind === "name") c.names.push({ ...f, priority: 101 });
-    else push(c, f.start, f.end, f.kind, 101);
+    if (f.kind === "keep") push(c, f.start, f.end, f.kind, 101);
+    else (f.kind === "name" ? c.names : c.out).push({ ...f, priority: 101, sharing: true });
   }
 }
 
@@ -2093,7 +2094,7 @@ function takeJoined(c: Ctx, view: View, found: readonly Found[], takes: (f: Foun
   for (const f of found) {
     if (!joinIn(view.joins, f.label ?? f.start + 1, f.end)) continue;
     const end = takes(f, joinIn(view.joins, f.start + 1, f.end));
-    if (end > f.start) c.joined.push({ start: view.from[f.start], end: view.from[end - 1] + 1, kind: f.kind, priority: f.priority });
+    if (end > f.start) c.joined.push({ start: view.from[f.start], end: view.from[end - 1] + 1, kind: f.kind, priority: f.priority, sharing: true });
   }
 }
 
@@ -2171,6 +2172,8 @@ function evenGroups(value: string, head: string): boolean {
   return groups.length >= 2 && size >= 3 && groups.every((g) => g.length === size && !YEAR.test(g)) && head.split(/[ -]/).pop()!.length % size !== 0;
 }
 
+/** "12 January", "3rd of May": the line begins with a day. */
+const DAY_AND_MONTH = sticky(`\\d{1,2}(?:st|nd|rd|th|º|er)?\\.?[ \\t]{1,2}(?:(?:${ci("of|de")})[ \\t]{1,2})?(?:${MONTH})(?![\\p{L}\\p{N}])`);
 const SORT_WORD = rx(`(?:${ci(L.SORT_CODE_LABELS)})`, "u");
 /** Where a number or a code read across a join ends, or 0 when the join is only two things under each other. */
 function codeEnd(c: Ctx, breaks: Breaks, view: View, v: Ctx, ends: ReadonlyMap<number, number>) {
@@ -2247,7 +2250,7 @@ function codeEnd(c: Ctx, breaks: Breaks, view: View, v: Ctx, ends: ReadonlyMap<n
       if (!/\d/.test(v.text.slice(second, end)) && !(word && (f.kind === "plate" || inside.hyphen || c.lines.line(n + 1).trim() === word))) return 0;
     }
     if (alone() || (/^[\d -]+$/.test(value) && evenGroups(value, head))) return f.end;
-    if (isProtected(v, second, end) || YEAR.test(word)) return 0;
+    if (isProtected(v, second, end) || YEAR.test(word) || at(DAY_AND_MONTH, v.text, second)) return 0;
     // Half a reference has a digit or is all capitals; a plain word at a line's end is only the sentence's last word.
     if (f.kind === "ref" && !/\d|^[A-Z]{2,}[-/]?$/.test(head) && !(tight && /^[A-Z]$/.test(head))) return 0;
     if (f.kind === "keep") return 0;
@@ -2260,7 +2263,8 @@ function codeEnd(c: Ctx, breaks: Breaks, view: View, v: Ctx, ends: ReadonlyMap<n
     if (whole === undefined && f.kind !== "ref") return end;
     const more = /\d{2}|(?=.*\d).*[A-Z]/.test(v.text.slice(second, end)) || (f.kind === "plate" && /^[A-Z]{1,3}$/.test(word))
       || (f.kind !== "ref" && /^\d$/.test(c.lines.line(n + 1).trim()));
-    return more && (whole ?? 0) < 8 && edge() ? end : 0;
+    // Six is the length of most booking references: "QX7RTZ" over "BA0117 to Porto" is one of those, and a flight.
+    return more && (whole ?? 0) < (f.kind === "ref" ? 6 : 8) && edge() ? end : 0;
   };
 }
 
@@ -2279,12 +2283,17 @@ function secretEnd(c: Ctx, n: number, head: string, rest: string, edge: boolean)
 /** E-mail and web addresses, links, handles and IP addresses, broken anywhere. */
 function tightMarks(c: Ctx, breaks: Breaks, view: View) {
   const v = viewCtx(c, view);
+  const before = new Map(c.out.filter((f) => f.kind !== "keep" && f.kind !== "email").sort((a, b) => b.start - a.start).map((f) => [f.end, f.start]));
   emails(v); queries(v); handles(v); ips(v);
   takeJoined(c, view, v.out, (f, inside) => {
     if (f.kind === "query") return queryEnd(v, f, view);
     // A website under its label.
     if (!inside) return f.priority === 89 && joinIn(view.joins, f.label!, f.end)!.at === f.start ? f.end : 0;
-    if (f.kind === "email") return emailEnd(v, f, inside, view);
+    if (f.kind === "email") {
+      // An address under a phone's or an account's number is whole on its line: it doesn't begin with that number's last digits.
+      const own = LETTER_OR_DIGIT.test(v.text[inside.at]) && v.text.slice(inside.at, f.end).includes("@");
+      return own && (before.get(inside.brk.end) ?? Infinity) <= view.from[f.start] ? 0 : emailEnd(v, f, inside, view);
+    }
     const head = v.text.slice(f.start, inside.at), rest = v.text.slice(inside.at, f.end);
     // Numbers under each other ("1." / "2.") are no address: one break only, and never four single digits.
     if (f.kind === "ip") return !joinIn(view.joins, inside.at + 1, f.end) && (/:/.test(head + rest) || /\d{2}/.test(head + rest)) ? f.end : 0;
@@ -2524,12 +2533,21 @@ export function detect(original: string, context: PiiContext = {}, timings?: Rec
   const sorted = c.out.sort((a, b) => b.priority - a.priority || (b.end - b.start) - (a.end - a.start) || a.start - b.start);
   const claimed = new Uint8Array(text.length);
   const taken: Found[] = [];
+  const claim = (f: Found, start: number, end: number) => { claimed.fill(f.sharing ? 2 : 1, start, end); taken.push(f.start === start && f.end === end ? f : { ...f, start, end }); };
   for (const f of sorted) {
-    let free = true;
-    for (let i = f.start; i < f.end; i++) if (claimed[i]) { free = false; break; }
-    if (!free) continue;
-    claimed.fill(1, f.start, f.end);
-    taken.push(f);
+    let by = 0;
+    for (let i = f.start; i < f.end && by !== 1; i++) by = claimed[i] || by;
+    if (by === 0) claim(f, f.start, f.end);
+    else if (by === 2 && f.kind !== "keep") {
+      for (let i = f.start; i < f.end; i++) {
+        if (claimed[i]) continue;
+        let end = i;
+        while (end < f.end && !claimed[end]) end++;
+        const rest = text.slice(i, end), lead = rest.length - rest.trimStart().length;
+        if (LETTER_OR_DIGIT.test(rest)) claim(f, i + lead, i + rest.trimEnd().length);
+        i = end;
+      }
+    }
   }
   const spans = taken.filter((f) => f.kind !== "keep").sort((a, b) => a.start - b.start) as (Found & { kind: PiiKind })[];
   // Neighbouring name spans ("Nguyễn" "Minh Khai" across a space) are one name.

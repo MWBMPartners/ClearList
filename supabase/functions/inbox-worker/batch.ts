@@ -11,6 +11,7 @@
  *  second night, with no charge. The provider's client here is the simulated Message Batches API unless live mode is set. */
 
 import { logCode } from "../_shared/log.ts";
+import { withMenuNow } from "../_shared/ai/choice.ts";
 import { accountFault } from "../_shared/ai/provider.ts";
 import type { OvernightState } from "../_shared/inbox/router.ts";
 import { resumeOvernight, routeOvernight } from "../_shared/inbox/router.ts";
@@ -69,14 +70,24 @@ async function prepareOvernight(job: Job, deps: WorkerDeps, entries: Entry[]): P
 const carryOf = (e: Entry, batchId: string): Carry =>
   ({ v: 1, batch_id: batchId, custom_id: e.job.job_id, spend_id: e.spendId, state: e.state, model: e.body.model, worst_micro_usd: e.state.worstMicroUsd });
 
+/** [e] as it may be sent now. A night's requests are made one after another and sent together, minutes later: a list locked in between,
+ *  or the agreement withdrawn, comes off its request here. If that can't be asked, no list goes. */
+async function asOfNow(deps: WorkerDeps, e: Entry): Promise<Entry> {
+  const { menu, ...state } = e.state;
+  if (!menu) return e;
+  const lists = await deps.store.listMenu(e.job).catch((err) => { if (err instanceof StoreError && err.stale) throw err; return null; });
+  const now = withMenuNow(e.body, menu, (lists ?? []).map((l) => l.id));
+  return { ...e, body: now.body, state: now.ids ? e.state : state };
+}
+
 /** Sends [entries] as one Message Batches request. On success the jobs stay leased for the poller; on a refusal their ledger
  *  calls end and they are retried (the attempt is used). */
 async function submitEntries(deps: WorkerDeps, entries: Entry[], summary: PassSummary): Promise<void> {
   const { store, client } = deps;
   const live: Entry[] = [];
   const batchId = await store.batchOpen(entries.map((e) => e.job.job_id));
-  for (const e of entries) {
-    try { await store.setCarry(e.job, carryOf(e, batchId)); live.push(e); }
+  for (const made of entries) {
+    try { const e = await asOfNow(deps, made); await store.setCarry(e.job, carryOf(e, batchId)); live.push(e); }
     catch (err) { if (err instanceof StoreError && err.stale) { summary.batched--; summary.stale++; } else throw err; }
   }
   if (live.length === 0) { await store.batchMark(batchId, "failed"); return; }
