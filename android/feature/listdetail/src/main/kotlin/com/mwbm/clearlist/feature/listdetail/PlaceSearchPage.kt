@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Find a Place (iOS `PlaceSearchView`, ViewsPlaceSearchView.swift:12-103), the Event sheet's place picker: a search field
- * (`place-search-field`, "Search for a place") over the suggestions, each a row (`place-result-<id>`) with its title
+ * (`page-search`, "Search for a place") over the suggestions, each a row (`place-result-<id>`) with its title
  * and subtitle. [initialQuery] is the place's text so far, searched once on opening (a typed place is how it gets
  * upgraded); an empty one opens with the field focused (F2 §4.2). Tapping a suggestion [onResolve]s it; the place found
  * comes back through [onPicked]. While one resolves the rows are off and a progress ring shows (`place-search-progress`);
@@ -127,7 +127,7 @@ public fun PlaceSearchPage(
                         Modifier
                             .fillMaxWidth()
                             .focusRequester(requester)
-                            .testTag("place-search-field")
+                            .testTag("page-search")
                             .semantics { contentDescription = prompt },
                         textStyle = formBody(colors.text),
                         singleLine = true,
