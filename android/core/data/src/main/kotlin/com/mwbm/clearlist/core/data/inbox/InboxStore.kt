@@ -435,6 +435,7 @@ public class InboxStore(
             runCatching { outbox()?.removeAccountData(scope) }.onFailure { if (it !is IOException) throw it }
         }
         InboxPendingAcks.removeAll(scope, prefs)
+        InboxReconcileReports.removeAll(scope, prefs)
         InboxAppliedLedger.removeAll(scope, prefs)
         InboxChoiceJournal.removeAll(scope, prefs)
         InboxLearningStore.removeAll(scope, prefs)

@@ -119,6 +119,23 @@ class InboxStoreTest {
             assertNotNull(keystore.load(BOB))
         }
 
+    /** Every note the inbox keeps under an account's name, read from its sources, so a new one can't be left out. */
+    @Test
+    fun `forgetting an account removes every note kept under its name`() =
+        runTest {
+            val rig = Rig(this)
+            val sources = File("../data/src/main/kotlin/com/mwbm/clearlist/core/data/inbox").listFiles().orEmpty()
+            val perAccount = Regex(""""(clearlist\.[A-Za-z.]+\.)\$(?:scope|account)"""")
+            val names = sources.flatMap { file -> perAccount.findAll(file.readText()).map { it.groupValues[1] } }.toSet()
+            assertTrue("the notes were found: $names", "clearlist.inbox.reconcileReports." in names && names.size >= 13)
+            for (name in names) for (account in listOf(ALICE, BOB)) rig.phone.prefs.putString(name + account, "{}")
+
+            rig.store.forget(ALICE)
+
+            assertEquals(emptyList<String>(), names.filter { rig.phone.prefs.getString(it + ALICE) != null })
+            assertEquals("another account's stay", emptyList<String>(), names.filter { rig.phone.prefs.getString(it + BOB) == null })
+        }
+
     // S2-22 (P1-L3): iOS forgettingAnAccountStopsItsUploadsInFlight.
     @Test
     fun `forgetting an account stops its uploads in flight`() =
