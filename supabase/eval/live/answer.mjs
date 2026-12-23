@@ -48,10 +48,15 @@ export const subjectsOf = (imported) => (imported?.understanding?.subjects ?? []
 /** A date with no year has its time beside it; the answers write the two as one. */
 const timed = (d) => ({ ...d, ...(d.time ? { start: `${d.start}T${d.time}` } : {}), ...(d.endTime ? { end: `${d.end ?? d.start}T${d.endTime}` } : {}) });
 
+/** One day written twice: as the picture prints it, and as a plan saves it. A picture that prints no year ("--01-21T08:00") has
+ *  one filled in by the app when it saves a plan; that year is the app's, as a new trip's days are, and not a second date. */
+const sameDay = (printed, saved) => printed === saved
+  || (typeof printed === "string" && printed.startsWith("--") && [printed.slice(1), printed.slice(1).split("T")[0]].includes(saved.slice(4)));
+
 /** A description with what the specialist readers added to it, as the person sees both. */
 const joined = (s, readers) => ({
   ...s, fields: [...s.fields, ...readers.flatMap((r) => r.fields)],
-  dates: [...s.dates, ...readers.flatMap((r) => r.dates).filter((d) => !s.dates.some((x) => x.start === d.start || x.end === d.start))],
+  dates: [...s.dates, ...readers.flatMap((r) => r.dates).filter((d) => !s.dates.some((x) => sameDay(x.start, d.start) || sameDay(x.end, d.start)))],
 });
 
 /** Which of the subjects a reader's proposal is about isn't said: it is the one that says most of the same things, else the

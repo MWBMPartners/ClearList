@@ -247,6 +247,15 @@ test("the report's marks: a new trip's own days and a row's id aren't read off t
   assert.deepEqual(JSON.parse(answerOf({ status: "ready", understanding: null }, [{ ...plan, payload: { plans: [{ kind: "ferry", title: "Marrow Quay" }] } }], () => null).raw).subjects[0].concepts, ["ferry"]);
   const moved = { kind: "trip.update_plans", state: "proposed", payload: { updates: [{ changes: [{ field: "starts_at", from: "2027-04-02T09:10", to: "2027-04-02T11:40" }] }] } };
   assert.deepEqual(JSON.parse(answerOf({ status: "ready", understanding: null }, [moved], () => null).raw).subjects[0].dates, [{ start: "2027-04-02T11:40", basis: "seen", role: "starts" }]);
+  // A picture that prints no year: the year in the plan is the app's, so the plan's day is the described one. Another day stays a second date.
+  const noYear = (start, time) => ({ status: "needs_review", understanding: { subjects: [{ title: "Ferry", facts: { v: 1, dates: [{ id: "d1", role: "starts", start, ...(time ? { time } : {}), basis: "printed" }] } }] } });
+  const starts = (imported, to) => JSON.parse(answerOf(imported, [{ ...moved, payload: { updates: [{ changes: [{ field: "starts_at", to }] }] } }], () => null).raw).subjects[0].dates.map((d) => d.start);
+  assert.deepEqual(starts(noYear("--04-02", "11:40"), "2027-04-02T11:40"), ["--04-02T11:40"]);
+  assert.deepEqual(starts(noYear("--04-02", "11:40"), "2027-04-02"), ["--04-02T11:40"]);
+  assert.deepEqual(starts(noYear("--04-02"), "2027-04-02"), ["--04-02"]);
+  assert.deepEqual(starts(noYear("--04-02"), "2027-04-02T11:40"), ["--04-02", "2027-04-02T11:40"]);
+  assert.deepEqual(starts(noYear("--04-02", "11:40"), "2027-04-03T11:40"), ["--04-02T11:40", "2027-04-03T11:40"]);
+  assert.deepEqual(starts(noYear("2027-04-02", "11:40"), "2028-04-02T11:40"), ["2027-04-02T11:40", "2028-04-02T11:40"]);
   // The price travels beside the plans, in the details the app is sent.
   const sailing = { title: "Ferry", costMinor: 4150, currency: "GBP" }, priced = (imported) => JSON.parse(answerOf(imported, [plan], () => null).raw).subjects.map((x) => x.fields.filter((f) => f.kind === "money").map((f) => f.minor));
   assert.deepEqual(priced({ status: "ready", understanding: null, details: { facts: [sailing] } }), [[4150]]);
