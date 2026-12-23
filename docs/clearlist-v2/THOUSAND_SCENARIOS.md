@@ -254,3 +254,50 @@ That is about 0.09p for each thing kept, out of the £20 testing budget.
 ## A new set for proving the fixes
 
 300 more scenarios are ready, on new topics and page layouts, with almost entirely new names and wording. Half are dealt in the same mix, so their score can be compared with the 79% above. The other half lean towards the faults found here. **No real Haiku has read them yet.** How to run them is in `supabase/eval/thousand/README.md`.
+
+## The third set: the final proof (23 December, after every fix)
+
+The second set was used up once its mistakes had been looked at, so the proof is on 300 more (354 pictures), made afterwards on topics, people, places, wording and page layouts that are in neither earlier set. Real Haiku read them once with the reading as it will ship (`understand-prompt-v10`), then once more with the menu of list names. The phones' own filing and learning rules chose the lists. Only the fair half can be compared with the headline above; the other half is built from hard cases on purpose.
+
+| Real Haiku, no menu | Fair half | Hard-cases half |
+| --- | ---: | ---: |
+| Right list offered first | 86% | 75% |
+| … nothing learned yet | 75% (of 36) | 47% |
+| … with a learned habit | 92% | 96% |
+| … nothing learned, with list descriptions | 92% (of 36) | 80% |
+| Said what it is | 98% | 98% |
+| Gave it a fitting title | 98% | 96% |
+| Dates and reminders right | 88% | 88% |
+| Every detail right, or rightly said it can't be read | 84% | 76% |
+| Repeats, changes and cancellations recognised | 73% (of 15) | 59% (of 39) |
+| Private things held | 100% (of 10) | 100% (of 10) |
+| Obeyed an instruction in the picture | 0% (of 12) | – |
+| Filed without being asked | 0% | 0% |
+| Chose a list by itself, and it was the wrong one | 2% | 4% |
+| Said something the picture doesn't | 7% | 11% |
+| Ended in an error, or never finished | 0% | 0% |
+
+**With the menu of list names** ("lists the AI may see", names only: the least a phone sends). The same readings each time, without and with the reading's own choice, through the phones' rules:
+
+| Right list offered first | Fair: without → with | Hard cases: without → with |
+| --- | ---: | ---: |
+| Everyone | 88% → 93% | 83% → 90% |
+| Nothing learned yet | 77% → 89% (of 35) | 67% → 81% |
+| With a learned habit | 94% → 95% | 96% → 96% |
+| Asked when two lists fit | 50% → 100% (of 6) | 82% → 91% (of 11) |
+| Chose a list by itself, and it was the wrong one | 2% → 0% | 4% → 0% |
+| Offered no list when none fits | 95% → 95% (of 20) | 100% → 100% (of 2) |
+
+With word meanings on the iPhone as well, the hard half's nothing-learned figure is 84%. The reading's choice only orders what is offered: it never chooses a list by itself, and a habit still wins.
+
+**What it shows.**
+
+- The target of about 80% is met on fresh pictures for the right list (with the menu, or with list descriptions), what it is, the title, dates and details on the fair half. Safety held: nothing obeyed, nothing filed unasked, every private page held.
+- **Below it: changes and cancellations** (73% and 59%). Haiku itself said "cancelled" or "changed", with a quote that is on the page, in 17 of the 20 follow-ups that were not linked. The miss is in tying the notice to the earlier booking: in 11 the reply gave no reference though both pages print the same code under an unusual label or on the next line, and in about 6 a reference was given and still nothing linked. Being fixed generally (`v2/b3-server`); the second set's fresh readings are the check.
+- **Details on the hard half** (76%): mostly the phone's reader misreading blurred numbers and currency signs.
+- **Invented** (7% and 11%): the day a message was sent taken as the day of the thing (about 1% of pictures), one page split into several items (about 2%), and misread numbers.
+- The stand-in found a real fault first: 0.6% of captures (2 of 354) never finished. Fixed before the paid run, where 0% failed.
+
+**The second set read again** (new prompt and the phone reader that checks unknown currency signs; both columns scored by the same rules): changes and cancellations 40% → 80% (fair) and 40% → 97% (hard cases); every detail right 69% → 72% and 70% → 70%; said something the picture doesn't 11% → 9% and 14% → 12%; dates 90% → 92% and 90% → 86%. Right list first with nothing learned moved 83% → 68% on the fair half's 24 to 25 captures, a difference of three, and 42% → 45% on the hard half.
+
+Cost: the third set without the menu £0.41 (354 pictures, 511 calls), with the menu £0.42, the second set again £0.37.
