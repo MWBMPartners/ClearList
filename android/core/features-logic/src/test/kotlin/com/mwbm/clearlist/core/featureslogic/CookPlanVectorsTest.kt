@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
-import com.mwbm.clearlist.testing.iossources.IosSources
-import kotlinx.serialization.json.Json
+import com.mwbm.clearlist.core.featureslogic.VectorCases.strings
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -18,7 +17,7 @@ import kotlin.test.assertTrue
 
 /** Every case of iOS's ClearlistTests/CookPlanVectors.json, which iOS runs in `check-recipes.sh`, through `CookPlan`. */
 class CookPlanVectorsTest {
-    private val root = Json.parseToJsonElement(IosSources.read("ClearlistTests/CookPlanVectors.json")).jsonObject
+    private val root = VectorCases.root("CookPlanVectors.json")
 
     private fun cases(
         group: String,
@@ -34,8 +33,6 @@ class CookPlanVectorsTest {
     private fun JsonObject.flag(key: String): Boolean = get(key)?.jsonPrimitive?.boolean ?: false
 
     private fun JsonObject.number(key: String): Long? = get(key)?.jsonPrimitive?.long
-
-    private fun JsonObject.strings(key: String): List<String> = getValue(key).jsonArray.map { it.jsonPrimitive.content }
 
     private fun input(c: JsonObject): CookPlan.Input {
         val generate = c.number("generate")

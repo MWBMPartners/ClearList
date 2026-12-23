@@ -5,8 +5,6 @@ import com.mwbm.clearlist.core.featureslogic.VectorCases.json
 import com.mwbm.clearlist.core.featureslogic.VectorCases.obj
 import com.mwbm.clearlist.core.featureslogic.VectorCases.objects
 import com.mwbm.clearlist.core.featureslogic.VectorCases.text
-import com.mwbm.clearlist.testing.iossources.IosSources
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
@@ -19,9 +17,8 @@ import kotlin.test.assertTrue
 /** ios/ClearlistTests/AskContextVectors.json through [AskContext], as ios/scripts/check-ask-context.sh reads it. */
 class AskContextVectorsTest {
     private val contexts =
-        Json
-            .parseToJsonElement(IosSources.read("ClearlistTests/AskContextVectors.json"))
-            .jsonObject
+        VectorCases
+            .root("AskContextVectors.json")
             .getValue("contexts")
             .jsonObject
 

@@ -7,10 +7,12 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 
 /**
  * The cases of a shared vector file and how an answer is held to them (StayLogicCheck.swift reads them the same way):
@@ -21,12 +23,12 @@ internal object VectorCases {
         file: String,
         list: String = "cases",
     ): List<JsonObject> =
-        Json
-            .parseToJsonElement(IosSources.read("ClearlistTests/$file"))
-            .jsonObject
+        root(file)
             .getValue(list)
             .jsonArray
             .map { it.jsonObject }
+
+    fun root(file: String): JsonObject = Json.parseToJsonElement(IosSources.read("ClearlistTests/$file")).jsonObject
 
     fun differences(
         expected: JsonElement,
@@ -51,6 +53,12 @@ internal object VectorCases {
         }
 
     fun JsonObject.text(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
+
+    fun JsonObject.strings(key: String): List<String> = getValue(key).jsonArray.map { it.jsonPrimitive.content }
+
+    fun JsonObject.number(key: String): Long = getValue(key).jsonPrimitive.long
+
+    fun JsonObject.flag(key: String): Boolean? = this[key]?.jsonPrimitive?.booleanOrNull
 
     fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
 

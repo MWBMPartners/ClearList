@@ -1,7 +1,5 @@
 package com.mwbm.clearlist.core.featureslogic
 
-import com.mwbm.clearlist.testing.iossources.IosSources
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -95,7 +93,7 @@ class ProjectVectorsTest {
 
     @Test
     fun cases() {
-        val root = Json.parseToJsonElement(IosSources.read("ClearlistTests/ProjectVectors.json")).jsonObject
+        val root = VectorCases.root("ProjectVectors.json")
         val cases = root.items("cases")
         assertTrue(cases.size >= 20, "ProjectVectors.json has ${cases.size} cases")
         for (c in cases) {

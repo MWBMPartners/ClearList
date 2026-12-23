@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.featureslogic.VectorCases.flag
 import com.mwbm.clearlist.core.featureslogic.VectorCases.json
 import com.mwbm.clearlist.core.featureslogic.VectorCases.obj
 import com.mwbm.clearlist.core.featureslogic.VectorCases.objects
@@ -8,7 +9,6 @@ import com.mwbm.clearlist.core.model.ListType
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.lang.management.ManagementFactory
@@ -88,8 +88,6 @@ class ListPurposeVectorsTest {
                 kept?.let { RelatedCluster.find(it, profiles, strings(o["dismissed"]).orEmpty()) }?.let { UniversalVectors.encode(it) },
         )
     }
-
-    private fun JsonObject.flag(key: String): Boolean? = this[key]?.jsonPrimitive?.booleanOrNull
 
     private fun strings(json: JsonElement?): List<String>? = (json as? JsonArray)?.map { it.jsonPrimitive.content }
 

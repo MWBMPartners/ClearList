@@ -1,8 +1,10 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.featureslogic.VectorCases.json
+import com.mwbm.clearlist.core.featureslogic.VectorCases.number
 import com.mwbm.clearlist.core.featureslogic.VectorCases.obj
 import com.mwbm.clearlist.core.featureslogic.VectorCases.objects
+import com.mwbm.clearlist.core.featureslogic.VectorCases.strings
 import com.mwbm.clearlist.core.featureslogic.VectorCases.text
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -85,10 +87,6 @@ class ParityRunTest {
             else -> error("unknown engine $name")
         }
     }
-
-    private fun JsonObject.number(key: String) = getValue(key).jsonPrimitive.long
-
-    private fun JsonObject.strings(key: String) = getValue(key).jsonArray.map { it.jsonPrimitive.content }
 
     private fun unit(id: String?) = RecipeMath.Unit.entries.firstOrNull { it.id == id }
 

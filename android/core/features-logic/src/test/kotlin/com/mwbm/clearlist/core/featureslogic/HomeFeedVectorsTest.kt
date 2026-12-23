@@ -1,11 +1,11 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.featureslogic.VectorCases.flag
 import com.mwbm.clearlist.core.featureslogic.VectorCases.obj
 import com.mwbm.clearlist.core.featureslogic.VectorCases.objects
 import com.mwbm.clearlist.core.featureslogic.VectorCases.text
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
@@ -99,8 +99,6 @@ class HomeFeedVectorsTest {
     private fun tab(name: String) = ShellTab.entries.first { it.name.equals(name, ignoreCase = true) }
 
     private fun JsonObject.instant(key: String) = text(key)?.let(Instant::parse)
-
-    private fun JsonObject.flag(key: String) = this[key]?.jsonPrimitive?.booleanOrNull
 
     private fun JsonObject.int(key: String) = this[key]?.jsonPrimitive?.intOrNull
 

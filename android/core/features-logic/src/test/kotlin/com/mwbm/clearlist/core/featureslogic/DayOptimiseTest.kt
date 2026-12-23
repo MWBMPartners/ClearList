@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.featureslogic.VectorCases.number
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -26,8 +27,6 @@ private object OptimiseVectorFile {
 }
 
 private fun JsonObject.text(key: String): String = getValue(key).jsonPrimitive.content
-
-private fun JsonObject.number(key: String): Long = getValue(key).jsonPrimitive.long
 
 private fun JsonObject.optionalNumber(key: String): Long? = this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.long
 

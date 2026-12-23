@@ -1,15 +1,13 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.featureslogic.NativeCommand.Outcome
+import com.mwbm.clearlist.core.featureslogic.VectorCases.flag
 import com.mwbm.clearlist.core.featureslogic.VectorCases.json
 import com.mwbm.clearlist.core.featureslogic.VectorCases.obj
 import com.mwbm.clearlist.core.featureslogic.VectorCases.objects
 import com.mwbm.clearlist.core.featureslogic.VectorCases.text
 import com.mwbm.clearlist.core.model.ListType
-import com.mwbm.clearlist.testing.iossources.IosSources
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -22,9 +20,8 @@ import kotlin.test.assertTrue
 /** ios/ClearlistTests/NativeCommandVectors.json through [NativeCommand], as ios/scripts/check-commands.sh reads it. */
 class NativeCommandVectorsTest {
     private val contexts =
-        Json
-            .parseToJsonElement(IosSources.read("ClearlistTests/NativeCommandVectors.json"))
-            .jsonObject
+        VectorCases
+            .root("NativeCommandVectors.json")
             .getValue("contexts")
             .jsonObject
 
@@ -40,8 +37,6 @@ class NativeCommandVectorsTest {
             }
         assertEquals(emptyList(), differences)
     }
-
-    private fun JsonObject.flag(key: String) = this[key]?.jsonPrimitive?.booleanOrNull
 
     private fun JsonObject.number(key: String) = this[key]?.jsonPrimitive?.intOrNull
 

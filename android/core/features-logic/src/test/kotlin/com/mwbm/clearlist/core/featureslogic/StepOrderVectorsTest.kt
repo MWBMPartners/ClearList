@@ -1,12 +1,12 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.featureslogic.VectorCases.objects
+import com.mwbm.clearlist.core.featureslogic.VectorCases.strings
 import com.mwbm.clearlist.core.featureslogic.VectorCases.text
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.random.Random
 import kotlin.test.Test
@@ -15,8 +15,6 @@ import kotlin.test.assertTrue
 
 /** ios/ClearlistTests/StepOrderVectors.json through [StepOrder], and what the editor's fields save (iOS `StepOrderTests`). */
 class StepOrderVectorsTest {
-    private fun JsonObject.strings(key: String): List<String> = getValue(key).jsonArray.map { it.jsonPrimitive.content }
-
     private fun JsonObject.number(key: String): Int = getValue(key).jsonPrimitive.int
 
     private fun rows(

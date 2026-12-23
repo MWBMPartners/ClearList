@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.featureslogic.VectorCases.number
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -202,8 +203,6 @@ internal class BalanceVectorFile(
     private fun JsonObject.text(key: String): String = getValue(key).jsonPrimitive.content
 
     private fun JsonObject.textOrNull(key: String): String? = this[key]?.takeUnless { it.isAbsent() }?.jsonPrimitive?.content
-
-    private fun JsonObject.number(key: String): Long = getValue(key).jsonPrimitive.long
 
     private fun JsonObject.numberOrNull(key: String): Long? = this[key]?.takeUnless { it.isAbsent() }?.jsonPrimitive?.long
 

@@ -47,7 +47,7 @@ class PhotoRedactionTest {
 
     /** A value of each kind broken over two lines (WrappedRedactionVectors.json, shared with iOS). */
     private val wrapped: List<Vector> =
-        cases(Json.parseToJsonElement(IosSources.read("ClearlistTests/WrappedRedactionVectors.json")).jsonObject, "cases")
+        cases(VectorCases.root("WrappedRedactionVectors.json"), "cases")
 
     private fun cases(
         file: JsonObject,
