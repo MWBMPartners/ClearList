@@ -20,6 +20,21 @@ import java.util.Locale
 // Which words say where an item goes and why (iOS `InboxDestinationText`, UtilitiesInboxDestination.swift). The words are
 // strings_destination.xml.
 
+/** The words for an item's [type] alone ("Travel booking"), as Settings names the types too. */
+@StringRes
+public fun inboxTypeLabel(type: String): Int =
+    when (type) {
+        "travel" -> R.string.inbox_type_travel
+        "event" -> R.string.inbox_type_event
+        "appointment" -> R.string.inbox_type_appointment
+        "shopping" -> R.string.inbox_type_shopping
+        "receipt" -> R.string.inbox_type_receipt
+        "recipe" -> R.string.inbox_type_recipe
+        "link" -> R.string.inbox_type_link
+        "document" -> R.string.inbox_type_document
+        else -> R.string.inbox_type_not_sure
+    }
+
 internal object InboxDestinationText {
     @StringRes
     fun typeLabel(
@@ -42,18 +57,7 @@ internal object InboxDestinationText {
             "delivery" -> R.string.inbox_type_delivery
             "invoice" -> R.string.inbox_type_invoice
             "place" -> R.string.inbox_type_place
-            else ->
-                when (type) {
-                    "travel" -> R.string.inbox_type_travel
-                    "event" -> R.string.inbox_type_event
-                    "appointment" -> R.string.inbox_type_appointment
-                    "shopping" -> R.string.inbox_type_shopping
-                    "receipt" -> R.string.inbox_type_receipt
-                    "recipe" -> R.string.inbox_type_recipe
-                    "link" -> R.string.inbox_type_link
-                    "document" -> R.string.inbox_type_document
-                    else -> R.string.inbox_type_not_sure
-                }
+            else -> inboxTypeLabel(type)
         }
 
     /** Who it is from. A "From:" line is only a claim and says so. */
