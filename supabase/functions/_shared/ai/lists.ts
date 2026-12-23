@@ -17,6 +17,7 @@ import { MENU_LIMITS } from "./choice.ts";
 import { placeholderParts } from "./egress.ts";
 import { costOf, type GatewayDeps, type GatewayError, refusedBy } from "./gateway.ts";
 import { PROVIDER_STOP } from "./ledger.ts";
+import { listMatter } from "./sensitive.ts";
 import { only } from "./proposals.ts";
 import { accountFault, type ModelCall } from "./provider.ts";
 import { PURPOSES } from "./purposes.ts";
@@ -36,10 +37,10 @@ function written(list: ListToRead): string | null {
 }
 
 /** Whether `list` may be read at all: false when its words, as written or with personal values hidden, are of a health,
- *  identity, bank or legal matter (the inbox's own check). */
+ *  identity, bank or legal matter (the inbox's own check), or its name says it is one. */
 export function mayRead(list: ListToRead, knownNames: readonly string[] = []): boolean {
   const text = [list.name, ...list.items].join("\n");
-  return scanSensitive(text) === null && sensitiveGate(text, placeholderParts([text], { knownNames }).texts[0]) === null;
+  return !listMatter(list.name, [], knownNames) && scanSensitive(text) === null && sensitiveGate(text, placeholderParts([text], { knownNames }).texts[0]) === null;
 }
 
 /** A general word for what a list is for: plain letters, no link, markup, placeholder or number. */
@@ -56,8 +57,8 @@ export function readMenu(v: unknown): MenuEntry[] | null {
     if (typeof l.shared !== "boolean" || !(LIST_KINDS as readonly unknown[]).includes(l.kind) || !Array.isArray(l.words) || l.words.length > MENU_LIMITS.words) return null;
     if (!l.words.every((w) => typeof w === "string" && w.length > 0 && Array.from(w).length <= MENU_LIMITS.word)) return null;
     const words = l.words as string[];
-    // The check reads what was sent, before anything is left out of it.
-    return { id: l.id.toLowerCase(), name: line(l.name) ?? "", kind: l.kind as string, words: [...new Set(words.map(cleanText).filter(plainWord))], shared: l.shared, sensitive: !mayRead({ name: l.name, kind: l.kind as string, items: words }) };
+    // The check reads the name and the words together, as they were sent, before anything is left out of it.
+    return { id: l.id.toLowerCase(), name: line(l.name) ?? "", kind: l.kind as string, words: [...new Set(words.map(cleanText).filter(plainWord))], shared: l.shared, sensitive: listMatter(l.name, words) };
   });
   return out.includes(null) || new Set(out.map((l) => l!.id)).size !== out.length ? null : out as MenuEntry[];
 }
