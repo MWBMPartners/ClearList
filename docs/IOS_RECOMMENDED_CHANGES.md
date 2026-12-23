@@ -118,6 +118,7 @@ Three link losses were fixed on iOS on 22 December 2026, before any release. One
 | # | Today (iOS and Android) | Why it stays |
 |---|---|---|
 | 5.4 | On a server without the projects migration, a backup drops the `project_*` columns and then records the list's fingerprint as uploaded, so they aren't sent after the migration until the list next changes. | The migration goes live before any app that writes the columns (`supabase/ROLLOUT.md`, "Projects"), so it can't happen in the release order. |
+| 5.5 | On a shared list, another member's live change sent just before this device's own, but delivered after its acknowledgement, can show the old value until the next pull. Nothing is lost on the server. (A late *pull* no longer does this: `isOutdated` in `SharedListSyncEngine`.) | Until our own echo has arrived, answer such an event with a pull instead of applying its row. Same on both phones for now. |
 
 ### Recipes (found porting them to Android)
 
