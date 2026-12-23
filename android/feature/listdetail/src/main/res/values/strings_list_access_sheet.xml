@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a list is for, in its own settings (ClearList V2 A13). OWNER REVIEW: every word here. -->
+<resources>
+    <!-- ServicesListAbout.swift:742 -->
+    <string name="list_about_title">What This List Is For</string>
+    <!-- ServicesListAbout.swift:744 -->
+    <string name="list_about_remove">Remove</string>
+    <!-- ServicesListAbout.swift:747 -->
+    <string name="purpose_note_seen">Used to suggest where new things go. It may be shared with Anthropic with this list\'s name.</string>
+    <!-- ServicesListAbout.swift:748 -->
+    <string name="purpose_note_seen_everyone">Everyone on the list can read it.</string>
+</resources>

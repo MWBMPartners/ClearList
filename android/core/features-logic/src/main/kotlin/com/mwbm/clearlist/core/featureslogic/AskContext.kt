@@ -59,6 +59,8 @@ public object AskContext {
         val name: String,
         val revision: String = "1",
         val shared: Boolean = false,
+        /** The person keeps it from the AI (A13): it goes only when they pick it. */
+        val isPrivate: Boolean = false,
         val parentId: String? = null,
         val start: String? = null,
         val end: String? = null,
@@ -114,6 +116,9 @@ public object AskContext {
         UNSURE("unsure"),
         SHARED("shared"),
         NONE("none"),
+
+        /** It is a private list: only the person's pick sends it. */
+        PRIVATE_LIST("privateList"),
     }
 
     public enum class Refusal(
@@ -179,6 +184,8 @@ public object AskContext {
             if (near.isNotEmpty()) return Outcome.Which(Ask.UNSURE, options(near))
             if (words.any { it in THEIRS }) return Outcome.Which(Ask.NONE, emptyList())
         }
+        val unpicked = chosen.filter { it.isPrivate && it.id !in input.pickedIds }
+        if (unpicked.isNotEmpty()) return Outcome.Which(Ask.PRIVATE_LIST, options(unpicked))
         return Outcome.Send(plan(chosen, input, words))
     }
 

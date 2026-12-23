@@ -452,7 +452,7 @@ final class InboxDataModel {
          tempDirectory: URL = FileManager.default.temporaryDirectory,
          forgetDevice: @escaping @MainActor () -> Void = { InboxStore.shared.forgetCurrentAccount() },
          stopUploads: @escaping @MainActor () async -> Void = { await InboxStore.shared.stopCurrentUploads() },
-         withdrawAbout: @escaping @MainActor () async -> Void = { await ListAboutReader.shared.turnOff() }) {
+         withdrawAbout: @escaping @MainActor () async -> Void = { await ListAboutReader.shared.forget() }) {
         self.api = api ?? .live
         self.tempDirectory = tempDirectory
         self.forgetDevice = forgetDevice

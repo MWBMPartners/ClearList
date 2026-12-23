@@ -1,0 +1,17 @@
+{
+  "locks": [
+    { "name": "ordinary", "onlyHere": false, "shared": false, "sensitive": false, "saved": null, "pending": null, "isOn": false, "reason": null, "isLeftOut": false },
+    { "name": "shared starts private", "onlyHere": false, "shared": true, "sensitive": false, "saved": null, "pending": null, "isOn": true, "reason": "shared", "isLeftOut": true },
+    { "name": "sensitive starts private", "onlyHere": false, "shared": false, "sensitive": true, "saved": null, "pending": null, "isOn": true, "reason": "sensitive", "isLeftOut": true },
+    { "name": "shared, unlocked", "onlyHere": false, "shared": true, "sensitive": false, "saved": "open", "pending": null, "isOn": false, "reason": "shared", "isLeftOut": false },
+    { "name": "shared, unlocked, then renamed by somebody", "onlyHere": false, "shared": true, "sensitive": false, "saved": "open", "pending": null, "renamed": true, "isOn": true, "reason": "renamed", "isLeftOut": true },
+    { "name": "locked by the person", "onlyHere": false, "shared": false, "sensitive": false, "saved": "private", "pending": null, "isOn": true, "reason": "person", "isLeftOut": true },
+    { "name": "lock not saved yet", "onlyHere": false, "shared": false, "sensitive": false, "saved": null, "pending": "private", "isOn": false, "reason": null, "isLeftOut": true },
+    { "name": "unlock not saved yet", "onlyHere": false, "shared": false, "sensitive": false, "saved": "private", "pending": "auto", "isOn": true, "reason": "person", "isLeftOut": true },
+    { "name": "only on this phone", "onlyHere": true, "shared": false, "sensitive": false, "saved": "open", "pending": null, "isOn": true, "reason": "onlyHere", "isLeftOut": true }
+  ],
+  "words": [
+    { "name": "own words first, each once", "purpose": "Boat  repairs", "about": ["boating", "boat repairs"], "learned": ["engine care", "boating"], "words": ["Boat repairs", "boating", "engine care"] },
+    { "name": "six at most, long and sensitive ones left out", "purpose": "everything to do with keeping the old boat going", "about": ["a one", "b two", "c three", "prescription"], "learned": ["d four", "e five", "f six", "g seven"], "words": ["a one", "b two", "c three", "d four", "e five", "f six"] }
+  ]
+}

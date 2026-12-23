@@ -38,17 +38,18 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * "Learn What My Lists Are For" (API_CONTRACT §17.9), with the cases of iOS's `ListAboutTests`: nothing is sent while it is
+ * "Let the AI See My Lists" (API_CONTRACT §20), with the cases of iOS's `ListAboutTests`: nothing is sent while it is
  * off, each list is read once, which lists go and what of them, what ends a round, and what turning off, signing out and
  * removing words leave. Everything here is made up.
  */
 class ListAboutReaderTest {
-    /** A stand-in for the `assistant` function's three `lists` ops. It keeps every body it was sent. */
+    /** A stand-in for the `assistant` function's `lists` ops. It keeps every body it was sent. */
     private class Server {
         val bodies = mutableListOf<JsonObject>()
         var available = true
         var consent = false
         var offline = false
+        val locks = mutableMapOf<String, String>()
 
         /** A refusal for each coming `lists` call, in order; null answers it. */
         val refusals = ArrayDeque<Pair<Int, String>?>()
@@ -59,14 +60,46 @@ class ListAboutReaderTest {
         var meanwhile: suspend () -> Unit = {}
 
         val ops get() = bodies.map { it.getValue("op").jsonPrimitive.content }
-        val asked get() = bodies.mapNotNull { body -> body["lists"]?.jsonArray?.map { it.jsonObject } }
+        val asked get() = sent("lists")
+        val menus get() = sent("lists_menu")
+
+        private fun sent(op: String) =
+            bodies.filter { it.getValue("op").jsonPrimitive.content == op }.map { body ->
+                body.getValue("lists").jsonArray.map { it.jsonObject }
+            }
+
+        private fun rows() =
+            JsonArray(
+                locks.map { (id, state) ->
+                    buildJsonObject {
+                        put("id", id)
+                        put("state", state)
+                    }
+                },
+            )
 
         suspend fun post(body: JsonObject): HttpResponse {
             bodies += body
             if (offline) throw IOException("offline")
-            if (body["op"]?.jsonPrimitive?.content != "lists") {
-                if (ops.last() == "lists_consent") consent = body["version"]?.jsonPrimitive?.contentOrNull == "1"
-                return HttpResponse(200, """{"v":1,"available":$available,"consent":$consent,"consent_version":1}""")
+            when (ops.last()) {
+                "lists_menu" -> return HttpResponse(200, """{"v":1,"kept":1,"left_out":[]}""")
+                "lists_private" -> {
+                    for (row in body.getValue("set").jsonArray.map { it.jsonObject }) {
+                        val id = row.getValue("id").jsonPrimitive.content
+                        val state = row.getValue("state").jsonPrimitive.content
+                        if (state == "auto") locks -= id else locks[id] = state
+                    }
+                    return HttpResponse(200, """{"v":1,"private":${rows()}}""")
+                }
+                "lists" -> Unit
+                else -> {
+                    if (ops.last() == "lists_consent") consent = body["version"]?.jsonPrimitive?.contentOrNull == "2"
+                    val agreed = if (consent) "2" else "null"
+                    return HttpResponse(
+                        200,
+                        """{"v":1,"available":$available,"consent":$consent,"consent_version":2,"agreed":$agreed,"menu":true,"private":${rows()}}""",
+                    )
+                }
             }
             meanwhile()
             refusals.removeFirstOrNull()?.let { (status, code) -> return HttpResponse(status, """{"v":1,"code":"$code"}""") }
@@ -115,7 +148,7 @@ class ListAboutReaderTest {
 
         fun list(
             name: String,
-            contents: List<String> = listOf("Hide", "Scope"),
+            contents: List<String> = listOf("Hide", "Scope", "Tripod"),
             change: (ClearList) -> ClearList = { it },
         ): ClearList {
             val list = change(ClearList(name = name, backupAccountScope = "ada"))
@@ -173,9 +206,9 @@ class ListAboutReaderTest {
             val rig = Rig()
             val hide = rig.list("Hide notes")
             rig.on()
-            assertEquals(listOf("lists_consent", "lists"), rig.server.ops)
+            assertEquals(listOf("lists_consent", "lists", "lists_menu"), rig.server.ops)
             assertEquals(
-                "1",
+                "2",
                 rig.server.bodies[0]
                     .getValue("version")
                     .jsonPrimitive.content,
@@ -220,7 +253,7 @@ class ListAboutReaderTest {
         runTest {
             val rig = Rig()
             val mine = rig.list("Hide notes", (1..15).map { "Bird $it" }) { it.copy(listType = ListType.TODO) }
-            val shared = rig.list("Shared", listOf("Somebody's words"), shared(ShareRole.EDITOR))
+            val shared = rig.list("Shared", listOf("Somebody's words", "Two", "Three"), shared(ShareRole.EDITOR))
             rig.list("Only here") { it.copy(backupAccountScope = null) }
             rig.list("Another account's") { it.copy(backupAccountScope = "ben") }
             rig.list("Kept") { it.copy(id = keptListId("ada")) }
@@ -228,14 +261,15 @@ class ListAboutReaderTest {
             rig.list("Template") { it.copy(isTemplate = true) }
             rig.list("Only viewed", change = shared(ShareRole.VIEWER))
             rig.list("Stop") { it.copy(parentListId = UUID.randomUUID()) }
-            rig.list("Empty, with its purpose", emptyList()) { it.copy(purpose = "Owls") }
-            val empty = rig.list("🦉".repeat(100), emptyList())
+            rig.list("Two things only", listOf("A", "B"))
+            val long = rig.list("🦉".repeat(100))
+            rig.server.locks[shared.id.toString()] = "open"
             rig.on()
             val sent =
                 rig.server.asked
                     .single()
                     .associateBy { it.getValue("id").jsonPrimitive.content }
-            assertEquals(setOf(mine, shared, empty).map { it.id.toString() }.toSet(), sent.keys)
+            assertEquals(setOf(mine, shared, long).map { it.id.toString() }.toSet(), sent.keys)
             val own = sent.getValue(mine.id.toString()).getValue("own").jsonObject
             assertEquals(setOf("name", "kind", "items"), own.keys)
             assertEquals("todo", own.getValue("kind").jsonPrimitive.content)
@@ -244,12 +278,108 @@ class ListAboutReaderTest {
             assertEquals(JsonObject(mapOf("id" to JsonPrimitive(shared.id.toString()), "own" to JsonNull)), sent[shared.id.toString()])
             val name =
                 sent
-                    .getValue(empty.id.toString())
+                    .getValue(long.id.toString())
                     .getValue("own")
                     .jsonObject
                     .getValue("name")
                     .jsonPrimitive.content
             assertEquals("🦉".repeat(60), name)
+        }
+
+    private fun menuIds(server: Server) =
+        server.menus
+            .last()
+            .map { it.getValue("id").jsonPrimitive.content }
+            .toSet()
+
+    @Test
+    fun `a private list goes in nothing, and the menu has no item names`() =
+        runTest {
+            val rig = Rig()
+            val open = rig.list("Hide notes")
+            val health = rig.list("Surgery", listOf("Prescription", "Blood test results", "Slippers"))
+            val theirs = rig.list("Shared", change = shared(ShareRole.EDITOR))
+            val here = rig.list("Only here") { it.copy(backupAccountScope = null) }
+            rig.on()
+            assertEquals(setOf(open.id.toString()), menuIds(rig.server))
+            assertEquals(
+                setOf("id", "name", "kind", "words", "shared"),
+                rig.server.menus
+                    .last()
+                    .single()
+                    .keys,
+            )
+            assertEquals(
+                listOf(open.id.toString()),
+                rig.server.asked
+                    .single()
+                    .map { it.getValue("id").jsonPrimitive.content },
+            )
+            assertEquals(setOf(health, theirs, here).map { it.id.toString() }.toSet(), rig.state.privateIds)
+            assertEquals(rig.state.privateIds, rig.reader.leftOutIds())
+            // One kept only on this phone can't be unlocked.
+            rig.reader.setPrivate(here.id.toString(), false)
+            assertFalse("lists_private" in rig.server.ops)
+            rig.reader.setPrivate(theirs.id.toString(), false)
+            assertEquals("open", rig.server.locks[theirs.id.toString()])
+            assertEquals(setOf(open, theirs).map { it.id.toString() }.toSet(), menuIds(rig.server))
+        }
+
+    @Test
+    fun `a lock shows as on only once the server has it`() =
+        runTest {
+            val rig = Rig()
+            val list = rig.list("Hide notes")
+            val id = list.id.toString()
+            rig.on()
+            rig.server.offline = true
+            rig.reader.setPrivate(id, true)
+            val lock =
+                rig.state.lists
+                    .single()
+                    .lock
+            assertTrue(!lock.isOn && lock.isUnsaved && rig.state.isUnsaved)
+            // Already left out of everything this phone sends.
+            assertEquals(setOf(id), rig.reader.leftOutIds())
+            rig.server.offline = false
+            rig.reader.run()
+            assertTrue(
+                rig.state.lists
+                    .single()
+                    .lock.isOn &&
+                    !rig.state.isUnsaved,
+            )
+            assertEquals("private", rig.server.locks[id])
+            assertTrue(
+                rig.server.menus
+                    .last()
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `the earlier setting is dropped, and the switch starts off`() =
+        runTest {
+            val rig = Rig()
+            rig.list("Hide notes")
+            rig.memory.setAbout(on = true)
+            rig.reader.comeForward()
+            assertTrue(rig.about == null && !rig.state.isOn && !rig.memory.withdrawsAbout)
+            assertEquals(ListAboutState.Problem.REPLACED, rig.state.problem)
+            assertTrue(rig.server.asked.isEmpty() && rig.server.menus.isEmpty())
+        }
+
+    @Test
+    fun `the suggestion is offered once`() =
+        runTest {
+            val rig = Rig()
+            rig.reader.noteMiss()
+            rig.reader.checkOffer()
+            assertTrue(rig.state.isOfferDue && rig.state.isAvailable == true)
+            rig.reader.dismissOffer()
+            rig.reader.noteMiss()
+            rig.reader.refresh()
+            assertFalse(rig.state.isOfferDue)
         }
 
     @Test
@@ -406,7 +536,7 @@ class ListAboutReaderTest {
             rig.reader.run()
             assertTrue(!rig.server.consent && !rig.memory.withdrawsAbout)
             rig.reader.run()
-            assertEquals(listOf("lists_consent", "lists", "lists_consent", "lists_consent"), rig.server.ops)
+            assertEquals(listOf("lists_consent", "lists", "lists_menu", "lists_consent", "lists_consent"), rig.server.ops)
         }
 
     @Test
@@ -450,7 +580,7 @@ class ListAboutReaderTest {
     fun `the words reach the ranking and the download, and only under their name`() =
         runTest {
             val rig = Rig()
-            val list = rig.list("Blue tin", emptyList())
+            val list = rig.list("Blue tin")
             rig.list("Front desk", emptyList())
             rig.on()
             rig.memory.changeAbout { it.record(rig.lists[1].id.toString(), "Front desk", listOf("tax returns"), false, 100) }
