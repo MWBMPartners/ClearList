@@ -131,7 +131,7 @@ Before V2 is turned on for anyone, deploy these from Development to Production i
 A field exists in Development only after a debug build has saved a record that uses it. Repeat the list when a branch adds a stored field.
 
 ## Before release: the temporary test function
-`ai-test-relay` must not be in the live project (`supabase functions list`), and `[functions.ai-test-relay]` must be gone from `supabase/config.toml`. Date deleted: not yet.
+**Deleted on 23 December 2026, 15:20.** `supabase functions list` no longer names `ai-test-relay`, its address answers 404 "Requested function was not found", and its key pair is gone. Its code stays in the repository for the next test and refuses everything as committed; its section in `supabase/config.toml` stays with it, because every function there must say how it is guarded (`edge-entrypoints.test.mjs`). Check once more before release that it isn't listed: never run `supabase functions deploy` without a name.
 
 ## One project for V1 and V2
 V2 uses V1's Supabase project, functions, secrets and Anthropic key (the owner, 22 December 2026). There is no separate project, so V2 has to be safe to add while V1 is in use:

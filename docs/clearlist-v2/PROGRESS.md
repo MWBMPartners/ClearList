@@ -11,7 +11,10 @@
   before the tap: "Undo can't remove a calendar entry. You can delete it in Calendar." On both phones. The inbox and calendar tests around it: 156 of 156 on Android,
   99 of 99 on the iPhone (iOS 27.2).
 - **The AI results on one page:** the top of [MODEL_EVALUATION.md](MODEL_EVALUATION.md), which still said that no live model had been called.
-- **Ask has never been answered by the real AI.** The test relay accepts the inbox's prompts only. Letting it carry Ask's 17 made-up questions costs at most 2p and is the owner's call; asked today.
+- **The temporary test function is deleted** (15:20), with its key; checked, see [OPERATIONS.md](OPERATIONS.md).
+- **Ask has never been answered by the real AI.** The test function took the inbox's prompts only. Ask's 17 made-up questions would cost at most 2p, and need it deployed once more with Ask's
+  prompt on its list: the owner's call ([OWNER_CHECKLIST.md](OWNER_CHECKLIST.md)).
+- **Running:** the full iPhone pass on this code (`2da115ffa`): unit tests on both iOS versions, every page's stack, then every screen test twice with the versions swapped.
 - AI testing spend: £7.48 of £20.
 
 ## 23 December 2026, 15:05: the lag fix hid the Inbox button until the app was restarted

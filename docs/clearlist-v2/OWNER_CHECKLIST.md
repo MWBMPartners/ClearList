@@ -1,6 +1,6 @@
 # ClearList V2: what you need to do before release
 
-Everything below needs you: a decision, a password, a device or an approval. Nothing here has been done yet. V2 is off for everyone until step 5. The details are in [BLOCKERS.md](BLOCKERS.md) (the B numbers) and [OPERATIONS.md](OPERATIONS.md).
+Everything below needs you: a decision, a password, a device or an approval. A ticked line is done. V2 is off for everyone until step 5. The details are in [BLOCKERS.md](BLOCKERS.md) (the B numbers) and [OPERATIONS.md](OPERATIONS.md).
 
 ## 1. Try it
 - [ ] Look around V2 in the simulators on this Mac, on iPhone and Android.
@@ -22,6 +22,7 @@ Still open. If you don't answer one, the last column is what happens.
 
 | Question | If you say nothing |
 | --- | --- |
+| Ask ClearList has never been answered by the real AI, only by stand-ins. May the temporary test function go up once more, for 17 made-up questions (at most 2p), and be deleted straight after? | Ask is released without that check, or stays off |
 | Store people's allergies and diets? It is health information (B17) | No |
 | When someone asks a question about a shared list, may what other members wrote go to the AI if only the asker agrees? (B15) | Yes, and only for a list they pick for that question. Ask stays off until you turn it on |
 | Should each part of V2 have its own switch? (B18) | One switch on the phone for all of it |
@@ -43,7 +44,7 @@ Each of these needs your yes first. Do them at a quiet time, after checking that
 - [ ] First, V1's app from the store tried against a test copy of the new server. V1's own server tests pass against it (every difference explained in PROGRESS, 23 December 11:04), but the real app hasn't been run with it.
 - [ ] The database changes, in the order in `supabase/ROLLOUT.md`. They only add; V1 keeps working.
 - [ ] The server functions.
-- [ ] Check that the temporary AI test function is gone.
+- [x] The temporary AI test function is gone (deleted and checked, 23 December).
 - [ ] Deploy the new iCloud fields in Apple's CloudKit console (B6; the list is in OPERATIONS.md). Without them, V2 details don't sync between a person's own devices.
 
 ## 5. Release
