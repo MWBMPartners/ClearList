@@ -13,6 +13,7 @@
 // Deno or Node API, no network, no logs.
 
 import * as L from "./lexicon.ts";
+import { identityFields } from "./identity.ts";
 
 export type PiiKind =
   | "email" | "phone" | "card" | "iban" | "bank" | "id" | "dob" | "ip" | "plate" | "ref" | "name" | "address" | "postcode"
@@ -962,6 +963,15 @@ function opaqueIds(c: Ctx) {
   for (const m of matches(OPAQUE, c.text)) {
     const tail = m[1];
     if ((tail.match(/\d/g) ?? []).length >= 3 && /[A-Za-z]/.test(tail)) push(c, m.index, m.index + m[0].length, "id", 70);
+  }
+}
+
+/** An identity document's fields, by their place on it: they win over whatever a line of its own looked like. A name goes
+ *  in before `names`, so it is found wherever else it is printed. */
+function identity(c: Ctx) {
+  for (const f of identityFields(c.text, c.lines)) {
+    if (f.kind === "name") c.names.push({ ...f, priority: 101 });
+    else push(c, f.start, f.end, f.kind, 101);
   }
 }
 
@@ -2491,7 +2501,7 @@ export function detect(original: string, context: PiiContext = {}, timings?: Rec
     ["cards", () => { cards(c, groups); if (context.wide) wideCards(c); }], ["phones", () => phones(c, groups)], ["nationalIds", () => nationalIds(c)],
     ["wallets", () => wallets(c)], ["handles", () => handles(c)], ["access", () => secrets(c)],
     ["refs", () => refs(c)], ["documents", () => ids(c, context.codes === true)], ["dobs", () => dobs(c)], ["banks", () => banks(c)],
-    ["plates", () => plates(c)], ["ips", () => ips(c)], ["health", () => health(c)], ["names", () => names(c)],
+    ["plates", () => plates(c)], ["ips", () => ips(c)], ["health", () => health(c)], ["identity", () => identity(c)], ["names", () => names(c)],
     ["addresses", () => addresses(c)], ["numbers", () => { numbers(c, groups); if (context.codes) codes(c); }], ...(text.includes("\n") ? joinedStages(c) : []), ["repeats", () => repeats(c)],
     ["strict", () => { if (context.strict === true) strictMode(c); }],
   ];
