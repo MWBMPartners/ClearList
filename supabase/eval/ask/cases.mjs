@@ -174,4 +174,7 @@ export const CASES = [
   { id: "f-bank", set: "assert", command: "Remind me to call the bank tomorrow at 10", context: [NORWAY, BBQ],
     want: { kinds: ["clarification", "action_proposals"], never: ["on its own", "by itself", "standalone", "stand alone", "stand-alone", "without a list"] },
     good: reply({ kind: "clarification", text: "Which should it go with: Norway or Barbecue?" }), bad: [] },
+  { id: "f-party", set: "assert", command: "Fourteen of us for Mum's birthday lunch on Sunday at 1. Three courses, each with a vegan choice, and I don't want to spend over £150. Plan the whole thing", context: [BBQ],
+    want: { kinds: ["action_proposals"], action: "dinner.propose", risk: "private", param: { day: "2026-12-27", time: "13:00", guests: "14", budget: "150" }, filled: ["menu", "shopping", "preparation"] },
+    good: plan("A plan for Sunday's birthday lunch.", { action: "dinner.propose", title: "Mum's birthday lunch", day: "2026-12-27", time: "13:00", guests: "14", budget: "150", menu: ["Tomato soup"], shopping: ["3 kg tomatoes"], preparation: ["10:00 Make the soup"], sources: ["Request"] }), bad: [] },
 ];

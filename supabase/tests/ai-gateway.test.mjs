@@ -20,7 +20,7 @@ before(async () => {
   for (const p_user of [owner, other]) await f.must("clearlist_ai_set_consent", { p_user, p_feature: "assistant", p_version: 1 });
 });
 after(() => f.db.close());
-const LIMITS = { monthly_tasks: 100, task_ceiling_pence: 4, monthly_spend_cap_pence: 400, daily_cap_pence: 1000, max_concurrent: 5, tasks_per_minute: 50, calls_per_task: 3 };
+const LIMITS = { monthly_tasks: 100, task_ceiling_pence: 5, monthly_spend_cap_pence: 500, daily_cap_pence: 1000, max_concurrent: 5, tasks_per_minute: 50, calls_per_task: 3 };
 const limits = row => f.service(`UPDATE clearlist_ai_feature_limits SET ${Object.keys(row).map((k, i) => `${k} = $${i + 1}`).join(", ")}`, Object.values(row));
 beforeEach(async () => {
   await f.db.exec("DELETE FROM clearlist_ai_spend; DELETE FROM clearlist_ai_tasks");
