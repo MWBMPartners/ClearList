@@ -10,7 +10,8 @@
 - **Fix** (`cbfe61d0b`): one store for the shared settings, and both screens follow the switch itself (`SmartFilingSwitch`), which announces real changes only. The four screens of
   the lag fix were read for the same weakness: the people on a shared list (`ListPeople`), and the signed-in person and the currency in an open list (`ShownFor`), are followed too.
 - **Shown:** 84 of 84 unit tests around it on both iOS versions; in the real app the button now comes without a restart. The two follow-ups (people, currency) have no screen test.
-- **The lag stays fixed:** three warm taps drew Lists twice, the list 3 times and 13 rows, as after the lag fix; busy 467 to 651 ms over the three.
+- **The lag stays fixed:** in the 1.5 s after each of five taps, Lists was drawn twice, the list 3 times and 13 rows, exactly as after the lag fix. Busy 467 to 651 ms in the four taps
+  the sampler caught. In three of the five a background save drew them again 5 to 7 s later, as it did in one of the runs before this change.
 - **Android's whole check on this code:** 12,084 tests, 4 failed: three quote iPhone code that moved today, one had a stand-in server that didn't say which lists are private
   (so Ask rightly checked first). All corrected and passed when run again. To be run whole once more on the final code.
 
