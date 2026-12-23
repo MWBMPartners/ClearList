@@ -2,6 +2,17 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 14:05: letters typed into an item's name could be lost
+
+- **Seen in the screen tests on iOS 27.2** ("Cycle 1updated" for "Cycle 2 updated"). A real fault, not the test's: the field stored the item on every key, so each letter
+  drew the page, the list and the Lists screen again, and a letter typed while the phone was busy with that was dropped.
+- **Fix:** what is typed stays in the field (`TypingDraft`) and is stored when the typing pauses for 0.3 s, or when the field or the page is left. The name, the notes and a
+  plan's booking reference use it; they were the only fields that stored on every key. A late save checks that the item still exists.
+- **Shown for the name** (`5a1b6179c`): three tests that type one, six times each on iOS 27.2 and on iOS 26.5: 100% passed, every letter kept, with the computer overloaded for
+  part of it. The notes and the booking reference (`ec737e045`): being tested.
+- Android's name, notes and booking reference already keep their own copy while typing.
+- **Also run on this code** (`supabase/` as at `ec737e045`): the whole server suite, 2,733 of 2,733 (100%); all 16 server functions type-check; website tests 64 of 64 and its build.
+
 ## 23 December 2026, 13:15: opening a list was slow to settle: the hidden screens were drawn again and again
 
 - **Reported by the owner (12:33) with a recording:** the crash is gone, but after a tap the list appears and the top bar stays half-way for about a second.
