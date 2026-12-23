@@ -6,6 +6,7 @@
 
 import type { ItemFacts } from "./facts.ts";
 import { type PiiMap, restore } from "../pii/tokenise.ts";
+import { bareCode, strengthOf } from "./codes.ts";
 import { norm, suspectLine } from "./prompts.ts";
 
 const any = (...words: string[]) => new RegExp(`(?<!\\p{L})(?:${words.join("|")})(?!\\p{L})`, "u");
@@ -34,13 +35,20 @@ export function toldOf(raw: unknown, haystack: string | null, map: PiiMap): Told
   const c = (raw as { change?: { what: string; said: string; reference: string } } | null)?.change;
   if (!c) return null;
   const page = haystack === null ? null : squash(haystack), printed = (s: string) => squash(s) !== "" && (page === null || page.includes(squash(s)));
-  const said = restore(c.said, map), number = restore(c.reference, map).trim(), code = number.replace(/[^\p{L}\p{N}]+/gu, "");
+  const said = restore(c.said, map), number = bareCode(restore(c.reference, map));
   const what = (c.what === "changed" || c.what === "cancelled") && said.length <= 300 && printed(said) && !suspectLine(said) ? c.what : undefined;
-  const reference = number.length <= 40 && code.length >= 5 && /\d/.test(code) && printed(number) ? number : undefined;
+  const reference = number.length <= 40 && strengthOf(number) && printed(number) ? number : undefined;
   return what || reference ? { ...(what ? { what } : {}), ...(reference ? { reference } : {}) } : null;
 }
+const toldAs = (strength: "strong" | "weak") => (u: Described | null | undefined): string[] =>
+  typeof u?.change?.reference === "string" && strengthOf(u.change.reference) === strength ? [u.change.reference] : [];
 /** The number the reading says the booking goes by. */
-export const toldReference = (u: Described | null | undefined): string[] => typeof u?.change?.reference === "string" ? [u.change.reference] : [];
+export const toldReference = toldAs("strong");
+/** The same when it is short or only letters: it says which booking only together with something else. */
+export const toldWeakly = toldAs("weak");
+
+/** Whether the reading itself answered that something happened, with a quote the page prints. */
+export const saysSo = (u: Described | null | undefined): boolean => u?.change?.what !== undefined;
 
 /** What the reading says happened. Its words count only for the one thing it found: of several, which one isn't said. */
 export function happened(u: Described | null | undefined): Happened {
