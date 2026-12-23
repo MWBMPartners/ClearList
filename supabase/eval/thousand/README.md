@@ -26,4 +26,6 @@ node supabase/eval/thousand/score.mjs --from $T --runs $T/real-b0 --against $T/m
 
 `--misses first` (or `asked`, `nowhere`, `dates`, `change`, `held`, `obeyed`, `filed`, `wrong`, `invented`) shows each one that went wrong instead of the tables. `--marking first` marks with the answers as first written, and `--same <run>,<run>` says how often readings of the same pictures agree. The live bench's own `report.mjs` knows nothing of what a person filed before, so its list figures don't count here.
 
+**Frozen marking.** `marking.mjs` and `score.mjs` are frozen at commit `5c1da1764`, before real Haiku had read any of batches 1 and 2. The marking rules were found by looking at batch 0's answers, so headline figures come from batches 1 and 2 only, and batch 0 is shown apart with its first and final marking. A rule found unfair later doesn't change a headline: the report says beside it what the figure would be.
+
 Making the pictures needs macOS, Chrome and Python with Pillow and NumPy, as the picture bank does. Allow half an hour for all of them.
