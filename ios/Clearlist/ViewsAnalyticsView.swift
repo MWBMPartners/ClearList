@@ -387,32 +387,67 @@ struct AnalyticsView: View {
         }
     }
 
+    private func quickCard(symbol: String, tint: Color, title: LocalizedStringKey, subtitle: LocalizedStringKey) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .appFont(size: 22)
+                .foregroundStyle(tint)
+                .frame(minWidth: 36)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .appFont(size: 15, weight: .semibold)
+                    .foregroundStyle(Color.primary)
+                Text(subtitle)
+                    .appFont(size: 13)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Image(systemName: "chevron.right")
+                .appFont(size: 13, weight: .semibold)
+                .foregroundStyle(.quaternary)
+        }
+        .analyticsCard(padding: 14)
+    }
+
+    private func cardHeader(_ title: LocalizedStringKey, symbol: String, tint: some ShapeStyle,
+                            size: CGFloat = 15, weight: Font.Weight = .semibold) -> some View {
+        HStack {
+            Text(title)
+                .appFont(size: size, weight: weight)
+            Spacer()
+            Image(systemName: symbol)
+                .foregroundStyle(tint)
+        }
+    }
+
+    /// A bold figure over its small label.
+    private func stat(_ figure: LocalizedStringKey, _ label: LocalizedStringKey, size: CGFloat, monospaced: Bool = true) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            let value = Text(figure).appFont(size: size, weight: .bold)
+            if monospaced { value.monospacedDigit() } else { value }
+            Text(label)
+                .appFont(size: 13)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func emptyNote(_ text: LocalizedStringKey, padding: CGFloat = 20) -> some View {
+        Text(text)
+            .appFont(size: 14)
+            .foregroundStyle(.secondary)
+            .padding(.vertical, padding)
+            .frame(maxWidth: .infinity)
+    }
+
     private func loyaltyQuickCard(totalPoints: Double) -> some View {
         Button {
             withAnimation(.spring(response: 0.25)) { selectedSection = .loyaltyPoints }
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "star.fill")
-                    .appFont(size: 22)
-                    .foregroundStyle(.yellow)
-                    .frame(minWidth: 36)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Loyalty Points")
-                        .appFont(size: 15, weight: .semibold)
-                        .foregroundStyle(Color.primary)
-                    Text("\(String(format: "%.0f", totalPoints)) points this month")
-                        .appFont(size: 13)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .appFont(size: 13, weight: .semibold)
-                    .foregroundStyle(.quaternary)
-            }
-            .analyticsCard(padding: 14)
+            quickCard(symbol: "star.fill", tint: .yellow, title: "Loyalty Points",
+                      subtitle: "\(String(format: "%.0f", totalPoints)) points this month")
         }
         .buttonStyle(.tactile)
     }
@@ -421,28 +456,8 @@ struct AnalyticsView: View {
         NavigationLink {
             BasketTrackerView().styleTabBarVisibility()
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "basket.fill")
-                    .appFont(size: 22)
-                    .foregroundStyle(accentColor)
-                    .frame(minWidth: 36)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Basket Tracker")
-                        .appFont(size: 15, weight: .semibold)
-                        .foregroundStyle(Color.primary)
-                    Text("^[\(trackedBaskets.count) basket](inflect: true) tracked")
-                        .appFont(size: 13)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .appFont(size: 13, weight: .semibold)
-                    .foregroundStyle(.quaternary)
-            }
-            .analyticsCard(padding: 14)
+            quickCard(symbol: "basket.fill", tint: accentColor, title: "Basket Tracker",
+                      subtitle: "^[\(trackedBaskets.count) basket](inflect: true) tracked")
         }
         .buttonStyle(.tactile)
     }
@@ -457,13 +472,7 @@ struct AnalyticsView: View {
         let changePercent = lastMonthTotal > 0 ? ((monthTotal - lastMonthTotal) / lastMonthTotal) * 100 : 0
 
         return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("This Month")
-                    .appFont(size: 15, weight: .semibold)
-                Spacer()
-                Image(systemName: "calendar")
-                    .foregroundStyle(.secondary)
-            }
+            cardHeader("This Month", symbol: "calendar", tint: .secondary)
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("\((monthTotal).asCurrency)")
@@ -495,22 +504,9 @@ struct AnalyticsView: View {
             }
 
             HStack(spacing: 20) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(monthTrips)")
-                        .appFont(size: 20, weight: .bold)
-                    Text("shops")
-                        .appFont(size: 13)
-                        .foregroundStyle(.secondary)
-                }
+                stat("\(monthTrips)", "shops", size: 20, monospaced: false)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\((avgPerTrip).asCurrency)")
-                        .appFont(size: 20, weight: .bold)
-                        .monospacedDigit()
-                    Text("average per shop")
-                        .appFont(size: 13)
-                        .foregroundStyle(.secondary)
-                }
+                stat("\((avgPerTrip).asCurrency)", "average per shop", size: 20)
             }
         }
         .analyticsCard()
@@ -522,37 +518,17 @@ struct AnalyticsView: View {
         let topMonth = overview.topMonth
 
         return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("This Year")
-                    .appFont(size: 15, weight: .semibold)
-                Spacer()
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .foregroundStyle(.secondary)
-            }
+            cardHeader("This Year", symbol: "chart.line.uptrend.xyaxis", tint: .secondary)
 
             Text("\((yearTotal).asCurrency)")
                 .appFont(size: 28, weight: .bold)
                 .monospacedDigit()
 
             HStack(spacing: 20) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\((avgMonthly).asCurrencyWhole)")
-                        .appFont(size: 18, weight: .bold)
-                        .monospacedDigit()
-                    Text("average per month")
-                        .appFont(size: 13)
-                        .foregroundStyle(.secondary)
-                }
+                stat("\((avgMonthly).asCurrencyWhole)", "average per month", size: 18)
 
                 if let topMonth {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\((topMonth.amount).asCurrencyWhole)")
-                            .appFont(size: 18, weight: .bold)
-                            .monospacedDigit()
-                        Text("highest (\(topMonth.date.formatted(.dateTime.month(.abbreviated))))")
-                            .appFont(size: 13)
-                            .foregroundStyle(.secondary)
-                    }
+                    stat("\((topMonth.amount).asCurrencyWhole)", "highest (\(topMonth.date.formatted(.dateTime.month(.abbreviated))))", size: 18)
                 }
             }
         }
@@ -713,11 +689,7 @@ struct AnalyticsView: View {
                     intervalPicker
 
                     if trend.count < 2 {
-                        Text("Not enough scored items for a trend at this interval")
-                            .appFont(size: 14)
-                            .foregroundStyle(.secondary)
-                            .padding(.vertical, 20)
-                            .frame(maxWidth: .infinity)
+                        emptyNote("Not enough scored items for a trend at this interval")
                     } else {
                         Chart(trend) { point in
                             LineMark(
@@ -899,39 +871,15 @@ struct AnalyticsView: View {
 
                 // Points overview card
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("Loyalty Points")
-                            .appFont(size: 17, weight: .bold)
-                        Spacer()
-                        Image(systemName: "star.fill")
-                            .foregroundStyle(.yellow)
-                    }
+                    cardHeader("Loyalty Points", symbol: "star.fill", tint: .yellow, size: 17, weight: .bold)
 
                     if summary.isEmpty {
-                        Text("Link loyalty cards to receipts to track points")
-                            .appFont(size: 14)
-                            .foregroundStyle(.secondary)
-                            .padding(.vertical, 20)
-                            .frame(maxWidth: .infinity)
+                        emptyNote("Link loyalty cards to receipts to track points")
                     } else {
                         HStack(spacing: 20) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(String(format: "%.0f", totalPoints))")
-                                    .appFont(size: 28, weight: .bold)
-                                    .monospacedDigit()
-                                Text("total points")
-                                    .appFont(size: 13)
-                                    .foregroundStyle(.secondary)
-                            }
+                            stat("\(String(format: "%.0f", totalPoints))", "total points", size: 28)
 
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(totalValue.asCurrency)")
-                                    .appFont(size: 28, weight: .bold)
-                                    .monospacedDigit()
-                                Text("estimated value")
-                                    .appFont(size: 13)
-                                    .foregroundStyle(.secondary)
-                            }
+                            stat("\(totalValue.asCurrency)", "estimated value", size: 28)
                         }
 
                         Divider()
@@ -1007,20 +955,10 @@ struct AnalyticsView: View {
                 let totalHousehold = breakdown.map(\.totalSpend).moneySum
 
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("Household Spending")
-                            .appFont(size: 17, weight: .bold)
-                        Spacer()
-                        Image(systemName: "person.2.fill")
-                            .foregroundStyle(.secondary)
-                    }
+                    cardHeader("Household Spending", symbol: "person.2.fill", tint: .secondary, size: 17, weight: .bold)
 
                     if breakdown.isEmpty {
-                        Text("Assign household members to receipts to see breakdown")
-                            .appFont(size: 14)
-                            .foregroundStyle(.secondary)
-                            .padding(.vertical, 20)
-                            .frame(maxWidth: .infinity)
+                        emptyNote("Assign household members to receipts to see breakdown")
                     } else {
                         // Bar chart
                         Chart(breakdown) { member in
@@ -1226,11 +1164,7 @@ struct AnalyticsView: View {
                         .appFont(size: 17, weight: .bold)
 
                     if breakdown.isEmpty {
-                        Text("No data for this period")
-                            .appFont(size: 14)
-                            .foregroundStyle(.secondary)
-                            .padding(.vertical, 40)
-                            .frame(maxWidth: .infinity)
+                        emptyNote("No data for this period", padding: 40)
                     } else {
                         Chart(breakdown) { item in
                             SectorMark(
@@ -1281,11 +1215,7 @@ struct AnalyticsView: View {
                         .appFont(size: 17, weight: .bold)
 
                     if stores.isEmpty {
-                        Text("No data for this period")
-                            .appFont(size: 14)
-                            .foregroundStyle(.secondary)
-                            .padding(.vertical, 40)
-                            .frame(maxWidth: .infinity)
+                        emptyNote("No data for this period", padding: 40)
                     } else {
                         Chart(stores) { store in
                             BarMark(
@@ -1352,11 +1282,7 @@ struct AnalyticsView: View {
                         .appFont(size: 17, weight: .bold)
 
                     if topItems.isEmpty {
-                        Text("No data for this period")
-                            .appFont(size: 14)
-                            .foregroundStyle(.secondary)
-                            .padding(.vertical, 20)
-                            .frame(maxWidth: .infinity)
+                        emptyNote("No data for this period")
                     } else {
                         ForEach(Array(topItems.enumerated()), id: \.element.id) { index, item in
                             HStack(spacing: 12) {
@@ -1498,11 +1424,7 @@ struct AnalyticsView: View {
                 .appFont(size: 17, weight: .bold)
 
             if frequencyItems.isEmpty {
-                Text("Check off items while shopping to see frequency data")
-                    .appFont(size: 14)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 20)
-                    .frame(maxWidth: .infinity)
+                emptyNote("Check off items while shopping to see frequency data")
             } else {
                 ForEach(Array(frequencyItems.enumerated()), id: \.element.id) { index, item in
                     HStack(spacing: 12) {
