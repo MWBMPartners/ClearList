@@ -9,7 +9,8 @@
 - **Fix:** what is typed stays in the field (`TypingDraft`) and is stored when the typing pauses for 0.3 s, or when the field or the page is left. The name, the notes and a
   plan's booking reference use it; they were the only fields that stored on every key. A late save checks that the item still exists.
 - **Shown for the name** (`5a1b6179c`): three tests that type one, six times each on iOS 27.2 and on iOS 26.5: 100% passed, every letter kept, with the computer overloaded for
-  part of it. The notes and the booking reference (`ec737e045`): being tested.
+  part of it. The name again and the notes with the shared draft (`ec737e045`): three times each on both,
+  18 of 18 (100%), a 15-line note kept whole. The booking reference uses the same draft and has no screen test of its own.
 - Android's name, notes and booking reference already keep their own copy while typing.
 - **Also run on this code** (`supabase/` as at `ec737e045`): the whole server suite, 2,733 of 2,733 (100%); all 16 server functions type-check; website tests 64 of 64 and its build.
 
