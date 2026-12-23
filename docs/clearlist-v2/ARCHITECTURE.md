@@ -163,11 +163,24 @@ The apps' own-key path sends straight from the device to Anthropic, so no server
 Only additions: new columns are optional or defaulted, and nothing is renamed or dropped. SwiftData has no versioned schema, so a V2 field must load in a V1 store. New CloudKit fields need the owner to deploy the CloudKit schema to Production. Room gets one explicit, tested migration per step. New Supabase tables come with access rules, grants, account deletion, the data export, realtime and tests in the same migration.
 
 ## A9. Adding to the phone's calendar
-The app opens the system's own event editor, filled in: on iOS `EKEventEditViewController`, on Android an insert intent. That is the preview, and it needs no calendar permission.
+The app opens the system's own event editor, filled in: on iOS `EKEventEditViewController`, on Android an insert intent. That is the preview, and the person saves there. ClearList never adds an event by itself and never invites anyone.
 
-- The app can't find or remove the event afterwards. No Undo is offered; the text says it can be deleted in Calendar.
-- iOS reports saved or cancelled. Android reports nothing, so the app says the calendar was opened, never that the event was added.
-- An Undo inside ClearList would need full calendar access. That is the owner's choice (B13).
+**Full calendar access (the owner said yes on 23 December, B13)** adds two things: an Undo, and a warning about clashes. Everything still works without it.
+
+- **When it is asked:** the first time the person taps Add to Calendar, by the system's own prompt. Never at launch, never to show a warning. Refused: exactly as before, with no Undo and no warnings, and the app doesn't ask again.
+- **Calendar Scanning stays a separate choice.** Access given here must not turn it on, and turning it off must not stop Undo.
+- **Clashes** (`CalendarClash`, pure, both phones on `CalendarClashVectors.json`):
+  - *Already there:* same name (spaces, marks and capitals aside) and the same start. For an all-day thing, the same first day. A thing with no name is never already there.
+  - *Clash:* a timed event overlaps a timed thing. Touching ends don't count. An event with no length counts from the thing's start up to, not at, its end.
+  - *Ignored:* cancelled and declined events in both rules. For clashes also events shown as free, all-day events, and timed ones of 24 hours or longer.
+  - An all-day thing clashes with nothing. At most three clashes are named: the earliest first, then by name, then by id.
+- **Where it shows:** with access already given, a line on the suggestion ("At the same time: Swimming, 10:30" or "Already in your calendar"), marked by an icon and words, not by colour alone. It never blocks. After the tap, when something is already there or clashes and the line hasn't been seen, one question: Add Anyway or Don't Add.
+- **Undo:** the phone keeps the added event's id, and its name and times as saved, beside the capture's action. Undo removes that one event and nothing else.
+  - Changed since: ask before removing.
+  - Repeating, or with other people invited: don't remove it, because that would reach further than what ClearList added. Say it can be deleted in Calendar.
+  - Gone already: say so. Access taken away since: say it can be deleted in Calendar.
+- **Android reports nothing after the editor closes,** so the app compares the calendar before and after: one new event with the thing's name or start is the one added. None or several: the old wording, "Calendar opened", and no Undo.
+- **Privacy:** events are read on the phone, for the time of the thing being added only. They are never sent, logged, stored or given to the AI. The kept id and copy go on sign-out, account deletion and consent withdrawal, like the rest of the inbox's device data.
 
 What a person usually chooses is remembered on the device only, because it holds senders and list ids. It only reorders suggestions. It is kept per account and cleared on sign-out. The server's own merchant and host rules stay as they are.
 
@@ -205,7 +218,7 @@ The review screen shows the first of these that applies, and only that one:
 | List, group or project | The item it added, if unchanged since | |
 | Trip | The plan it added, if unchanged since | |
 | New trip | The plan, and the trip if nothing else is in it | |
-| Phone's calendar | Nothing | The entry. ClearList can't find it again (A9). The person deletes it in Calendar |
+| Phone's calendar | With calendar access: the one event ClearList added | Without access, or when it repeats or has guests: the entry. The person deletes it in Calendar (A9) |
 
 **No new prompt yet** (superseded by A12, 22 December). The page's own markup, the provider table and plain words name most types without AI. A new prompt and schema could add the kinds the reader lacks (hire car, coach, ferry, restaurant, appointment, delivery), a quoted cancel-by date and the type of an unknown document. It would go behind its own flag. A live test would first need to show, on the evaluation set, that types improve while dates, references and amounts are no worse, sensitive items are still held, and the cost per item stays within the present ceiling.
 

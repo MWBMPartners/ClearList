@@ -1,0 +1,577 @@
+{
+ "about": "What a calendar already holds at the time of a thing to be added (ARCHITECTURE A9). Times are seconds since 1970; an end is the first moment after the event. Two of one name at one start: the first by id is 'already'.",
+ "cases": [
+  {
+   "name": "nothing at that time",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Swimming",
+     "start": 1799600400,
+     "end": 1799604000,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": []
+   }
+  },
+  {
+   "name": "overlaps the end",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Swimming",
+     "start": 1799591400,
+     "end": 1799596800,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": [
+     "a"
+    ]
+   }
+  },
+  {
+   "name": "one ends as the other starts: no clash",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Swimming",
+     "start": 1799586000,
+     "end": 1799589600,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    },
+    {
+     "id": "b",
+     "title": "Lunch",
+     "start": 1799593200,
+     "end": 1799596800,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": []
+   }
+  },
+  {
+   "name": "already there: same name and start, marks and capitals aside, whatever its end",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "  éye   TEST ",
+     "start": 1799589600,
+     "end": 1799596800,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": "a",
+    "clashes": []
+   }
+  },
+  {
+   "name": "already there, and something else at that time",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "b",
+     "title": "Swimming",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    },
+    {
+     "id": "a",
+     "title": "Eye test",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": "a",
+    "clashes": [
+     "b"
+    ]
+   }
+  },
+  {
+   "name": "the same name at another time that overlaps is a clash, not the same event",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Eye test",
+     "start": 1799590500,
+     "end": 1799594100,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": [
+     "a"
+    ]
+   }
+  },
+  {
+   "name": "an all-day event is no clash with a time",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Mum's birthday",
+     "start": 1799553600,
+     "end": 1799640000,
+     "allDay": true,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": []
+   }
+  },
+  {
+   "name": "shown as free, declined or cancelled: no clash",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Focus",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": false,
+     "declined": false,
+     "cancelled": false
+    },
+    {
+     "id": "b",
+     "title": "Drinks",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": true,
+     "cancelled": false
+    },
+    {
+     "id": "c",
+     "title": "Swimming",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": true
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": []
+   }
+  },
+  {
+   "name": "a declined or cancelled event of the same name isn't already there",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Eye test",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": true,
+     "cancelled": false
+    },
+    {
+     "id": "b",
+     "title": "Eye test",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": true
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": []
+   }
+  },
+  {
+   "name": "shown as free but the same event: already there",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Eye test",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": false,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": "a",
+    "clashes": []
+   }
+  },
+  {
+   "name": "a timed event of a day or longer is a stay, not an appointment: no clash",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Conference",
+     "start": 1799496000,
+     "end": 1799755200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    },
+    {
+     "id": "b",
+     "title": "Night shift",
+     "start": 1799560800,
+     "end": 1799596800,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": [
+     "b"
+    ]
+   }
+  },
+  {
+   "name": "an event with no length counts inside, not at the end",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Call Sam",
+     "start": 1799590200,
+     "end": 1799590200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    },
+    {
+     "id": "b",
+     "title": "Bins",
+     "start": 1799593200,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    },
+    {
+     "id": "c",
+     "title": "Alarm",
+     "start": 1799589600,
+     "end": 1799589600,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": [
+     "c",
+     "a"
+    ]
+   }
+  },
+  {
+   "name": "at most three, the earliest first, then by name, then by id",
+   "draft": {
+    "title": "Eye test",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "e",
+     "title": "Delta",
+     "start": 1799590800,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    },
+    {
+     "id": "d",
+     "title": "Bravo",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    },
+    {
+     "id": "c",
+     "title": "Alpha",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    },
+    {
+     "id": "b",
+     "title": "Alpha",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    },
+    {
+     "id": "a",
+     "title": "Early",
+     "start": 1799586000,
+     "end": 1799589660,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": [
+     "a",
+     "b",
+     "c"
+    ]
+   }
+  },
+  {
+   "name": "an all-day thing clashes with nothing",
+   "draft": {
+    "title": "Harbour Inn",
+    "start": 1799553600,
+    "end": 1799726400,
+    "allDay": true
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Swimming",
+     "start": 1799600400,
+     "end": 1799604000,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    },
+    {
+     "id": "b",
+     "title": "Mum's birthday",
+     "start": 1799553600,
+     "end": 1799640000,
+     "allDay": true,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": []
+   }
+  },
+  {
+   "name": "an all-day thing that is already there: same name and first day",
+   "draft": {
+    "title": "Harbour Inn",
+    "start": 1799553600,
+    "end": 1799726400,
+    "allDay": true
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Harbour Inn",
+     "start": 1799553600,
+     "end": 1799640000,
+     "allDay": true,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": "a",
+    "clashes": []
+   }
+  },
+  {
+   "name": "a timed event of the same name isn't the all-day one",
+   "draft": {
+    "title": "Harbour Inn",
+    "start": 1799553600,
+    "end": 1799726400,
+    "allDay": true
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "Harbour Inn",
+     "start": 1799553600,
+     "end": 1799557200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": []
+   }
+  },
+  {
+   "name": "a thing with no name is never already there",
+   "draft": {
+    "title": "",
+    "start": 1799589600,
+    "end": 1799593200,
+    "allDay": false
+   },
+   "events": [
+    {
+     "id": "a",
+     "title": "",
+     "start": 1799589600,
+     "end": 1799593200,
+     "allDay": false,
+     "busy": true,
+     "declined": false,
+     "cancelled": false
+    }
+   ],
+   "expected": {
+    "already": null,
+    "clashes": [
+     "a"
+    ]
+   }
+  }
+ ]
+}

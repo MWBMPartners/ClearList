@@ -9,26 +9,27 @@ Everything below needs you: a decision, a password, a device or an approval. Not
 
 ## 2. Decide
 
-If you don't answer one, the last column is what happens.
+**Decided on 23 December:**
+- **Location wording:** agreed (B20).
+- **"Let the AI See My Lists":** its notice and the drafted privacy paragraphs are agreed. A lawyer's check is still to come (section 3).
+- **Ask's limits:** 100 questions a person a month and £10 a month for everyone together. No £1-a-day limit. Your overall limits on all AI (£2 a day, £20 a month) still stand and cover Ask too.
+- **V1 gets no update of its own.** Its bug fixes and the stricter removal of private details (B14) arrive with V2.
+- **Full calendar access:** yes, to undo an added event and warn about clashes (B13).
+
+Still open. If you don't answer one, the last column is what happens.
 
 | Question | If you say nothing |
 | --- | --- |
-| Ask for full calendar access, so an added event can be undone and clashes noticed? (B13) | No. The phone's own calendar screen is used |
 | Store people's allergies and diets? It is health information (B17) | No |
 | When someone asks a question about a shared list, may what other members wrote go to the AI if only the asker agrees? (B15) | Yes, and only for a list they pick for that question. Ask stays off until you turn it on |
-| Agree to the new wording when the app asks for location with the camera? It would show in V1 releases too (B20) | V2 can't be released with it until you agree |
 | Should each part of V2 have its own switch? (B18) | One switch on the phone for all of it |
-| "Let the AI See My Lists" (you said yes to building it on 23 December; [AI_LISTS.md](AI_LISTS.md)): do you agree to its notice and to the privacy paragraphs drafted for the website? It replaces "Learn What My Lists Are For". With it on, our server keeps the names of your lists that aren't private, and sends them with each capture that is read | It stays off for everyone |
-| The same setting: may a renamed list be read again (at most 3 times)? May a list that looks sensitive, once you unlock it yourself, have its name and words go with a reading (its items are still never read)? | A renamed list is read again; an unlocked sensitive list's name and words go |
+| "Let the AI See My Lists": may a renamed list be read again (at most 3 times)? May a list that looks sensitive, once you unlock it yourself, have its name and words go with a reading (its items are still never read)? | A renamed list is read again; an unlocked sensitive list's name and words go |
 | Should a receipt be offered a choice of list, like other captures? Today a receipt keeps its own place | No change |
 | Should Android carry a small on-device model (about 6 MB) so it can match a capture to a list by meaning, as the iPhone does with Apple's own? | No. Android matches by words only |
 | A notice that prints the reference of a booking you saved: when two different bookings share that reference, should the one already known be suggested? It is only ever a suggestion to review. On a deliberately hostile set it was suggested in 47% of such pairs | Yes, as a suggestion to review, never by itself |
 | Two fixes add one more Haiku reading in rare cases: a cancellation of something not yet known, and the roughly 1% of captures the rules send straight to a specialist reader (so they get a type and extra details). Each is about 0.08p and counts towards the same limits | Both stay |
 | A notice that says something was changed or cancelled can now find its booking by any code the page prints, even one with no label we know ("we have you under…"), when the page also names the booking or gives its exact start. For that, a new booking keeps hashed copies of up to 20 codes its page prints (never the codes themselves). On the third set this took changes and cancellations from 73% to 93% (fair half) and 59% to 90% (hard half), but on a fourth set of notices nobody had seen only 49% were tied to their booking, and 0% to a wrong one. A second fix is being made | Yes: it stays, always as a suggestion to review |
 | Should the town after a home address be hidden from the AI too? Today the street, number and postcode are hidden and the town and country stay, because bookings need them | No change: town and country stay |
-| Set the monthly and daily limits for Ask. Claude's suggestion: 100 questions a person a month, and no more than £1 a day and £10 a month for everyone together (calculated at about 0.07p a question with Haiku, not measured) | They are 0, so Ask can't run |
-| Put the V1 bug fixes (branch `fix/v1-bugs`) on GitHub and open a pull request into `main`? | They stay on this Mac, and V1 doesn't get them |
-| Also remove card numbers, phones and emails written in rarer ways before V1's inbox sends text? (B14) | V1 stays as it is |
 
 ## 3. Legal and website
 - [ ] A lawyer's check of the privacy notice, the impact assessment and the AI terms (B9).
