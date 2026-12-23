@@ -10,7 +10,8 @@ import { SENDER } from "./names.ts";
 import { norm } from "./prompts.ts";
 
 export type SavedBefore = { import: string; state: string; item: string; title: string | null; facts: ItemFacts | null };
-export type Fit = { item: string; import: string; by: "reference" | "name" };
+/** `day`: by its name and the day it had, for a capture that says something happened to it. */
+export type Fit = { item: string; import: string; by: "reference" | "name"; day?: true };
 
 /** The words of a text, as things are compared by them. */
 export const words = (s: string | null | undefined): string[] => norm(s ?? "").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
@@ -101,7 +102,7 @@ export function savedBefore(title: string | null, facts: ItemFacts, saved: Saved
     if (where.length && theirs.length && !where.some((a) => theirs.some((b) => a.includes(b) || b.includes(a)))
       && !(numbered && (sameMoment(facts, s.facts) || saidIn(where, s.facts) || saidIn(theirs, facts)))) continue;
     if (numbered) { fits.push({ item: s.item, import: s.import, by: "reference" }); continue; }
-    if (onOne && named && !another && strange.length === 0 && short.every((c) => saysCode(s, c))) { fits.push({ item: s.item, import: s.import, by: "name" }); continue; }
+    if (onOne && named && !another && strange.length === 0 && short.every((c) => saysCode(s, c))) { fits.push({ item: s.item, import: s.import, by: "name", day: true }); continue; }
     // The same page in other words: one kind of thing at one minute, with a detail in common.
     if (!had && alike && detail && !another && strange.length === 0 && sameMoment(facts, s.facts)) { fits.push({ item: s.item, import: s.import, by: "name" }); continue; }
     // Something happened to a thing of another day, or to one that goes by a code nothing says is this one's.

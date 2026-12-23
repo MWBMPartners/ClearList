@@ -123,7 +123,7 @@ export function itemActions(u: Understanding | null, g: General, loaded: Loaded,
  * About something saved before (same.ts): its details are offered for that item as well, after what the capture is saved as, so
  * the person chooses between the two and nothing is changed or lost by itself. Two that fit are both offered: theirs to say
  * which. The server can't see a personal item, so no part says what it replaces: the device shows that (`checked` false).
- * `from`: the first ordinal. `numbered`: only one that prints the same reference, for a capture that a reader made something of.
+ * `from`: the first ordinal. `numbered`: only one that prints the same reference, or had the name and the day that a change or a cancellation gives, for a capture that a reader made something of.
  */
 export function detailsForSaved(u: Understanding, g: General, loaded: Loaded, reasons: string[], from: number, numbered = false): ActionRow[] {
   const rows: ActionRow[] = [], taken = new Set<string>();
@@ -134,7 +134,7 @@ export function detailsForSaved(u: Understanding, g: General, loaded: Loaded, re
     ...(says.changed || says.cancelled ? { had: daysOf(u, sent, says.changed).had } : {}) } : {};
   u.subjects.forEach((subject, i) => {
     for (const fit of savedBefore(subject.title, subject.facts, g.saved, by)) {
-      if (taken.has(fit.item) || from + rows.length >= MAX_ROWS || (numbered && fit.by !== "reference")) continue;
+      if (taken.has(fit.item) || from + rows.length >= MAX_ROWS || (numbered && fit.by !== "reference" && !fit.day)) continue;
       const parts = detailParts(subject.facts, undefined, `${loaded.import.id.slice(0, 8)}-${i}`);
       const valid = parts.length ? validateActionPayload("item.set_details", { new_ids: {}, target: { item: fit.item, checked: false }, parts }) : null;
       if (!valid?.ok) continue;

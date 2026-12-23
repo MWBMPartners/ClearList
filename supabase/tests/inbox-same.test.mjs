@@ -621,6 +621,13 @@ test("half a code that a reading wrote down is the whole one its page prints", a
   assert.equal(savedBefore("Winter tyres", facts({}), [tyres], { told: ["61089"], codes: ["61089", "610892914"], loose: ["61089"], had: ["02-25"] }).length, 1);
 });
 
+test("a notice read as a booking is offered for the earlier item whose name and old day it prints", async () => {
+  const first = ["Attic studio, mornings\nRoom hire\n11 May 2027", reading("Attic studio, mornings", "room hire", [date("2027-05-11", "11 May 2027")])];
+  const notice = (day) => [`Attic studio, mornings, ${day} May 2027\nMoved to 20 June 2027`, reading("Attic studio, mornings", "room hire", [date("2027-06-20", "20 June 2027"), { ...date(`2027-05-${day}`, `${day} May 2027`), role: "past" }], { helper: "booking", change: { what: "changed", said: "Moved to 20 June 2027" } }),
+    [seat({ title: "Attic studio, mornings", start: end({ date: "2027-06-20", quote: "20 June 2027" }) })]];
+  assert.deepEqual([(await story(first, notice(11))).about, (await story(first, notice(12))).about], [0, null]);
+});
+
 test("an earlier item is found by a number like a day that the reading says it goes by, by a code beside a detail, and by its name and day beside an offer", () => {
   const rug = saved("Bulky waste collection", { type: "council collection", fields: [text("Items", "Garden bench and a rug"), text("Service request", "23.11.26-6"), text("Council", "Wexcombe Council")], dates: [on("2026-12-31T11:45")] });
   const by = (title, f, more) => savedBefore(title, facts(f), [rug], more).map((x) => x.by);
