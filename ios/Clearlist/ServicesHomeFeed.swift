@@ -62,8 +62,9 @@ enum HomeFactsCollector {
     static func collect(in context: ModelContext, accountScope: String, preferredGroceryID: String, smartSuggestions: Bool,
                         now: Date = .now) -> HomeFeedFacts {
         let engine = SharedListSyncEngine.shared
-        let all = TripTree.uniqueLists(((try? context.fetch(FetchDescriptor<ClearList>())) ?? []).filter { !$0.isDeleted })
-        let active = CompanionInboxApplier.activeLists(in: context, accountScope: accountScope)
+        let fetched = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        let all = TripTree.uniqueLists(fetched.filter { !$0.isDeleted })
+        let active = CompanionInboxApplier.activeLists(of: fetched, accountScope: accountScope)
         let snapshots = ContentView.widgetSnapshots(of: active, accountScope: accountScope,
                                                     actor: { engine.itemActor(for: $0) }, me: engine.myUserIDForRules)
         let grocery = CompanionInboxApplier.primaryWritableList(in: active, preferredID: preferredGroceryID)

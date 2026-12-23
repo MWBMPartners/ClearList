@@ -173,7 +173,7 @@ struct DashboardView: View, Equatable {
     }
 
     private var writableLists: [ClearList] {
-        CompanionInboxApplier.activeLists(in: modelContext, accountScope: accountScope).filter { CompanionInboxApplier.mayFile(into: $0) }
+        CompanionInboxApplier.activeLists(of: everyList, accountScope: accountScope).filter { CompanionInboxApplier.mayFile(into: $0) }
     }
 
     // MARK: Content
