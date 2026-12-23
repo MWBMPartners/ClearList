@@ -5,38 +5,24 @@
 // of the same runs, never one with its title, put in an order made here; the stand-in's (standin.mjs) fill in where a kind has too few.
 // The right list is the one those filings went to, so it says how the rules learn, not how people behave. Free: no picture is read.
 // The topics fall in two halves, `tune` and `check`: rules are changed on the first and believed on the second.
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rng } from "../images/lib.mjs";
 import { readRecords } from "../live/run.mjs";
 import { flag } from "../live/server.mjs";
-import { HOME } from "../live/spend.mjs";
 import { NOW } from "./forms.mjs";
 import { tells } from "./marking.mjs";
 import { reading } from "./standin.mjs";
+import { swiftProgram } from "./swift.mjs";
 import { TONGUES } from "./tongues.mjs";
 import { OPAQUE, TOPICS } from "./topics.mjs";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url)), TODAY = Math.floor(Date.parse(NOW) / 864e5);
 /** Homes whose names say nothing of what is in them, in any of the languages. */
 const SILENT = ["Nora", "2027", "Box 9", "A–Z", "Lola"];
-
-function program() {
-  const root = here("../../../ios/"), files = [...readFileSync(join(root, "scripts/check-filing-learning.sh"), "utf8").matchAll(/"\$ios_root\/(Clearlist\/\w+\.swift)"/g)].map((m) => join(root, m[1]));
-  // Filing.swift as it is, but for its own `main`.
-  const filing = readFileSync(here("Filing.swift"), "utf8").replace("@main\n", ""), digest = createHash("sha256").update(filing);
-  for (const f of [...files, here("Curve.swift")]) digest.update(readFileSync(f));
-  const dir = join(HOME, "rules"), name = `thousand-curve-${digest.digest("hex").slice(0, 16)}`, out = join(dir, name), copy = join(dir, `${name}.swift`);
-  mkdirSync(dir, { recursive: true });
-  if (!existsSync(out)) {
-    writeFileSync(copy, filing);
-    execFileSync("xcrun", ["swiftc", "-parse-as-library", "-swift-version", "5", "-default-isolation", "MainActor", "-O", "-module-cache-path", join(dir, "ModuleCache"), ...files, copy, here("Curve.swift"), "-o", out], { stdio: ["ignore", "ignore", "inherit"] });
-  }
-  return out;
-}
 
 const answers = (exe, lines) => new Promise((done, fail) => {
   const p = spawn(exe, { stdio: ["pipe", "pipe", "inherit"] }), out = [];
@@ -155,7 +141,7 @@ const percent = (n, of) => of ? `${Math.round(100 * n / of)}%` : "–";
 export async function curve(from, runs, topics = null) {
   const pool = await readings(from, runs), asked = pool.filter((p) => !topics || half(`${p.topic.language}/${p.topic.key}`) === topics).flatMap((p) => people(p, pool));
   const lines = asked.map((q) => JSON.stringify({ me: q.person, capture: q.p.capture, stops: q.stops.map(({ after, day }) => ({ after, day })) }));
-  const exe = program(), said = await answers(exe, lines);
+  const exe = swiftProgram("thousand-curve", "Curve.swift"), said = await answers(exe, lines);
   if (said.length !== asked.length) throw new Error("the filing rules stopped early");
   return asked.flatMap((q, i) => q.stops.map((s, j) => {
     const f = said[i][j], good = s.none ? !f.chosen : s.ask ? !f.chosen && s.ask.every((k) => f.offered.slice(0, 2).includes(k)) : f.offered[0] === s.right;

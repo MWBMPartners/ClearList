@@ -5,30 +5,17 @@
 // that as if no list were seen by others (what "never first by the reading alone" costs), and with word meanings where nothing is offered.
 // The halves are the curve's: rules are changed on `tune` and believed on `check`. Free: no picture is read.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { flag } from "../live/server.mjs";
-import { HOME } from "../live/spend.mjs";
 import { phone, pickOf } from "./arms.mjs";
 import { half } from "./curve.mjs";
 import { NOW } from "./forms.mjs";
 import { alike } from "./meaning.mjs";
 import { QUESTIONS, scored, share } from "./score.mjs";
+import { swiftProgram } from "./swift.mjs";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url)), DAY = Math.floor(Date.parse(NOW) / 864e5);
-
-/** Filing.swift with the phone's own rules, which score.mjs builds too. */
-function program() {
-  const root = here("../../../ios/"), files = [...readFileSync(join(root, "scripts/check-filing-learning.sh"), "utf8").matchAll(/"\$ios_root\/(Clearlist\/\w+\.swift)"/g)].map((m) => join(root, m[1])), digest = createHash("sha256");
-  files.push(here("Filing.swift"));
-  for (const f of files) digest.update(readFileSync(f));
-  const dir = join(HOME, "rules"), out = join(dir, `thousand-${digest.digest("hex").slice(0, 16)}`);
-  mkdirSync(dir, { recursive: true });
-  if (!existsSync(out)) execFileSync("xcrun", ["swiftc", "-parse-as-library", "-swift-version", "5", "-default-isolation", "MainActor", "-O", "-module-cache-path", join(dir, "ModuleCache"), ...files, "-o", out], { stdio: ["ignore", "ignore", "inherit"] });
-  return out;
-}
 
 /** A run's rows with the choice and the word meanings each would have had. */
 export async function rowsOf(from, run) {
@@ -36,7 +23,7 @@ export async function rowsOf(from, run) {
   return rows.map((x) => ({ ...x, alike: (near.get(x.s.id) ?? []).map(([id, score]) => ({ id, score })), half: half(x.s.topic ? `${x.s.language}/${x.s.topic}` : x.s.id) }));
 }
 /** What the phone's rules answer for these rows: [{ plain, chose, asOwn, filled }]. */
-export function answers(rows, exe = program(), env = {}) {
+export function answers(rows, exe = swiftProgram("thousand"), env = {}) {
   const input = rows.map(({ s, r, choice, menu, alike }) => {
     const { title, actions: _, belongs, ...facts } = JSON.parse(r.raw ?? "{}").subjects?.[0] ?? {};
     const named = (p) => ({ key: p.key, history: p.history, lists: p.lists.map(({ projectType: _, starts: __, ...l }) => l) });

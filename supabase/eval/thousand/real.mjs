@@ -5,18 +5,17 @@
 // shopping goes through the app's booking code (AppFiling.swift), with the details and the proposal the phone would be given,
 // read from a copy of the run's own database. A receipt or a recipe has a place of its own: the app offers no list for it.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diskDb } from "../../tests/schema-fixture.mjs";
 import { flag } from "../live/server.mjs";
-import { HOME } from "../live/spend.mjs";
 import { idOf } from "../live/world.mjs";
 import { NOW } from "./forms.mjs";
 import { heldPrivate, marked } from "./marking.mjs";
 import { scored, share } from "./score.mjs";
+import { swiftProgram } from "./swift.mjs";
 import { TONGUES } from "./tongues.mjs";
 import { SECOND_KINDS } from "./second.mjs";
 import { THIRD_KINDS } from "./third.mjs";
@@ -28,20 +27,6 @@ import { TOPICS } from "./topics.mjs";
 const here = (p) => fileURLToPath(new URL(p, import.meta.url)), DAY = Math.floor(Date.parse(NOW) / 864e5);
 /** InboxActionRow.takesDestination, without the plain item's own two. */
 const PLACED = ["trip.add_plans", "list.add_link", "list.add_items"], PLAIN = ["item.save", "item.set_details"];
-
-function program() {
-  const root = here("../../../ios/"), files = [...readFileSync(join(root, "scripts/check-filing-learning.sh"), "utf8").matchAll(/"\$ios_root\/(Clearlist\/\w+\.swift)"/g)].map((m) => join(root, m[1]));
-  // Filing.swift as it is, but for its own `main`.
-  const filing = readFileSync(here("Filing.swift"), "utf8").replace("@main\n", ""), digest = createHash("sha256").update(filing);
-  for (const f of [...files, here("AppFiling.swift")]) digest.update(readFileSync(f));
-  const dir = join(HOME, "rules"), name = `thousand-app-${digest.digest("hex").slice(0, 16)}`, out = join(dir, name), copy = join(dir, `${name}.swift`);
-  mkdirSync(dir, { recursive: true });
-  if (!existsSync(out)) {
-    writeFileSync(copy, filing);
-    execFileSync("xcrun", ["swiftc", "-parse-as-library", "-swift-version", "5", "-default-isolation", "MainActor", "-O", "-module-cache-path", join(dir, "ModuleCache"), ...files, copy, here("AppFiling.swift"), "-o", out], { stdio: ["ignore", "ignore", "inherit"] });
-  }
-  return out;
-}
 
 /** What the phone is given for these cases: { case id → { details, actions } }. The run's own database isn't touched. */
 async function given(run, rows) {
@@ -104,7 +89,7 @@ export async function really(from, runs) {
       const trips = Object.fromEntries(row.s.person.lists.filter((l) => l.starts && l.ends).map((l) => [l.key, [l.starts.slice(0, 10), l.ends.slice(0, 10), ...row.s.person.lists.filter((x) => x.in === l.key).map((x) => x.name)]]));
       for (const alike of [true, false]) asked.push([row, alike, JSON.stringify({ me: person, day: DAY, booking, trips, earlier: earlier(row.s, type, alike) })]);
     }
-    const said = asked.length ? execFileSync(program(), { input: asked.map((x) => x[2]).join("\n") + "\n", maxBuffer: 1 << 28 }).toString().trim().split("\n").map((l) => JSON.parse(l)) : [];
+    const said = asked.length ? execFileSync(swiftProgram("thousand-app", "AppFiling.swift"), { input: asked.map((x) => x[2]).join("\n") + "\n", maxBuffer: 1 << 28 }).toString().trim().split("\n").map((l) => JSON.parse(l)) : [];
     if (said.length !== asked.length) throw new Error("the booking rules stopped early");
     asked.forEach(([row, alike], i) => { row[alike ? "app" : "appAlone"] = said[i]; });
     for (const row of rows) {
