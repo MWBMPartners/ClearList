@@ -1920,52 +1920,23 @@ public class ListDetailViewModel
 
         /** Restore: one tap puts the item back as it was (an item removed while ticked comes back unticked, D23). */
         public fun restoreFromHistory(id: UUID) {
-            val current = currentList ?: return
-            viewModelScope.launch {
-                try {
-                    engine.restoreItems(current.id, listOf(id))
-                    loadHistory(current.id)
-                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                    throw e
-                } catch (e: GroupError) {
-                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = e.text() ?: GroupText.TRY_AGAIN))
-                } catch (_: Exception) {
-                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = GroupText.OFFLINE))
-                }
+            ruled {
+                engine.restoreItems(it.id, listOf(id))
+                loadHistory(it.id)
             }
         }
 
         /** Admins empty the history early, after the page's confirmation (scope 15). */
         public fun emptyHistory() {
-            val current = currentList ?: return
-            viewModelScope.launch {
-                try {
-                    engine.emptyItemHistory(current.id)
-                    loadHistory(current.id)
-                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                    throw e
-                } catch (e: GroupError) {
-                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = e.text() ?: GroupText.TRY_AGAIN))
-                } catch (_: Exception) {
-                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = GroupText.OFFLINE))
-                }
+            ruled {
+                engine.emptyItemHistory(it.id)
+                loadHistory(it.id)
             }
         }
 
         /** The owner sets the list's rules ([rules]), or null resets a grouped list to follow its group (D30, D31). */
         public fun setRules(rules: ListRules?) {
-            val current = currentList ?: return
-            viewModelScope.launch {
-                try {
-                    engine.setListRules(current.id, rules)
-                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                    throw e
-                } catch (e: GroupError) {
-                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = e.text() ?: GroupText.TRY_AGAIN))
-                } catch (_: Exception) {
-                    showToast(ListToast(ListToast.Kind.RULE_REFUSED, text = GroupText.OFFLINE))
-                }
-            }
+            ruled { engine.setListRules(it.id, rules) }
         }
 
         /** An admin approves or rejects waiting ticks, or the ticker withdraws one (docs/groups/DESIGN.md D33). */
@@ -1973,11 +1944,16 @@ public class ListDetailViewModel
             ids: List<UUID>,
             action: ReviewAction,
         ) {
-            val current = currentList ?: return
             if (ids.isEmpty()) return
+            ruled { engine.reviewTicks(it.id, ids, action) }
+        }
+
+        /** A rules or history write on the current list; a refusal or a failure says why. */
+        private fun ruled(write: suspend (ClearList) -> Unit) {
+            val current = currentList ?: return
             viewModelScope.launch {
                 try {
-                    engine.reviewTicks(current.id, ids, action)
+                    write(current)
                 } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                     throw e
                 } catch (e: GroupError) {
