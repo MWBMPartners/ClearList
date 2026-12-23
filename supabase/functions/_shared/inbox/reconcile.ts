@@ -821,7 +821,7 @@ function codesOf(input: ReconcileInput, route: RouteResult): string[] {
 
 /** Which bookings a capture is about. `sure`: by a reference and nothing weaker. `named`: those that the capture calls what their own
  *  first capture did. `same`: the one it says over again, with the same code, name and start. */
-type About = { k: Keys; found: EntityView[]; sure: boolean; named: Set<string>; same: EntityView | null };
+type About = { k: Keys; found: EntityView[]; sure: boolean; several: boolean; named: Set<string>; same: EntityView | null };
 
 /**
  * The bookings this capture is about, by what identifies a booking, the strongest first:
@@ -858,9 +858,9 @@ async function bookingsOf(input: ReconcileInput, deps: ReconcileDeps, route: Rou
   const dated = (e: EntityView) => hits(e, dayKeys).length > 0 || legsOf(e).some((l) => days.includes((day(l) ?? "").slice(5)) && !otherYear(u, day(l)!));
   const started = (e: EntityView) => legsOf(e).some((l) => !!l.starts_at && printedStarts(route, l).some((d) => !!d.time && startsAt(l, d, input.input)));
   const all: Keys = { ...by, refs: new Map([...by.refs, ...loose, ...listed, ...weak]) };
-  const about = (found: EntityView[], over: Partial<About> = {}): About => ({ k: all, found, sure: false, named: new Set(views.filter(named).map((e) => e.id)), same: null, ...over });
-
   const coded = views.filter((e) => hits(e, all.refs).length > 0), several = coded.length > 1;
+  const about = (found: EntityView[], over: Partial<About> = {}): About => ({ k: all, found, sure: false, several, named: new Set(views.filter(named).map((e) => e.id)), same: null, ...over });
+
   const strong = (e: EntityView) => hits(e, by.refs).some((r) => labelled || wrote.has(r));
   const fits = (e: EntityView) => {
     if (several && !(named(e) || started(e) || dated(e))) return false;
@@ -980,7 +980,7 @@ const namedByPlace = (legs: BookingLeg[]) => legs.some((l) => {
 
 const otherPrice = (a: BookingSnapshot["price"], b: BookingSnapshot["price"]): boolean => !!a && !!b && (a.amount_minor !== b.amount_minor || a.currency !== b.currency);
 
-async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteResult, draft: BookingDraft, cues: ChangeKind[]): Promise<ReconcileDecision> {
+async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteResult, draft: BookingDraft, cues: ChangeKind[], retried = false): Promise<ReconcileDecision> {
   const evidence = route.extraction?.evidence ?? {};
   const items = draft.bookings.slice(0, 20);
   const proposed = input.proposed?.kind === "trip.add_plans" ? input.proposed : proposeBookings(draft, input.input);
@@ -997,11 +997,14 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
   for (const uid of icsUidsOf(input.input).map(normalizeReference)) if (uid.length >= MIN_REFERENCE) verified.add(uid);
   let k = await keysFor(input.owner, input.input.text, [...verified, ...unverified, ...printedReferences(input.input.text), ...toldReference(route.understanding)]);
   let found = await deps.lookup(k.keys);
-  const about = repeatOf(found) || (byRef(found).length > 0 && !happened(route.understanding).changed) ? null : await bookingsOf(input, deps, route);
+  const inUse = byRef(found).length > 0;
+  const about = repeatOf(found) || (inUse && !happened(route.understanding).changed) ? null : await bookingsOf(input, deps, route);
   if (about?.same) return duplicate("extracted", input, about.same, "same_facts", k.keys, null);
-  // Of several bookings with one code, only the one it names.
+  // Of several bookings with one code, only the one it names. When that can't be told, a person says which: it is neither tied to
+  // the one that had the code first nor kept as a booking of its own under a code in use.
   const says = happened(route.understanding).changed;
-  if (about && says && (about.found.length > 0 || byRef(found).length > 0)) found = [...found.filter((e) => !byRef([e]).length), ...about.found];
+  if (about?.several && says && inUse && about.found.length === 0) return decision("extracted", "uncertain", { status: "needs_review", keepProposed: true, reasons: ["several_entities"] });
+  if (about && says && about.found.length > 0) found = [...found.filter((e) => !byRef([e]).length), ...about.found];
   if (about && says && about.found.length > 0) k = { ...about.k, refs: new Map([...about.k.refs, ...k.refs]) };
   const provider = uniq(items.flatMap((b) => placeWords(b.title)));
   const origin: OriginFacts = {
@@ -1039,8 +1042,8 @@ async function booking(input: ReconcileInput, deps: ReconcileDeps, route: RouteR
     // Nothing known by these references: a new booking. A notice that says it changes or cancels one is flagged.
     if (plans.length === 0) return decision("extracted", "new", { reasons: ["not_reconcilable"] });
     const refs = await keep();
-    // The same booking from another capture, read at the same moment, may have been kept meanwhile.
-    if (k.refs.size > 0 && byRef(await deps.lookup(k.keys)).length > 0) return booking(input, deps, route, draft, cues);
+    // The same booking from another capture, read at the same moment, may have been kept meanwhile: read once more, never twice.
+    if (!retried && !inUse && k.refs.size > 0 && byRef(await deps.lookup(k.keys)).length > 0) return booking(input, deps, route, draft, cues, true);
     if (cues.includes("cancellation")) return review("uncertain", { keepProposed: true, reasons: ["mixed_notice"], record: originRecord(["mixed_notice"], refs), origin, keep });
     if (cues.includes("amendment")) return review("uncertain", { keepProposed: true, reasons: ["amendment_unlinked"], record: originRecord(["amendment_unlinked"], refs), origin, keep });
     return decision("extracted", "new", { record: originRecord([], refs), origin, keep });

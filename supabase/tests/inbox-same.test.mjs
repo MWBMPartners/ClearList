@@ -635,3 +635,52 @@ test("two bookings with the same names read at the same moment are both saved at
     assert.equal((await capture(notice)).rows[0].payload.target?.action, second[0].id);
   }, { ...Object.fromEntries(pages), [notice]: reading("Attic studio, mornings", "message", [date("2027-05-18", "18 May 2027")], { change: off("It is off") }) });
 });
+
+// ---------------------------------------------------------------- one reference, and which booking isn't said
+
+/** `store` that counts what is looked up and what is kept, and refuses more lookups than any capture needs. */
+const counting = (w, most = 60) => {
+  const seen = { lookups: 0, asked: 0, kept: [] };
+  const store = new WorkerStore({ ...w.client, rpc: (name, args) => {
+    if (name === "inbox_reconcile_lookup") { seen.asked = Math.max(seen.asked, args.p_refs.length); if (++seen.lookups > most) return Promise.resolve({ data: null, error: { code: "22023", hint: "invalid_request", message: "too many lookups" } }); }
+    if (name === "inbox_reconcile_record") seen.kept.push(args.p_record.refs.length);
+    return w.client.rpc(name, args);
+  } });
+  return { store, seen };
+};
+
+test("a change under a reference that two bookings print, naming neither, ends at once and goes to a person", async () => {
+  const code = "RT-552K", first = room(code, { line: `Booking reference: ${code}`, fields: [field("Booking reference", code)] });
+  // The other's reader took no reference, so it keeps the code as one that is another's already.
+  const other = room(code, { name: "Cellar studio, evenings", day: ["2027-05-20T19:00", "20 May 2027 at 19:00"], line: `Desk ${code}`, fields: [field("Desk", code)] });
+  const notice = ["Your booking is now on 9 June 2027 at 15:00\nBooking reference: RT-552K", reading("Your booking", "notice", [date("2027-06-09T15:00", "9 June 2027 at 15:00")], { helper: "booking", change: { what: "changed", said: "is now on 9 June 2027 at 15:00", reference: code } }),
+    [seat({ title: "Your booking", reference: code, start: end({ date: "2027-06-09", time: "15:00", quote: "9 June 2027 at 15:00" }) })]];
+  const pages = [first, other, notice].map(([text, says, seats], i) => { const own = `Letter ${"one two three".split(" ")[i]}\n${text}`; bookings[own] = seats; return [own, says]; });
+  await withReaders(async ({ w, capture }) => {
+    for (const [text] of pages.slice(0, 2)) assert.deepEqual((await capture(text)).rows.map((a) => a.kind), ["trip.add_plans"]);
+    const count = async () => (await w.db.query("SELECT count(*)::int AS n FROM inbox_entities")).rows[0].n;
+    const entities = await count(), { store, seen } = counting(w), e = await w.submitText(owner, pages[2][0]);
+    await w.run({ store });
+    assert.ok(seen.lookups < 20, `${seen.lookups} lookups`);
+    assert.deepEqual([(await w.job(e.import_id)).state, (await w.job(e.import_id)).attempts, (await w.db.query("SELECT status FROM inbox_imports WHERE id = $1", [e.import_id])).rows[0].status], ["done", 1, "needs_review"]);
+    const rows = await w.actions(e.import_id);
+    assert.ok(rows.length > 0 && rows.every((a) => a.policy === "review" && a.state === "proposed" && !a.payload.target), "shown, and tied to neither");
+    assert.ok(JSON.stringify(rows.map((a) => a.match)).includes("several_entities"));
+    assert.equal(await count(), entities, "no booking of its own under a reference in use");
+  }, Object.fromEntries(pages));
+});
+
+test("the fullest page keeps 40 keys at most, which is what the database takes, and asks for 50 at most at once", async () => {
+  const words = "amber birch cedar delta ember fjord grove heath inlet jetty knoll larch".split(" ");
+  const fields = [field("Seat", "QVXWKT"), field("Row", "RWYXLV"), ...Array.from({ length: 10 }, (_, i) => field(`Locker ${"abcdefghij"[i]}`, `ZX-${7000 + i}K`))];
+  const text = ["Fullest page", "Harbour swim club", "Tue 11 May, 10:00", ...Array.from({ length: 20 }, (_, i) => `Booking reference: RT-${552 + i}K`), ...words.map((x) => `${x} garden walk`), ...fields.map((f) => `${f.label} ${f.value}`), "Desk 4471"].join("\n");
+  bookings[text] = [seat({ title: "Harbour swim club", reference: "RT-552K", start: end({ time: "10:00", quote: "Tue 11 May, 10:00" }) })];
+  await withReaders(async ({ w }) => {
+    const { store, seen } = counting(w), e = await w.submitText(owner, text);
+    await w.run({ store });
+    assert.equal((await w.job(e.import_id)).state, "done");
+    assert.ok(seen.asked <= 50, `${seen.asked} at once`);
+    assert.equal(seen.kept.length, 1, JSON.stringify([(await w.actions(e.import_id)).map((a) => a.kind), await w.events(e.import_id)]));
+    assert.equal(seen.kept[0], 40, "every sort full");
+  }, { [text]: { helper: "booking", subjects: [subject({ title: "Harbour swim club", type: "swim", fields, dates: [date("--05-11T10:00", "Tue 11 May, 10:00")] })], change: { what: "none", said: "", reference: "4471" } } });
+});
