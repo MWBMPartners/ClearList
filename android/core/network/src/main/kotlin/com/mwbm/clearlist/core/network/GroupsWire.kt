@@ -27,7 +27,6 @@ public object GroupText {
     public const val ONLY_ADMINS: String = "Only admins can do that."
     public const val OWNER_ONLY: String = "Only the owner can change the list rules."
     public const val TRY_AGAIN: String = "Something went wrong. Try again."
-    public const val TRIPS_CANT: String = "Trips can't go in a group."
     public const val IN_GROUP: String = "This list is in a group. Take it out of the group first."
     public const val IN_OTHER_GROUP: String = "This list is already in another group. Take it out of that group first."
     public const val GROUP_GONE: String = "This group isn't there any more."
@@ -248,9 +247,6 @@ public object GroupsWire {
 
     /** The most the server takes in one history page (§3.2 10). */
     public const val MAX_PAGE: Int = 200
-
-    /** The preset keys `rules_changed` feed rows carry as `item_name`. */
-    public const val PRESET_GROUP: String = "group"
 
     public fun addListBody(
         group: UUID,

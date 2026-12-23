@@ -415,9 +415,7 @@ public data class InboxReconcileReport(
     val total: String? = null,
     /** Why the action went back to review instead of applying. */
     val review: String? = null,
-) {
-    public val keptCount: Int get() = kept.size + if (total == "kept") 1 else 0
-}
+)
 
 public class InboxReconcileReports(
     private val prefs: PreferenceStore,

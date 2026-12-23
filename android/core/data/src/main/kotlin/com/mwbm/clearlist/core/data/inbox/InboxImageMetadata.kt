@@ -20,9 +20,6 @@ import java.nio.ByteBuffer
  * Bytes that don't parse as the type they claim come back unchanged: there is nothing a reader could use in them.
  */
 public object InboxImageMetadata {
-    /** The MIME types [strip] handles. */
-    public val IMAGE_TYPES: Set<String> = setOf("image/jpeg", "image/png", "image/heic", "image/heif")
-
     /** [bytes] without their metadata, by what the bytes are (not by what the sender called them). */
     public fun strip(bytes: ByteArray): ByteArray =
         try {

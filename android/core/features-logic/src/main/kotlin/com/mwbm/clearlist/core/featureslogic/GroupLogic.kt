@@ -68,23 +68,9 @@ public object GroupLogic {
                 !(groupIsShared && hasBills(it.id))
         }
 
-    /** The groups a list can move to (§5.3 4): live groups where the person is the owner or an admin ([isAdminOf]). */
-    public fun movableTargets(
-        lists: List<ClearList>,
-        isAdminOf: (ClearList) -> Boolean,
-    ): List<ClearList> = lists.filter { it.isGroup && !it.isArchived && (it.shareRole == null || isAdminOf(it)) }
-
     /** A new group has room for [adding] more lists (D5): at most 50 live lists, not counting the root. */
     public fun hasRoom(
         liveCount: Int,
         adding: Int = 1,
     ): Boolean = liveCount + adding <= GroupLayout.MAX_LISTS
-
-    /**
-     * The picker line "List · Group" for people who can see the group (D39); null when the list isn't in a readable group.
-     */
-    public fun pickerSubtitle(
-        list: ClearList,
-        lists: List<ClearList>,
-    ): String? = if (list.isGrouped) lists.firstOrNull { it.id == list.groupId && it.isGroup }?.name else null
 }

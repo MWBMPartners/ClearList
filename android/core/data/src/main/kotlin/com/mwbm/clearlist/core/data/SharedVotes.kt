@@ -59,7 +59,7 @@ import kotlin.time.Duration.Companion.seconds
 //   probe says available; rows go in by the server's stamp whoever wrote them (the echo rule), and a DELETE carries only `{id}`,
 //   so an id this device doesn't hold is another trip's clean-up and is ignored.
 //
-// What's shown = the server's rows ⊕ this account's unsent votes ([SharedVotes.talliesByList]; iOS :5-22).
+// What's shown = the server's rows ⊕ this account's unsent votes ([SharedVotes.tallies]; iOS :5-22).
 
 /**
  * One queued vote (M9c §A4.5; iOS `VoteOp`, ServicesSharedVotes.swift:28-55): this account's absolute value for one plan.
@@ -246,12 +246,6 @@ public class SharedVotes(
 
     /** Whether the server has votes: null until the probe answers (or after an inconclusive one). */
     public val isAvailable: StateFlow<Boolean?> = available.asStateFlow()
-
-    /** Each list's tallies by plan: the server's rows with this account's unsent votes on top. */
-    public val talliesByList: StateFlow<Map<UUID, Map<UUID, VoteTally>>> = talliesState.asStateFlow()
-
-    /** Lists whose votes came from the cache this session (shown before the probe answers, §A4.1). */
-    public val cachedListIds: StateFlow<Set<UUID>> = cachedLists.asStateFlow()
 
     /** The device user's role on a list, from its local copy (a stop has its trip's). Set by [SharedListSyncEngine]. */
     public var listRole: suspend (UUID) -> ShareRole? = { null }

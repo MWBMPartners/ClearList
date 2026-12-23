@@ -84,7 +84,6 @@ public data class ArchiveContent(
             fun statsOf(list: ClearList) = ListStats(items[list.key].orEmpty(), list.budget)
             val live = allLists.orEmpty().filter { !it.isTemplate && it.isVisible(scope) && it.id !in hidden && it.parentListId == null }
             val inGroup = live.filter { it.isGrouped }.groupBy { it.groupId }
-            val groupsById = shown.filter { it.isGroup }.associateBy { it.id }
             val liveGroups = live.filter { it.isGroup && !it.isArchived }.associateBy { it.id }
 
             fun entryOf(list: ClearList): ArchivedEntry =

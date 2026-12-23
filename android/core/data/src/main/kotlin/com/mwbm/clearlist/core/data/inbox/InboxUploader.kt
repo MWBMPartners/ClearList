@@ -180,8 +180,6 @@ public class InboxUploader(
 
     private fun epoch(scope: String): Int = synchronized(calls) { epochs[scope] ?: 0 }
 
-    public val keyFlag: InboxCaptureKeyFlag get() = flag
-
     /** Sends what is waiting for [scope]: builds each request body as a file, posts it and records the answer. */
     public suspend fun drain(scope: String): InboxDrainReport {
         val began = epoch(scope)

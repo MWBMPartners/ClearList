@@ -183,8 +183,6 @@ public object TravelKey {
         val hour = departure?.takeIf { mode != TravelMode.WALK }?.let { hourOfWeek(it, zone).toString() } ?: "x"
         return "v1|${mode.raw}|${point(from)}|${point(to)}|h$hour"
     }
-
-    private const val COORDINATE_SCALE = 10_000.0
 }
 
 /** One ETA to fetch: [key] is the cache key; [departure] is when to set off (the earlier plan's end), whole seconds, or null. */
