@@ -1,9 +1,6 @@
 package com.mwbm.clearlist.core.database
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.Logged
 import com.mwbm.clearlist.core.data.RecordingListAlertsHost
@@ -11,7 +8,6 @@ import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_A
 import com.mwbm.clearlist.core.database.Fixtures.T0
 import com.mwbm.clearlist.core.database.Fixtures.id
-import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.ActivityAction
@@ -21,16 +17,10 @@ import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
-import com.mwbm.clearlist.core.network.HttpResponse
-import com.mwbm.clearlist.core.network.HttpTransport
-import com.mwbm.clearlist.core.network.InMemorySessionStore
-import com.mwbm.clearlist.core.network.SupabaseConfig
-import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.ListAlerts
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -38,7 +28,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -56,10 +45,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
-class ListAssignmentsOverRoomTest {
-    private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val backend = FakeBackend()
-    private val opened = mutableListOf<ClearlistDatabase>()
+class ListAssignmentsOverRoomTest : RoomEngineTest() {
     private val now: Instant = T0.plusSeconds(3_600)
     private val notified = mutableListOf<Triple<UUID, ListAlertKind, List<UUID>>>()
 
@@ -98,23 +84,10 @@ class ListAssignmentsOverRoomTest {
         ) = store.items(list.key).single { it.id == itemId }
     }
 
-    @After
-    fun closeDatabases() {
-        opened.forEach { it.close() }
-    }
-
     private suspend fun TestScope.start(seed: suspend RoomListStore.() -> Unit = {}): App {
-        val db =
-            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
-                .also { opened += it }
+        val db = openRoom()
         RoomListStore(db).seed()
-        val auth =
-            AuthClient(
-                SupabaseConfig("https://example.invalid", "anon"),
-                HttpTransport { _, _ -> HttpResponse(500, "") },
-                InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, ACCOUNT_A.uppercase())),
-                backgroundScope,
-            )
+        val auth = signedIn()
         lateinit var engine: SharedListSyncEngine
         val host =
             RecordingListAlertsHost(
@@ -126,10 +99,7 @@ class ListAssignmentsOverRoomTest {
             )
         val alerts = ListAlerts(InMemoryPreferenceStore(), host, backgroundScope)
         engine = SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope, alerts)
-        backend.offline = true
-        engine.configure()
-        runCurrent()
-        backend.offline = false
+        configureOffline(engine)
         engine.loadMyDisplayName()
         backend.calls.clear()
         return App(db, engine, alerts).also { it.auth = auth }

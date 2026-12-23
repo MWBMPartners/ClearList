@@ -1,9 +1,6 @@
 package com.mwbm.clearlist.core.database
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.ShoppingTripFinisher
@@ -12,7 +9,6 @@ import com.mwbm.clearlist.core.database.Fixtures.T0
 import com.mwbm.clearlist.core.database.Fixtures.id
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
 import com.mwbm.clearlist.core.database.entity.toDomain
-import com.mwbm.clearlist.core.database.inMemoryClearlistDatabase
 import com.mwbm.clearlist.core.featureslogic.AisleMemory
 import com.mwbm.clearlist.core.featureslogic.ShoppingPath
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
@@ -23,20 +19,12 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
-import com.mwbm.clearlist.core.network.HttpResponse
-import com.mwbm.clearlist.core.network.HttpTransport
-import com.mwbm.clearlist.core.network.InMemorySessionStore
-import com.mwbm.clearlist.core.network.SupabaseConfig
-import com.mwbm.clearlist.core.network.SupabaseSession
-import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -56,10 +44,7 @@ import java.util.Locale
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
-class ShoppingTripTest {
-    private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val backend = FakeBackend()
-    private val opened = mutableListOf<ClearlistDatabase>()
+class ShoppingTripTest : RoomEngineTest() {
     private val now: Instant = Instant.parse("2026-10-28T18:30:00Z")
 
     private val shared =
@@ -96,29 +81,13 @@ class ShoppingTripTest {
         suspend fun allLists() = db.clearListDao().allLists().map { it.toDomain() }
     }
 
-    @After
-    fun closeDatabases() {
-        opened.forEach { it.close() }
-    }
-
     /** Signed in as account A over what [seed] stored; the engine configured offline, then online with the name loaded. */
     private suspend fun TestScope.start(seed: suspend RoomListStore.() -> Unit = {}): App {
-        val db =
-            inMemoryClearlistDatabase(context, StandardTestDispatcher(testScheduler))
-                .also { opened += it }
+        val db = openRoom()
         RoomListStore(db).seed()
-        val auth =
-            AuthClient(
-                SupabaseConfig("https://example.invalid", "anon"),
-                HttpTransport { _, _ -> HttpResponse(500, "") },
-                InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, ACCOUNT_A.uppercase())),
-                backgroundScope,
-            )
-        val engine = SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope)
-        backend.offline = true
-        engine.configure()
-        runCurrent()
-        backend.offline = false
+        val auth = signedIn()
+        val engine = engine(auth, db)
+        configureOffline(engine)
         engine.loadMyDisplayName()
         backend.calls.clear()
         return App(db, engine, auth)
