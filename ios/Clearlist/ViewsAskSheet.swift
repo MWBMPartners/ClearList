@@ -167,8 +167,9 @@ struct AskSheet: View {
     private func choosing(_ why: AskContext.Ask, _ options: [AskSession.Option]) -> some View {
         card {
             heading(why == .shared ? "Send this shared list?" : why == .same ? "Which one do you mean?"
-                    : why == .unsure ? "Is this the one you mean?" : "What is this about?")
+                    : why == .unsure ? "Is this the one you mean?" : why == .privateList ? "Include this private list?" : "What is this about?")
             if why == .shared { body("It holds other people's words too.") }
+            if why == .privateList { body(ListAboutText.askPrivate) }
             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
                 AskButton("\(option.title), \(option.shared ? "a shared " : "a ")\(option.kind)\(option.detail.map { ", \($0)" } ?? "")") {
                     session.choose(option.id)

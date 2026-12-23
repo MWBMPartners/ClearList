@@ -184,7 +184,10 @@ private struct StyleTourHost: View {
         case "inbox-details": sheet { TourItemCard(kind: "item.set_details", target: s.boots) }
 
         case "lists-about": sheet { TourListAbout(list: s.groceries, phone: .switchedOff) }
+        case "lists-about-on": sheet { TourListAbout(list: s.groceries, phone: .switchedOff, page: .on) }
         case "lists-about-phone": sheet { TourListAbout(list: s.groceries, phone: .ready) }
+        case "lists-private": sheet { TourListAbout(list: s.groceries, phone: .switchedOff, page: .privateLists) }
+        case "list-settings-ai": sheet { TourListAbout(list: s.groceries, phone: .switchedOff, page: .listSettings) }
 
         default: Text("No tour page called \(key)")
         }
@@ -311,45 +314,74 @@ private struct TourListDescriber: ListDescribing {
     }
 }
 
-/// "Learn What My Lists Are For": the setting, over stand-ins for the server and the phone's own model, and the words in Learned Rules.
+/// Lists the AI may see: the settings, over stand-ins for the server and the phone's own model, with what was learned; the Private
+/// Lists page; and a list's own settings. Nothing is sent.
 private struct TourListAbout: View {
     static let scope = "tour-lists-about"
+    enum Page { case off, on, privateLists, listSettings }
 
     let list: ClearList
+    let page: Page
     @State private var reader: ListAboutReader
     @State private var memory = FilingMemory()
     private let store: FilingMemoryStore
 
-    init(list: ClearList, phone: PhoneModelState) {
+    init(list: ClearList, phone: PhoneModelState, page: Page = .off) {
         self.list = list
+        self.page = page
         list.backupAccountScope = Self.scope
+        // One of each kind of lock beside it.
+        let shared = ClearList(name: "Flat share")
+        (shared.isSharedRemotely, shared.sharedAccountScope, shared.shareRole) = (true, Self.scope, "owner")
+        let sensitive = ClearList(name: "Prescriptions")
+        sensitive.backupAccountScope = Self.scope
+        let onlyHere = ClearList(name: "Scribbles")
+        let lists = [list, shared, sensitive, onlyHere]
         FilingMemoryStore.removeAll(scope: Self.scope, defaults: .standard)
         let store = FilingMemoryStore(defaults: .standard, scope: Self.scope)
         self.store = store
         _reader = State(initialValue: ListAboutReader(
             client: AskClient(transport: UITestAskService.shared),
-            places: { InboxPlaces(lists: [list], scope: Self.scope, canAdd: { _ in true }) },
+            places: { InboxPlaces(lists: lists, scope: Self.scope, canAdd: { _ in true }) },
             store: { store }, isAllowed: { true }, describer: TourListDescriber(phone: phone)))
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section { ListAboutSettingsRows(isOffered: true, reader: reader) } header: { StyleSectionTitle(title: "Smart Inbox") }
-                    .styledRow()
-                ListAboutWordsSection(memory: memory, lists: [(list.id.uuidString.lowercased(), list.name)]) { body in
-                    store.change(body)
-                    memory = store.memory
+        content
+            .appStyled()
+            .task {
+                await reader.load()
+                if page != .off {
+                    await reader.turnOn()
+                    await reader.run()
                 }
+                await reader.describe()
+                memory = store.memory
             }
-            .styledList()
+            .onChange(of: reader.counts.read) { memory = store.memory }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch page {
+        case .privateLists:
+            NavigationStack { PrivateListsView(reader: reader) }
+        case .listSettings:
+            // Something to hang the task on while the switch is still going on.
+            Color.clear.styledCanvas()
+                .sheet(isPresented: .constant(reader.isOn)) { ListPurposeSheet(list: list, reader: reader, store: { store }) }
+        case .off, .on:
+            NavigationStack {
+                List {
+                    Section { ListAboutSettingsRows(isOffered: true, reader: reader) } header: { StyleSectionTitle(title: "Smart Inbox") }
+                        .styledRow()
+                    ListAboutWordsSection(memory: memory, lists: [(list.id.uuidString.lowercased(), list.name)]) { body in
+                        store.change(body)
+                        memory = store.memory
+                    }
+                }
+                .styledList()
+            }
         }
-        .appStyled()
-        .task {
-            await reader.load()
-            await reader.describe()
-        }
-        .onChange(of: reader.counts.read) { memory = store.memory }
     }
 }
 

@@ -422,7 +422,7 @@ export async function prepare(job: Job, deps: WorkerDeps): Promise<Prepared> {
     consent, paused: loaded.ops.breaker_open ? "breaker_open" : loaded.flags.ai === true ? null : "ai_disabled", deadlineAt: deps.deadlineAt, now: deps.now,
     reserve: () => store.reserveForJob(job, laneToAsk(job, input)), pausedDomains: pausedDomainsOf(loaded),
   });
-  const general = await generalFor(job, loaded, store);
+  const general = await generalFor(job, loaded, store, input.knownNames);
   const routerDeps = {
     adapters: deps.adapters ?? ALL_ADAPTERS, client: meter,
     models: { classify: loaded.ops.model_classify, extract: loaded.ops.model_extract, escalate: loaded.ops.model_escalate },

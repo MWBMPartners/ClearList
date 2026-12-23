@@ -112,7 +112,11 @@ public class AskActions(
     public val clock: Clock,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val locale: () -> Locale = Locale::getDefault,
+    /** The lists the person keeps from the AI (A13): Ask takes one only when they pick it. */
+    private val privateLists: suspend () -> Set<String> = { emptySet() },
 ) {
+    public suspend fun privateIds(): Set<String> = privateLists()
+
     public val accountScope: String get() = auth.accountScope
 
     /** This account, lowercased; null when signed out. */
@@ -246,6 +250,7 @@ public class AskActions(
         records: AskRecords,
         question: String,
         pickedIds: List<String> = emptyList(),
+        privateIds: Set<String> = emptySet(),
     ): AskContext.Input {
         val places =
             records.lists.map { list ->
@@ -265,6 +270,7 @@ public class AskActions(
                     name = list.name,
                     revision = revision(list),
                     shared = list.isSharedRemotely,
+                    isPrivate = id(list.id) in privateIds,
                     parentId = list.parentListId?.let(::id),
                     start = span.first,
                     end = span.second,
@@ -303,6 +309,7 @@ public class AskActions(
                         name = recipe.name,
                         revision = revision(recipe),
                         shared = recipeShared(recipe, records),
+                        isPrivate = records.recipeLists[recipe.id]?.let { id(it) in privateIds } == true,
                         items = recipe.ingredients.mapIndexed { index, line -> AskContext.Item("${id(recipe.id)}:$index", line) },
                     )
                 }

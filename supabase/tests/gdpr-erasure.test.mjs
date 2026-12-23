@@ -234,7 +234,7 @@ const ACCOUNT_PATHS = {
   "public.recipe_ingredients": section("recipe_ingredients"), "public.recipe_imports": section("recipe_imports"),
   "public.trip_ai_runs": section("trip_ai_runs"), "public.trip_ai_suggestions": section("trip_ai_suggestions"),
   "public.trip_ai_votes": section("trip_ai_votes"), "public.trip_ai_consents": section("trip_ai_consents"),
-  "public.clearlist_api_usage": section("api_usage"), "public.clearlist_ai_consents": section("ai_consents"), "public.clearlist_ai_tasks": section("ai_tasks"), "public.clearlist_ai_spend": section("ai_spend"),
+  "public.clearlist_api_usage": section("api_usage"), "public.clearlist_ai_consents": section("ai_consents"), "public.clearlist_ai_list_locks": section("ai_list_locks"), "public.clearlist_ai_list_menu": section("ai_list_menu"), "public.clearlist_ai_tasks": section("ai_tasks"), "public.clearlist_ai_spend": section("ai_spend"),
   "public.clearlist_list_notifications": section("list_notifications"), "public.clearlist_tick_reviews": section("tick_reviews"),
   "public.project_links": section("project_links"), "public.recipe_documents": section("recipe_documents"),
   "public.cooking_sessions": section("cooking_sessions"), "public.cooking_cooks": section("cooking_cooks"), "public.cooking_events": section("cooking_events"),

@@ -12,7 +12,8 @@
  * consent, the names to hide and the spend ledger. Handler: ./handler.ts; records: ./records.ts.
  *
  * What each of a person's lists is for (API_CONTRACT §17.9) is a setting of its own, OFF in the same way: the flag
- * `purpose:lists`, its own limits and its own consent.
+ * `purpose:lists`, its own limits and its own consent. So is the menu of them a capture is read with (§20), with one flag more:
+ * `lists_menu`.
  *
  * Secrets: ANTHROPIC_API_KEY (as parse-receipt) and ASSISTANT_APPROVAL_KEY (at least 32 random characters: it signs
  * approvals and undos; changing it cancels the ones given out). SUPABASE_URL and SUPABASE_ANON_KEY are the platform's.
@@ -27,6 +28,8 @@
  *   { "op": "approve", "requestId", "index", "proposal", "token", "timeZone" }   index: its place in the answer
  *   { "op": "undo", "undo" }
  *   { "op": "lists_status" } and { "op": "lists_consent", "version": 1 | null }   the same two for the optional setting below
+ *   { "op": "lists_private", "set": [{ id, state }] } and { "op": "lists_menu", "lists": [{ id, name, kind, words, shared }] }   which lists
+ *     the AI may see, and what it sees of them when a capture is read (API_CONTRACT §20); neither asks a model anything
  *   { "op": "lists", "unit", "locale", "lists": [{ id, own: { name, kind, items } | null }] }   what each list is for
  *
  * RESPONSE 200, or { error, code, ...extra } (API_CONTRACT §17).

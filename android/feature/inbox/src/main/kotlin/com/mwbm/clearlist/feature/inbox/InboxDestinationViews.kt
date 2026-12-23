@@ -163,7 +163,17 @@ internal fun InboxChooser(
             .onSuccess { payload ->
                 scope.launch {
                     ui.working = true
-                    finish(host.choose(action, destination, inGroup, payload))
+                    val offered =
+                        model
+                            ?.suggestions
+                            .orEmpty()
+                            .map { it.id }
+                    val outcome = host.choose(action, destination, inGroup, payload)
+                    // No list was offered, or the person chose one that wasn't: the one time the switch is suggested (A13).
+                    if (action.kind == "item.save" && outcome is InboxChoiceOutcome.Done && destination.id !in offered.filterNotNull()) {
+                        host.noteListMiss()
+                    }
+                    finish(outcome)
                     ui.working = false
                 }
             }.onFailure { ui.note = it.message }

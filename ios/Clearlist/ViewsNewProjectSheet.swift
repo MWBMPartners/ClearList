@@ -134,7 +134,9 @@ struct ProjectSheet: View {
     private func save() {
         let budget = budgetMinor.map { ProjectBudget(minor: $0, currency: currency) }
         if let project {
+            let old = project.name
             project.name = trimmedName
+            ListAboutReader.shared.renamed(project, from: old)
             // A type this build doesn't know reads as General: it is kept unless another is picked.
             if project.projectKind != type { project.projectType = type.rawValue }
             let newDate = hasDate ? date : nil

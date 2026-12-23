@@ -602,7 +602,9 @@ struct ListDetailView: View {
             Button("Save") {
                 let name = renameText.trimmingCharacters(in: .whitespaces)
                 guard !isReadOnlyShare, !name.isEmpty else { return }
+                let old = list.name
                 list.name = name
+                ListAboutReader.shared.renamed(list, from: old)
                 list.markAsUpdated()
             }
             Button("Cancel", role: .cancel) {}

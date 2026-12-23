@@ -170,10 +170,10 @@ export function conforms(value: unknown, schema: Schema, path = "$"): { code: Is
 }
 
 /** A reply's JSON for `task`, conforming to its schema, or the issue that rejects it. */
-export function parseReply(task: PromptTask, text: unknown): { ok: true; raw: unknown } | { ok: false; issue: { code: IssueCode; path?: string } } {
+export function parseReply(task: PromptTask, text: unknown, schema: Schema = SCHEMAS[task]): { ok: true; raw: unknown } | { ok: false; issue: { code: IssueCode; path?: string } } {
   let raw: unknown;
   try { raw = modelJson(text, MAX_REPLY_CHARS, "reply"); } catch { return { ok: false, issue: { code: "shape" } }; }
-  const bad = conforms(raw, SCHEMAS[task]);
+  const bad = conforms(raw, schema);
   return bad ? { ok: false, issue: bad } : { ok: true, raw };
 }
 

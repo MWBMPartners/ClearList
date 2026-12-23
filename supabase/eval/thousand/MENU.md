@@ -9,7 +9,7 @@ apps or the server. What came of it goes in `docs/clearlist-v2/THOUSAND_SCENARIO
 | `arms.mjs` | Scores a way of choosing beside today's, and holds the phone's rule for Haiku's choice (`phone`) |
 | `Meaning.swift`, `meaning.mjs` | Arm B: Apple's English word vectors on the device. They fill an empty answer, and never choose, reorder or add to one |
 | `menus.mjs` | Arm A: what each made-up person's phone would send of their lists; `--hostile` adds three lists named like instructions |
-| `../live/menu-prompt.mjs` | The words and the schema this adds to the reading (`understand-menu-v1`), with nothing else in the file |
+| `../live/menu-prompt.mjs` | The words and the schema this adds to the reading (`understand-menu-v1`): the server's own, from `functions/_shared/ai/menu.ts` |
 | `choices.mjs` | A run's whole answers with the codes turned back into list keys (`choices.jsonl`) |
 | `../live/menu.mjs` | Arm A: the prompt, the schema and the menu, put in on the way out and taken off the reply (`live/run.mjs --menu`) |
 | `menu-score.mjs` | The tables |
