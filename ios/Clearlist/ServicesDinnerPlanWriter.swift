@@ -201,6 +201,8 @@ struct DinnerPlanWriter {
         var assigned: [(ListItem, ClearList)] = []
         var changed: [(ListItem, ClearList)] = []
 
+        // Before anything of theirs changes: see `undoUnsaved`.
+        _ = (project?.items.count, existing?.items.count)
         let target = project ?? ProjectEdits.create(name: name(draft.title), type: .dinnerParty, date: date, budget: budget, in: context)
         if project != nil {
             if changes.title { target.name = name(draft.title) }

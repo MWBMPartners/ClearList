@@ -18,9 +18,10 @@ struct ModelUndoTests {
         for item in [milk, bread] { context.insert(item); list.addItem(item) }
         try context.save()
 
+        // As every batch in the app does it: the new item's place is read from the list before anything changes (`undoUnsaved`).
+        let eggs = ListItem(name: "Eggs", sortOrder: list.nextSortOrder)
         list.name = "Changed"
         milk.name = "Oat milk"
-        let eggs = ListItem(name: "Eggs")
         context.insert(eggs)
         list.addItem(eggs)
         context.delete(bread)

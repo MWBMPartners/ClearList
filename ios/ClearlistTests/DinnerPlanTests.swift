@@ -167,6 +167,26 @@ private struct DiskFull: Error {}
         #expect(store.items.count == 3)
     }
 
+    /// The save takes what was waiting first, so the project's items are unread when its name changes: the order in which
+    /// `rollback()` closes the app on iOS 27 (`undoUnsaved`).
+    @Test func aFailedEditAfterAnotherSaveIsTakenBackToo() async throws {
+        let store = try Store()
+        let project = try await store.writer.save(store.filled, from: store.writer.draft(of: nil), project: nil, people: []).project
+        let original = store.writer.draft(of: project)
+        var edited = original
+        edited.title = "Sunday lunch"
+        edited.dishes.append(.init(id: "n8", name: "Trifle"))
+        edited.jobs.append(.init(id: "n9", name: "Lay the table"))
+        project.markAsUpdated()
+        for item in project.items { item.notes = "Waiting to be saved" }
+        var writer = store.writer
+        writer.commit = { _ in throw DiskFull() }
+        await #expect(throws: DinnerSaveError.self) {
+            _ = try await writer.save(edited, from: original, project: project, people: [])
+        }
+        #expect(project.name == "Saturday dinner" && store.items.count == 3 && !store.context.hasChanges)
+    }
+
     @Test func aViewerSavesNothing() async throws {
         let store = try Store()
         let project = ProjectEdits.create(name: "Theirs", type: .dinnerParty, date: nil, budget: nil, in: store.context)
