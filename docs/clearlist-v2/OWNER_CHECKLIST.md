@@ -18,12 +18,16 @@ If you don't answer one, the last column is what happens.
 | When someone asks a question about a shared list, may what other members wrote go to the AI if only the asker agrees? (B15) | Yes, and only for a list they pick for that question. Ask stays off until you turn it on |
 | Agree to the new wording when the app asks for location with the camera? It would show in V1 releases too (B20) | V2 can't be released with it until you agree |
 | Should each part of V2 have its own switch? (B18) | One switch on the phone for all of it |
-| Reading what your lists are for with Haiku, on phones that can't do it themselves: may a renamed list be read again (at most 3 times), and may a shared list's name be sent? | It stays off for everyone |
+| "Let the AI See My Lists" (you said yes to building it on 23 December; [AI_LISTS.md](AI_LISTS.md)): do you agree to its notice and to the privacy paragraphs drafted for the website? It replaces "Learn What My Lists Are For". With it on, our server keeps the names of your lists that aren't private, and sends them with each capture that is read | It stays off for everyone |
+| The same setting: may a renamed list be read again (at most 3 times)? May a list that looks sensitive, once you unlock it yourself, have its name and words go with a reading (its items are still never read)? | A renamed list is read again; an unlocked sensitive list's name and words go |
+| Should a receipt be offered a choice of list, like other captures? Today a receipt keeps its own place | No change |
+| Should Android carry a small on-device model (about 6 MB) so it can match a capture to a list by meaning, as the iPhone does with Apple's own? | No. Android matches by words only |
 | Set the monthly and daily limits for Ask | They are 0, so Ask can't run |
 | Also remove card numbers, phones and emails written in rarer ways before V1's inbox sends text? (B14) | V1 stays as it is |
 
 ## 3. Legal and website
 - [ ] A lawyer's check of the privacy notice, the impact assessment and the AI terms (B9).
+- [ ] The same check for "Let the AI See My Lists": its notice (in [WORDING.md](WORDING.md)) and the paragraphs "Lists the AI may see" and "Private lists" in `web/src/pages/Legal.tsx`. Two limits the wording has to stay honest about: the check that starts sensitive-looking lists as Private caught about 60% of sensitive names it had not seen, and in a test with lists named like instructions the AI's choice went to one of them in 4% of readings (it only orders suggestions; nothing is filed).
 - [ ] Publish the privacy page. It is drafted; GitHub billing blocks the website from updating.
 
 ## 4. Put the server parts live
