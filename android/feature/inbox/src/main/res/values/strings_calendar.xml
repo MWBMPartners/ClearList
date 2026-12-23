@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- OWNER REVIEW: adding to the calendar (ARCHITECTURE A9). The iPhone's words (ServicesInboxCalendar.swift:239). -->
+    <!-- OWNER REVIEW: adding to the calendar (ARCHITECTURE A9). The iPhone's words (ServicesInboxCalendar.swift:269). -->
     <string name="inbox_calendar_already">Already in your calendar</string>
     <string name="inbox_calendar_same_time">At the same time: %1$s</string>
     <string name="inbox_calendar_clash_event">%1$s, %2$s</string>
