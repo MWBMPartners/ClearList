@@ -446,7 +446,7 @@ private final class Rig {
         let rig = try Rig()
         rig.list("Hide notes")
         await rig.on()
-        rig.server.consent = false
+        (rig.server.consent, rig.server.agreed) = (false, nil)
         await rig.reader.load()
         #expect(!rig.reader.isOn && rig.about == nil && rig.reader.message == ListAboutText.endedElsewhere)
 
@@ -458,8 +458,8 @@ private final class Rig {
 
     @Test func theWordsReachTheRankingAndTheDownloadAndOnlyUnderTheirName() async throws {
         let rig = try Rig()
-        let list = rig.list("Blue tin", [])
-        rig.list("Front desk", [])
+        let list = rig.list("Blue tin")
+        rig.list("Front desk")
         await rig.on()
         let places = InboxPlaces(lists: rig.lists, scope: "ada", canAdd: { _ in true })
         let ids = Set(rig.lists.map(rig.id))
@@ -553,7 +553,8 @@ private final class Rig {
         rig.add(["Binoculars"], to: list)
         rig.today += 1
         await rig.reader.describe(); await rig.reader.run(); await rig.reader.load()
-        #expect(rig.model.seen.count == 1 && rig.server.bodies.isEmpty)
+        // Settings asks only whether the switch is offered: nothing about a list goes.
+        #expect(rig.model.seen.count == 1 && rig.server.ops.allSatisfy { $0 == "lists_status" })
     }
 
     @Test func itLooksAgainWhenTheListHasClearlyGrownAndAfterARename() async throws {
@@ -637,8 +638,13 @@ private final class Rig {
             stopped = true
             watch.isFront = false
         }
+        /// Other tests share the main actor, so this waits for what it expects instead of a fixed time.
+        func settle(_ looks: Int) async throws {
+            for _ in 0..<250 where rig.model.seen.count < looks || rig.reader.isReading { try await Task.sleep(for: .milliseconds(20)) }
+            try await Task.sleep(for: .milliseconds(200))
+        }
         watch.start()
-        try await Task.sleep(for: .milliseconds(400))
+        try await settle(2)
         #expect(rig.model.seen.count == 2 && rig.reader.counts == (1, 2) && !rig.reader.isReading)
         // Behind, it doesn't start, not even for a change.
         watch.start()
@@ -647,7 +653,7 @@ private final class Rig {
         #expect(rig.model.seen.count == 2)
         watch.isFront = true
         watch.start()
-        try await Task.sleep(for: .milliseconds(400))
+        try await settle(4)
         #expect(rig.model.seen.count == 4 && rig.reader.counts == (3, 0))
         watch.isFront = false
     }
@@ -685,13 +691,13 @@ private final class Rig {
         await rig.reader.describe(); await rig.reader.run(); await rig.reader.load()
         rig.store.forgetLearned()
         await rig.reader.describe()
-        #expect(rig.model.seen.count == 1 && !rig.reader.isPhoneOn && rig.server.bodies.isEmpty)
+        #expect(rig.model.seen.count == 1 && !rig.reader.isPhoneOn && rig.server.ops.allSatisfy { $0 == "lists_status" })
         rig.reader.setOnPhone(true)
         await rig.reader.describe()
         #expect(rig.reader.isPhoneOn && rig.reader.counts == (1, 0))
         // "Delete Smart Inbox Data" turns it off too.
         await rig.reader.forget()
-        #expect(rig.about == nil && rig.store.memory.offOnPhone == true && rig.server.bodies.isEmpty)
+        #expect(rig.about == nil && rig.store.memory.offOnPhone == true && rig.server.ops.allSatisfy { $0 == "lists_status" })
     }
 
     @Test func aRemovedWordNeverComesBack() async throws {

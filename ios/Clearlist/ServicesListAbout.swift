@@ -286,7 +286,9 @@ final class ListAboutReader {
     /// The app came to the front.
     func comeForward() async {
         let store = store()
-        guard store.memory.ai != nil || store.memory.about != nil || store.memory.withdrawsAbout == true else { return refresh() }
+        // The server is asked only where the switch has been met with, or words from its reading are still here.
+        let memory = store.memory
+        guard memory.ai != nil || memory.about.map({ $0.onPhone != true }) == true || memory.withdrawsAbout == true else { return await run() }
         await load()
         await run()
     }
@@ -411,8 +413,9 @@ final class ListAboutReader {
         store.change {
             $0.ai?.pending[id] = state
             $0.ai?.renamed?.remove(id)
-            if state == "open" { $0.ai?.openedAs = ($0.ai?.openedAs ?? [:]).merging([id: name]) { _, new in new } }
-            else { $0.ai?.openedAs?[id] = nil }
+            var openedAs = $0.ai?.openedAs ?? [:]
+            openedAs[id] = state == "open" ? name : nil
+            $0.ai?.openedAs = openedAs
         }
         refresh()
         await sync()
@@ -451,9 +454,12 @@ final class ListAboutReader {
                     guard isStillOn() else { return }
                     let day = today()
                     store.change {
-                        ($0.ai?.sent, $0.ai?.sentDay) = (text, day)
+                        $0.ai?.sent = text
+                        $0.ai?.sentDay = day
                         for (id, why) in leftOut where why == "shared" || why == "sensitive" {
-                            $0.ai?.heldBack = ($0.ai?.heldBack ?? [:]).merging([id: why]) { _, new in new }
+                            var held = $0.ai?.heldBack ?? [:]
+                            held[id] = why
+                            $0.ai?.heldBack = held
                         }
                     }
                 }
@@ -462,7 +468,7 @@ final class ListAboutReader {
                 return
             } catch {
                 guard isStillOn() else { return }
-                if error as? AskFailure == .consentRequired { return endedElsewhere(store) }
+                if case .consentRequired? = error as? AskFailure { return endedElsewhere(store) }
                 isUnsaved = true
                 return
             }
@@ -522,7 +528,7 @@ final class ListAboutReader {
         guard !isChanging else { return }
         isChanging = true
         defer { isChanging = false }
-        guard let status = try? await client.listsConsent(version: nil), !status.consent, store.memory.withdrawsAbout == true else { return }
+        guard let status = try? await client.listsConsent(version: nil), !status.status.consent, store.memory.withdrawsAbout == true else { return }
         store.change { $0.withdrawsAbout = nil }
     }
 
