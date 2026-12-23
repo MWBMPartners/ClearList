@@ -52,6 +52,7 @@
 | 48 | A "Not Here" swipe in Shopping Mode that moves an item to the end (or to a "Couldn't Find" row) | An out-of-stock item stops being the focus item without being collected | Small to medium | Fresh look 2, shop |
 | 49 | Receipts History: filter chips for Store and Month (from the Analytics periods) | Find "Tesco in October" without typing and scrolling | Small to medium | Fresh look 2, receipts |
 | 50 | Undo on Mark All Verified in Receipt Review (a toast, as the list's Undo) | A mis-tap on the bar next to Save no longer clears every "needs review" flag | Small | Fresh look 2, receipts |
+| 51 | **First update after V2 (the owner, 23 December 2026):** what the Smart Inbox has learned about where a person files things is kept with their account, so it is there after signing out, on a new phone, and on their iPhone and Android alike. Goes with Delete Smart Inbox Data and account deletion, and is in Download My Data; never sent to the AI. Needs one server table, both phones and a line in the privacy page | Learning no longer starts again from nothing (after 10 choices 85% go to the right list, 41% before any) | Large | Owner's decision |
 
 ## Under the hood (no visible change, makes consistency easier to keep)
 

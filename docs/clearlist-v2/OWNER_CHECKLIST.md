@@ -15,6 +15,8 @@ Everything below needs you: a decision, a password, a device or an approval. Not
 - **Ask's limits:** 100 questions a person a month and £10 a month for everyone together. No £1-a-day limit. Your overall limits on all AI (£2 a day, £20 a month) still stand and cover Ask too.
 - **V1 gets no update of its own.** Its bug fixes and the stricter removal of private details (B14) arrive with V2.
 - **Full calendar access:** yes, to undo an added event and warn about clashes (B13).
+- **What the inbox has learned should stay with your account,** not with one phone: planned as the first update after V2 (`docs/IDEAS.md`, 51). In V2 it stays on each phone and starts again after signing out.
+- **Every iPhone screen test runs on both iOS versions** before V2 is called finished.
 
 Still open. If you don't answer one, the last column is what happens.
 
