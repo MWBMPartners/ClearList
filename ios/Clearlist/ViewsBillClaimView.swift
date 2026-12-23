@@ -632,6 +632,7 @@ struct BillEditLineSheet: View {
                     Stepper(value: $quantity, in: 1...Int(BillMath.maxQuantity)) {
                         Text("Quantity: \(quantity)").monospacedDigit()
                     }
+                    .styledStepper()
                     .accessibilityIdentifier("bill-edit-line-quantity")
                     TextField("Price", text: $price)
                     #if canImport(UIKit)

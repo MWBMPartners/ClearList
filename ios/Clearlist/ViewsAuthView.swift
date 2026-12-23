@@ -238,7 +238,7 @@ private struct FeatureRow: View {
             Image(systemName: icon)
                 .font(.app(.body, weight: .medium))
                 .foregroundStyle(AppTheme.brand)
-                .frame(width: 28)
+                .iconColumn(28)
                 .accessibilityHidden(true)
 
             Text(text)

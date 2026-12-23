@@ -154,6 +154,20 @@ import UIKit
         #expect(pages > 20, "The pages were read")
     }
 
+    /// Every stepper takes one text level (`styledStepper`), or its stopped − vanishes into the track.
+    @Test func everyStepperTakesTheStylesLook() throws {
+        let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Clearlist")
+        var steppers = 0
+        for file in try FileManager.default.contentsOfDirectory(at: app, includingPropertiesForKeys: nil)
+        where file.lastPathComponent.hasPrefix("Views") && file.pathExtension == "swift" {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            let found = source.matches(of: /\bStepper\(/).count
+            steppers += found
+            #expect(source.matches(of: /\.styledStepper\(\)/).count == found, "\(file.lastPathComponent)")
+        }
+        #expect(steppers > 10, "The pages were read")
+    }
+
     /// Every form sits on the style's canvas, and no page uses the app's own purple in place of the style's accent.
     @Test func everyFormIsOnTheStyle() throws {
         let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Clearlist")

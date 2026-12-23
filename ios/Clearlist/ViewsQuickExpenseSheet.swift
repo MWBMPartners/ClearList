@@ -183,6 +183,7 @@ struct QuickExpenseSheet: View {
                         Text(ExpenseForm.sharesText(value.shares)).foregroundStyle(Theme.current.textSecondary)
                     }
                 }
+                .styledStepper()
                 .accessibilityValue(ExpenseForm.sharesText(value.shares))
                 .accessibilityIdentifier("expense-shares-\(value.name)")
             }

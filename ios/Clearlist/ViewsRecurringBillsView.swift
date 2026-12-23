@@ -286,6 +286,7 @@ struct RecurringBillEditor: View {
                         Text(ExpenseForm.sharesText(value.shares)).foregroundStyle(Theme.current.textSecondary)
                     }
                 }
+                .styledStepper()
                 .accessibilityValue(ExpenseForm.sharesText(value.shares))
                 .accessibilityIdentifier("recurring-shares-\(value.name)")
             }

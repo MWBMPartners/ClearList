@@ -208,6 +208,7 @@ private struct PlanDetailsFields: View {
                 Stepper(value: Binding(get: { minutes }, set: { setDuration($0) }), in: 15...1440, step: 15) {
                     Text(TripText.duration(minutes: minutes)).monospacedDigit()
                 }
+                .styledStepper()
                 .accessibilityIdentifier("plan-duration")
             }
         }

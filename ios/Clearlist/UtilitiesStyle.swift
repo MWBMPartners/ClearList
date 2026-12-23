@@ -269,6 +269,19 @@ extension View {
         toggleStyle(SwitchStyle()).transformEnvironment(\.switchTint) { if let tint { $0 = tint } }
     }
 
+    /// An icon's column beside text: `width` at the standard text size and wider with it. In a fixed one the icon, which
+    /// grows with the text, ran into the words.
+    func iconColumn(_ width: CGFloat) -> some View {
+        modifier(IconColumnModifier(width: width))
+    }
+
+    /// Every Stepper's look. Apple paints its track, and a − or + that can go no further, in the deepest text level set on
+    /// the page: with the style's three, the track was a heavy grey and the stopped − vanished into it. Given the main
+    /// colour alone, Apple works both out.
+    func styledStepper() -> some View {
+        foregroundStyle(Theme.current.text)
+    }
+
     /// A non-list screen on the style's canvas.
     func styledCanvas() -> some View {
         background(Theme.current.canvas.ignoresSafeArea()).styledSwitches()
@@ -342,6 +355,14 @@ private struct RedrawnWithStyleModifier: ViewModifier {
             .onChange(of: StyleStore.shared.style) { _, style in
                 Task { drawn = style }
             }
+    }
+}
+
+private struct IconColumnModifier: ViewModifier {
+    @ScaledMetric var width: CGFloat
+
+    func body(content: Content) -> some View {
+        content.frame(width: width)
     }
 }
 

@@ -375,6 +375,7 @@ struct RecipePage: View {
                 Stepper(value: Binding(get: { servings }, set: { wanted = $0 }), in: 1...Int(RecipeMath.maxServings)) {
                     Text("Servings: \(servings)").appFont(size: 17)
                 }
+                .styledStepper()
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("recipe-servings")
                 if servings != base {

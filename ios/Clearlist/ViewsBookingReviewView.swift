@@ -141,7 +141,7 @@ struct BookingReviewView: View {
 
             Button { editing = draft.key } label: {
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: BookingText.symbol(draft.kind)).foregroundStyle(.secondary).frame(width: 24)
+                    Image(systemName: BookingText.symbol(draft.kind)).foregroundStyle(.secondary).iconColumn(24)
                         .accessibilityHidden(true)
                     BookingRowWords(draft: draft, target: target, index: index, nearStop: near?.name)
                         .frame(maxWidth: .infinity, alignment: .leading)

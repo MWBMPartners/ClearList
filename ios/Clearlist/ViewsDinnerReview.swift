@@ -106,6 +106,7 @@ struct DinnerReviewSheet: View {
             Stepper(value: Binding(get: { draft.guests ?? 0 }, set: { draft.guests = $0 == 0 ? nil : $0 }), in: 0...DinnerPlan.maxGuests) {
                 Text(draft.guests.map { "For \($0)" } ?? "How many, if you like")
             }
+            .styledStepper()
             .frame(minHeight: 44)
             .accessibilityIdentifier("dinner-guests")
         } footer: {
@@ -174,6 +175,7 @@ struct DinnerReviewSheet: View {
                             Stepper(value: $job.daysBefore, in: 0...DinnerPlan.maxDaysBefore) {
                                 Text(job.daysBefore == 0 ? "On the day" : job.daysBefore == 1 ? "The day before" : "\(job.daysBefore) days before")
                             }
+                            .styledStepper()
                             .frame(minHeight: 44)
                         }
                     } else if let time = job.time {

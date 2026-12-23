@@ -446,11 +446,13 @@ private struct TripAIQuestionsStep: View {
                     in: TripAIPreferenceDraft.startHours) {
                 labelled(TripAIText.questionsHoursStart, TripAIText.hour(model.answers.startHour))
             }
+            .styledStepper()
             .accessibilityIdentifier("trip-ai-start-hour")
             Stepper(value: Binding(get: { model.answers.endHour }, set: { model.answers.setEndHour($0) }),
                     in: model.answers.endHours) {
                 labelled(TripAIText.questionsHoursEnd, TripAIText.hour(model.answers.endHour))
             }
+            .styledStepper()
             .accessibilityIdentifier("trip-ai-end-hour")
         } header: {
             Text(TripAIText.questionsHours)
@@ -464,6 +466,7 @@ private struct TripAIQuestionsStep: View {
                 labelled(TripAIText.questionsWalking,
                          model.answers.maxWalkMinutes == 0 ? TripAIText.questionsWalkNone : TripAIText.walkMinutes(model.answers.maxWalkMinutes))
             }
+            .styledStepper()
             .accessibilityIdentifier("trip-ai-walking")
         }
     }
@@ -576,7 +579,7 @@ private struct TripAIProgressStep: View {
                 case .waiting: Image(systemName: "circle").foregroundStyle(Theme.current.textSecondary)
                 }
             }
-            .frame(width: 28, height: 28)
+            .iconColumn(28)
             Text(TripAIText.stage(stage)).appFont(size: 17, weight: phase == .current ? .semibold : .regular)
         }
         .frame(minHeight: 44, alignment: .leading)
