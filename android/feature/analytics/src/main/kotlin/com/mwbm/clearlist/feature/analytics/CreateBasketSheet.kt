@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.analytics
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,16 +8,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -32,9 +28,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +52,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -66,7 +59,7 @@ import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBottomSpacer
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
@@ -74,11 +67,12 @@ import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
+import com.mwbm.clearlist.core.designsystem.component.rememberShowing
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.AnalyticsText
 import com.mwbm.clearlist.core.featureslogic.SelectedBasketItem
 import com.mwbm.clearlist.core.featureslogic.TrackedBasket
-import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
@@ -88,13 +82,8 @@ import java.util.UUID
  */
 @Composable
 public fun CreateBasketSheet(onDismiss: () -> Unit) {
-    val showing = rememberSaveable { UUID.randomUUID().toString() }
-    val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Create Basket needs a ViewModelStoreOwner" }
-    val stores = remember(parent) { SheetStores.of(parent) }
-    val owner = remember(stores, showing, parent) { stores.owner(showing, parent) }
-    val viewModel = hiltViewModel<CreateBasketViewModel>(owner, key = "create-basket")
-    val activity = LocalActivity.current
-    DisposableEffect(stores, showing) { onDispose { if (activity?.isChangingConfigurations != true) stores.clear(showing) } }
+    val showing = rememberShowing("Create Basket needs a ViewModelStoreOwner")
+    val viewModel = hiltViewModel<CreateBasketViewModel>(showing.owner, key = "create-basket")
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions =
         remember(viewModel) {
@@ -109,7 +98,7 @@ public fun CreateBasketSheet(onDismiss: () -> Unit) {
             )
         }
     CreateBasketSheet(state, actions, onDismiss = {
-        stores.clear(showing)
+        showing.end()
         onDismiss()
     })
 }
@@ -139,22 +128,13 @@ internal fun CreateBasketSheet(
     onDismiss: () -> Unit,
 ) {
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Large))
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
-    var closed by remember { mutableStateOf(false) }
-    val close: () -> Unit = {
-        if (!closed) {
-            closed = true
-            scope.launch {
-                sheet.hide()
-                dismissed()
-            }
-        }
-    }
+    val closing = remember { mutableStateOf(false) }
+    val close = rememberSheetClose(sheet::hide, onDismiss, closing)
     val colors = ClearlistTheme.colors
     val title = stringResource(R.string.basket_create)
     val form = state.form
-    LocalSheetWindow.current.Show(sheet, { if (!closed) dismissed() }, showsGrabber = false, containerColor = colors.canvas) {
+    LocalSheetWindow.current.Show(sheet, { if (!closing.value) dismissed() }, showsGrabber = false, containerColor = colors.canvas) {
         // However it closes, the keyboard goes with it.
         val keyboard = LocalSoftwareKeyboardController.current
         DisposableEffect(Unit) { onDispose { keyboard?.hide() } }
@@ -171,12 +151,7 @@ internal fun CreateBasketSheet(
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding()) {
                 FormSections(createBasketSections(state, actions))
                 Spacer(Modifier.height(32.dp))
-                val inPlace = LocalSheetsInPlace.current
-                if (inPlace != null) {
-                    Spacer(Modifier.height(inPlace.bottomInset))
-                } else {
-                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-                }
+                SheetBottomSpacer()
             }
         }
     }

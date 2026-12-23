@@ -27,22 +27,4 @@
     <string name="inbox_level_not_set">Not set</string>
     <!-- UtilitiesInboxDestination.swift:283 -->
     <string name="inbox_levels_note">A level is a limit, not a switch. “File by itself” only happens when automatic filing is on and every check passes. Events, table bookings, shared places, changes and cancellations always ask.</string>
-    <!-- UtilitiesInboxDestination.swift:157 -->
-    <string name="inbox_type_travel">Travel booking</string>
-    <!-- UtilitiesInboxDestination.swift:158 -->
-    <string name="inbox_type_event">Event</string>
-    <!-- UtilitiesInboxDestination.swift:159 -->
-    <string name="inbox_type_appointment">Appointment</string>
-    <!-- UtilitiesInboxDestination.swift:160 -->
-    <string name="inbox_type_shopping">Shopping</string>
-    <!-- UtilitiesInboxDestination.swift:161 -->
-    <string name="inbox_type_receipt">Receipt</string>
-    <!-- UtilitiesInboxDestination.swift:162 -->
-    <string name="inbox_type_recipe">Recipe</string>
-    <!-- UtilitiesInboxDestination.swift:163 -->
-    <string name="inbox_type_link">Link</string>
-    <!-- UtilitiesInboxDestination.swift:164 -->
-    <string name="inbox_type_document">Document</string>
-    <!-- UtilitiesInboxDestination.swift:165 -->
-    <string name="inbox_type_not_sure">Not sure what this is</string>
 </resources>

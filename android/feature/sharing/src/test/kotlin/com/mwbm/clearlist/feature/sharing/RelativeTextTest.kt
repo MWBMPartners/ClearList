@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.sharing
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.designsystem.component.abbreviatedRelativeText
 import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.featureslogic.RelativeNamed
 import org.junit.Assert.assertEquals

@@ -39,19 +39,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDefaults
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDefaults
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -61,7 +54,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -120,18 +112,25 @@ import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.data.detailBuiltIns
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
+import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
+import com.mwbm.clearlist.core.designsystem.component.ClearlistTimePickerDialog
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
 import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
+import com.mwbm.clearlist.core.designsystem.component.PickerMenu
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.accentDatePickerColors
+import com.mwbm.clearlist.core.designsystem.component.accentTimePickerColors
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
+import com.mwbm.clearlist.core.designsystem.component.systemText
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -150,7 +149,6 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.Locale
 import com.mwbm.clearlist.core.designsystem.R as DesignR
 
@@ -297,7 +295,6 @@ internal fun ItemDetailSheet(
     planPlacePicker: @Composable (initialQuery: String, onBack: () -> Unit) -> Unit = { _, _ -> },
 ) {
     val sheet = rememberClearlistSheetState(DETENTS, initialDetent)
-    val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
     val dismissed by rememberUpdatedState(actions.dismissed)
     var finished by remember { mutableStateOf(false) }
@@ -308,12 +305,7 @@ internal fun ItemDetailSheet(
             dismiss()
         }
     }
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            finish()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, finish)
     // Deleted here or elsewhere, or its list has gone: the sheet goes too (iOS `dismiss()` when not available).
     LaunchedEffect(state.isGone) { if (state.isGone) close() }
     var picking by rememberSaveable { mutableStateOf(initialEmojiPicker) }
@@ -891,7 +883,6 @@ internal fun DuePill(
 }
 
 /** Android's date picker for "Due by", in the list's colour: the day picked keeps the time. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DueDateDialog(
     due: Instant,
@@ -901,28 +892,14 @@ private fun DueDateDialog(
     onPick: (LocalDate) -> Unit,
 ) {
     val day = due.atZone(zone).toLocalDate()
-    val state = rememberDatePickerState(initialSelectedDateMillis = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton({
-                val picked = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
-                if (picked == null || picked == day) onDismiss() else onPick(picked)
-            }) { Text(stringResource(android.R.string.ok), color = accent) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.item_cancel), color = accent) } },
-    ) {
-        DatePicker(
-            state,
-            colors =
-                DatePickerDefaults.colors(
-                    selectedDayContainerColor = accent,
-                    todayDateBorderColor = accent,
-                    todayContentColor = accent,
-                    selectedYearContainerColor = accent,
-                ),
-        )
-    }
+    ClearlistDatePickerDialog(
+        day = day,
+        cancel = stringResource(R.string.item_cancel),
+        onDismiss = onDismiss,
+        onPick = { if (it == null || it == day) onDismiss() else onPick(it) },
+        accent = accent,
+        colors = accentDatePickerColors(accent),
+    )
 }
 
 /** Android's time picker for "Due by", on the device's 12- or 24-hour clock, in the list's colour: the time picked keeps the day. */
@@ -937,22 +914,15 @@ internal fun DueTimeDialog(
     onPick: (Int, Int) -> Unit,
 ) {
     val time = due.atZone(zone).toLocalTime()
-    val state = rememberTimePickerState(initialHour = time.hour, initialMinute = time.minute, is24Hour = use24Hour)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton({ onPick(state.hour, state.minute) }) { Text(stringResource(android.R.string.ok), color = accent) } },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.item_cancel), color = accent) } },
-        text = {
-            TimePicker(
-                state,
-                colors =
-                    TimePickerDefaults.colors(
-                        selectorColor = accent,
-                        timeSelectorSelectedContainerColor = accent.copy(alpha = 0.16f),
-                        periodSelectorSelectedContainerColor = accent.copy(alpha = 0.16f),
-                    ),
-            )
-        },
+    ClearlistTimePickerDialog(
+        hour = time.hour,
+        minute = time.minute,
+        cancel = stringResource(R.string.item_cancel),
+        onDismiss = onDismiss,
+        onPick = onPick,
+        accent = accent,
+        colors = accentTimePickerColors(accent),
+        use24Hour = use24Hour,
     )
 }
 
@@ -1026,7 +996,6 @@ internal fun PickerRow(
     onSelect: (Int) -> Unit,
 ) {
     val labels = systemLabels()
-    val tokens = ClearlistTheme.tokens
     var open by remember { mutableStateOf(false) }
     LabelValueRow(
         Modifier
@@ -1052,30 +1021,7 @@ internal fun PickerRow(
                 )
                 Symbol("chevron.up.chevron.down", 12f, labels.secondary)
             }
-            DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                shape = RoundedCornerShape(14.dp),
-                containerColor = tokens.colors.surface,
-            ) {
-                options.forEachIndexed { index, option ->
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                                    if (index == selectedIndex) Symbol("checkmark", 14f, tokens.colors.text)
-                                }
-                                BasicText(option, style = systemText(tokens.colors.text), maxLines = 1)
-                            }
-                        },
-                        onClick = {
-                            open = false
-                            if (index != selectedIndex) onSelect(index)
-                        },
-                        modifier = Modifier.semantics { selected = index == selectedIndex },
-                    )
-                }
-            }
+            PickerMenu(open, { open = false }, options, selectedIndex, onSelect)
         }
     }
 }
@@ -1408,10 +1354,6 @@ internal fun Divider() {
         },
     )
 }
-
-/** Text iOS sets without a font of its own: the system body (SF Pro 17 there, the platform sans here). */
-@Composable
-internal fun systemText(color: Color) = AppFont.app(com.mwbm.clearlist.core.designsystem.ClearlistStyle.NATIVE, 17f).copy(color = color)
 
 /**
  * UIKit's label colours (`.primary`, `.secondary`, `.tertiary`), which iOS draws this sheet's text in whatever the

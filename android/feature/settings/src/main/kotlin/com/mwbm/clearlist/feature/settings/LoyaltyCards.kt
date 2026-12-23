@@ -52,6 +52,7 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.systemSheetBackground
 import com.mwbm.clearlist.core.featureslogic.LoyaltyCardForm
 import com.mwbm.clearlist.core.model.LoyaltyCard
 import java.util.UUID

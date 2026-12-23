@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.TravelDirections
@@ -44,8 +46,6 @@ import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.platform.openGoogleMapsDirections
 import com.mwbm.clearlist.core.platform.openLink
-import com.mwbm.clearlist.feature.listdetail.ContextMenu
-import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId

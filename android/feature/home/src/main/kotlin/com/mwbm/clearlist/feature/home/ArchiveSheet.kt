@@ -34,7 +34,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,9 +87,12 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.ToastVisibility
 import com.mwbm.clearlist.core.designsystem.component.UndoBar
+import com.mwbm.clearlist.core.designsystem.component.abbreviatedRelativeText
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberHighContrastText
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
+import com.mwbm.clearlist.core.designsystem.component.systemSheetBackground
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -141,12 +143,7 @@ internal fun ArchiveSheet(
     LaunchedEffect(opened, entry) { if (opened != null && entry == null) opened = null }
     val scope = rememberCoroutineScope()
     val haptics = rememberClearlistHaptics()
-    val close: () -> Unit = {
-        scope.launch {
-            sheetState.hide()
-            onDismiss()
-        }
-    }
+    val close = rememberSheetClose(sheetState::hide, onDismiss)
     // iOS `restore`: an open list again, with the success haptic; deleting plays the deleter's medium one.
     val restore = { list: ClearList ->
         haptics(ClearlistHaptic.SUCCESS)
@@ -369,7 +366,7 @@ private fun ArchivedRow(
                         else ->
                             stringResource(
                                 R.string.archive_archived,
-                                relativeText(RelativeAge.of(list.updatedAt, state.now), currentLocale()),
+                                abbreviatedRelativeText(RelativeAge.of(list.updatedAt, state.now), currentLocale()),
                             )
                     },
                     style = appText(11f, colors.textSecondary),
@@ -768,11 +765,6 @@ private fun footPadding(): PaddingValues = PaddingValues(bottom = footInset() + 
 @Composable
 private fun footInset(): Dp =
     LocalSheetsInPlace.current?.bottomInset ?: WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-/** UIKit's (elevated) `systemBackground`, which a sheet shows where no list draws the style's canvas: white, or #1C1C1E in dark. */
-@Composable
-@ReadOnlyComposable
-private fun systemSheetBackground(): Color = if (ClearlistTheme.tokens.darkMode) Color(0xFF1C1C1E) else Color.White
 
 private const val PUSH_MILLIS = 350
 private val BAR_BUTTON_HEIGHT = 44.dp

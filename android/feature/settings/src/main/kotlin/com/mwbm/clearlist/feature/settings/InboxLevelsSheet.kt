@@ -21,6 +21,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.network.inbox.InboxAutonomy
+import com.mwbm.clearlist.feature.inbox.inboxTypeLabel
 
 // Settings ▸ Smart Inbox ▸ How Much ClearList Does (iOS `InboxLevelsView`, ViewsInboxAutonomy.swift; API_CONTRACT §15.5): a
 // level is a limit, not a switch.
@@ -53,7 +54,7 @@ internal fun InboxLevelsContent(
                 val choices = listOfNotNull("", "ask", "suggest", "auto".takeIf { row.canFile || row.level == "auto" })
                 MenuPickerRow(
                     position,
-                    stringResource(typeName(row.type)),
+                    stringResource(inboxTypeLabel(row.type)),
                     "inbox-level-${row.type}",
                     null,
                     choices,
@@ -78,20 +79,6 @@ internal fun InboxLevelsContent(
         }
     }
 }
-
-@StringRes
-private fun typeName(type: String): Int =
-    when (type) {
-        "travel" -> R.string.inbox_type_travel
-        "event" -> R.string.inbox_type_event
-        "appointment" -> R.string.inbox_type_appointment
-        "shopping" -> R.string.inbox_type_shopping
-        "receipt" -> R.string.inbox_type_receipt
-        "recipe" -> R.string.inbox_type_recipe
-        "link" -> R.string.inbox_type_link
-        "document" -> R.string.inbox_type_document
-        else -> R.string.inbox_type_not_sure
-    }
 
 @StringRes
 private fun levelName(level: String): Int =

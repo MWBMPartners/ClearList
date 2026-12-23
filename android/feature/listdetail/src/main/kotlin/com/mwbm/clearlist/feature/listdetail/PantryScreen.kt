@@ -4,13 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,8 +20,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.PantryStore
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.utcMillis
 import com.mwbm.clearlist.core.featureslogic.Kitchen
 import com.mwbm.clearlist.core.featureslogic.MealWeek
 import com.mwbm.clearlist.core.featureslogic.Pantry
@@ -37,9 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.time.Clock
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.util.UUID
 import javax.inject.Inject
 
@@ -218,32 +215,19 @@ internal fun PantryEntrySheet(
         RecipeChoiceRow(stringResource(R.string.pantry_day), dayText(day, "dMMMy"), "pantry-form-day", true) { picking = true }
     }
     if (picking) {
-        val start = (MealWeek.date(day) ?: LocalDate.parse(today)).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        val last =
-            LocalDate
-                .parse(today)
-                .atStartOfDay(ZoneOffset.UTC)
-                .toInstant()
-                .toEpochMilli()
-        val state =
-            rememberDatePickerState(
-                initialSelectedDateMillis = start,
-                selectableDates =
-                    object : SelectableDates {
-                        override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= last
-                    },
-            )
-        DatePickerDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = {
-                TextButton({
-                    state.selectedDateMillis?.let { day = MealWeek.day(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
-                    picking = false
-                }) { Text(stringResource(android.R.string.ok)) }
+        val last = LocalDate.parse(today).utcMillis()
+        ClearlistDatePickerDialog(
+            day = MealWeek.date(day) ?: LocalDate.parse(today),
+            cancel = stringResource(R.string.recipe_cancel),
+            onDismiss = { picking = false },
+            onPick = {
+                it?.let { picked -> day = MealWeek.day(picked) }
+                picking = false
             },
-            dismissButton = { TextButton({ picking = false }) { Text(stringResource(R.string.recipe_cancel)) } },
-        ) {
-            DatePicker(state)
-        }
+            selectable =
+                object : SelectableDates {
+                    override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= last
+                },
+        )
     }
 }

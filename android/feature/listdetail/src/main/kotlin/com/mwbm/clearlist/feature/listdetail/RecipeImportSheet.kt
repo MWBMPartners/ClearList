@@ -8,17 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -33,8 +29,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,16 +56,16 @@ import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
+import com.mwbm.clearlist.core.designsystem.component.sheetBottomInset
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.ParsedRecipe
-import kotlinx.coroutines.launch
 
 /** The recipe URL field. */
 internal const val RECIPE_URL_TAG: String = "recipe-url"
@@ -119,27 +113,14 @@ internal fun RecipeImportSheet(
     val haptics = rememberClearlistHaptics()
     val title = stringResource(R.string.recipe_title)
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Large))
-    val scope = rememberCoroutineScope()
-    val dismissed by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismissed()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, onDismiss)
     LaunchedEffect(state.added, state.isGone) {
         if (state.added) haptics(ClearlistHaptic.SUCCESS)
         if (state.added || state.isGone) close()
     }
     LocalSheetWindow.current.Show(sheet, onDismiss, false, recipeSheetBackground()) {
-        val inPlace = LocalSheetsInPlace.current
         // Clear of the navigation bar, and of the keyboard while it shows.
-        val insets =
-            if (inPlace != null) {
-                Modifier.padding(bottom = inPlace.bottomInset)
-            } else {
-                Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-            }
+        val insets = Modifier.sheetBottomInset(ime = true)
         Column(Modifier.fillMaxSize().then(insets).semantics { paneTitle = title }) {
             SheetBar(
                 title,

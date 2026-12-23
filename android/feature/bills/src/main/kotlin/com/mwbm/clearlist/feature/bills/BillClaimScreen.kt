@@ -58,6 +58,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.BillStoreError
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
@@ -75,8 +77,6 @@ import com.mwbm.clearlist.core.featureslogic.BillSnapshot
 import com.mwbm.clearlist.core.featureslogic.BillSource
 import com.mwbm.clearlist.core.featureslogic.BillText
 import com.mwbm.clearlist.core.featureslogic.offersSplitTheRest
-import com.mwbm.clearlist.feature.listdetail.ContextMenu
-import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

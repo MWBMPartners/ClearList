@@ -220,6 +220,10 @@ public fun FormRow(
     modifier: Modifier = Modifier,
     separatorStart: Dp = CARD_PADDING,
     vertical: Dp = ROW_VERTICAL_PADDING,
+    /** The separator's thickness, the card's colour and the separator's, for a screen that measured its own. */
+    hairline: Dp = SEPARATOR,
+    card: Color = formCardColor(),
+    line: Color = ClearlistTheme.colors.separator,
     content: @Composable RowScope.() -> Unit,
 ) {
     val shape = position.shape(CARD_RADIUS)
@@ -228,9 +232,9 @@ public fun FormRow(
             .fillMaxWidth()
             .padding(horizontal = CARD_INSET)
             .clip(shape)
-            .background(formCardColor(), shape)
+            .background(card, shape)
             .then(modifier)
-            .formSeparator(position, separatorStart)
+            .formSeparator(position, separatorStart, hairline, line)
             .heightIn(min = ROW_MIN_HEIGHT)
             .padding(horizontal = CARD_PADDING, vertical = vertical),
         verticalAlignment = Alignment.CenterVertically,
@@ -454,14 +458,15 @@ public fun formTextStyle(
 public fun Modifier.formSeparator(
     position: FormRowPosition,
     start: Dp,
+    hairline: Dp = SEPARATOR,
+    line: Color = ClearlistTheme.colors.separator,
 ): Modifier {
     if (!position.hasRowBelow) return this
-    val separator = ClearlistTheme.colors.separator
     return drawBehind {
-        val hairline = SEPARATOR.toPx()
+        val height = hairline.toPx()
         val from = start.toPx()
         val to = size.width - CARD_PADDING.toPx()
-        drawRect(separator, Offset(from, size.height - hairline), size.copy(width = (to - from).coerceAtLeast(0f), height = hairline))
+        drawRect(line, Offset(from, size.height - height), size.copy(width = (to - from).coerceAtLeast(0f), height = height))
     }
 }
 

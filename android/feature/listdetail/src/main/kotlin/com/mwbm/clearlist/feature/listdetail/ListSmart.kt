@@ -25,7 +25,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -52,6 +51,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.ListDetailChoice
@@ -76,13 +76,7 @@ internal fun PurposeSheet(
     val colors = ClearlistTheme.colors
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Large))
     val scope = rememberCoroutineScope()
-    val dismiss by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, onDismiss)
     val readOnly = list.isSharedViewer
     var text by remember { mutableStateOf(list.purpose.orEmpty()) }
     var suggested by remember { mutableStateOf(extras.purposeWasSuggested(list)) }

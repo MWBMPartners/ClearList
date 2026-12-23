@@ -14,17 +14,24 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -33,6 +40,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -244,13 +252,7 @@ public fun ClearlistBottomSheet(
     containerColor: Color = ClearlistTheme.colors.canvas,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    val dismiss: () -> Unit = {
-        scope.launch {
-            state.hide()
-            onDismissRequest()
-        }
-    }
+    val dismiss = rememberSheetClose(state::hide, onDismissRequest)
     LocalSheetsInPlace.current?.let { inPlace ->
         LaunchedEffect(Unit) { state.show() }
         val topInset = with(LocalDensity.current) { inPlace.topInset.toPx() }
@@ -306,6 +308,29 @@ public fun ClearlistBottomSheet(
 }
 
 /**
+ * A sheet's or cover's close button: slides it away with [hide], then calls [onDismiss] (its latest value). With [closing]
+ * it does so once: it is set on the first tap, and later taps do nothing.
+ */
+@Composable
+public fun rememberSheetClose(
+    hide: suspend () -> Unit,
+    onDismiss: () -> Unit,
+    closing: MutableState<Boolean>? = null,
+): () -> Unit {
+    val scope = rememberCoroutineScope()
+    val dismissed by rememberUpdatedState(onDismiss)
+    return {
+        if (closing?.value != true) {
+            closing?.value = true
+            scope.launch {
+                hide()
+                dismissed()
+            }
+        }
+    }
+}
+
+/**
  * Draws [ClearlistBottomSheet]s in place, over the space their caller fills, instead of in a dialog window of their
  * own: for tests and screenshots, as Robolectric never lets a text field in a dialog window settle and draws no
  * system bars. [topInset] stands in for the status bar (the large detent stops below it) and [bottomInset] for the
@@ -319,6 +344,28 @@ public data class SheetsInPlace(
 
 /** Where [ClearlistBottomSheet]s draw: null (the app) in their own dialog window, else in place ([SheetsInPlace]). */
 public val LocalSheetsInPlace: ProvidableCompositionLocal<SheetsInPlace?> = staticCompositionLocalOf { null }
+
+/** A spacer at a sheet's foot, clear of the navigation bar ([SheetsInPlace.bottomInset] in place). */
+@Composable
+public fun SheetBottomSpacer(modifier: Modifier = Modifier) {
+    val inPlace = LocalSheetsInPlace.current
+    Spacer(
+        modifier.then(
+            if (inPlace != null) Modifier.height(inPlace.bottomInset) else Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars),
+        ),
+    )
+}
+
+/** Padding that keeps a sheet's content clear of the navigation bar, and with [ime] of the keyboard while it shows. */
+@Composable
+public fun Modifier.sheetBottomInset(ime: Boolean = false): Modifier {
+    val inPlace = LocalSheetsInPlace.current
+    return when {
+        inPlace != null -> padding(bottom = inPlace.bottomInset)
+        ime -> windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+        else -> windowInsetsPadding(WindowInsets.navigationBars)
+    }
+}
 
 /**
  * The dim and the sheet at [state]'s place, filling the space it's given: what [ClearlistBottomSheet] shows in its

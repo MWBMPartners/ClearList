@@ -13,6 +13,8 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
 import com.mwbm.clearlist.core.data.ReceiptPhoto
+import com.mwbm.clearlist.core.designsystem.component.exifMatrix
+import com.mwbm.clearlist.core.designsystem.component.jpegWithin
 import com.mwbm.clearlist.core.featureslogic.OcrLayout
 import com.mwbm.clearlist.core.featureslogic.OcrLine
 import com.mwbm.clearlist.core.featureslogic.ReceiptPdf
@@ -21,7 +23,6 @@ import com.mwbm.clearlist.core.featureslogic.RedactablePhoto
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import javax.inject.Inject
 
@@ -108,23 +109,8 @@ internal object ReceiptBitmaps {
         bitmap: Bitmap,
         orientation: Int,
     ): Bitmap {
-        val matrix = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> {
-                matrix.setRotate(90f)
-                matrix.postScale(-1f, 1f)
-            }
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
-            ExifInterface.ORIENTATION_TRANSVERSE -> {
-                matrix.setRotate(-90f)
-                matrix.postScale(-1f, 1f)
-            }
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
-            else -> return bitmap
-        }
+        val matrix = exifMatrix(orientation)
+        if (matrix.isIdentity) return bitmap
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true).also { if (it !== bitmap) bitmap.recycle() }
     }
 
@@ -187,14 +173,7 @@ public object ReceiptJpeg {
         val (width, height) = ReceiptUpload.targetSize(bitmap.width, bitmap.height, maxDimension)
         val scaled = if (width == bitmap.width && height == bitmap.height) bitmap else bitmap.scale(width, height)
         try {
-            var data: ByteArray? = null
-            for (quality in ReceiptUpload.qualities) {
-                val out = ByteArrayOutputStream()
-                if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)) continue
-                data = out.toByteArray()
-                if (data.size <= maxBytes) return data
-            }
-            return data
+            return scaled.jpegWithin(ReceiptUpload.qualities, maxBytes)
         } finally {
             if (scaled !== bitmap) scaled.recycle()
         }

@@ -81,7 +81,9 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ListDetailBackground
 import com.mwbm.clearlist.core.designsystem.ListDetailMetrics
 import com.mwbm.clearlist.core.designsystem.component.AiHintBanner
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
 import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import com.mwbm.clearlist.core.designsystem.component.Symbol

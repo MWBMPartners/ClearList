@@ -13,16 +13,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -30,18 +27,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDefaults
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDefaults
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +36,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -87,6 +73,9 @@ import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
+import com.mwbm.clearlist.core.designsystem.component.ClearlistTimePickerDialog
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -95,17 +84,21 @@ import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetBottomSpacer
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.accentDatePickerColors
+import com.mwbm.clearlist.core.designsystem.component.accentTimePickerColors
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.designsystem.component.formTextStyle
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
@@ -118,7 +111,6 @@ import com.mwbm.clearlist.core.featureslogic.ItemDetail
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.RsvpStatus
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -165,14 +157,8 @@ internal fun EventSheet(
     val canEdit = !list.isSharedViewer
 
     val sheet = rememberClearlistSheetState(EVENT_DETENTS, initialDetent)
-    val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, dismiss)
     val save: (EventForm) -> Unit = { if (canEdit) actions.saveEvent(it) }
     val colors = ClearlistTheme.colors
     val title = stringResource(R.string.event_title)
@@ -245,12 +231,7 @@ internal fun EventSheet(
                         ),
                     )
                     Spacer(Modifier.height(32.dp))
-                    val inPlace = LocalSheetsInPlace.current
-                    if (inPlace != null) {
-                        Spacer(Modifier.height(inPlace.bottomInset))
-                    } else {
-                        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-                    }
+                    SheetBottomSpacer()
                 }
             }
         }
@@ -420,11 +401,14 @@ private fun whereRows(
  * otherwise it reads as disabled.
  */
 @Composable
-private fun PickedPlaceRow(
+public fun PickedPlaceRow(
     position: FormRowPosition,
     place: Place,
     enabled: Boolean,
     onOpen: () -> Unit,
+    tag: String = "event-place",
+    /** Stop Details' row still offers TalkBack its click while disabled, instead of saying it is. */
+    clickableWhenDisabled: Boolean = false,
 ) {
     val colors = ClearlistTheme.colors
     val label = listOfNotNull(place.name, place.address).filter { it.isNotEmpty() }.joinToString(", ")
@@ -432,13 +416,13 @@ private fun PickedPlaceRow(
     FormRow(
         position,
         Modifier
-            .testTag("event-place")
+            .testTag(tag)
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = hint, onClick = onOpen)
             .clearAndSetSemantics {
                 contentDescription = label
                 role = Role.Button
-                if (enabled) {
+                if (enabled || clickableWhenDisabled) {
                     onClick(hint) {
                         onOpen()
                         true
@@ -543,36 +527,19 @@ public fun EventDateDialog(
     onPick: (LocalDate) -> Unit,
 ) {
     val day = date.atZone(zone).toLocalDate()
-    val state =
-        rememberDatePickerState(
-            initialSelectedDateMillis = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-            selectableDates =
-                object : SelectableDates {
-                    override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-                        selectable == null || Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate() in selectable
-                },
-        )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton({
-                val picked = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
-                if (picked == null || picked == day) onDismiss() else onPick(picked)
-            }) { Text(stringResource(android.R.string.ok), color = accent) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel), color = accent) } },
-    ) {
-        DatePicker(
-            state,
-            colors =
-                DatePickerDefaults.colors(
-                    selectedDayContainerColor = accent,
-                    todayDateBorderColor = accent,
-                    todayContentColor = accent,
-                    selectedYearContainerColor = accent,
-                ),
-        )
-    }
+    ClearlistDatePickerDialog(
+        day = day,
+        cancel = stringResource(R.string.cancel),
+        onDismiss = onDismiss,
+        onPick = { if (it == null || it == day) onDismiss() else onPick(it) },
+        accent = accent,
+        colors = accentDatePickerColors(accent),
+        selectable =
+            object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                    selectable == null || Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate() in selectable
+            },
+    )
 }
 
 /** Android's time picker for "Starts", on the device's 12- or 24-hour clock, in the style's accent: the time picked keeps the day. */
@@ -587,22 +554,15 @@ public fun EventTimeDialog(
     onPick: (Int, Int) -> Unit,
 ) {
     val time = date.atZone(zone).toLocalTime()
-    val state = rememberTimePickerState(initialHour = time.hour, initialMinute = time.minute, is24Hour = use24Hour)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton({ onPick(state.hour, state.minute) }) { Text(stringResource(android.R.string.ok), color = accent) } },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel), color = accent) } },
-        text = {
-            TimePicker(
-                state,
-                colors =
-                    TimePickerDefaults.colors(
-                        selectorColor = accent,
-                        timeSelectorSelectedContainerColor = accent.copy(alpha = 0.16f),
-                        periodSelectorSelectedContainerColor = accent.copy(alpha = 0.16f),
-                    ),
-            )
-        },
+    ClearlistTimePickerDialog(
+        hour = time.hour,
+        minute = time.minute,
+        cancel = stringResource(R.string.cancel),
+        onDismiss = onDismiss,
+        onPick = onPick,
+        accent = accent,
+        colors = accentTimePickerColors(accent),
+        use24Hour = use24Hour,
     )
 }
 

@@ -126,8 +126,6 @@
     <string name="trip_hub_packing_title">Packing and lists</string>
     <!-- ViewsTripHubSection.swift:282. OWNER REVIEW -->
     <string name="trip_hub_add_packing">Add Packing List</string>
-    <!-- ServicesTripHub.swift:119. OWNER REVIEW -->
-    <string name="trip_hub_packing_name">Packing</string>
     <!-- ViewsTripHubSection.swift:295. OWNER REVIEW -->
     <string name="trip_hub_packing_failed">Couldn\'t add a packing list to this trip.</string>
     <!-- ViewsTripHubSection.swift:307. OWNER REVIEW -->
@@ -282,8 +280,6 @@
     <string name="trip_copy_older_budget">The older budget figure on this trip isn\'t copied.</string>
     <!-- ViewsTripCopySheet.swift:158. OWNER REVIEW -->
     <string name="trip_copy_go">Copy</string>
-    <!-- ViewsTripCopySheet.swift:169. OWNER REVIEW -->
-    <string name="trip_copy_cannot">This trip can\'t be copied.</string>
     <!-- ViewsTripCopySheet.swift:175. OWNER REVIEW -->
     <string name="trip_copy_failed">Couldn\'t save the copy.</string>
     <!-- UtilitiesTripHubText.swift:230. OWNER REVIEW -->

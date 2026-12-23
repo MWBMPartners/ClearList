@@ -12,17 +12,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -33,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,29 +59,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.HasDefaultViewModelProviderFactory
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.abbreviatedRelativeText
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formCardColor
+import com.mwbm.clearlist.core.designsystem.component.formSeparator
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetStoreOwner
+import com.mwbm.clearlist.core.designsystem.component.sheetBottomInset
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.featureslogic.MembershipRules
@@ -119,23 +116,8 @@ import java.util.UUID
 @Composable
 public fun shareListViewModel(listId: UUID): ShareListViewModel {
     val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Share List needs a ViewModelStoreOwner" }
-    val owner = remember(parent) { SheetViewModelStoreOwner(parent) }
-    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    val owner = rememberSheetStoreOwner(parent)
     return hiltViewModel<ShareListViewModel, ShareListViewModel.Factory>(owner, key = "share/$listId") { it.create(listId) }
-}
-
-/** A sheet's own view model store, made with its screen's factory and extras (Hilt's, from the back stack entry). */
-private class SheetViewModelStoreOwner(
-    private val parent: ViewModelStoreOwner,
-) : ViewModelStoreOwner,
-    HasDefaultViewModelProviderFactory {
-    override val viewModelStore: ViewModelStore = ViewModelStore()
-
-    override val defaultViewModelProviderFactory: ViewModelProvider.Factory
-        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory ?: ViewModelProvider.NewInstanceFactory()
-
-    override val defaultViewModelCreationExtras: CreationExtras
-        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
 }
 
 /** What the sheet's controls do. */
@@ -210,7 +192,6 @@ internal fun ShareEntrySheet(
         pickedGroup == true -> sheet(choice.groupId)
         else -> {
             val detents = rememberClearlistSheetState(DETENTS, SheetDetent.Medium)
-            val scope = rememberCoroutineScope()
             val dismissed by rememberUpdatedState(onDismiss)
             LocalSheetWindow.current.Show(
                 detents,
@@ -223,12 +204,7 @@ internal fun ShareEntrySheet(
                     choice.listName,
                     onShareGroup = { pickedGroup = true },
                     onShareListOnly = { pickedGroup = false },
-                    onCancel = {
-                        scope.launch {
-                            detents.hide()
-                            dismissed()
-                        }
-                    },
+                    onCancel = rememberSheetClose(detents::hide, onDismiss),
                 )
             }
         }
@@ -378,15 +354,7 @@ internal fun ShareListSheet(
     val background = if (state.isSignedIn) colors.canvas else glassColor(sheet.currentDetent, tokens.darkMode)
 
     LocalSheetWindow.current.Show(sheet, { finish(false) }, showsGrabber = true, containerColor = background) {
-        val inPlace = LocalSheetsInPlace.current
-        val insets =
-            if (inPlace !=
-                null
-            ) {
-                Modifier.padding(bottom = inPlace.bottomInset)
-            } else {
-                Modifier.windowInsetsPadding(WindowInsets.navigationBars)
-            }
+        val insets = Modifier.sheetBottomInset()
         Column(Modifier.fillMaxSize()) {
             SheetBar(
                 stringResource(
@@ -934,7 +902,7 @@ private fun InviteRowView(
                 Modifier
                     .fillMaxWidth()
                     .background(formCardColor())
-                    .separator(position, CARD_PADDING + INVITE_TEXT_OFFSET)
+                    .formSeparator(position, CARD_PADDING + INVITE_TEXT_OFFSET, HAIRLINE)
                     .padding(start = CARD_PADDING, end = 8.dp, top = ROW_PADDING, bottom = ROW_PADDING),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

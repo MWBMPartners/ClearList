@@ -16,15 +16,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -35,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,9 +65,9 @@ import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.RainInk
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetBottomSpacer
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
@@ -80,6 +76,7 @@ import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTextStyle
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberReduceMotion
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.EventPlace
@@ -91,7 +88,6 @@ import com.mwbm.clearlist.core.featureslogic.WeatherText
 import com.mwbm.clearlist.core.model.WeatherAttribution
 import com.mwbm.clearlist.core.model.WeatherDay
 import com.mwbm.clearlist.core.model.WeatherHour
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -339,14 +335,8 @@ public fun WeatherDaySheet(
     val longPattern = remember(locale) { DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM") }
     val zone = EventPlace.zone(ui.forecast?.tz ?: ui.request.timeZoneId, ui.request.zone)
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Medium, SheetDetent.Large), initialDetent)
-    val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, dismiss)
     // The hours come from the store; a typical day, or a forecast day without any, has none to ask for.
     val loaded by produceState<HoursLoad>(HoursLoad.Loading, day.date, ui.request) {
         value =
@@ -380,12 +370,7 @@ public fun WeatherDaySheet(
                     }
                 FormSections(sections)
                 Spacer(Modifier.height(32.dp))
-                val inPlace = LocalSheetsInPlace.current
-                if (inPlace != null) {
-                    Spacer(Modifier.height(inPlace.bottomInset))
-                } else {
-                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-                }
+                SheetBottomSpacer()
             }
         }
     }

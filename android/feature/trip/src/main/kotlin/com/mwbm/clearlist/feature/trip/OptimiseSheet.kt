@@ -17,7 +17,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +47,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.featureslogic.DayMapLayout
 import com.mwbm.clearlist.core.featureslogic.DayOptimise
 import com.mwbm.clearlist.core.featureslogic.OptimisePlan
@@ -58,7 +58,6 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_CENTRE
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_HEIGHT
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -112,14 +111,8 @@ internal fun OptimiseSheet(
             optimiseDetents(accessible),
             if (accessible) SheetDetent.Large else LocalStopSheetDetent.current,
         )
-    val scope = rememberCoroutineScope()
     val close by rememberUpdatedState(onClose)
-    val dismiss: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            close()
-        }
-    }
+    val dismiss = rememberSheetClose(sheet::hide, close)
     val title = stringResource(R.string.optimise_day)
     // Cancel only while travel times load. After that the buttons below are the way out (Use This Order or Keep Current Order,
     // or Done when the day is already quickest): Cancel would do the same as Keep or Done.

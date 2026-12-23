@@ -27,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -65,6 +64,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.featureslogic.DayMap
 import com.mwbm.clearlist.core.featureslogic.DayMapCaption
 import com.mwbm.clearlist.core.featureslogic.DayMapLayout
@@ -80,7 +80,6 @@ import com.mwbm.clearlist.core.platform.openGoogleMapsDirections
 import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_CENTRE
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_HEIGHT
-import kotlinx.coroutines.launch
 
 // The Day map (holiday plan M9a, docs/plans/designs/M9a-now-next-map-optimise.md §3.4; iOS ViewsDayMapSheet.swift): a sheet from the Day
 // screen's "Map" button with numbered pins joined by a dashed line, the selected stop's card with "Directions", and the stops as a list
@@ -188,14 +187,8 @@ internal fun DayMapSheet(
     val serial = remember { mutableIntStateOf(0) }
     val title = TripText.dayTitle(TripTime.dayNumber(day, tripDays) ?: 1, day)
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Large), SheetDetent.Large)
-    val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, dismiss)
     LocalSheetWindow.current.Show(sheet, { dismiss() }, showsGrabber = false, containerColor = colors.canvas) {
         Column(Modifier.fillMaxSize().testTag("day-map-sheet").semantics { paneTitle = title }) {
             SheetBar(

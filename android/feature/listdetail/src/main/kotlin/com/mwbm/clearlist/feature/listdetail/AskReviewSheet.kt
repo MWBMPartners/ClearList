@@ -1,12 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,6 +18,7 @@ import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.MealPlanner
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.ask.AskReview
+import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
 import com.mwbm.clearlist.core.featureslogic.AskText
 import com.mwbm.clearlist.core.featureslogic.AskWord
 import com.mwbm.clearlist.core.featureslogic.MealShopping
@@ -43,9 +38,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Clock
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -244,25 +237,14 @@ private fun MealReviewSheet(
 }
 
 /** The calendar, on a "yyyy-MM-dd" day. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DayDialog(
     day: String,
     onDay: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val start = (MealWeek.date(day) ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    val state = rememberDatePickerState(initialSelectedDateMillis = start)
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton({
-                state.selectedDateMillis?.let { onDay(MealWeek.day(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate())) }
-                onDismiss()
-            }) { Text(stringResource(android.R.string.ok)) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.recipe_cancel)) } },
-    ) {
-        DatePicker(state)
-    }
+    ClearlistDatePickerDialog(MealWeek.date(day) ?: LocalDate.now(), stringResource(R.string.recipe_cancel), onDismiss, {
+        it?.let { picked -> onDay(MealWeek.day(picked)) }
+        onDismiss()
+    })
 }

@@ -10,7 +10,6 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -51,11 +50,6 @@ internal fun SheetIconButton(
         contentAlignment = Alignment.Center,
     ) { Symbol(symbol, ICON_BUTTON_POINTS, ClearlistTheme.colors.text) }
 }
-
-/** UIKit's (elevated) `systemBackground`, which a sheet shows where no Form or List draws the style's canvas: white, or #1C1C1E in dark. */
-@Composable
-@ReadOnlyComposable
-internal fun systemSheetBackground(): Color = if (ClearlistTheme.tokens.darkMode) Color(0xFF1C1C1E) else Color.White
 
 /** A toolbar symbol's size: the bar's 17-point text style, a little larger as UIKit draws bar images (loyalty-*'s +). */
 private const val ICON_BUTTON_POINTS = 19f

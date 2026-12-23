@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.Role
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.mwbm.clearlist.BuildConfig
@@ -26,12 +28,14 @@ import com.mwbm.clearlist.MainActivity
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.GroupRepository
+import com.mwbm.clearlist.core.data.ReceiptPhoto
 import com.mwbm.clearlist.core.database.dao.ClearListDao
 import com.mwbm.clearlist.core.database.dao.ListItemDao
 import com.mwbm.clearlist.core.database.dao.ReceiptDao
 import com.mwbm.clearlist.core.database.entity.itemEntities
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.featureslogic.OcrFragment
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
 import com.mwbm.clearlist.core.featureslogic.StartScreen
@@ -40,6 +44,8 @@ import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.feature.receipts.ReceiptImages
+import com.mwbm.clearlist.feature.receipts.ReceiptTextRecognizer
 import com.mwbm.clearlist.testing.screenshot.MainLooper
 import dagger.hilt.android.testing.HiltAndroidRule
 import kotlinx.coroutines.runBlocking
@@ -61,6 +67,18 @@ import com.mwbm.clearlist.feature.home.R as HomeR
 import com.mwbm.clearlist.feature.listdetail.R as ListR
 import com.mwbm.clearlist.feature.receipts.R as ReceiptsR
 import com.mwbm.clearlist.feature.shopping.R as ShoppingR
+
+/** Scan List's photos for the screen checks: every photo picked opens (Robolectric has no photo library). */
+internal val openingImages: ReceiptImages =
+    object : ReceiptImages {
+        override suspend fun load(uri: Uri): Bitmap = createBitmap(8, 8)
+
+        override fun photo(bitmap: Bitmap): ReceiptPhoto = error("Scan List reads the text itself")
+    }
+
+/** Every photo reads as a short shopping list (Robolectric has no ML Kit), Milk's emoji the gallery's (none chosen here). */
+internal val listRecognizer =
+    ReceiptTextRecognizer { listOf("- milk", "• Bread", "2) bananas", "Greek yoghurt").map { OcrFragment(it, 1f, null) } }
 
 /**
  * The app's main screens on its Hilt graph, seeded the same way every time and reached as a person reaches them: Home,

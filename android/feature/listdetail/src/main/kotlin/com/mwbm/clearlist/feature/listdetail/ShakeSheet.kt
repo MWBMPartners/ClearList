@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,9 +45,9 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
-import kotlinx.coroutines.launch
 
 /**
  * "Forgotten something? 🤔" (iOS `ShakeSuggestSheet`, ViewsShakeSuggestSheet.swift), after a shake on a grocery list:
@@ -68,14 +67,8 @@ internal fun ShakeSheet(
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val state = rememberClearlistSheetState(listOf(SheetDetent.Medium))
-    val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            state.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(state::hide, dismiss)
     val title = stringResource(R.string.shake_title)
     // iOS 26's medium sheet is glass over the list: flat here, in the grey it averages to (shake-*: #ECECEC, #1E1E1E in
     // dark), as the other medium sheets draw it.

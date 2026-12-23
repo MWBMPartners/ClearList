@@ -11,7 +11,6 @@ import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.featureslogic.SameItem
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListRules
-import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.RulesPreset
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
@@ -53,7 +52,7 @@ public data class GroupScreenState(
 
 /**
  * The group page's view model: the group and its lists from the store, the people from the engine's members state, and the
- * actions: add and remove lists, a new list in the group, the rules (owner only, D30) and sharing. A refusal from the server shows
+ * actions: add and remove lists, the rules (owner only, D30) and sharing. A refusal from the server shows
  * as its words (`GroupError.text`); a failed call leaves what was shown.
  */
 @HiltViewModel(assistedFactory = GroupViewModel.Factory::class)
@@ -180,15 +179,6 @@ public class GroupViewModel
             }
         }
 
-        /** "New list in this group": a personal list that starts by following the group's rules. */
-        public fun newListInGroup(name: String) {
-            val group = state.value?.group ?: return
-            viewModelScope.launch {
-                val made = lists.createList(ClearList(name = name.trim().ifEmpty { return@launch }, listType = ListType.GENERAL))
-                groups.addList(group, made)?.let { say(it) }
-            }
-        }
-
         /** The owner sets the rules ([rules]), or null resets a grouped list to follow its group. */
         public fun setRules(rules: ListRules?) {
             val group = state.value?.group ?: return
@@ -209,10 +199,6 @@ public class GroupViewModel
 
         public fun setPreset(preset: RulesPreset) {
             preset.rules?.let(::setRules)
-        }
-
-        public fun dismissMessage() {
-            transient.update { it.copy(message = null) }
         }
 
         /** The copy of list [id] this account sees (its own shared copy, else the personal list). */

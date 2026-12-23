@@ -19,15 +19,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.Contrast
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.featureslogic.DayMapPin
 import com.mwbm.clearlist.core.featureslogic.TravelMode
 import com.mwbm.clearlist.core.featureslogic.TravelPoint
-import com.mwbm.clearlist.feature.listdetail.ContextMenu
-import com.mwbm.clearlist.feature.listdetail.MenuEntry
 
 // Parts of the where-to-stay sheet (TripStaySheet.kt; iOS ViewsStayParts.swift): a choice from a menu and the map. The
 // map shows where things are and draws no line between them: an estimate must not look like a route.

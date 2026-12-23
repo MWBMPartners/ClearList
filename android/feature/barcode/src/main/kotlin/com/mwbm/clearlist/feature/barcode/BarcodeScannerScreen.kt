@@ -34,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -49,28 +48,23 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.BarcodeScanSession
 import com.mwbm.clearlist.core.designsystem.ClearlistColors
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.FullScreen
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -357,46 +351,6 @@ private fun text(
     weight: FontWeight,
     color: Color = Color.White,
 ): TextStyle = AppFont.app(size, weight).copy(color = color)
-
-/**
- * Over everything (iOS's `fullScreenCover`): a full-screen dialog window of its own with no dim, its bars' icons light.
- * Back asks [onBack]. Under the design system's in-place sheets (tests and screenshots) it's drawn where it's composed.
- */
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-private fun FullScreen(
-    onBack: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    if (LocalSheetsInPlace.current != null) {
-        Box(Modifier.fillMaxSize()) { content() }
-        return
-    }
-    Dialog(
-        onDismissRequest = onBack,
-        properties =
-            DialogProperties(
-                dismissOnBackPress = true,
-                dismissOnClickOutside = false,
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-            ),
-    ) {
-        val view = LocalView.current
-        val window = (view.parent as? DialogWindowProvider)?.window
-        DisposableEffect(window) {
-            window?.let {
-                it.setDimAmount(0f)
-                WindowCompat.getInsetsController(it, view).apply {
-                    isAppearanceLightStatusBars = false
-                    isAppearanceLightNavigationBars = false
-                }
-            }
-            onDispose {}
-        }
-        Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) { content() }
-    }
-}
 
 /** SwiftUI's orange in dark mode. */
 private val ORANGE = Color(0xFFFF9F0A)

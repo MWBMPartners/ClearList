@@ -56,8 +56,6 @@
     <string name="inbox_original_unsupported">ClearList can\'t show this original here.</string>
     <!-- ViewsInboxRow.swift:387 -->
     <string name="inbox_original_failed">ClearList couldn\'t open the original. It may have been removed.</string>
-    <!-- ViewsInboxRow.swift:347 -->
-    <string name="inbox_save_failed">That can\'t be saved. Check the details.</string>
     <!-- Android only: the original's viewer (iOS shows Quick Look, which has its own words). -->
     <string name="inbox_original_close">Close</string>
     <string name="inbox_original_page">Page %1$d</string>

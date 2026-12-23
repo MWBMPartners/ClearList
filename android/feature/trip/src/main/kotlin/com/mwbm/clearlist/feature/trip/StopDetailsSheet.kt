@@ -9,15 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -27,22 +23,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.onClick
@@ -57,15 +49,17 @@ import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.RangeCalendar
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetBottomSpacer
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
@@ -74,6 +68,7 @@ import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTextStyle
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -88,13 +83,11 @@ import com.mwbm.clearlist.core.featureslogic.TripTree
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.TripLayout
-import com.mwbm.clearlist.feature.listdetail.ContextMenu
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_CENTRE
 import com.mwbm.clearlist.feature.listdetail.FORM_BAR_HEIGHT
-import com.mwbm.clearlist.feature.listdetail.MenuEntry
+import com.mwbm.clearlist.feature.listdetail.PickedPlaceRow
 import com.mwbm.clearlist.feature.listdetail.PlaceSearchPage
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.time.DateTimeException
 import java.time.ZoneId
 import kotlin.time.Duration.Companion.seconds
@@ -380,14 +373,8 @@ internal fun StopDetailsSheet(
         )
     val colors = ClearlistTheme.colors
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Medium, SheetDetent.Large), initialDetent)
-    val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, dismiss)
     LocalSheetWindow.current.Show(sheet, { dismiss() }, showsGrabber = true, containerColor = colors.canvas) {
         BackHandler(enabled = searching) { searching = false }
         Box(Modifier.testTag("stop-details-sheet")) {
@@ -480,14 +467,7 @@ internal fun StopDetailsSheet(
                             ),
                         )
                         Spacer(Modifier.height(32.dp))
-                        val inPlace = LocalSheetsInPlace.current
-                        if (inPlace !=
-                            null
-                        ) {
-                            Spacer(Modifier.height(inPlace.bottomInset))
-                        } else {
-                            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-                        }
+                        SheetBottomSpacer()
                     }
                 }
             }
@@ -535,7 +515,7 @@ private fun sections(
             stringResource(R.string.stop_place),
             buildList {
                 if (place != null) {
-                    add { position -> PickedPlaceRow(position, place, canFindPlace, onFind) }
+                    add { position -> PickedPlaceRow(position, place, canFindPlace, onFind, "stop-place", clickableWhenDisabled = true) }
                     add { position ->
                         FormActionRow(
                             position,
@@ -844,48 +824,6 @@ private fun OtherStayLegsRow(
     }
 }
 
-/** The picked place's row: its name and address; tapping it opens Find a Place (iOS `placeSection`, :113-136). */
-@Composable
-private fun PickedPlaceRow(
-    position: com.mwbm.clearlist.core.designsystem.component.FormRowPosition,
-    place: Place,
-    enabled: Boolean,
-    onOpen: () -> Unit,
-) {
-    val colors = ClearlistTheme.colors
-    val label = listOfNotNull(place.name, place.address).filter { it.isNotEmpty() }.joinToString(", ")
-    val hint = stringResource(R.string.event_place_hint)
-    FormRow(
-        position,
-        Modifier
-            .testTag("stop-place")
-            .alpha(if (enabled) 1f else DISABLED_ALPHA)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = hint, onClick = onOpen)
-            .clearAndSetSemantics {
-                contentDescription = label
-                role = Role.Button
-                onClick(hint) {
-                    onOpen()
-                    true
-                }
-            },
-    ) {
-        Symbol("mappin.and.ellipse", 17f, formSecondaryText())
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            BasicText(place.name, style = formBody(colors.text))
-            place.address?.takeIf { it.isNotEmpty() }?.let {
-                BasicText(
-                    it,
-                    style = formTextStyle(AppTextStyle.FOOTNOTE, formSecondaryText()),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
 private fun zoneOf(id: String?): ZoneId? =
     id?.let {
         try {
@@ -896,7 +834,6 @@ private fun zoneOf(id: String?): ZoneId? =
     }
 
 private val CALENDAR_ROW_PADDING = 8.dp
-private const val DISABLED_ALPHA = 0.5f
 
 /** Whether the device shows 24-hour times. */
 @Composable

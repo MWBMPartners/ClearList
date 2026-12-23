@@ -1,7 +1,5 @@
 package com.mwbm.clearlist.screens
 
-import android.graphics.Bitmap
-import android.net.Uri
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -12,12 +10,9 @@ import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
-import androidx.core.graphics.createBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
 import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
-import com.mwbm.clearlist.core.data.ReceiptPhoto
-import com.mwbm.clearlist.core.featureslogic.OcrFragment
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.feature.receipts.ReceiptImages
 import com.mwbm.clearlist.feature.receipts.ReceiptTextRecognizer
@@ -45,21 +40,14 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RunWith(AndroidJUnit4::class)
 class AccessibilityScreensTest : MainScreensTest() {
-    /** Every photo picked opens. */
+    /** Scan List's photo opens, and reads as a short list. */
     @BindValue
     @JvmField
-    val images: ReceiptImages =
-        object : ReceiptImages {
-            override suspend fun load(uri: Uri): Bitmap = createBitmap(8, 8)
+    val images: ReceiptImages = openingImages
 
-            override fun photo(bitmap: Bitmap): ReceiptPhoto = error("Scan List reads the text itself")
-        }
-
-    /** Every photo reads as a short shopping list, Milk's emoji the gallery's (none chosen here). */
     @BindValue
     @JvmField
-    val recognizer: ReceiptTextRecognizer =
-        ReceiptTextRecognizer { listOf("- milk", "• Bread", "2) bananas", "Greek yoghurt").map { OcrFragment(it, 1f, null) } }
+    val recognizer: ReceiptTextRecognizer = listRecognizer
 
     @Test
     fun home() = check(Screen.HOME)

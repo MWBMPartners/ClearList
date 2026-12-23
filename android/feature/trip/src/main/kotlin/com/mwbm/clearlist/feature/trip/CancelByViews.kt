@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.trip
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -15,15 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -45,6 +35,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
+import com.mwbm.clearlist.core.designsystem.component.ClearlistTimePickerDialog
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
@@ -60,9 +52,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.platform.AskForNotifications
 import kotlinx.coroutines.launch
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.Locale
 
 // A booking's cancel-by date on the plan's own page (ClearList V2 G1; iOS ViewsCancelByRow.swift): typed, changed or
@@ -236,30 +226,16 @@ internal fun CancelByEditor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CancelByDateDialog(
     date: String,
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
 ) {
-    val start =
-        TripTime
-            .parseDay(date)
-            ?.atStartOfDay(ZoneOffset.UTC)
-            ?.toInstant()
-            ?.toEpochMilli()
-    val state = rememberDatePickerState(initialSelectedDateMillis = start)
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton({
-                state.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(Math.floorDiv(it, DAY_MILLIS)).toString()) }
-                onDismiss()
-            }) { Text(stringResource(android.R.string.ok)) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.trip_cancel)) } },
-    ) { DatePicker(state) }
+    ClearlistDatePickerDialog(TripTime.parseDay(date), stringResource(R.string.trip_cancel), onDismiss, {
+        it?.let { day -> onPick(day.toString()) }
+        onDismiss()
+    })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -269,18 +245,10 @@ private fun CancelByTimeDialog(
     onDismiss: () -> Unit,
     onPick: (Int) -> Unit,
 ) {
-    val state = rememberTimePickerState(minute / 60, minute % 60, DateFormat.is24HourFormat(LocalContext.current))
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton({
-                onPick(state.hour * 60 + state.minute)
-                onDismiss()
-            }) { Text(stringResource(android.R.string.ok)) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.trip_cancel)) } },
-        text = { TimePicker(state) },
-    )
+    ClearlistTimePickerDialog(minute / 60, minute % 60, stringResource(R.string.trip_cancel), onDismiss, { hour, minutes ->
+        onPick(hour * 60 + minutes)
+        onDismiss()
+    })
 }
 
 /** Every zone a cancel-by date can be stored in. */

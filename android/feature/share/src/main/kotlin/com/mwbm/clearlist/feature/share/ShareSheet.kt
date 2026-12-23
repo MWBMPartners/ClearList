@@ -7,16 +7,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -25,20 +21,16 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -63,22 +55,24 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
+import com.mwbm.clearlist.core.designsystem.component.sheetBottomInset
+import com.mwbm.clearlist.core.designsystem.component.tertiaryFill
+import com.mwbm.clearlist.core.designsystem.component.utcMillis
 import com.mwbm.clearlist.core.featureslogic.ShareForm
 import com.mwbm.clearlist.core.featureslogic.ShareImport
 import com.mwbm.clearlist.core.featureslogic.ShareItem
 import com.mwbm.clearlist.core.model.TripType
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.Locale
 
 // testTags (iOS's share extension names none).
@@ -165,14 +159,7 @@ internal fun ShareSheet(
 ) {
     val form = state.form ?: return
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Large))
-    val scope = rememberCoroutineScope()
-    val closed by rememberUpdatedState(onClose)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            closed()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, onClose)
     LaunchedEffect(state.finished) { if (state.finished) close() }
     val isPdf = state.pdfName != null
     val title =
@@ -184,14 +171,8 @@ internal fun ShareSheet(
             },
         )
     LocalSheetWindow.current.Show(sheet, onClose, false, ShareColors.sheet()) {
-        val inPlace = LocalSheetsInPlace.current
         // Clear of the navigation bar, and of the keyboard while it shows.
-        val insets =
-            if (inPlace != null) {
-                Modifier.padding(bottom = inPlace.bottomInset)
-            } else {
-                Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-            }
+        val insets = Modifier.sheetBottomInset(ime = true)
         Column(Modifier.fillMaxSize().then(insets).semantics { paneTitle = title }) {
             // The title centred between the buttons when it fits there, else from the leading edge, cut short as
             // UIKit's is; Cancel and the confirming button on glass, drawn as they are on when they're off (iOS 26
@@ -629,7 +610,7 @@ private fun DateButton(
         Modifier
             .heightIn(min = 34.dp)
             .clip(shape)
-            .background(ShareColors.tertiaryFill(), shape)
+            .background(tertiaryFill(), shape)
             .clickable(interactionSource = null, indication = ripple(), role = Role.Button) { picking = true }
             .padding(horizontal = 12.dp, vertical = 7.dp),
         style = systemText(17f, ShareColors.label()),
@@ -637,28 +618,20 @@ private fun DateButton(
     )
     if (picking) {
         val first = earliest?.atZone(zone)?.toLocalDate()
-        val picker =
-            rememberDatePickerState(
-                initialSelectedDateMillis = date.atZone(zone).toLocalDate().utcMillis(),
-                selectableDates =
-                    object : SelectableDates {
-                        override fun isSelectableDate(utcTimeMillis: Long): Boolean = first == null || utcTimeMillis >= first.utcMillis()
-
-                        override fun isSelectableYear(year: Int): Boolean = first == null || year >= first.year
-                    },
-            )
-        DatePickerDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    picking = false
-                    picker.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atOffset(ZoneOffset.UTC).toLocalDate()) }
-                }) { Text(stringResource(android.R.string.ok)) }
+        ClearlistDatePickerDialog(
+            day = date.atZone(zone).toLocalDate(),
+            cancel = stringResource(android.R.string.cancel),
+            onDismiss = { picking = false },
+            onPick = {
+                picking = false
+                it?.let(onPick)
             },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(android.R.string.cancel)) } },
-        ) { DatePicker(picker) }
+            selectable =
+                object : SelectableDates {
+                    override fun isSelectableDate(utcTimeMillis: Long): Boolean = first == null || utcTimeMillis >= first.utcMillis()
+
+                    override fun isSelectableYear(year: Int): Boolean = first == null || year >= first.year
+                },
+        )
     }
 }
-
-/** Material's date picker counts days as UTC midnights. */
-private fun LocalDate.utcMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()

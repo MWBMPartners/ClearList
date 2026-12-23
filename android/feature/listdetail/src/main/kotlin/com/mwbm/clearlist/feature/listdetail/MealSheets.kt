@@ -2,12 +2,9 @@ package com.mwbm.clearlist.feature.listdetail
 
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +29,7 @@ import com.mwbm.clearlist.core.data.MealPlanner
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.MealShopping
 import com.mwbm.clearlist.core.featureslogic.MealWeek
@@ -58,9 +56,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -451,20 +447,10 @@ internal fun MealWhenFields(
         modifier = Modifier.testTag("meal-servings"),
     )
     if (picking) {
-        val start = (MealWeek.date(date) ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        val state = rememberDatePickerState(initialSelectedDateMillis = start)
-        DatePickerDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = {
-                TextButton({
-                    state.selectedDateMillis?.let { onDate(MealWeek.day(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate())) }
-                    picking = false
-                }) { Text(stringResource(android.R.string.ok)) }
-            },
-            dismissButton = { TextButton({ picking = false }) { Text(stringResource(R.string.recipe_cancel)) } },
-        ) {
-            DatePicker(state)
-        }
+        ClearlistDatePickerDialog(MealWeek.date(date) ?: LocalDate.now(), stringResource(R.string.recipe_cancel), { picking = false }, {
+            it?.let { day -> onDate(MealWeek.day(day)) }
+            picking = false
+        })
     }
 }
 

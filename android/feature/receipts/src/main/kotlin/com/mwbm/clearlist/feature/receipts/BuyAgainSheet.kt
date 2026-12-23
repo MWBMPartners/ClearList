@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.receipts
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -16,15 +15,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,16 +33,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,20 +57,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetBottomSpacer
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
+import com.mwbm.clearlist.core.designsystem.component.rememberShowing
+import com.mwbm.clearlist.core.designsystem.component.systemSheetBackground
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
@@ -86,9 +80,7 @@ import com.mwbm.clearlist.core.designsystem.rememberMediumDate
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
-import kotlinx.coroutines.launch
 import java.time.ZoneId
-import java.util.UUID
 
 /** iOS has no identifiers on the sheet; these are the tags tests find its parts by. */
 internal object BuyAgainTags {
@@ -111,18 +103,13 @@ public fun BuyAgainSheet(
     request: BuyAgainRequest,
     onDismiss: () -> Unit,
 ) {
-    val showing = rememberSaveable { UUID.randomUUID().toString() }
-    val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Buy Again needs a ViewModelStoreOwner" }
-    val stores = remember(parent) { ShowingStores.of(parent) }
-    val owner = remember(stores, showing, parent) { stores.owner(showing, parent) }
-    val viewModel = hiltViewModel<BuyAgainViewModel, BuyAgainViewModel.Factory>(owner, key = "buy-again") { it.create(request) }
     // Taken away without closing (the host's screens rebuilt for another account): the showing ends. A rotation keeps it.
-    val activity = LocalActivity.current
-    DisposableEffect(stores, showing) { onDispose { if (activity?.isChangingConfigurations != true) stores.clear(showing) } }
+    val showing = rememberShowing("Buy Again needs a ViewModelStoreOwner")
+    val viewModel = hiltViewModel<BuyAgainViewModel, BuyAgainViewModel.Factory>(showing.owner, key = "buy-again") { it.create(request) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val actions = remember(viewModel) { BuyAgainActions(viewModel::choose, viewModel::toggle, viewModel::add) }
     BuyAgainSheet(state, actions, onDismiss = {
-        stores.clear(showing)
+        showing.end()
         onDismiss()
     })
 }
@@ -155,7 +142,7 @@ internal fun BuyAgainSheet(
         return
     }
     val sheet = rememberClearlistSheetState(DETENTS, initialDetent)
-    val close = rememberClose(sheet, onDismiss)
+    val close = rememberSheetClose(sheet::hide, onDismiss, remember { mutableStateOf(false) })
     LaunchedEffect(state.isFinished) { if (state.isFinished) close() }
     val haptics = rememberClearlistHaptics()
     LaunchedEffect(state.isAdded) { if (state.isAdded) haptics(ClearlistHaptic.SUCCESS) }
@@ -197,26 +184,6 @@ internal fun BuyAgainSheet(
     }
 }
 
-/** Closes [sheet] (it slides away, then [onDismiss]), once however often it's asked. */
-@Composable
-private fun rememberClose(
-    sheet: ClearlistSheetState,
-    onDismiss: () -> Unit,
-): () -> Unit {
-    val scope = rememberCoroutineScope()
-    val dismissed by rememberUpdatedState(onDismiss)
-    var closed by remember { mutableStateOf(false) }
-    return {
-        if (!closed) {
-            closed = true
-            scope.launch {
-                sheet.hide()
-                dismissed()
-            }
-        }
-    }
-}
-
 private val DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 
 /** iOS 26's bar in the sheet: the content starts 66 below the sheet's top at the medium detent, 71 at large (buyagain-*.png). */
@@ -233,7 +200,7 @@ private fun glassColor(sheet: ClearlistSheetState): Color =
     if (sheet.currentDetent ==
         SheetDetent.Large
     ) {
-        sheetBackground()
+        systemSheetBackground()
     } else if (ClearlistTheme.tokens.darkMode) {
         Color(0xFF1E1E1E)
     } else {
@@ -243,16 +210,7 @@ private fun glassColor(sheet: ClearlistSheetState): Color =
 /** Clear of the navigation bar (or, drawn in place, the home indicator it stands in for), on [color]. */
 @Composable
 private fun BottomClearance(color: Color) {
-    val inPlace = LocalSheetsInPlace.current
-    val clear =
-        if (inPlace !=
-            null
-        ) {
-            Modifier.height(inPlace.bottomInset)
-        } else {
-            Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)
-        }
-    Spacer(clear.fillMaxWidth().background(color))
+    SheetBottomSpacer(Modifier.fillMaxWidth().background(color))
 }
 
 /**
@@ -451,7 +409,7 @@ private fun Unavailable(
 @Composable
 private fun NoListSheet(onDismiss: () -> Unit) {
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Medium))
-    val close = rememberClose(sheet, onDismiss)
+    val close = rememberSheetClose(sheet::hide, onDismiss, remember { mutableStateOf(false) })
     LocalSheetWindow.current.Show(sheet, onDismiss, showsGrabber = false, containerColor = glassColor(sheet)) {
         Column(Modifier.fillMaxSize()) {
             SheetBar(

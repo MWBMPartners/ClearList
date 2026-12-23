@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.core.designsystem.component
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,19 +9,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimeInput
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -274,7 +266,6 @@ private fun followUps(
 }
 
 /** "HH:MM", picked with Material's time input. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimeRow(
     position: FormRowPosition,
@@ -286,21 +277,17 @@ private fun TimeRow(
     FormActionRow(position, title, { picking = true }, value = time)
     if (!picking) return
     val accent = ClearlistTheme.colors.accent
-    val state =
-        rememberTimePickerState(
-            initialHour = time.take(2).toIntOrNull() ?: 9,
-            initialMinute = time.drop(3).toIntOrNull() ?: 0,
-        )
-    DatePickerDialog(
-        onDismissRequest = { picking = false },
-        confirmButton = {
-            TextButton({
-                onPick(String.format(Locale.ROOT, "%02d:%02d", state.hour, state.minute))
-                picking = false
-            }) { Text(stringResource(android.R.string.ok), color = accent) }
+    ClearlistTimeInputDialog(
+        hour = time.take(2).toIntOrNull() ?: 9,
+        minute = time.drop(3).toIntOrNull() ?: 0,
+        cancel = stringResource(R.string.reminders_cancel),
+        accent = accent,
+        onDismiss = { picking = false },
+        onPick = { hour, minute ->
+            onPick(String.format(Locale.ROOT, "%02d:%02d", hour, minute))
+            picking = false
         },
-        dismissButton = { TextButton({ picking = false }) { Text(stringResource(R.string.reminders_cancel), color = accent) } },
-    ) { Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) { TimeInput(state) } }
+    )
 }
 
 /** A line of secondary words under a card. */

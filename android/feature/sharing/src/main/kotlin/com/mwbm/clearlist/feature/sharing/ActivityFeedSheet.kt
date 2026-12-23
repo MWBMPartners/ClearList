@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,12 +41,13 @@ import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.abbreviatedRelativeText
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.model.Collaborator
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
@@ -76,7 +76,6 @@ internal fun ActivityFeedSheet(
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val sheet = rememberClearlistSheetState(DETENTS, initialDetent)
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
     var closed by remember { mutableStateOf(false) }
     val finish = {
@@ -100,12 +99,11 @@ internal fun ActivityFeedSheet(
                 FEED_BAR_HEIGHT,
                 FEED_BAR_CENTRE,
                 trailing = {
-                    SheetButton(stringResource(R.string.share_done), appText(17f, colors.text, FontWeight.Normal)) {
-                        scope.launch {
-                            sheet.hide()
-                            finish()
-                        }
-                    }
+                    SheetButton(
+                        stringResource(R.string.share_done),
+                        appText(17f, colors.text, FontWeight.Normal),
+                        onClick = rememberSheetClose(sheet::hide, finish),
+                    )
                 },
             )
             if (sorted.isEmpty()) {

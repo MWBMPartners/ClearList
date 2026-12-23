@@ -96,6 +96,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.CalendarDraft
 import com.mwbm.clearlist.core.featureslogic.DestinationContainer
@@ -407,13 +408,7 @@ public fun InboxSheet(
     onDismiss: () -> Unit,
     sheetState: ClearlistSheetState = rememberClearlistSheetState(InboxDetents),
 ) {
-    val scope = rememberCoroutineScope()
-    val close: () -> Unit = {
-        scope.launch {
-            sheetState.hide()
-            onDismiss()
-        }
-    }
+    val close = rememberSheetClose(sheetState::hide, onDismiss)
     LaunchedEffect(host) { host.refresh() }
     ClearlistBottomSheet(onDismissRequest = onDismiss, state = sheetState, containerColor = ClearlistTheme.colors.canvas) {
         InboxSheetContent(

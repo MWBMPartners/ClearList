@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,8 +39,8 @@ import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.model.ClearList
-import kotlinx.coroutines.launch
 
 /**
  * More ▸ Icon & Colour (iOS `ListLookSheet`, ViewsComponentsListKinds.swift:249-334) for [list] as stored now: at the
@@ -59,14 +58,8 @@ internal fun ListLookSheet(
     initialDetent: SheetDetent = SheetDetent.Medium,
 ) {
     val sheet = rememberClearlistSheetState(LOOK_DETENTS, initialDetent)
-    val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            dismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, dismiss)
     val tokens = ClearlistTheme.tokens
     val listColors = tokens.listColors(list.accentColorHex)
     val title = stringResource(R.string.look_title)

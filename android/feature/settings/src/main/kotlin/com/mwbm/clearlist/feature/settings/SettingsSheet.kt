@@ -26,13 +26,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -46,14 +44,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -65,6 +59,8 @@ import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetStoreOwner
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.AnalyticsText
@@ -152,8 +148,7 @@ public class SettingsActions(
  */
 @Composable
 public fun settingsViewModel(parent: ViewModelStoreOwner): SettingsViewModel {
-    val owner = remember(parent) { SheetViewModelStoreOwner(parent) }
-    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    val owner = rememberSheetStoreOwner(parent)
     return hiltViewModel<SettingsViewModel>(owner)
 }
 
@@ -164,23 +159,8 @@ public fun settingsViewModel(parent: ViewModelStoreOwner): SettingsViewModel {
 @Composable
 internal inline fun <reified T : ViewModel> pageViewModel(): T {
     val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Settings' pages need a ViewModelStoreOwner" }
-    val owner = remember(parent) { SheetViewModelStoreOwner(parent) }
-    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    val owner = rememberSheetStoreOwner(parent)
     return hiltViewModel<T>(owner)
-}
-
-/** A sheet's own view model store, made with its screen's factory and extras. */
-internal class SheetViewModelStoreOwner(
-    private val parent: ViewModelStoreOwner,
-) : ViewModelStoreOwner,
-    HasDefaultViewModelProviderFactory {
-    override val viewModelStore: ViewModelStore = ViewModelStore()
-
-    override val defaultViewModelProviderFactory: ViewModelProvider.Factory
-        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory ?: ViewModelProvider.NewInstanceFactory()
-
-    override val defaultViewModelCreationExtras: CreationExtras
-        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
 }
 
 /** The screens inside the Settings sheet's navigation stack (iOS `NavigationStack` pushes). */
@@ -431,14 +411,8 @@ internal fun SettingsSheet(
     val push: (SettingsPage) -> Unit = { pages = pages + it }
     val pop: () -> Unit = { pages = pages.dropLast(1) }
     var query by rememberSaveable { mutableStateOf(initialQuery) }
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
-    val close: () -> Unit = {
-        scope.launch {
-            sheetState.hide()
-            dismissed()
-        }
-    }
+    val close = rememberSheetClose(sheetState::hide, dismissed)
     var confirmingSignOut by rememberSaveable { mutableStateOf(false) }
     // "Delete your Clearlist account permanently?", then the Delete Account sheet over Settings (:171-176, :239).
     var confirmingDelete by rememberSaveable { mutableStateOf(initialConfirmingDelete) }

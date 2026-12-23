@@ -1,15 +1,9 @@
 package com.mwbm.clearlist.feature.itemdetail
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.HasDefaultViewModelProviderFactory
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetStoreOwner
 import java.util.UUID
 
 /**
@@ -22,21 +16,6 @@ public fun itemDetailViewModel(
     itemId: UUID,
 ): ItemDetailViewModel {
     val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Item Details needs a ViewModelStoreOwner" }
-    val owner = remember(parent) { SheetViewModelStoreOwner(parent) }
-    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    val owner = rememberSheetStoreOwner(parent)
     return hiltViewModel<ItemDetailViewModel, ItemDetailViewModel.Factory>(owner, key = "$listId/$itemId") { it.create(listId, itemId) }
-}
-
-/** A sheet's own view model store, made with its screen's factory and extras (Hilt's, from the back stack entry). */
-private class SheetViewModelStoreOwner(
-    private val parent: ViewModelStoreOwner,
-) : ViewModelStoreOwner,
-    HasDefaultViewModelProviderFactory {
-    override val viewModelStore: ViewModelStore = ViewModelStore()
-
-    override val defaultViewModelProviderFactory: ViewModelProvider.Factory
-        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory ?: ViewModelProvider.NewInstanceFactory()
-
-    override val defaultViewModelCreationExtras: CreationExtras
-        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
 }

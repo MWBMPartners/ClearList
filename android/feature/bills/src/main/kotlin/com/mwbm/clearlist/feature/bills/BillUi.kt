@@ -5,13 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -23,7 +19,6 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,15 +38,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
-import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBottomSpacer
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.designsystem.component.glass
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
-import kotlinx.coroutines.launch
 
 /** iOS has these as accessibility identifiers; Android's testTags are identical (docs/plans/designs/M7-bills.md §5.8). */
 internal object BillTags {
@@ -170,13 +165,8 @@ internal fun BillSymbol(
 
 /** The foot of a sheet, clear of the navigation bar (or, drawn in place, the home indicator it stands in for). */
 @Composable
-internal fun NavigationBarClearance(modifier: Modifier = Modifier) {
-    val inPlace = LocalSheetsInPlace.current
-    Box(
-        modifier.then(
-            if (inPlace != null) Modifier.height(inPlace.bottomInset) else Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars),
-        ),
-    )
+internal fun NavigationBarClearance() {
+    SheetBottomSpacer()
 }
 
 /** A sheet's bar: 66 tall, its title and buttons 37 below the top, as the Form sheets measured. */
@@ -222,19 +212,10 @@ internal fun BillSheet(
     content: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
     val sheet = rememberClearlistSheetState(detents, initialDetent, dismissible = dismissible)
-    val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
-    var closed by remember { mutableStateOf(false) }
-    val close: () -> Unit = {
-        if (!closed) {
-            closed = true
-            scope.launch {
-                sheet.hide()
-                dismissed()
-            }
-        }
-    }
-    LocalSheetWindow.current.Show(sheet, { if (!closed) dismissed() }, detents.size > 1, ClearlistTheme.colors.canvas) {
+    val closing = remember { mutableStateOf(false) }
+    val close = rememberSheetClose(sheet::hide, onDismiss, closing)
+    LocalSheetWindow.current.Show(sheet, { if (!closing.value) dismissed() }, detents.size > 1, ClearlistTheme.colors.canvas) {
         Column(Modifier.fillMaxSize()) { content(close) }
     }
 }

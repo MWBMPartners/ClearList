@@ -1,30 +1,23 @@
 package com.mwbm.clearlist.feature.sharing
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.appText
-import com.mwbm.clearlist.core.designsystem.component.formCardColor
 
 /** A row's place in its section's card (iOS `RowPosition`): which corners it rounds, and whether a separator follows. */
 internal typealias RowPosition = FormRowPosition
@@ -97,36 +90,7 @@ internal fun GroupedRow(
     vertical: Dp = ROW_VERTICAL_PADDING,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val shape = position.shape(CARD_RADIUS)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = CARD_INSET)
-            .clip(shape)
-            .background(formCardColor(), shape)
-            .then(modifier)
-            .separator(position, separatorStart)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = CARD_PADDING, vertical = vertical),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
-}
-
-/** The hairline under a row with another below it. */
-@Composable
-internal fun Modifier.separator(
-    position: RowPosition,
-    start: Dp,
-): Modifier {
-    if (!position.hasRowBelow) return this
-    val separator = ClearlistTheme.colors.separator
-    return drawBehind {
-        val hairline = (1f / 3f).dp.toPx()
-        val from = start.toPx()
-        val to = size.width - CARD_PADDING.toPx()
-        drawRect(separator, Offset(from, size.height - hairline), size.copy(width = (to - from).coerceAtLeast(0f), height = hairline))
-    }
+    FormRow(position, modifier, separatorStart, vertical, hairline = HAIRLINE, content = content)
 }
 
 /** The card's inset from the sheet's sides. */
@@ -135,6 +99,9 @@ internal val CARD_INSET = 16.dp
 /** A row's content inset inside the card. */
 internal val CARD_PADDING = 16.dp
 internal val CARD_RADIUS = 26.dp
+
+/** Sharing's separators are a third of a point, a hairline on the 3x captures. */
+internal val HAIRLINE = (1f / 3f).dp
 
 private fun headerTop(
     first: Boolean,

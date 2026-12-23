@@ -33,15 +33,10 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -81,14 +76,18 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.common.CurrencyFormat
-import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
+import com.mwbm.clearlist.core.designsystem.component.PickerMenu
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.systemText
+import com.mwbm.clearlist.core.designsystem.component.tertiaryFill
+import com.mwbm.clearlist.core.designsystem.component.utcMillis
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -100,7 +99,6 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.Locale
 import java.util.UUID
 
@@ -390,31 +388,23 @@ private fun DateButton(
     if (picking) {
         val today = LocalDate.now(zone)
         val selected = date.atZone(zone).toLocalDate()
-        val picker =
-            rememberDatePickerState(
-                initialSelectedDateMillis = selected.utcMillis(),
-                selectableDates =
-                    object : SelectableDates {
-                        override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= today.utcMillis()
-
-                        override fun isSelectableYear(year: Int): Boolean = year <= today.year
-                    },
-            )
-        DatePickerDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    picking = false
-                    picker.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atOffset(ZoneOffset.UTC).toLocalDate()) }
-                }) { Text(stringResource(android.R.string.ok)) }
+        ClearlistDatePickerDialog(
+            day = selected,
+            cancel = stringResource(android.R.string.cancel),
+            onDismiss = { picking = false },
+            onPick = {
+                picking = false
+                it?.let(onPick)
             },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(android.R.string.cancel)) } },
-        ) { DatePicker(picker) }
+            selectable =
+                object : SelectableDates {
+                    override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= today.utcMillis()
+
+                    override fun isSelectableYear(year: Int): Boolean = year <= today.year
+                },
+        )
     }
 }
-
-/** Material's date picker counts days as UTC midnights. */
-private fun LocalDate.utcMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
 /**
  * A menu picker (iOS 26's `Picker` in a row): the choice and ⌃⌄ in [tint]; a tap opens every option, the chosen one
@@ -428,7 +418,6 @@ private fun MenuPicker(
     leadingInset: Dp = 12.dp,
     onSelect: (Int) -> Unit,
 ) {
-    val tokens = ClearlistTheme.tokens
     var open by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -449,30 +438,7 @@ private fun MenuPicker(
             )
             Symbol("chevron.up.chevron.down", 13f, tint)
         }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(14.dp),
-            containerColor = tokens.colors.surface,
-        ) {
-            options.forEachIndexed { index, option ->
-                DropdownMenuItem(
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                                if (index == selectedIndex) Symbol("checkmark", 14f, tokens.colors.text)
-                            }
-                            BasicText(option, style = systemText(tokens.colors.text), maxLines = 1)
-                        }
-                    },
-                    onClick = {
-                        open = false
-                        if (index != selectedIndex) onSelect(index)
-                    },
-                    modifier = Modifier.semantics { selected = index == selectedIndex },
-                )
-            }
-        }
+        PickerMenu(open, { open = false }, options, selectedIndex, onSelect)
     }
 }
 
@@ -1014,16 +980,6 @@ private fun Modifier.roundedBorder(): Modifier {
         .border(0.5.dp, if (dark) Color(0xFF2C2C2E) else Color(0xFFCCCCCE), shape)
         .padding(horizontal = 7.dp, vertical = 7.dp)
 }
-
-/** Text iOS sets without a font of its own (the date picker's, a picker's choice): the system body, 17. */
-@Composable
-@ReadOnlyComposable
-private fun systemText(color: Color): TextStyle = AppFont.app(ClearlistStyle.NATIVE, 17f).copy(color = color)
-
-/** UIKit's `tertiarySystemFill` (the compact date picker's capsule): #767680 at 12%, 24% in dark mode. */
-@Composable
-@ReadOnlyComposable
-private fun tertiaryFill(): Color = Color(0xFF767680).copy(alpha = if (ClearlistTheme.tokens.darkMode) 0.24f else 0.12f)
 
 /** The review's bar: 71 tall, its title and Cancel 37 below its top (review-*.png). */
 private val REVIEW_BAR_HEIGHT = 71.dp

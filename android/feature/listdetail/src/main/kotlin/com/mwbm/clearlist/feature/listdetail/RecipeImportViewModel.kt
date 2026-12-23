@@ -1,22 +1,16 @@
 package com.mwbm.clearlist.feature.listdetail
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.RecipeFetch
 import com.mwbm.clearlist.core.data.RecipeImports
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.observeListFollowingRekeys
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetStoreOwner
 import com.mwbm.clearlist.core.featureslogic.RecipeImportForm
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.network.AuthClient
@@ -149,21 +143,6 @@ public class RecipeImportViewModel
 @Composable
 public fun recipeImportViewModel(listId: UUID): RecipeImportViewModel {
     val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Import Recipe needs a ViewModelStoreOwner" }
-    val owner = remember(parent) { SheetViewModelStoreOwner(parent) }
-    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    val owner = rememberSheetStoreOwner(parent)
     return hiltViewModel<RecipeImportViewModel, RecipeImportViewModel.Factory>(owner, key = "recipe/$listId") { it.create(listId) }
-}
-
-/** A sheet's own view model store, made with its screen's factory and extras (Hilt's, from the back stack entry). */
-private class SheetViewModelStoreOwner(
-    private val parent: ViewModelStoreOwner,
-) : ViewModelStoreOwner,
-    HasDefaultViewModelProviderFactory {
-    override val viewModelStore: ViewModelStore = ViewModelStore()
-
-    override val defaultViewModelProviderFactory: ViewModelProvider.Factory
-        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory ?: ViewModelProvider.NewInstanceFactory()
-
-    override val defaultViewModelCreationExtras: CreationExtras
-        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
 }

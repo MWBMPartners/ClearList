@@ -212,7 +212,6 @@ public data class BillEditPlan(
     }
 
     val isEmpty: Boolean get() = steps.isEmpty()
-    val headerChanges: List<BillHeaderChange> get() = steps.filterIsInstance<Step.Header>().flatMap { it.changes }
 }
 
 /** What a save did. */

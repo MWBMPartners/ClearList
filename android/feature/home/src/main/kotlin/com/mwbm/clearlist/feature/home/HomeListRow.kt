@@ -1,8 +1,5 @@
 package com.mwbm.clearlist.feature.home
 
-import android.icu.text.DisplayContext
-import android.icu.text.RelativeDateTimeFormatter
-import android.icu.util.ULocale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,15 +33,13 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ListMarker
 import com.mwbm.clearlist.core.designsystem.component.StyleProgressBar
 import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.abbreviatedRelativeText
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.featureslogic.HomeRowSummary
 import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.model.ClearList
 import java.time.Instant
-import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.abs
 
 /**
  * One list on the Lists screen, drawn the current style's way (iOS `HomeListRow`, ViewsComponentsListCard.swift:11-220):
@@ -311,7 +306,7 @@ internal fun ledgerLine(
     summary: HomeRowSummary,
     now: Instant,
 ): String {
-    val age = relativeText(RelativeAge.of(summary.list.updatedAt, now), currentLocale())
+    val age = abbreviatedRelativeText(RelativeAge.of(summary.list.updatedAt, now), currentLocale())
     return joined(if (summary.isShared) stringResource(R.string.home_ledger_shared, age) else age, yoursPart(summary))
 }
 
@@ -356,43 +351,6 @@ internal fun softLine(summary: HomeRowSummary): String =
                 yoursPart(summary),
             )
     }
-
-/**
- * [age] in words, as iOS's `RelativeDateTimeFormatter` with `.abbreviated` units says it ("1 hr ago", "6 days ago",
- * "in 0 sec."): ICU's short style, which is the same CLDR data Apple's formatter reads.
- */
-internal fun relativeText(
-    age: RelativeAge,
-    locale: Locale,
-): String {
-    val formatter =
-        relativeFormatters.getOrPut(locale) {
-            RelativeDateTimeFormatter.getInstance(
-                ULocale.forLocale(locale),
-                null,
-                RelativeDateTimeFormatter.Style.SHORT,
-                DisplayContext.CAPITALIZATION_NONE,
-            )
-        }
-    val unit =
-        when (age.unit) {
-            RelativeAge.Field.YEAR -> RelativeDateTimeFormatter.RelativeUnit.YEARS
-            RelativeAge.Field.MONTH -> RelativeDateTimeFormatter.RelativeUnit.MONTHS
-            RelativeAge.Field.WEEK -> RelativeDateTimeFormatter.RelativeUnit.WEEKS
-            RelativeAge.Field.DAY -> RelativeDateTimeFormatter.RelativeUnit.DAYS
-            RelativeAge.Field.HOUR -> RelativeDateTimeFormatter.RelativeUnit.HOURS
-            RelativeAge.Field.MINUTE -> RelativeDateTimeFormatter.RelativeUnit.MINUTES
-            RelativeAge.Field.SECOND -> RelativeDateTimeFormatter.RelativeUnit.SECONDS
-        }
-    val direction = if (age.isPast) RelativeDateTimeFormatter.Direction.LAST else RelativeDateTimeFormatter.Direction.NEXT
-    return formatter.format(abs(age.amount).toDouble(), direction, unit)
-}
-
-/**
- * [relativeText]'s formatters, one per locale, made once rather than for every row drawn. ICU's formatter is immutable
- * and safe to share between threads (it guards its own number format and break iterator).
- */
-private val relativeFormatters = ConcurrentHashMap<Locale, RelativeDateTimeFormatter>()
 
 private const val STACKED_FONT_SCALE = 1.5f
 

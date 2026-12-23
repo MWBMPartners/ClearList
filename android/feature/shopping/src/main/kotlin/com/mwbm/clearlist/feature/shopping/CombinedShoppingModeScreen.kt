@@ -25,8 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,12 +49,12 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.CombinedItem
 import com.mwbm.clearlist.core.featureslogic.CombinedShoppingContent
 import com.mwbm.clearlist.core.platform.AskForNotifications
-import kotlinx.coroutines.launch
 
 /** What combined shopping mode's controls do. */
 @Immutable
@@ -95,18 +93,7 @@ public fun CombinedShoppingModeScreen(
     }
     AskForNotifications(ask = true)
     val cover = rememberCoverState()
-    val scope = rememberCoroutineScope()
-    val closed by rememberUpdatedState(onClose)
-    var closing by remember { mutableStateOf(false) }
-    val close: () -> Unit = {
-        if (!closing) {
-            closing = true
-            scope.launch {
-                cover.hide()
-                closed()
-            }
-        }
-    }
+    val close = rememberSheetClose(cover::hide, onClose, remember { mutableStateOf(false) })
     // Every list was removed or became view-only (iOS `dismiss()` once `sourceLists` is empty), or Finish has run.
     LaunchedEffect(state.isGone, state.isFinished) { if (state.isGone || state.isFinished) close() }
     val actions =

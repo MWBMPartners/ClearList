@@ -46,6 +46,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxBookingAnswering
 import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
@@ -53,6 +54,7 @@ import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -61,6 +63,7 @@ import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.featureslogic.BookingPlan
 import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
 import com.mwbm.clearlist.core.featureslogic.MinorUnitsText
@@ -68,9 +71,7 @@ import com.mwbm.clearlist.core.featureslogic.TripText
 import com.mwbm.clearlist.core.featureslogic.bookingSaid
 import com.mwbm.clearlist.core.featureslogic.tripBudget
 import com.mwbm.clearlist.core.featureslogic.tripTravellers
-import com.mwbm.clearlist.feature.listdetail.ContextMenu
 import com.mwbm.clearlist.feature.listdetail.EventDateDialog
-import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -94,13 +95,7 @@ internal fun HubSheet(
     content: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
     val sheet = rememberClearlistSheetState(listOf(SheetDetent.Large), dismissible = dismissible)
-    val scope = rememberCoroutineScope()
-    val close: () -> Unit = {
-        scope.launch {
-            sheet.hide()
-            onDismiss()
-        }
-    }
+    val close = rememberSheetClose(sheet::hide, onDismiss)
     val colors = ClearlistTheme.colors
     LocalSheetWindow.current.Show(sheet, onDismiss, showsGrabber = false, containerColor = colors.canvas) {
         Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {

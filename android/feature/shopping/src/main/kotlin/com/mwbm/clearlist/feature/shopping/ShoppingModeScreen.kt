@@ -38,8 +38,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,6 +87,7 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeToConfirmRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberHighContrastText
+import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -99,7 +98,6 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.platform.AskForNotifications
-import kotlinx.coroutines.launch
 import java.util.UUID
 
 /** What shopping mode's controls do. */
@@ -150,18 +148,7 @@ public fun ShoppingModeScreen(
     }
     AskForNotifications(ask = true)
     val cover = rememberCoverState()
-    val scope = rememberCoroutineScope()
-    val closed by rememberUpdatedState(onClose)
-    var closing by remember { mutableStateOf(false) }
-    val close: () -> Unit = {
-        if (!closing) {
-            closing = true
-            scope.launch {
-                cover.hide()
-                closed()
-            }
-        }
-    }
+    val close = rememberSheetClose(cover::hide, onClose, remember { mutableStateOf(false) })
     // Sync or another device removed the list (iOS `dismiss()` when it isn't available), or Finish has run.
     LaunchedEffect(state.isGone, state.isFinished) { if (state.isGone || state.isFinished) close() }
     val actions =

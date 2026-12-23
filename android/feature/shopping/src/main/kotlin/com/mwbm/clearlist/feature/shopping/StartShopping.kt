@@ -50,14 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.HasDefaultViewModelProviderFactory
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.CreationExtras
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
@@ -70,6 +63,7 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberShowing
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.ShoppingChoice
@@ -92,21 +86,20 @@ public fun StartShopping(
     filter: PersonFilter,
     onDismiss: () -> Unit,
 ) {
-    // One showing: its view models are kept under this id until it ends.
-    val showing = rememberSaveable { UUID.randomUUID().toString() }
+    // One showing: its view models are kept until it ends, whether or not its screen is up.
+    val showing = rememberShowing("Start Shopping needs a ViewModelStoreOwner", endsWhenGone = false)
     // Null while the sheet shows; SOLO once solo shopping starts; else the combined lists' ids, the current one first.
     var shopping by rememberSaveable { mutableStateOf<String?>(null) }
-    val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Start Shopping needs a ViewModelStoreOwner" }
-    val stores = remember(parent) { ShowingStores.of(parent) }
     val end = {
-        stores.clear(showing)
+        showing.end()
         onDismiss()
     }
-    val owner = remember(stores, showing, parent) { stores.owner(showing, parent) }
     when (val mode = shopping) {
         null -> {
             val viewModel =
-                hiltViewModel<StartShoppingViewModel, StartShoppingViewModel.Factory>(owner, key = "start/$listId") { it.create(listId) }
+                hiltViewModel<StartShoppingViewModel, StartShoppingViewModel.Factory>(showing.owner, key = "start/$listId") {
+                    it.create(listId)
+                }
             val state by viewModel.state.collectAsStateWithLifecycle()
             // F3 §2 (iOS `CombineShoppingSheet.hasCombinable`): with no other list to combine, solo shopping opens at once,
             // with no sheet of one choice. Decided once, when the lists have been read, so a list emptied while the sheet
@@ -128,7 +121,7 @@ public fun StartShopping(
         }
         SOLO -> {
             val viewModel =
-                hiltViewModel<ShoppingModeViewModel, ShoppingModeViewModel.Factory>(owner, key = "shopping/$listId") {
+                hiltViewModel<ShoppingModeViewModel, ShoppingModeViewModel.Factory>(showing.owner, key = "shopping/$listId") {
                     it.create(listId, filter)
                 }
             val state by viewModel.state.collectAsStateWithLifecycle()
@@ -149,7 +142,7 @@ public fun StartShopping(
         else -> {
             val ids = remember(mode) { mode.split(",").map(UUID::fromString) }
             val viewModel =
-                hiltViewModel<CombinedShoppingViewModel, CombinedShoppingViewModel.Factory>(owner, key = "combined/$mode") {
+                hiltViewModel<CombinedShoppingViewModel, CombinedShoppingViewModel.Factory>(showing.owner, key = "combined/$mode") {
                     it.create(ids)
                 }
             CombinedShoppingModeScreen(viewModel, onClose = end)
@@ -158,50 +151,6 @@ public fun StartShopping(
 }
 
 private const val SOLO = "solo"
-
-/**
- * The view model stores of the showings under way, kept in the screen's own store (a navigation entry's), so they
- * outlive a configuration change; a showing's store is cleared when it ends, and all of them when the screen goes.
- */
-internal class ShowingStores : ViewModel() {
-    private val stores = HashMap<String, ViewModelStore>()
-
-    /** The store of [showing], its view models made by [parent]'s factory and extras (Hilt's, from the back stack entry). */
-    fun owner(
-        showing: String,
-        parent: ViewModelStoreOwner,
-    ): ViewModelStoreOwner {
-        val store = stores.getOrPut(showing) { ViewModelStore() }
-        return object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
-            override val viewModelStore: ViewModelStore = store
-
-            override val defaultViewModelProviderFactory: ViewModelProvider.Factory
-                get() =
-                    (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory
-                        ?: ViewModelProvider.NewInstanceFactory()
-
-            override val defaultViewModelCreationExtras: CreationExtras
-                get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
-        }
-    }
-
-    fun clear(showing: String) {
-        stores.remove(showing)?.clear()
-    }
-
-    override fun onCleared() {
-        stores.values.forEach { it.clear() }
-        stores.clear()
-    }
-
-    companion object {
-        private const val KEY = "com.mwbm.clearlist.feature.shopping.ShowingStores"
-
-        /** The holder in [parent]'s own store. */
-        fun of(parent: ViewModelStoreOwner): ShowingStores =
-            ViewModelProvider.create(parent.viewModelStore, ViewModelProvider.NewInstanceFactory())[KEY, ShowingStores::class]
-    }
-}
 
 /** Where the sheet goes once it has slid away. */
 private sealed interface SheetExit {

@@ -43,7 +43,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
 import com.mwbm.clearlist.core.designsystem.component.LiveFlipClock
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.TripAccess
@@ -57,8 +59,6 @@ import com.mwbm.clearlist.core.featureslogic.WeatherConditions
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.WeatherDay
 import com.mwbm.clearlist.core.platform.openLink
-import com.mwbm.clearlist.feature.listdetail.ContextMenu
-import com.mwbm.clearlist.feature.listdetail.MenuEntry
 import com.mwbm.clearlist.feature.listdetail.WeatherDaySheet
 import com.mwbm.clearlist.feature.listdetail.WeatherStrip
 import com.mwbm.clearlist.feature.listdetail.longPressMenu
