@@ -1272,25 +1272,29 @@ final class InboxApplier {
         }.sorted { $0.id.uuidString < $1.id.uuidString }
 
         func fetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) -> T? { (try? context.fetch(descriptor))?.first }
+        /// Removes a record only while it is as the apply left it; else it is kept, and said so.
+        func settle(_ id: UUID, _ record: some PersistentModel, _ unchanged: Bool) {
+            if unchanged { context.delete(record); report.removed.append(id) } else { report.kept.append(id) }
+        }
+        func finish() -> InboxUndoReport? {
+            addMarker(undoID, scope: account, in: context)
+            do { try context.save() } catch { context.undoUnsaved(); return nil }
+            undoReports[row.id] = report
+            return report
+        }
         // A reconciling action changed existing records: put back only what its apply wrote, under the guards.
         if let kind = InboxActionKind(rawValue: row.kind), kind.isReconciling {
             guard let payload = try? InboxReconcilePayloads.parse(kind, row.payload) else { return nil }
             let reports = InboxReconcileReports(defaults: defaults, scope: account)
             let fingerprints = Dictionary(uniqueKeysWithValues: recorded.map { ($0.id.uuidString.lowercased(), $0.fingerprint) })
             report = InboxReconcileWriter.compensate(payload, report: reports.report(for: row.id), recorded: fingerprints, in: context)
-            addMarker(undoID, scope: account, in: context)
-            do { try context.save() } catch { context.undoUnsaved(); return nil }
-            undoReports[row.id] = report
-            return report
+            return finish()
         }
         // Plans, links, receipts and recipes first; a trip last, and only if nothing else is left in it. Each kind
         // removes only the model types it creates.
         if kind == .itemSetDetails {
             guard takeBackDetails(row, scope: account, in: context) else { return nil }
-            addMarker(undoID, scope: account, in: context)
-            do { try context.save() } catch { context.undoUnsaved(); return nil }
-            undoReports[row.id] = report
-            return report
+            return finish()
         }
         let mayItem = kind == .tripAddPlans || kind == .listAddLink || kind == .listAddItems || kind == .itemSave
         let mayTrip = kind == .tripAddPlans
@@ -1301,29 +1305,22 @@ final class InboxApplier {
                 if kind == .listAddItems { current = InboxFingerprint.shoppingItem(item) }
                 else if kind == .itemSave { current = InboxFingerprint.savedItem(item) }
                 else { current = (item.link != nil && item.list?.isTripNode != true) ? InboxFingerprint.link(item) : InboxFingerprint.plan(item) }
-                if current == fingerprint { context.delete(item); report.removed.append(id) } else { report.kept.append(id) }
+                settle(id, item, current == fingerprint)
             } else if kind == .receiptCreate, let receipt = fetch(FetchDescriptor<Receipt>(predicate: #Predicate { $0.id == id })) {
-                if InboxFingerprint.receipt(receipt) == fingerprint { context.delete(receipt); report.removed.append(id) }
-                else { report.kept.append(id) }
+                settle(id, receipt, InboxFingerprint.receipt(receipt) == fingerprint)
             } else if kind == .recipeCreate, let recipe = fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == id })) {
-                if InboxFingerprint.recipe(recipe) == fingerprint { context.delete(recipe); report.removed.append(id) }
-                else { report.kept.append(id) }
+                settle(id, recipe, InboxFingerprint.recipe(recipe) == fingerprint)
             } else if kind?.isBillAlternative == true, let bill = fetch(FetchDescriptor<Bill>(predicate: #Predicate { $0.id == id })) {
-                if InboxFingerprint.bill(bill) == fingerprint, !Self.hasSettlements(billID: id, in: context) { context.delete(bill); report.removed.append(id) }
-                else { report.kept.append(id) }
+                settle(id, bill, InboxFingerprint.bill(bill) == fingerprint && !Self.hasSettlements(billID: id, in: context))
             } else if mayTrip, let list = fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id })) {
                 trips.append((id, fingerprint, list))
             }
         }
         for (id, fingerprint, trip) in trips {
             let remaining = trip.items.contains { !$0.isDeleted } || !TripTree.children(of: trip.id, in: (try? context.fetch(FetchDescriptor<ClearList>())) ?? []).isEmpty
-            if InboxFingerprint.trip(trip) == fingerprint, !remaining { context.delete(trip); report.removed.append(id) }
-            else { report.kept.append(id) }
+            settle(id, trip, InboxFingerprint.trip(trip) == fingerprint && !remaining)
         }
-        addMarker(undoID, scope: account, in: context)
-        do { try context.save() } catch { context.undoUnsaved(); return nil }
-        undoReports[row.id] = report
-        return report
+        return finish()
     }
 }
 
