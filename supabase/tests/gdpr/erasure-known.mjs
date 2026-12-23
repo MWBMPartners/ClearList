@@ -147,6 +147,8 @@ export const EXPORT_KNOWN = {
   "public.bill_settlements": "yes",
   "public.bills": "yes",
   "public.clearlist_ai_consents": "yes",
+  "public.clearlist_ai_list_locks": "yes",
+  "public.clearlist_ai_list_menu": "yes",
   "public.clearlist_ai_spend": "yes",
   "public.clearlist_ai_tasks": "yes",
   "public.clearlist_api_usage": "yes",
