@@ -16,8 +16,9 @@ import SwiftUI
 /// a pinned card), Compact a dense row with a colour square.
 struct HomeListRow: View {
     let list: ClearList
-    /// Open items given to the user (see `ListAssignments.openItemsForMe`).
-    var yoursCount: Int = 0
+    /// The user, to count the open items given to them (see `ListAssignments.openItemsForMe`); nil counts none. The row
+    /// does the counting, so it's done again when this list changes and not each time the screen around it is drawn.
+    var me: ListAssignments.Me?
     /// Soft draws pinned lists as cards in a grid.
     var asCard = false
     /// Compact marks the list the quick-add field adds to.
@@ -37,10 +38,12 @@ struct HomeListRow: View {
     }
 
     @ViewBuilder private var row: some View {
-        // Counts walk every item, so derive them once per render.
+        // Counts walk every item, so derive them once per render, from one read of the items (reading them is the slow part).
         let theme = Theme.current
         let colors = theme.listColors(list.accentColorHex)
-        let summary = Summary(list: list, total: list.countedCount, checked: list.checkedCount, yours: yoursCount)
+        let items = list.items
+        let yours = me.map { ListAssignments.openItemsForMe(on: list, items: items, myUserID: $0.userID, myHouseholdName: $0.householdName) }
+        let summary = Summary(list: list, total: items.count { !$0.isCrossedOut }, checked: items.count { $0.isChecked }, yours: yours ?? 0)
 
         switch theme.style {
         case .native: native(theme, summary)

@@ -21,7 +21,7 @@ enum ShellRoute: Hashable {
     case section(HomeSection)
 }
 
-struct DashboardView: View {
+struct DashboardView: View, Equatable {
     @Binding var selectedTab: ShellTab
     let tabs: [ShellTab]
 
@@ -30,7 +30,7 @@ struct DashboardView: View {
     @Query private var everyList: [ClearList]
     @AppStorage("clearlist.nativeGroceryListID") private var nativeGroceryListID = ""
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
-    @AppStorage(InboxSmartFiling.defaultsKey, store: UserDefaults(suiteName: AppGroup.identifier)) private var smartFilingOn = false
+    @AppStorage(InboxSmartFiling.defaultsKey, store: AppGroup.defaults) private var smartFilingOn = false
 
     @State private var path: [ShellRoute] = []
     @State private var facts = HomeFeedFacts()
@@ -55,6 +55,9 @@ struct DashboardView: View {
     /// The list the inbox sheet asked for, opened once the sheet has gone.
     @State private var listAfterInbox: UUID?
     @State private var news = HomeNews()
+
+    /// Drawn again for its own lists and state, not whenever the app around the tabs is (see `HomeView`).
+    nonisolated static func == (one: Self, other: Self) -> Bool { one.tabs == other.tabs }
 
     private var accountScope: String { SupabaseManager.shared.accountLease.scope }
     private var feed: HomeFeed { HomeFeed.make(facts, prefs: HomeFeedStore.shared.prefs, now: now) }
@@ -116,6 +119,8 @@ struct DashboardView: View {
             .onChange(of: scenePhase) { if scenePhase == .active { Task { await ask.refresh() } } }
             .onAppear { isOnScreen = true; refresh() }
             .onDisappear { isOnScreen = false; news = HomeNews() }
+            // Back from a list: which are used most may have changed (`HomeFeedStore.recordOpen` draws nothing again).
+            .onChange(of: path.isEmpty) { if path.isEmpty { now = .now } }
         }
         .stage { $0
             .onChange(of: scenePhase) { if scenePhase == .active { refresh() } }
@@ -359,7 +364,7 @@ struct DashboardView: View {
         switch route {
         case .list(let id):
             if let list = list(id) {
-                ListDestination(list: list) { open($0.id) }
+                ListDestination(list: list) { open($0.id) }.equatable()
             } else {
                 ContentUnavailableView("List Not Available", systemImage: "list.bullet",
                                        description: Text("It was deleted, archived or is no longer shared with you."))

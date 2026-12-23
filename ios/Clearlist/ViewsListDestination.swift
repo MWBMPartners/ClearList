@@ -7,10 +7,20 @@
 
 import SwiftUI
 
-struct ListDestination: View {
+struct ListDestination: View, Equatable {
     let list: ClearList
     /// Opens a list inside a group.
     let onOpen: (ClearList) -> Void
+    private nonisolated let id: ObjectIdentifier
+
+    init(list: ClearList, onOpen: @escaping (ClearList) -> Void) {
+        self.list = list
+        self.onOpen = onOpen
+        id = ObjectIdentifier(list)
+    }
+
+    /// With `.equatable()`, the screen behind an open list can be drawn again without drawing the list again too.
+    nonisolated static func == (one: Self, other: Self) -> Bool { one.id == other.id }
 
     @AppStorage(V2Flags.shellKey) private var v2Stored = false
     private var isV2: Bool { V2Flags.isShellOn(stored: v2Stored) }

@@ -37,6 +37,9 @@ nonisolated enum QuantityFormat {
 /// To set up: Xcode → target → Signing & Capabilities → + Capability → App Groups → add "group.com.mwbm.Clearlist"
 nonisolated enum AppGroup {
     static let identifier = "group.com.mwbm.Clearlist"
+    /// The one store for `@AppStorage`. A view that makes its own (`UserDefaults(suiteName:)`) makes a new one each time it is
+    /// made again, which SwiftUI takes for a changed setting: the whole screen is then drawn a second time.
+    nonisolated(unsafe) static let defaults = UserDefaults(suiteName: identifier)
 }
 
 extension Notification.Name {

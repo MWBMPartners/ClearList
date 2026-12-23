@@ -353,3 +353,21 @@ Where it ties and where it doesn't (tied to its booking):
 **A fault in the bench, found on the way.** A page that prints a day without a year ("21 Jan, 08:00") is described without one, and the app fills the year in when it saves a plan. The bench listed the saved date as a second date, and the marking counted it as invented. More notices are tied since the fix, so more were marked down for it: dates on the second set's hard half fell from 90% to 86%. Corrected in the bench only (`82e363376`): the plan's day is the described day; another day, time or printed year still counts. With it the second set reads 94% (fair) and 91% (hard) for dates, and "said something the picture doesn't" 9% and 9%. The third set's figures do not move. The fourth set's maker met the same thing and made every moved booking print a year or a weekday.
 
 Cost: the fourth set £0.27 (208 pictures).
+
+## The fifth and sixth sets: comparing the two pages (23 December)
+
+The third round (merged `c2812817f`) compares what the notice and the saved booking print, instead of deciding from one page what each string is. It was built on the fifth set and on made-up pairs. The sixth set, 120 scenarios, was made by an agent that had seen neither the rules nor any results. Real Haiku read it once. The new rules were scored on it once, by a free replay of the same readings.
+
+| Tied to its booking | Before the third round | After it |
+| --- | ---: | ---: |
+| The fifth set, which the rules were built on | 54% | 71% |
+| **The sixth set, which nobody had studied** | 55% | **59%** |
+| … called off / moved / sent again (sixth set) | 65% / 41% / 67% (of 34, 34, 12) | 65% / 50% / 67% |
+| Tied to a wrong booking, either set | 0% | 0% |
+| One code on two bookings (sixth set), tied to the one it names | 50% (of 8) | 38% (of 8); to the other one 0%; to neither 63% |
+
+- **59% is the figure to trust.** The other 41% still arrive as a new item beside the booking they are about, for the person to join. None was tied to a wrong booking. The gain is all in moved bookings; where two bookings print one code, one notice in eight fewer is tied.
+- Two late rules raised the rate by about 2 points but tied a little more to the wrong booking on the agent's own set; the stricter version is the one kept.
+- Still left apart on purpose: codes that look like phone numbers, sensitive items, and notices with neither a code nor a day.
+- Not done: a small migration adding an `item` kind, estimated to tie about 4% more.
+

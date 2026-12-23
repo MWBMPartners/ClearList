@@ -184,14 +184,20 @@ enum ListAssignments {
         return AssignablePerson(name: name, userID: nil, colorHex: color, isMe: false)
     }
 
+    /// Who the user is, for counting what is theirs: an account on a shared list, a household name on a personal one.
+    struct Me: Equatable {
+        var userID: String?
+        var householdName: String?
+    }
+
     /// How many open items (`ListItem.isOpen`: not checked, not crossed out) on
     /// `list` are the user's: by account on a shared list, by household name on a personal one.
-    static func openItemsForMe(on list: ClearList, myUserID: String?, myHouseholdName: String?) -> Int {
+    static func openItemsForMe(on list: ClearList, items: [ListItem]? = nil, myUserID: String?, myHouseholdName: String?) -> Int {
         let key = list.isSharedRemotely
             ? myUserID.map { AssignablePerson.key(name: nil, userID: $0) }
             : AssignablePerson.key(name: myHouseholdName ?? "You", userID: nil)
         guard let key else { return 0 }
-        return ListViewSafety.uniqueByID(list.items).filter { $0.isOpen && $0.assigneeKey == key }.count
+        return ListViewSafety.uniqueByID(items ?? list.items).filter { $0.isOpen && $0.assigneeKey == key }.count
     }
 
     /// Whether rows offer assigning: always on a shared list, otherwise once

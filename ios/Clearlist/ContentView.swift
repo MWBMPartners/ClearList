@@ -107,15 +107,18 @@ struct ContentView: View {
             TabView(selection: $selectedTab) {
                 if isV2 {
                     DashboardView(selectedTab: $selectedTab, tabs: ShellTab.v2)
+                        .equatable()
                         .tabItem { tabLabel(.home) }
                         .tag(ShellTab.home)
                 }
                 HomeView(selectedTab: $selectedTab, tabs: ShellTab.shown(v2: isV2))
+                    .equatable()
                     .tabItem { tabLabel(.lists) }
                     .tag(ShellTab.lists)
                 if isV2 {
                     GroupsHomeView(selectedTab: $selectedTab, tabs: ShellTab.v2, invitationWaiting: !pendingInviteToken.isEmpty,
                                    onOpenInvitation: openWaitingInvite, onForgetInvitation: { rememberInvite("") })
+                        .equatable()
                         .tabItem { tabLabel(.groups) }
                         .tag(ShellTab.groups)
                 } else {

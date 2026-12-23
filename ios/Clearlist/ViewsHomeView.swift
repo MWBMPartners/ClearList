@@ -11,7 +11,7 @@ import Combine
 
 // MARK: - Home View
 
-struct HomeView: View {
+struct HomeView: View, Equatable {
     @Environment(\.modelContext) private var modelContext
 
     // Two queries avoid Bool SortDescriptor (Bool is not Comparable in Swift)
@@ -69,7 +69,7 @@ struct HomeView: View {
     @State private var showInbox = false
     @State private var launchInboxScanner = false
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(InboxSmartFiling.defaultsKey, store: UserDefaults(suiteName: AppGroup.identifier)) private var smartFilingOn = false
+    @AppStorage(InboxSmartFiling.defaultsKey, store: AppGroup.defaults) private var smartFilingOn = false
     /// The open list: beside Lists on a wide screen, pushed over it on a narrow one.
     @State private var selectedList: ClearList?
     /// What a narrow (collapsed) Lists shows: Lists itself, or the open list over it.
@@ -195,6 +195,9 @@ struct HomeView: View {
     /// The tabs that bar shows: V1's two, or V2's three.
     private let tabs: [ShellTab]
 
+    /// Drawn again for its own lists and state, not whenever the app around the tabs is (see `==`).
+    nonisolated static func == (one: HomeView, other: HomeView) -> Bool { one.tabs == other.tabs }
+
     init(selectedTab: Binding<ShellTab> = .constant(.lists), tabs: [ShellTab] = ShellTab.v1) {
         self.selectedTab = selectedTab
         self.tabs = tabs
@@ -280,7 +283,7 @@ struct HomeView: View {
         if let list = selectedList {
             // A new identity per list, so opening another list over this one
             // (template start, widget) never inherits its state.
-            ListDestination(list: list) { selectedList = $0 }
+            ListDestination(list: list) { selectedList = $0 }.equatable()
         } else {
             ListsEmptyDetail(hasLists: hasAnyLists) { showNewListSheet = true }
                 .styleRail(tabs: tabsInDetailRail ? railTabs(hasLists: hasAnyLists) : nil) { EmptyView() }
@@ -943,37 +946,35 @@ struct HomeView: View {
         }
     }
 
-    /// Items still to get across the open lists, and how many lists.
-    private func openTotals(in lists: [ClearList]) -> (remaining: Int, lists: Int) {
-        (ItemPlaces.combined(lists.flatMap { $0.items.filter(\.isOpen) }).left, lists.count)
-    }
-
     /// The top of the list in each style: Native's subtitle under its large
     /// title, Ledger's big count, Tint's title, Soft's greeting and summary
     /// card, Compact's quick-add field.
     @ViewBuilder
     private func homeHeader(_ theme: Theme, lists: [ClearList], firstGroceryList: ClearList?) -> some View {
-        let totals = openTotals(in: lists)
-        let listWord = totals.lists == 1 ? "list" : "lists"
-        let itemWord = totals.remaining == 1 ? "item" : "items"
         Group {
             switch theme.style {
             case .native:
-                Text("\(totals.remaining) \(itemWord) to get across \(totals.lists) \(listWord)")
-                    .appFont(size: 15)
-                    .foregroundStyle(theme.textSecondary)
+                OpenTotal(in: lists) { total in
+                    Text("\(total.left) \(total.itemWord) to get across \(total.lists) \(total.listWord)")
+                        .appFont(size: 15)
+                        .foregroundStyle(Theme.current.textSecondary)
+                }
+                    .equatable()
                     .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 4, trailing: 20))
             case .ledger:
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("\(totals.remaining)")
-                        .font(.appNumber(size: 72, weight: .light))
-                        .tracking(-2)
-                        .contentTransition(.numericText())
-                        .animation(AppTheme.Motion.snappy, value: totals.remaining)
-                    Text("\(itemWord) to get\nacross \(totals.lists) \(listWord)")
-                        .appFont(size: 17)
-                        .foregroundStyle(theme.textSecondary)
+                OpenTotal(in: lists) { total in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text("\(total.left)")
+                            .font(.appNumber(size: 72, weight: .light))
+                            .tracking(-2)
+                            .contentTransition(.numericText())
+                            .animation(AppTheme.Motion.snappy, value: total.left)
+                        Text("\(total.itemWord) to get\nacross \(total.lists) \(total.listWord)")
+                            .appFont(size: 17)
+                            .foregroundStyle(Theme.current.textSecondary)
+                    }
                 }
+                .equatable()
                 .padding(.top, 12)
                 .padding(.bottom, 12)
                 .accessibilityElement(children: .combine)
@@ -984,9 +985,12 @@ struct HomeView: View {
                         .appFont(size: 30, weight: .bold)
                         .tracking(-0.6)
                         .accessibilityAddTraits(.isHeader)
-                    Text("\(totals.remaining) \(itemWord) left across \(totals.lists) \(listWord)")
-                        .appFont(size: 15)
-                        .foregroundStyle(theme.textSecondary)
+                    OpenTotal(in: lists) { total in
+                        Text("\(total.left) \(total.itemWord) left across \(total.lists) \(total.listWord)")
+                            .appFont(size: 15)
+                            .foregroundStyle(Theme.current.textSecondary)
+                    }
+                    .equatable()
                 }
                 .padding(.bottom, 14)
                 .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
@@ -1001,16 +1005,20 @@ struct HomeView: View {
                             .tracking(-0.5)
                             .accessibilityAddTraits(.isHeader)
                     }
-                    HStack {
-                        Text("\(Text("\(totals.remaining)").font(.app(size: 22, weight: .bold)).foregroundStyle(theme.text)) \(itemWord) to get across \(totals.lists) \(listWord)")
-                            .appFont(size: 15)
-                            .foregroundStyle(theme.textSecondary)
-                        Spacer(minLength: 8)
-                        Image(systemName: totals.remaining == 0 ? "checkmark.circle" : "cart")
-                            .appFont(size: 19)
-                            .foregroundStyle(theme.accent)
-                            .accessibilityHidden(true)
+                    OpenTotal(in: lists) { total in
+                        let theme = Theme.current
+                        HStack {
+                            Text("\(Text("\(total.left)").font(.app(size: 22, weight: .bold)).foregroundStyle(theme.text)) \(total.itemWord) to get across \(total.lists) \(total.listWord)")
+                                .appFont(size: 15)
+                                .foregroundStyle(theme.textSecondary)
+                            Spacer(minLength: 8)
+                            Image(systemName: total.left == 0 ? "checkmark.circle" : "cart")
+                                .appFont(size: 19)
+                                .foregroundStyle(theme.accent)
+                                .accessibilityHidden(true)
+                        }
                     }
+                    .equatable()
                     .padding(.vertical, 16)
                     .padding(.horizontal, 18)
                     .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
@@ -1102,8 +1110,7 @@ struct HomeView: View {
                     }
 
                     if !sections.pinned.isEmpty {
-                        listSection("Pinned", detail: theme.style == .compact && searchText.isEmpty
-                                        ? "\(openTotals(in: lists).remaining) open" : nil, theme: theme) {
+                        listSection("Pinned", counting: theme.style == .compact && searchText.isEmpty ? lists : nil, theme: theme) {
                             if theme.style == .soft {
                                 softPinnedGrid(sections.pinned)
                             } else {
@@ -1164,19 +1171,19 @@ struct HomeView: View {
     /// ordinary first row elsewhere (plain-list headers would stick and blur).
     /// Tint's list sections go untitled: its pinned cards carry a pin.
     @ViewBuilder
-    private func listSection<Rows: View>(_ title: String, detail: String? = nil, theme: Theme,
+    private func listSection<Rows: View>(_ title: String, counting lists: [ClearList]? = nil, theme: Theme,
                                          showsTitle: Bool = true, @ViewBuilder rows: () -> Rows) -> some View {
         let titled = showsTitle && !(theme.style == .tint && (title == "Pinned" || title == "Lists"))
         if theme.style == .native {
             Section {
                 rows()
             } header: {
-                if titled { StyleSectionTitle(title: title, detail: detail).textCase(nil) }
+                if titled { sectionTitle(title, counting: lists).textCase(nil) }
             }
         } else {
             Section {
                 if titled {
-                    StyleSectionTitle(title: title, detail: detail)
+                    sectionTitle(title, counting: lists)
                         .padding(.top, theme.style == .ledger ? 20 : 14)
                         .padding(.bottom, theme.style == .ledger ? 0 : 6)
                         .listRowInsets(EdgeInsets(top: 0, leading: Self.sideInset(theme) + (theme.style == .compact ? 12 : 0),
@@ -1187,6 +1194,16 @@ struct HomeView: View {
                 rows()
             }
             .listSectionSeparator(.hidden)
+        }
+    }
+
+    /// A section's title, with how much is open on `lists` at its end.
+    @ViewBuilder
+    private func sectionTitle(_ title: String, counting lists: [ClearList]?) -> some View {
+        if let lists {
+            OpenTotal(in: lists) { StyleSectionTitle(title: title, detail: "\($0.left) open") }.equatable()
+        } else {
+            StyleSectionTitle(title: title)
         }
     }
 
@@ -1215,12 +1232,12 @@ struct HomeView: View {
             ForEach(pinned, id: \.persistentModelID) { list in
                 let isSelected = isOpen(list)
                 Button { selectedList = list } label: {
-                    HomeListRow(list: list, yoursCount: yoursCount(on: list), asCard: true, isSelected: isSelected)
+                    HomeListRow(list: list, me: me, asCard: true, isSelected: isSelected)
                 }
                 .buttonStyle(CardPressStyle())
                 .accessibilityIdentifier("list-\(list.name)")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
-                .contextMenu { listMenu(for: list) }
+                .contextMenu { WhenShown { listMenu(for: list) } }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { softGridWidth = $0 }
@@ -1246,9 +1263,9 @@ struct HomeView: View {
         .listRowSeparator(.hidden)
     }
 
-    private func yoursCount(on list: ClearList) -> Int {
-        ListAssignments.openItemsForMe(on: list, myUserID: SupabaseManager.shared.currentUserId,
-                                       myHouseholdName: householdMe.first?.name)
+    /// The user, for the rows to count what is theirs.
+    private var me: ListAssignments.Me {
+        ListAssignments.Me(userID: SupabaseManager.shared.currentUserId, householdName: householdMe.first?.name)
     }
 
     // MARK: Item-Match Row Builder
@@ -1340,7 +1357,7 @@ struct HomeView: View {
         Button {
             selectedList = list
         } label: {
-            HomeListRow(list: list, yoursCount: yoursCount(on: list),
+            HomeListRow(list: list, me: me,
                         isHighlighted: theme.style == .compact && list.id == quickAddTargetID,
                         showsDivider: theme.style == .soft && index < count - 1,
                         isSelected: isSelected)
@@ -1402,7 +1419,7 @@ struct HomeView: View {
             }
         }
         // ── Long press → context menu ─────────────────────────────────
-        .contextMenu { listMenu(for: list) }
+        .contextMenu { WhenShown { listMenu(for: list) } }
         }
     }
 
@@ -1414,11 +1431,11 @@ struct HomeView: View {
                   people: SharedListSyncEngine.shared.members(of: group.id).compactMap(\.displayName),
                   onOpen: { selectedList = group }) { list in
             Button { selectedList = list } label: {
-                HomeListRow(list: list, yoursCount: yoursCount(on: list), isSelected: isOpen(list))
+                HomeListRow(list: list, me: me, isSelected: isOpen(list))
             }
             .buttonStyle(CardPressStyle())
             .accessibilityIdentifier("list-\(list.name)")
-            .contextMenu { listMenu(for: list) }
+            .contextMenu { WhenShown { listMenu(for: list) } }
         }
         .listRowInsets(EdgeInsets(top: 6, leading: Self.sideInset(theme), bottom: 6, trailing: Self.sideInset(theme)))
         .listRowBackground(Color.clear)
@@ -1908,6 +1925,44 @@ private struct HomeListStyle: ViewModifier {
             content.listStyle(.plain)
         }
     }
+}
+
+struct OpenCount {
+    var left: Int
+    var lists: Int
+    var itemWord: String { left == 1 ? "item" : "items" }
+    var listWord: String { lists == 1 ? "list" : "lists" }
+}
+
+/// How much is still to get across `lists`, in a view of its own. Reading every item of every list is the slowest thing Lists
+/// does: here it is done when a list or an item changes, not each time the screen around it is drawn, as it was while a list
+/// slid in over it. `content` reads `Theme.current` itself, as the one it was made with may have changed.
+struct OpenTotal<Content: View>: View, Equatable {
+    private let lists: [ClearList]
+    private nonisolated let ids: [ObjectIdentifier]
+    private let content: (OpenCount) -> Content
+
+    init(in lists: [ClearList], @ViewBuilder content: @escaping (OpenCount) -> Content) {
+        self.lists = lists
+        ids = lists.map { ObjectIdentifier($0) }
+        self.content = content
+    }
+
+    nonisolated static func == (one: Self, other: Self) -> Bool { one.ids == other.ids }
+
+    @Environment(\.modelContext) private var modelContext
+
+    var body: some View {
+        // A list sync or iCloud deleted can be here for a frame before Lists drops it, and can't be read (see `HomeListRow`).
+        let items = lists.filter { ListViewSafety.isAvailable($0, in: modelContext) }.flatMap { $0.items.filter(\.isOpen) }
+        content(OpenCount(left: ItemPlaces.combined(items).left, lists: lists.count))
+    }
+}
+
+/// A menu's contents, worked out when the menu is shown and not for every row each time the rows are drawn.
+struct WhenShown<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
 }
 
 /// A Lists-screen row's insets, background and separators in each style, and

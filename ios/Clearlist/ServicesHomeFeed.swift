@@ -15,23 +15,33 @@ import SwiftData
 final class HomeFeedStore {
     static let shared = HomeFeedStore()
 
-    private(set) var prefs: HomeFeedPrefs
+    var prefs: HomeFeedPrefs {
+        access(keyPath: \.prefs)
+        return stored
+    }
+    @ObservationIgnored private var stored: HomeFeedPrefs
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        prefs = defaults.data(forKey: HomeFeedPrefs.key).flatMap { try? JSONDecoder().decode(HomeFeedPrefs.self, from: $0) } ?? HomeFeedPrefs()
+        stored = defaults.data(forKey: HomeFeedPrefs.key).flatMap { try? JSONDecoder().decode(HomeFeedPrefs.self, from: $0) } ?? HomeFeedPrefs()
     }
 
     func change(_ edit: (inout HomeFeedPrefs) -> Void) {
-        edit(&prefs)
-        if let data = try? JSONEncoder().encode(prefs) { defaults.set(data, forKey: HomeFeedPrefs.key) }
+        withMutation(keyPath: \.prefs) { edit(&stored) }
+        save()
     }
 
-    /// Counts a list being opened, only while V2 is on: V1 has no use for it.
+    private func save() {
+        if let data = try? JSONEncoder().encode(stored) { defaults.set(data, forKey: HomeFeedPrefs.key) }
+    }
+
+    /// Counts a list being opened, only while V2 is on: V1 has no use for it. Nothing is drawn again for it, as the list is
+    /// just then sliding in: Home reads it the next time it is on screen.
     func recordOpen(_ id: UUID, now: Date = .now) {
         guard V2Flags.shell(in: defaults) else { return }
-        change { $0.recordOpen(id.uuidString, now: now) }
+        stored.recordOpen(id.uuidString, now: now)
+        save()
     }
 
     /// Puts Home back as it came. Which lists are used most is kept, as it isn't a choice.
@@ -41,7 +51,7 @@ final class HomeFeedStore {
 
     /// An account change or deletion: the ids and names belong to the account that left.
     func forget() {
-        prefs = HomeFeedPrefs()
+        withMutation(keyPath: \.prefs) { stored = HomeFeedPrefs() }
         defaults.removeObject(forKey: HomeFeedPrefs.key)
     }
 }

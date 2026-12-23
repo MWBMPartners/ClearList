@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import SwiftUI
 import Testing
 @testable import Clearlist
 
@@ -35,6 +36,40 @@ import Testing
         #expect(StartScreen.stored(in: defaults) == .lists)
         defaults.set("nonsense", forKey: StartScreen.key)
         #expect(StartScreen.stored(in: defaults) == .lists)
+    }
+
+    /// Whether `change` tells whoever draws from the store's prefs to draw again.
+    private func drawsAgain(_ store: HomeFeedStore, _ change: () -> Void) -> Bool {
+        final class Told: @unchecked Sendable { var yes = false }
+        let told = Told()
+        withObservationTracking { _ = store.prefs } onChange: { told.yes = true }
+        change()
+        return told.yes
+    }
+
+    /// The screens behind a list being opened aren't drawn again for it: that held up the list as it slid in.
+    @Test func openingAListDrawsNoOtherScreenAgain() {
+        let defaults = defaults()
+        defaults.set(true, forKey: V2Flags.shellKey)
+        let store = HomeFeedStore(defaults: defaults), id = UUID()
+        #expect(!drawsAgain(store) { store.recordOpen(id, now: Self.now) })
+        #expect(store.prefs.opens[id.uuidString] != nil)
+        #expect(HomeFeedStore(defaults: defaults).prefs == store.prefs)
+        #expect(drawsAgain(store) { store.change { $0.recordCooked(["soup"], at: Self.now) } })
+        #expect(drawsAgain(store) { store.forget() })
+    }
+
+    /// Made again by the app around them, the tabs and the open list are the same screens (`.equatable()`).
+    @Test func theTabsAndAnOpenListAreTheSameScreenWhenMadeAgain() {
+        let list = ClearList(name: "Groceries"), other = ClearList(name: "Camping")
+        #expect(HomeView(tabs: ShellTab.v2) == HomeView(tabs: ShellTab.v2))
+        #expect(HomeView(tabs: ShellTab.v2) != HomeView(tabs: ShellTab.v1))
+        #expect(ListDestination(list: list) { _ in } == ListDestination(list: list) { _ in })
+        #expect(ListDestination(list: list) { _ in } != ListDestination(list: other) { _ in })
+        #expect(OpenTotal(in: [list, other]) { Text("\($0.left)") } == OpenTotal(in: [list, other]) { Text("\($0.left)") })
+        #expect(OpenTotal(in: [list]) { Text("\($0.left)") } != OpenTotal(in: [list, other]) { Text("\($0.left)") })
+        // Made anew each time, the store would count as a changed setting.
+        #expect(AppGroup.defaults === AppGroup.defaults)
     }
 
     @Test func theTabsAreThoseOfTheBriefAndV1KeepsItsTwo() {

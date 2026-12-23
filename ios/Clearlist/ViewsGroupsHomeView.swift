@@ -14,7 +14,7 @@
 import SwiftData
 import SwiftUI
 
-struct GroupsHomeView: View {
+struct GroupsHomeView: View, Equatable {
     @Binding var selectedTab: ShellTab
     let tabs: [ShellTab]
     /// An invite link this phone opened and hasn't joined, and what to do about it (`ContentView` holds it).
@@ -30,6 +30,11 @@ struct GroupsHomeView: View {
     @State private var showNewGroup = false
     @State private var showNewProject = false
     @State private var groupAction: GroupActionRequest?
+
+    /// Drawn again for its own lists and state, not whenever the app around the tabs is (see `HomeView`).
+    nonisolated static func == (one: Self, other: Self) -> Bool {
+        one.tabs == other.tabs && one.invitationWaiting == other.invitationWaiting
+    }
 
     /// Projects on their own: one in a group shows on that group's page.
     private func projects(besides groups: [ClearList]) -> [ClearList] {
@@ -98,7 +103,7 @@ struct GroupsHomeView: View {
             }
             .navigationDestination(for: ShellRoute.self) { route in
                 if case .list(let id) = route, let list = everyList.first(where: { $0.id == id && ListViewSafety.isAvailable($0, in: modelContext) }) {
-                    ListDestination(list: list) { open($0) }.styleTabBarVisibility()
+                    ListDestination(list: list) { open($0) }.equatable().styleTabBarVisibility()
                 } else {
                     ContentUnavailableView("List Not Available", systemImage: "list.bullet",
                                            description: Text("It was deleted, archived or is no longer shared with you."))
