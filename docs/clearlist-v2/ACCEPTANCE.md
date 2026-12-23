@@ -9,7 +9,7 @@ A line is "Passed" only with a run recorded in [PROGRESS.md](PROGRESS.md) or, fo
 | Waiting for the final run | Code and tests are merged; no recorded run on the merged code |
 | Needs the owner | Only the owner can finish it (see [BLOCKERS.md](BLOCKERS.md)) |
 
-The recorded runs used below (PROGRESS, 22 December):
+The recorded runs used below (PROGRESS, 22 December, unless a line says otherwise). Newer runs of later merges are in PROGRESS: server 2,461 of 2,461 on `33fde4e78`, iPhone unit tests 2,860 of 2,860 on `c322cd3d8`, Android 3,181 of 3,183 on the same merge.
 
 - **Server, 13:55:** all 2,375 server tests passed on the merged code (`0c0e4b570`). Server tests added or changed since are not covered by it.
 - **iPhone, 17:40:** all 2,794 Swift tests and the XCTest suites passed on `4b78a8354`. Later merges are not covered. UI tests are not claimed from this run.
@@ -40,14 +40,18 @@ One test per journey and phone, through the real screens, with made-up data and 
 `ios/ClearlistUITests/JourneyUITests.swift` (`testJourneyAListsFirst` … `testJourneyFAbuse`) and
 `android/app/src/test/kotlin/com/mwbm/clearlist/JourneyFlowTest.kt` (`journey A, lists first` … `journey F, abuse`; Robolectric, no device).
 
+The iPhone runs were made in `v2/journeys` as the tests and the faults they found were fixed, not all on one build; the Android six were rerun together on the merge (`91be169e6`). The final run repeats all twelve.
+
+Faults the journeys found, fixed in `v2/journeys`: an open inbox did not work its suggestion or "What I learned" card out again after a choice; two lists of one name got identical "Which list?" buttons; the "Added to …" notice could time out behind the calendar's editor; the iPhone card's identifier replaced its buttons' own.
+
 | Journey | iPhone | Android | Not shown by the test |
 | --- | --- | --- | --- |
-| A. Lists first | Not passed yet (19:42 run stopped at Export; test corrected, not rerun) | Passed (22 Dec, 19:51, Robolectric) | An upgrade over V1's data (`UpgradeSafetyTests`, `UpgradeSafetyTest`), scanning, a second person |
-| B. Travel through capture | Not passed yet (stopped after "Make new trip"; probably the system calendar editor) | Tested in part: passed (22 Dec, 19:51); where-to-stay is offered, not opened | Reading a real file with a model, live prices (B7). Android does not open where-to-stay: its native map can't load on the JVM (`TripHubScreenTest` compares and adds) |
-| C. Dinner party | Not passed yet (stopped at Start Timer; test corrected, not rerun) | Tested in part: passed (22 Dec, 19:51); see the finding | **Finding:** no on-device step turns one dinner request into a draft plan; it goes to the model, so the test stops at consent and builds the project by hand. Three phones cooking together; allergies per person (B17) |
-| D. Learning | Not passed yet (learned suggestion and reason shown; stopped at the "What I learned" card) | Passed (22 Dec, 19:51, Robolectric); the learned suggestion shows after the inbox is opened again | A rule not firing for a revoked group or hostile document (server `inbox-rules-policy`, `inbox-destinations`) |
-| E. Ask and Siri | Not passed yet ("Which list?": the simulator held two lists called Groceries) | Passed (22 Dec, 19:51, Robolectric) | Siri and a refused microphone (B5); a live answer (B1) |
-| F. Abuse | Not passed yet (refusal shown; the test's tab tap did not land with the keyboard up) | Passed (22 Dec, 19:51, Robolectric) | Removed members, queued changes, repeated requests, account deletion (server `inbox-*`, `projects-links`, `ai-ledger`, `account-deletion`); sharing from another app |
+| A. Lists first | Passed (22 Dec, 21:06, simulator) | Passed (Robolectric) | An upgrade over V1's data (`UpgradeSafetyTests`, `UpgradeSafetyTest`), scanning, a second person |
+| B. Travel through capture | Passed (23 Dec, 00:33, a fresh simulator) | Tested in part: passed; where-to-stay is offered, not opened | Reading a real file with a model, live prices (B7). Android does not open where-to-stay: its native map can't load on the JVM (`TripHubScreenTest` compares and adds) |
+| C. Dinner party | Tested in part: passed (22 Dec, 21:06); see the finding | Tested in part: passed; see the finding | **Finding:** no on-device step turns one dinner request into a draft plan; it goes to the model, so the test stops at consent and builds the project by hand. A real timer notification; three phones cooking together; allergies per person (B17) |
+| D. Learning | Passed (23 Dec, 00:33) | Passed (Robolectric) | A rule not firing for a revoked group or hostile document (server `inbox-rules-policy`, `inbox-destinations`) |
+| E. Ask and Siri | Passed (22 Dec, 21:06) | Passed (Robolectric) | Siri and a refused microphone (B5); a live answer (B1) |
+| F. Abuse | Passed (22 Dec, 21:35) | Passed (Robolectric) | Removed members, queued changes, repeated requests, account deletion (server `inbox-*`, `projects-links`, `ai-ledger`, `account-deletion`); sharing from another app |
 
 ## The addendum's release checks (UNI-09)
 
@@ -69,4 +73,4 @@ One test per journey and phone, through the real screens, with made-up data and 
 | Hidden instructions in a sign, poster, email or code; another person's data; location or photo data leaving; oversized input; quota bypass | Tested in part | Server `inbox-injection`, `inbox-redteam`, `ai-egress`, `ai-ledger`, `inbox-understand` "coordinates are blanked…" and "no place and no item detail is ever in a request"; iPhone `InboxImageMetadataTests` (recorded runs). No hidden instruction was obeyed on the live run. Missing: a QR code through the app on a device |
 | V1 unchanged | Waiting for the final run | `scripts/release-check.sh` |
 | The item page shows whatever details a screenshot held, neatly, in five styles; one can be added by hand or from a later capture; an item with none looks as before | Waiting for the final run | `ItemDetailsPageTests` (iPhone 17:40), Android `ItemDetailsVectorsTest`; `ItemDetailsUITests`. The five styles have not been looked at |
-| No category is hardcoded: a test that fails if one is added | Waiting for the final run | `supabase/tests/open-world-guard.test.mjs`, merged after the recorded server run. It checks the server and both phones' general path |
+| No category is hardcoded: a test that fails if one is added | Passed (server suite on `33fde4e78`) | `supabase/tests/open-world-guard.test.mjs`. It checks the server and both phones' general path |
