@@ -75,12 +75,17 @@ The contracts, transfer terms and the privacy notice are the owner's to check (B
 | A shared recipe | Until its author deletes it. Taking it off a plan stops others reading it at once | The recipe, or the author's account |
 | A cooking session | At most a day after it ends, then an hourly job removes it | The plan, or the account of whoever started it |
 | Inbox items, type and chosen place | As V1: the person picks 0, 30 or 90 days for the content | Delete Smart Inbox Data, or the account |
+| What ties a later notice to a booking: one-way hashes, keyed on the server and different for each person, of its references, up to 14 other codes on its page, up to 10 names its page gave it, and its days; and a short account of the booking (title, times, places, status) | **No limit of its own.** The references and the short account are V1's; the codes, names and days are new | Delete Smart Inbox Data, or the account. Download My Data has the short account and leaves the hashes out |
+| The menu of lists the AI may see | 90 days after the phone last sent it | The switch, Delete Smart Inbox Data, or the account |
+| Which lists the person made private or opened to the AI | Until changed. One opened on a shared list ends when somebody else renames it | The account |
 | A question to Ask, and its answer | Not stored | - |
 | AI consent | Until withdrawn or changed; then the record of it stays | The account |
 | AI usage (model, tokens, cost, time; no content) | **No limit while the account exists.** V1's general usage records go after 90 days; the inbox's and Ask's do not | Tasks go with the account. Spending rows stay, linked to nobody |
 | Ask's operating figures (day, model, outcome code, time taken, counts of edits, approvals and undos; no person) | No limit | Nothing to delete: no row names anyone |
 | Home's hidden cards and use counts, learned places, drafts of where to stay | On the device (a trip's draft syncs with the trip) | An account change, Forget, Reset Home, or the app |
 | Where a photo was taken, waiting for its item | On the device, 30 days at most (checked on reading and at launch) | Sign-out, Delete Smart Inbox Data, account deletion |
+| What this phone learned about where things go (each saved choice, and the filing rules made from them) | On the device, for the account. A choice counts for 180 days. Not in Download My Data | Sign-out, Delete Smart Inbox Data, account deletion. Withdrawing the Smart Inbox agreement keeps it: nothing of it is sent |
+| Calendar entries ClearList added, for Undo (the entry's id and what was written) | On the device. Not in Download My Data | Undo, sign-out, Delete Smart Inbox Data, account deletion |
 | A list's detail rows, its suggested purpose, its date-reminder choices | On the device, with the list; kept at sign-out, as the list is | The list, or its account's deletion |
 | What an accepted detail replaced, for Undo (iPhone) | On the device | Sign-out, Delete Smart Inbox Data, account deletion |
 | Server backups | Supabase's window, which nobody has written down yet | When the backup expires. Deleted data stays in it until then |
@@ -93,6 +98,7 @@ The contracts, transfer terms and the privacy notice are the owner's to check (B
 | 22 Dec | Every V2 branch, before its merge (coordinator) | Two account-switch faults in Ask on iPhone and a missing account check in cooking's chooser: fixed. One inbox item that can stay stuck: to fix (PROGRESS) |
 | 22 Dec | Both apps, by reading (separate agent) | Seven findings, then two left-over kinds of local data. Fixed, with tests |
 | 22 Dec | What the first pass left out: AI and Ask, sharing stores, links, watches (separate agent) | Nothing critical or high; two medium, one low to medium, three low. Fixed, with tests |
+| 23 Dec | What was added last: the lists the AI may see, tying notices to bookings, masking, Ask's month cap, the learning, the calendar and Ask on both phones (separate agent, `audit/security-review-3.md`) | Nothing critical or high; two medium, one low to medium, six low. The server's six are fixed, with tests. The phones' three (F6, F7, F9) are being fixed |
 | Open | The later servers together, and both apps | Phase 8 |
 
 Reviews were done by AI agents. No outside person has reviewed V2, and the brief's reviews by other companies' models are blocked by B3.

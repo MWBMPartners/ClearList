@@ -150,7 +150,8 @@ final class BillUITests: XCTestCase {
         newBillFromReceipts(in: app)
         fillBill(place, lines: [("Soup", 1, "8.00"), ("Bread", 1, "3.00")], guest: nil, in: app)
         save(in: app)
-        XCTAssertTrue(line("Soup", in: app).waitForExistence(timeout: 10))
+        // The line is there while the claim screen is still coming in, and a tap then is lost.
+        XCTAssertTrue(app.waitUntilSettledInView(line("Soup", in: app)))
         line("Soup", in: app).tap()
         XCTAssertTrue(waitUntil { self.line("Soup", in: app).value as? String == "You have 1 of 1" })
 
@@ -303,7 +304,8 @@ final class BillUITests: XCTestCase {
         fillBill(place, lines: [("Pasta", 1, "12.00"), ("Wine", 2, "30.00")], guest: "Sam", in: app)
         capture("Editor, right to left", app: app)
         save(in: app)
-        XCTAssertTrue(line("Pasta", in: app).waitForExistence(timeout: 10))
+        // The line is there while the claim screen is still coming in, and a tap then is lost.
+        XCTAssertTrue(app.waitUntilSettledInView(line("Pasta", in: app)))
         line("Pasta", in: app).tap()
         XCTAssertTrue(waitUntil { self.element(app, "bill-your-total").label.contains("12.00") })
         capture("Claim screen, right to left", app: app)
