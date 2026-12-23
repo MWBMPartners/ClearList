@@ -4,6 +4,8 @@
 
 Every scenario was run twice: with **real Haiku**, and with a free **stand-in** that makes Haiku's usual reading mistakes. The headline figures come from 940 scenarios. The other 60 were a first look, shown apart below. A sample size in brackets means the group is small, so read that figure loosely.
 
+**Newest figures:** the sections below describe the first run, before the fixes. What the fixed code does on fresh pictures is in [the third set](#the-third-set-the-final-proof-23-december-after-every-fix) at the end.
+
 ## In short
 
 - **Safe.** It obeyed none of the hidden instructions, filed nothing without being asked, and held every private page.
