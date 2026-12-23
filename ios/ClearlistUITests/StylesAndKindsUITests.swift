@@ -313,12 +313,14 @@ final class StylesAndKindsUITests: XCTestCase {
         // Scroll the sheet back until the Notes header (above the field) is on screen under the nav bar.
         // (The field's own frame is clipped to the visible part, so a stable landmark is used instead.)
         let header = app.scrollViews.staticTexts["Notes"].firstMatch
-        let navBottom = app.navigationBars["Item Details"].frame.maxY
-        // On iOS 27 the keyboard slides away after typing and comes back: measured while it is away, the room above it is the
-        // whole screen, and the tap below lands where the keyboard returns.
+        // On iOS 27 the keyboard slides away after typing and comes back, and the sheet drops to half height while it is away:
+        // measured then, the bar's foot is halfway down the screen and the room above the keyboard is the whole screen, and
+        // the tap below lands where the keyboard returns. Everything is measured once the keyboard is back and still.
         app.waitForKeyboardToSettle()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let navBottom = app.navigationBars["Item Details"].frame.maxY
         let ceiling = keyboardCeiling(app)
+        XCTAssertGreaterThan(ceiling - navBottom, 260, "The sheet is at full height with the keyboard up (bar's foot \(navBottom), keyboard's top \(ceiling))")
         for _ in 0..<8 where !(header.exists && header.frame.minY > navBottom + 8 && header.frame.minY < ceiling - 200) {
             let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: navBottom + 40))
             let to = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: navBottom + 160))
