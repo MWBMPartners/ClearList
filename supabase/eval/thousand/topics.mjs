@@ -8,7 +8,7 @@
 //   two kinds of thing each: type | words that name it | words to find it by | titles | how it may turn up (make.mjs FORMS)
 const list = (s) => s.split(";").map((x) => x.trim());
 const kind = (s) => { const [type, ab, concepts, titles, forms] = s.split(" | ").map((x) => x.trim()); return { type, ab: ab.split(","), concepts: list(concepts), titles: list(titles), forms: forms.split(" ") }; };
-const topic = (head, names, purpose, under, seeds, a, b) => {
+export const topic = (head, names, purpose, under, seeds, a, b) => {
   const [key, family, rare] = head.split(" "), [narrow, wide] = under.split(" / ").map(list);
   return { key, family, rare: rare === "rare", names: list(names), purpose, under: narrow, wide, seeds: list(seeds), kinds: [kind(a), kind(b)] };
 };

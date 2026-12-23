@@ -18,6 +18,7 @@ import { NOW } from "./forms.mjs";
 import { heldPrivate, marked } from "./marking.mjs";
 import { scored, share } from "./score.mjs";
 import { TONGUES } from "./tongues.mjs";
+import { SECOND_KINDS } from "./second.mjs";
 import { TOPICS } from "./topics.mjs";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url)), DAY = Math.floor(Date.parse(NOW) / 864e5);
@@ -57,7 +58,7 @@ async function given(run, rows) {
   return out;
 }
 
-const KINDS = [...TOPICS, ...TONGUES.flatMap((t) => t.topics)].flatMap((t) => t.kinds), kindOf = new Map(KINDS.flatMap((k) => k.titles.map((t) => [t, k])));
+const KINDS = [...TOPICS, ...TONGUES.flatMap((t) => t.topics), ...SECOND_KINDS].flatMap((t) => t.kinds), kindOf = new Map(KINDS.flatMap((k) => k.titles.map((t) => [t, k])));
 /** Earlier filings that came as bookings: those of this very kind of thing did if this one does, with its type; of the others,
  *  those that turn up as an appointment or a ticket. */
 function earlier(s, type, alike) {

@@ -6,7 +6,7 @@ const topic = (language, line) => {
   return { key: `${language}-${key}`, family: key, rare: false, language, names: list(names), purpose: null, under, wide, seeds: list(seeds), kinds: [{ type, ab: ab.split(","), concepts: list(concepts), titles: list(titles), forms: forms.split(" ") }] };
 };
 // say: price, total, due, reference, confirmed, moved, "now", cancelled, from, until, tickets, at
-const T = (language, country, currency, zone, say, lines) => ({ language, country, currency, zone, say: Object.fromEntries("price total due ref booked moved now cancelled from until tickets".split(" ").map((k, i) => [k, say.split("|")[i]])), topics: lines.trim().split("\n").map((l) => topic(language, l)) });
+export const T = (language, country, currency, zone, say, lines) => ({ language, country, currency, zone, say: Object.fromEntries("price total due ref booked moved now cancelled from until tickets".split(" ").map((k, i) => [k, say.split("|")[i]])), topics: lines.trim().split("\n").map((l) => topic(language, l)) });
 
 export const TONGUES = [
   T("fr", "FR", "EUR", "Europe/Paris", "Prix|Total|À payer avant le|Réf.|Rendez-vous confirmé|Votre rendez-vous est déplacé|Nouvelle date|Rendez-vous annulé|Du|au|Billets", `

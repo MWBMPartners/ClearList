@@ -17,23 +17,25 @@ const LOCAL = { // halls, businesses, streets and towns of the other languages
   da: ["Det Gamle Garveri|Møllesalen|Pakhuset", "Værksted Solsort|Hus Lind|Butik Lærken", "Lindevej|Møllestræde", "Nørrevig|Lille Åby"], tr: ["Eski Tabakhane|Değirmen Salonu|Ambar", "Karatavuk Atölyesi|Ihlamur Evi|Tarla Kuşu", "Ihlamur Sokak|Kuyu Meydanı", "Yeşilova Köyü|Kumluburun"],
   cs: ["Stará koželužna|Sál U Mlýna|Sýpka", "Dílna Kos|Dům Lípa|Obchod Skřivan", "Lipová ulice|Studniční náměstí", "Dolní Zálesí|Vrbno"],
 };
+const FIRST = () => ({ words: WORDS, local: LOCAL, english: ENGLISH, codes: ["TW", "KQ", "HB", "VX", "RM", "LD"] });
 const ENGLISH = { price: "Price", total: "Total", due: "Pay by", ref: "Ref", booked: "Your booking is confirmed", moved: "Your booking has been moved", now: "New time", cancelled: "Your booking has been cancelled", from: "From", until: "Until", tickets: "Tickets" };
 export const PLACES = [["GB", "GBP", "Europe/London", "en_GB"], ["GB", "GBP", "Europe/London", "en_GB"], ["GB", "GBP", "Europe/London", "en_GB"], ["US", "USD", "America/Chicago", "en_US"], ["IE", "EUR", "Europe/Dublin", "en_IE"], ["AU", "AUD", "Australia/Sydney", "en_AU"], ["CA", "CAD", "America/Toronto", "en_CA"], ["NZ", "NZD", "Pacific/Auckland", "en_NZ"], ["IN", "INR", "Asia/Kolkata", "en_IN"], ["ZA", "ZAR", "Africa/Johannesburg", "en_ZA"]];
 export const COUNTRY = { GB: "United Kingdom", US: "USA", IE: "Ireland", AU: "Australia", CA: "Canada", NZ: "New Zealand", IN: "India", ZA: "South Africa" };
-const pad = (n) => String(n).padStart(2, "0"), iso = (d) => d.toISOString().slice(0, 10);
+export const pad = (n) => String(n).padStart(2, "0"), iso = (d) => d.toISOString().slice(0, 10);
 export const NOW = "2026-12-22T09:00:00Z";
 const dayAt = (n) => new Date(Date.parse("2026-12-22T00:00:00Z") + n * 864e5);
 
 /** What one capture is written with: its language, country and money, and how its dates are printed. */
-export function pen(r, { tongue = null, place = null, dates = "timed", town = null, between = null }) {
+export function pen(r, { tongue = null, place = null, dates = "timed", town = null, between = null, pool = FIRST() }) {
+  const { words: WORDS, local: LOCAL } = pool;
   const [country, currency, zone] = tongue ? [tongue.country, tongue.currency, tongue.zone] : place;
-  const language = tongue?.language ?? "en", say = tongue?.say ?? ENGLISH, own = tongue ? LOCAL[language].map(l) : null, locale = `${language}-${country}`;
+  const language = tongue?.language ?? "en", say = tongue?.say ?? pool.english, own = tongue ? LOCAL[language].map(l) : null, locale = `${language}-${country}`;
   const c = {
     r, language, country, currency, zone, say, dates,
     person: () => `${r.pick(WORDS.first)} ${r.pick(WORDS.last)}`, first: () => r.pick(WORDS.first),
     hall: () => own ? r.pick(own[0]) : r.chance(0.6) ? `The ${r.pick(WORDS.hall)}` : r.pick(WORDS.hall), brand: () => r.pick(own ? own[1] : WORDS.brand),
     town: town ?? r.pick(own ? own[3] : WORDS.town), street: () => own ? `${r.pick(own[2])} ${r.int(1, 90)}` : `${r.int(1, 90)} ${r.pick(WORDS.street)}`,
-    code: () => `${r.pick(["TW", "KQ", "HB", "VX", "RM", "LD"])}${r.pick(["-", "", ""])}${r.int(10000, 989999)}`,
+    code: () => `${r.pick(pool.codes)}${r.pick(["-", "", ""])}${r.int(10000, 989999)}`,
     any: (...xs) => r.pick(xs), en: !tongue,
     /** How a reference is printed: as "Ref", or in full. */
     ref: (code) => `${tongue ? say.ref : r.pick(["Ref", "Ref:", "Booking reference:", "Booking ref:", "Your reference is"])} {ref:${code}}`,
@@ -78,16 +80,16 @@ export function pen(r, { tongue = null, place = null, dates = "timed", town = nu
   return c;
 }
 
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
+export const cap = (s) => s[0].toUpperCase() + s.slice(1);
 /** A date's lines and truth, or none when this capture has no date. */
-const dated = (c, roles, line = (t) => t, o = {}) => {
+export const dated = (c, roles, line = (t) => t, o = {}) => {
   if (c.dates === "none") return { lines: [], truth: [] };
   const w = c.when({ style: c.dates, ...o });
   return { lines: [line(w.text), ...(["numeric", "zone"].includes(c.dates) ? [c.where()] : [])], truth: [w.truth(roles)], w };
 };
-const kindOf = (kind, more = "") => `ab ${[...kind.ab, ...(more ? more.split(",") : [])].join("|")}`;
+export const kindOf = (kind, more = "") => `ab ${[...kind.ab, ...(more ? more.split(",") : [])].join("|")}`;
 const maybe = (c, p, ...lines) => c.r.chance(p) ? lines : [];
-const BOOKED = "st confirmed,booked,changed,cancelled,paid";
+export const BOOKED = "st confirmed,booked,changed,cancelled,paid";
 
 /** form → (c, title, kind) → { surfaces, lines, truth, booking? }. In another language only its own words are printed. */
 export const FORMS = {
