@@ -765,7 +765,167 @@ test("numbers that only stand under each other stay", () => {
   assert.deepEqual(codes("The shelf has numbers up to 1500\nQXV-7718\nCheers"), []);
 });
 
+test("every kind of value is masked whole when a line break splits it: in a word, in a group, after its label, over three lines", () => {
+  // [text, what must not stay readable, in the parts the break leaves]
+  const cases = [
+    ["Email mina.\nstrand@example.org if late", "mina.", "strand@example.org"],
+    ["Write to mina.strand@exam\nple.org if late", "mina.strand@exam", "ple.org"],
+    ["Write to mina.strand@example.\norg if late", "mina.strand@example.", "org"],
+    ["Write to mina.str-\nand@example.org if late", "mina.str", "and@example.org"],
+    ["NHS number 6\n00 000 0136 on file", "6", "00 000 0136"],
+    ["Passport no 418\n220 957", "418", "220 957"],
+    ["Passport number K\nT4182209 was seen", "K", "T4182209"],
+    ["AHV-Nr. 756.9217.\n0769.85 liegt vor", "756.9217.", "0769.85"],
+    ["N\u00b0 1 85 05 78 0\n06 084 91 au dossier", "1 85 05 78 0", "06 084 91"],
+    ["Steuer-ID 86 095 7\n42 719 liegt vor", "86 095 7", "42 719"],
+    ["Car reg: GX\n19 KRD, silver", "GX", "19 KRD"],
+    ["Car reg: GX19\n     KRD, silver", "GX19", "KRD"],
+    ["Kennzeichen: B-M\nT 4410", "B-M", "T 4410"],
+    ["Guest: Ylva\nThorsdottir", "Ylva", "Thorsdottir"],
+    ["Guest: Ylva Thors-\ndottir", "Ylva Thors", "dottir"],
+    ["Guest:\n    Ylva Thorsdottir", "Ylva Thorsdottir"],
+    ["Dear\nYlva Thorsdottir, your table is ready", "Ylva Thorsdottir"],
+    ["Passenger: THORSDOTTIR/\nYLVA", "THORSDOTTIR/", "YLVA"],
+    ["Address: 14\nJuniper Mews, Ely", "14", "Juniper Mews"],
+    ["Address: 14 Juniper\nMews, Ely", "14 Juniper", "Mews"],
+    ["Address: 14 Juni\nper Mews, Ely", "14 Juni", "per Mews"],
+    ["Address: 14 Juni-\nper Mews, Ely", "14 Juni", "per Mews"],
+    ["Postcode CB7\n4XQ", "CB7", "4XQ"],
+    ["Postcode C\nB7 4XQ", "C", "B7 4XQ"],
+    ["Postcode\nCB7 4XQ", "CB7 4XQ"],
+    ["Door code 58-31-4", "58-31-4"],
+    ["Door code 58-\n31-4", "58-", "31-4"],
+    ["Door code 58 3\n1", "58 3", "1"],
+    ["The key safe code is\n771 204 for the week", "771 204"],
+    ["PIN 58\n31", "58", "31"],
+    ["Wi-Fi password: Otter!Mea\ndow58", "Otter!Mea", "dow58"],
+    ["Signed in from 198.51.\n100.23 today", "198.51.", "100.23"],
+    ["Signed in from 198.5\n1.100.23 today", "198.5", "1.100.23"],
+    ["Signed in from 2001:db8:7a\n11::9f2c today", "2001:db8:7a", "11::9f2c"],
+    ["Date of birth 14 Mar\nch 1987", "14 Mar", "ch 1987"],
+    ["Date of birth 14/03/19\n87", "14/03/19", "87"],
+    ["Open https://a.example/v?t=Ab12\nCd34&u=9 now", "?t=Ab12", "Cd34&u=9"],
+    ["Note: nut\nallergy", "nut", "allergy"],
+    ["Follow @ylva_\nthors58", "ylva_", "thors58"],
+    ["Portfolio: https://thorsdottir-pri\nnts.example/work", "https://thorsdottir-pri", "nts.example/work"],
+    ["Mobile +47 41\n2 34 567", "+47 41", "2 34 567"],
+    ["Wallet\n0x52908400098527\n886E0F70300698\n57D2E4169EE7\nThank you", "0x52908400098527", "886E0F70300698", "57D2E4169EE7"],
+  ];
+  const left = [];
+  for (const [text, ...parts] of cases) {
+    const spans = detect(text);
+    let from = 0;
+    for (const part of parts) {
+      const at = text.indexOf(part, from);
+      assert.ok(at >= 0, part);
+      from = at + part.length;
+      for (let i = at; i < from; i++) if (/[\p{L}\p{N}]/u.test(text[i]) && !spans.some((s) => s.start <= i && i < s.end)) { left.push(`${JSON.stringify(part)} in ${JSON.stringify(text)}`); break; }
+    }
+    // What is put back is what was there (a secret never is).
+    const { text: sent, map } = tokenise(text);
+    if (!sent.includes("\u27e6SECRET")) assert.equal(restore(sent, map), text);
+  }
+  assert.deepEqual(left, []);
+});
+
+test("lines that only stand under each other stay two things: names above places, a postcode's shape at a gate, a street under a year", () => {
+  for (const [text, ...stay] of [
+    ["Hello,\nTarn Supply\nYour booking is confirmed", "Tarn Supply"],
+    ["Guest: Ylva Thorsdottir\nHotel Miramar", "Hotel Miramar"],
+    ["Guest: Ylva\nLisbon", "Lisbon"],
+    ["Guest: Ylva\nPhone: ask at the desk", "Phone"],
+    ["Dinner with Mr Thorsen\nand Anna", "and"],
+    ["STAFF ONLY\nPlease knock", "Please knock"],
+    ["GATE B12\n3RD FLOOR", "B12", "3RD FLOOR"],
+    ["Seat F36\nR360.00", "F36", "R360.00"],
+    ["Open since 1954\nPlease ring the bell", "1954", "Please ring"],
+    ["Bus 12\n40\nHigh Street stop", "Bus 12"],
+    ["Dairy\nFree delivery", "Dairy", "Free delivery"],
+    ["Contact us.\nana@example.org", "Contact us."],
+    ["Write to ana@example.org\nand bring cake", "and bring cake"],
+    ["https://a.example/v?t=Ab12\nThanks a lot", "Thanks a lot"],
+    ["1.\n2.\n3.\n4.", "1.", "4."],
+    ["Version 1.\n2.3.4", "2.3.4"],
+    ["Door code 4821\n20 guests", "20 guests"],
+    ["The door code changes on 12-06-2026", "12-06-2026"],
+    ["Door code: 12-06-2026", "12-06-2026"],
+    ["Booking reference: QV771803\nThank you", "Thank you"],
+    ["Your order\nBA2490 departs at noon", "BA2490"],
+    ["Stand 1250 1310\n1400 1520\n1600 1760", "1250 1310", "1400 1520", "1600 1760"],
+    ["Order 4471\n1250\n1300", "1250", "1300"],
+    ["Wi-Fi password: Otter!Meadow58\n2nd floor, on the left", "2nd floor"],
+    ["Home address: 22 Rowan Close,\nLeeds", "Leeds"],
+  ]) keeps(text, ...stay);
+});
+
 // ---------------------------------------------------------------- the ReDoS bound
+
+/** What is left of [text] when every span is taken out: letters and digits of any of [values] there fail the test. */
+const hides = (text, ...values) => {
+  const spans = detect(text);
+  let from = 0;
+  for (const v of values) {
+    const at = text.indexOf(v, from);
+    assert.ok(at >= 0, `${v} is in the text`);
+    for (let i = at; i < at + v.length; i++) if (/[\p{L}\p{N}]/u.test(text[i])) assert.ok(spans.some((s) => s.start <= i && i < s.end), `${JSON.stringify(v)} must be masked whole in ${JSON.stringify(text)}: got ${JSON.stringify(spans)}`);
+    from = at + v.length;
+  }
+};
+
+test("an identity document's fields are masked by their place on it: names, birth date and place, numbers, address; issue and expiry stay", () => {
+  // By number, with a letter for a digit in the document's number, and as a line of its own.
+  const licence = "DRIVING LICENCE\n1. HOLLOWAY\n2. MR EDRIC JOHN\n3. 19.07.1983 NORWICH\n4a. 02.05.2021 4c. DVLA\n4b. 01.05.2031\n5. HOLL0807193EJ9GX 41\n7.\n8. 6 FENLAND ROW, ELY, CB7 9ZZ\n9. AM/B1/B";
+  hides(licence, "HOLLOWAY", "EDRIC JOHN", "19.07.1983 NORWICH", "HOLL0807193EJ9GX 41", "6 FENLAND ROW, ELY, CB7 9ZZ");
+  keeps(licence, "02.05.2021", "DVLA", "01.05.2031", "AM/B1/B", "DRIVING LICENCE");
+  hides(licence.replace("DRIVING LICENCE\n", ""), "HOLLOWAY", "19.07.1983", "HOLL0807193EJ9GX", "6 FENLAND ROW");
+  hides(licence.replace(/^(\d[abc]?\.) /gm, "$1\n"), "HOLLOWAY", "EDRIC JOHN", "19.07.1983 NORWICH", "HOLL0807193EJ9GX", "6 FENLAND ROW, ELY, CB7 9ZZ");
+  // Under a long message, lists in it included.
+  hides("Shopping\n4 eggs\n4. Milk\n".repeat(300) + licence, "HOLLOWAY", "EDRIC JOHN", "19.07.1983 NORWICH", "HOLL0807193EJ9GX 41", "6 FENLAND ROW, ELY, CB7 9ZZ");
+  // A field number misread ("l." for "1.") or lost.
+  hides(licence.replace("1. ", "l. ").replace("2. ", ""), "HOLLOWAY", "EDRIC JOHN", "19.07.1983");
+  // The numbers first, the values after them.
+  hides("PATENTE DI GUIDA\n1.\n2.\n3.\n4a.\n4b.\n5.\nBELLUCCINI\nORSOLA\n04/11/1979 LECCE (LE)\n12/06/2022\n04/11/2032\nLE5O82213K", "BELLUCCINI", "ORSOLA", "04/11/1979 LECCE", "LE5O82213K");
+  // By label, on the line above, in two languages; a passport's own numbers; an American licence.
+  const card = "PERSONALAUSWEIS IDENTITY CARD\nL7ZC9FN0K\nName/Surname/Nom\nHAGEDORN\nVornamen/Given names/Prénoms\nWIEBKE\nGeburtstag/Date of birth\n09.02.1991\nGeburtsort/Place of birth\nHUSUM\nGültig bis/Date of expiry\n30.08.2029";
+  hides(card, "L7ZC9FN0K", "HAGEDORN", "WIEBKE", "09.02.1991", "HUSUM");
+  keeps(card, "30.08.2029");
+  const passport = "REISEPASS\n1. HAGEDORN\n2. WIEBKE\n3. DEUTSCH\n4. 09.02.1991\n5. F\n6. HUSUM\n7. 01.09.2019\n8. Stadt Husum\n9. 31.08.2029";
+  hides(passport, "HAGEDORN", "WIEBKE", "09.02.1991", "HUSUM");
+  keeps(passport, "DEUTSCH", "01.09.2019", "31.08.2029");
+  hides("DRIVER LICENSE\n4d DLN RJ204417  9 CLASS D\n3 DOB 03/28/1990\n4b EXP 03/28/2031  4a ISS 04/02/2023\n1 PETTIBONE\n2 LORNA\n8 512 ASPEN CT\nMILLBROOK, OH 43001", "RJ204417", "03/28/1990", "PETTIBONE", "LORNA", "512 ASPEN CT\nMILLBROOK, OH 43001");
+});
+
+test("a numbered list is no identity document: recipes, agendas, receipts, what to bring, a tour's dates", () => {
+  for (const text of [
+    "Flapjacks\n1. Melt 150 g butter\n2. Stir in 300 g oats\n3. Press into a 20 cm tin\n4. Bake for 30 minutes\n5. Cut into 16",
+    "AGENDA\n1. Welcome\n2. Minutes\n3. 21.03.2027 deadline\n4a. 22.03.2027 budget\n4b. 23.03.2027 staff\n5. Room 204518 booked",
+    "Documents to bring\n1. Passport\n2. Driving licence\n3. Proof of address\nAppointment 14.01.2027 at 10:40",
+    "Your driving licence\nRenew it by 18.01.2027\n1. Take a photo\n2. Pay 14.00\n3. Post the old card",
+    "RECEIPT\n1. Passport photos 9.99\n2. Laminating 2.50\n3. Envelope 0.85\nTotal 13.34\n12/12/2026 11:08",
+    "Timeline\n1. 14.03.1921 First hall\n2. 02.06.1954 East wing\n4a. 05.05.2019 Shop\n4b. 01.02.2027 Garden\n5. Open daily",
+    "Passport\n1. First book 01.02.1915\n2. New format\n3. 04.07.1988 burgundy cover\n4. Blue cover 10.03.2020\n5. Exhibition 12.01.2027",
+    "TEAM SHEET\n1. LANTERN\n2. KETTLE\n3. FINCH\n4. MARLOW\n5. TILE\nKick-off 15:00, 09.01.2027",
+  ]) assert.deepEqual(detect(text), [], text);
+  // A flight with a passport's details in it: the person's are masked, the journey and its price stay.
+  const flight = "BOOKING CONFIRMED\nFlight MX4471 14 FEB 2027 07:45\nPassenger\nEDRIC HOLLOWAY\nPASSPORT\nNationality\nBRITISH\nDate of birth\n19 JUL 1983\nExpiry date\n01 MAY 2031\nSeat 14A\nTotal EUR 214.00";
+  hides(flight, "EDRIC HOLLOWAY", "19 JUL 1983");
+  keeps(flight, "MX4471 14 FEB 2027 07:45", "01 MAY 2031", "14A", "EUR 214.00");
+});
+
+test("a name ends at a full stop: a business before one is no person, and a person is still found", () => {
+  keeps("Thank you for booking with Larkmoor. Doors open at 18:00.", "Larkmoor", "Doors");
+  keeps("Lunch with Quillfeather. Table 9 is yours.", "Quillfeather", "Table");
+  keeps("Hello Larkmoor. Great evening", "Great");
+  keeps("Thank you for dining with Amber Thimble. See you soon.", "Amber Thimble", "See");
+  keeps("Your order with Amber Thimble is on its way", "Amber Thimble");
+  assert.deepEqual(found("Lunch with Edric Holloway. Table 9 is yours.", "name"), ["Edric Holloway"]);
+  assert.deepEqual(found("Your host is Wiebke. Doors open at 18:00.", "name"), ["Wiebke"]);
+  assert.deepEqual(found("Your appointment is with Ms Lorna Pettibone. Please arrive early.", "name"), ["Lorna Pettibone"]);
+  assert.deepEqual(found("Guest: Thos. Hollowell", "name"), ["Thos. Hollowell"]);
+  assert.deepEqual(found("Dinner with Ma. Orsola Belluccini", "name"), ["Ma. Orsola Belluccini"]);
+  // A name found elsewhere in the text is a name in that sentence too.
+  assert.deepEqual(found("Your host: Edric Holloway\nThank you for booking with Edric Holloway.", "name"), ["Edric Holloway", "Edric Holloway"]);
+});
 
 test("codes: a long number or code is read by its shape, whatever its label says, and only when asked for", () => {
   // Labels in languages and words the lexicon doesn't have: a gym's, a library's, a pool's, a loyalty scheme's.

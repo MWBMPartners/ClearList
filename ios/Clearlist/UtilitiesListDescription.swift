@@ -180,7 +180,7 @@ nonisolated enum SensitiveWords {
     }
 
     /// `norm` in `_shared/inbox/prompts.ts`: no accents or capitals, plain quotes and dashes, single spaces.
-    private static func fold(_ text: String) -> String {
+    static func fold(_ text: String) -> String {
         var out = String.UnicodeScalarView()
         for scalar in text.decomposedStringWithCompatibilityMapping.unicodeScalars {
             switch scalar.properties.generalCategory {

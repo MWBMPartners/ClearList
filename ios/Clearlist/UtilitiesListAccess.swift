@@ -3,7 +3,7 @@
 //  Clearlist
 //
 //  Lists the AI may see (ClearList V2 A13, docs/clearlist-v2/AI_LISTS.md): which lists are private and why, what this device
-//  keeps of the switch, and what a list's entry in the menu says. Pure: no I/O, no clock. Android runs the same cases,
+//  keeps of the switch, and a list's entry in the menu (its words: `ListMenu`). Pure: no I/O, no clock. Android runs the same cases,
 //  ClearlistTests/ListAccessVectors.json.
 //
 
@@ -52,6 +52,10 @@ nonisolated struct AIListState: Codable, Equatable, Sendable {
     var saved: [String: String] = [:]
     /// The person's taps the server hasn't taken yet.
     var pending: [String: String] = [:]
+    /// The person has agreed and hasn't yet closed Private Lists with Done: no menu is sent and no list is read.
+    var needsReview: Bool?
+    /// The notice they agreed to said item names are sent. It didn't where the phone's own model describes lists.
+    var toldItems: Bool?
     /// The menu the server holds, as it was sent. Nil: none.
     var sent: String?
     /// The day it was sent: the server drops one not sent for 90 days.
@@ -80,8 +84,20 @@ nonisolated struct MenuList: Codable, Equatable, Sendable {
     var words: [String]
     var shared: Bool
 
-    static let maxLists = 60, resendAfter = 30
+    static let maxLists = 60, maxName = 120, resendAfter = 30
     static let kinds: Set<String> = ["grocery", "todo", "packing", "gift", "general"]
 
-    var json: [String: Any] { ["id": id, "name": ListToRead.cut(name), "kind": kind, "words": words, "shared": shared] }
+    var json: [String: Any] { ["id": id, "name": Self.cut(name), "kind": kind, "words": words, "shared": shared] }
+
+    /// A name as the server takes it: at most `maxName` UTF-16 units, never cut in the middle of a character.
+    static func cut(_ text: String) -> String {
+        guard text.utf16.count > maxName else { return text }
+        var out = "", count = 0
+        for character in text {
+            count += character.utf16.count
+            if count > maxName { break }
+            out.append(character)
+        }
+        return out
+    }
 }

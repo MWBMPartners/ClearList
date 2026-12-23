@@ -22,6 +22,11 @@ final class ListAboutUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
         app.buttons["Continue"].tap()
 
+        // The look at the lists comes before anything goes.
+        XCTAssertTrue(app.buttons["lists-review-done"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["lists-review-body"].exists)
+        app.buttons["lists-review-done"].tap()
+
         XCTAssertTrue(app.buttons["lists-private-link"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["lists-about-note"].label.hasPrefix("On."))
         toggle.switches.firstMatch.tap()

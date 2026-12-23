@@ -114,23 +114,29 @@ export function itemActions(u: Understanding | null, g: General, loaded: Loaded,
     if (!valid.ok) return [];
     rows.push({ ordinal: i, kind, payload: valid.value as InboxActionPayload, match: { ...NOTE, policy_reasons: reasons }, question: null, policy: "review", state: "proposed" });
   }
-  // About something saved before (same.ts): its details are offered for that item as well, after the saves, so the person
-  // chooses between the two and nothing is changed or lost by itself. Two that fit are both offered: theirs to say which.
-  // The server can't see a personal item, so no part says what it replaces: the device shows that (`checked` false).
-  if (!g.item && u) {
-    const taken = new Set<string>();
-    u.subjects.forEach((subject, i) => {
-      for (const fit of savedBefore(subject.title, subject.facts, g.saved ?? [])) {
-        if (taken.has(fit.item) || rows.length >= MAX_ROWS) continue;
-        const parts = detailParts(subject.facts, undefined, `${importId.slice(0, 8)}-${i}`);
-        const valid = parts.length ? validateActionPayload("item.set_details", { new_ids: {}, target: { item: fit.item, checked: false }, parts }) : null;
-        if (!valid?.ok) continue;
-        taken.add(fit.item);
-        rows.push({ ordinal: rows.length, kind: "item.set_details", payload: valid.value as InboxActionPayload,
-          match: { ...NOTE, possible_amendment: true, policy_reasons: [...reasons, `same_${fit.by}`] }, question: null, policy: "review", state: "proposed" });
-      }
-    });
-  }
+  return u ? [...rows, ...detailsForSaved(u, g, loaded, reasons, rows.length)] : rows;
+}
+
+/**
+ * About something saved before (same.ts): its details are offered for that item as well, after what the capture is saved as, so
+ * the person chooses between the two and nothing is changed or lost by itself. Two that fit are both offered: theirs to say
+ * which. The server can't see a personal item, so no part says what it replaces: the device shows that (`checked` false).
+ * `from`: the first ordinal. `numbered`: only one that prints the same reference, for a capture that a reader made something of.
+ */
+export function detailsForSaved(u: Understanding, g: General, loaded: Loaded, reasons: string[], from: number, numbered = false): ActionRow[] {
+  const rows: ActionRow[] = [], taken = new Set<string>();
+  if (g.item) return rows;
+  u.subjects.forEach((subject, i) => {
+    for (const fit of savedBefore(subject.title, subject.facts, g.saved ?? [])) {
+      if (taken.has(fit.item) || from + rows.length >= MAX_ROWS || (numbered && fit.by !== "reference")) continue;
+      const parts = detailParts(subject.facts, undefined, `${loaded.import.id.slice(0, 8)}-${i}`);
+      const valid = parts.length ? validateActionPayload("item.set_details", { new_ids: {}, target: { item: fit.item, checked: false }, parts }) : null;
+      if (!valid?.ok) continue;
+      taken.add(fit.item);
+      rows.push({ ordinal: from + rows.length, kind: "item.set_details", payload: valid.value as InboxActionPayload,
+        match: { ...NOTE, possible_amendment: true, policy_reasons: [...reasons, `same_${fit.by}`] }, question: null, policy: "review", state: "proposed" });
+    }
+  });
   return rows;
 }
 

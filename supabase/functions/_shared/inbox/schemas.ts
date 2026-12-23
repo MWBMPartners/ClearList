@@ -27,7 +27,7 @@ import { type GuidedTask, norm, type PromptTask, suspectLine, unwrappedLines } f
 /** v3 (S2-09): receipts read adjustments and a kind, places a category, and the shopping-list and invoice schemas. */
 export const SCHEMA_VERSION = "inbox-schemas-v3";
 /** The general reading's own (prompts.ts `UNDERSTAND_PROMPT_VERSION` says why). */
-export const UNDERSTAND_SCHEMA_VERSION = "understand-schema-v2";
+export const UNDERSTAND_SCHEMA_VERSION = "understand-schema-v3";
 /** A reply longer than this is refused unread. */
 export const MAX_REPLY_CHARS = 64_000;
 export const LIMITS = { bookings: 20, receiptItems: 200, recipeLines: 200, quoteChars: 300, adjustments: 10, listItems: 100 } as const;
@@ -44,6 +44,12 @@ const objWith = (properties: Record<string, Schema>, later: Record<string, Schem
   const schema = obj({ ...properties, ...later });
   LATER_KEYS.set(schema, new Set(Object.keys(later)));
   return schema;
+};
+/** `schema` with `over` in place of its own, its later keys still later ones. */
+export const extended = (schema: Schema, over: Schema): Schema => {
+  const out = { ...schema, ...over }, later = LATER_KEYS.get(schema);
+  if (later) LATER_KEYS.set(out, later);
+  return out;
 };
 const orNull = (schema: Schema): Schema => ({ anyOf: [schema, { type: "null" }] });
 const STR: Schema = { type: "string" };
@@ -128,6 +134,8 @@ export const UNDERSTAND_SCHEMA = objWith({
 }, {
   // The country the content shows, and the words that show it: it settles a date's order and a sign several countries share.
   country: obj({ code: STR, said: STR }),
+  // Whether it is a notice that something booked is different now, and the number that says which (happened.ts).
+  change: obj({ what: enumOf(["none", "changed", "cancelled"]), said: STR, reference: STR }),
 });
 const DOMAIN_SCHEMAS: Readonly<Record<ExtractDomain, Schema>> = {
   booking: BOOKING_SCHEMA, receipt: RECEIPT_SCHEMA, recipe: RECIPE_SCHEMA, link: LINK_SCHEMA, shopping_list: SHOPPING_LIST_SCHEMA,
@@ -187,6 +195,16 @@ export type ValidationContext = {
   /** The shared link, already validated by the contract. */
   url: string | null;
   flags: Flag[];
+  /** On the general reading's path (V2 UNI), how a quote is looked for and a currency known (printed.ts, quotes.ts). Absent for
+   *  V1, whose checks stay as they were. */
+  page?: Page;
+};
+export type Page = {
+  prints(text: string): boolean;
+  /** The quote, then the text round it that its value can go on into. */
+  wider(quote: string): string[];
+  /** The currency of `amount` as `quote` prints it, when the content settles it. `code`: the reply's, "" for none. */
+  currency(code: string, quote: string, amount: string): string | null;
 };
 
 type Collector = {
@@ -196,7 +214,7 @@ type Collector = {
   issues: { code: IssueCode; path?: string }[];
 };
 const collector = (ctx: ValidationContext): Collector => ({ ctx, evidence: {}, abstained: [], issues: [] });
-const found = (c: Collector, text: string) => { const n = norm(text); return n.length > 0 && (c.ctx.haystack === null || c.ctx.haystack.includes(n)); };
+const found = (c: Collector, text: string) => { const n = norm(text); return n.length > 0 && (c.ctx.haystack === null || (c.ctx.page ? c.ctx.page.prints(text) : c.ctx.haystack.includes(n))); };
 const keep = (c: Collector, path: string, quote: string) => { c.evidence[path] = { quote, verified: c.ctx.haystack !== null }; };
 const abstain = (c: Collector, path: string, reason: AbstainReason): null => { c.abstained.push({ path, reason }); return null; };
 const blank = (v: unknown) => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
@@ -234,6 +252,10 @@ function quoteOf(c: Collector, value: unknown): string | null {
   const q = cleanText(value);
   return q.length > 0 && q.length <= LIMITS.quoteChars && found(c, q) ? q : null;
 }
+
+/** `quote`, or the text round it on the page when only that prints the value (`has`). */
+const whole = (c: Collector, quote: string, has: (text: string) => boolean): string | null =>
+  has(quote) ? quote : c.ctx.page?.wider(quote).find(has) ?? null;
 
 // ---------------------------------------------------------------- dates, times, amounts, currencies, zones
 
@@ -374,10 +396,10 @@ function dateField(c: Collector, path: string, value: unknown, quote: unknown, w
   const day = epochDay(typeof value === "string" ? value.trim() : null);
   if (day === null) return abstain(c, path, "invalid");
   if (window && (day < window[0] || day > window[1])) return abstain(c, path, "out_of_range");
-  const q = quoteOf(c, quote);
-  if (q === null) return abstain(c, path, "no_evidence");
-  const iso = (value as string).trim();
-  if (!dateInQuote(iso, q, c.ctx.locale)) return abstain(c, path, "inconsistent");
+  const said = quoteOf(c, quote);
+  if (said === null) return abstain(c, path, "no_evidence");
+  const iso = (value as string).trim(), q = whole(c, said, (t) => dateInQuote(iso, t, c.ctx.locale));
+  if (q === null) return abstain(c, path, "inconsistent");
   keep(c, path, q);
   return iso;
 }
@@ -386,20 +408,31 @@ function timeField(c: Collector, path: string, value: unknown, quote: unknown): 
   if (blank(value)) return null;
   const t = typeof value === "string" ? value.trim() : "";
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t)) return abstain(c, path, "invalid");
-  const q = quoteOf(c, quote);
-  if (q === null) return abstain(c, path, "no_evidence");
-  if (!timeInQuote(t, q)) return abstain(c, path, "inconsistent");
+  const said = quoteOf(c, quote);
+  if (said === null) return abstain(c, path, "no_evidence");
+  const q = whole(c, said, (text) => timeInQuote(t, text));
+  if (q === null) return abstain(c, path, "inconsistent");
   keep(c, path, q);
   return t;
 }
 
-function currencyField(c: Collector, path: string, value: unknown): string | null {
+function currencyField(c: Collector, path: string, value: unknown, printed: { amount?: unknown; quote?: unknown } = {}): string | null {
+  const settled = settledCurrency(c, value, printed);
+  if (settled) { keep(c, path, settled); return settled; }
   if (blank(value)) return null;
   const code = typeof value === "string" && /^[A-Za-z]{3}$/.test(value.trim()) ? validCurrency(value) : null;
   if (!code) return abstain(c, path, "invalid");
   if (!currencyEvidenced(code, c.ctx.haystack, c.ctx.locale)) return abstain(c, path, "no_evidence");
   keep(c, path, code);
   return code;
+}
+
+/** The currency by what is printed beside the amount, which V1 doesn't look at. */
+function settledCurrency(c: Collector, value: unknown, { amount, quote }: { amount?: unknown; quote?: unknown }): string | null {
+  const { page } = c.ctx;
+  if (!page || typeof value !== "string" || typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || String(amount).includes("e")) return null;
+  const said = quoteOf(c, quote);
+  return said && page.currency(value, said, String(amount));
 }
 
 const MAX_MINOR = 1_000_000_000n;
@@ -409,9 +442,10 @@ function amountField(c: Collector, path: string, amount: unknown, quote: unknown
   if (e === null) return abstain(c, path, "inconsistent");
   const minor = decimalToMinor(String(amount), e);
   if (minor > MAX_MINOR) return abstain(c, path, "out_of_range");
-  const q = quoteOf(c, quote);
-  if (q === null) return abstain(c, path, "no_evidence");
-  if (!amountInQuote(minor, e, q)) return abstain(c, path, "inconsistent");
+  const said = quoteOf(c, quote);
+  if (said === null) return abstain(c, path, "no_evidence");
+  const q = whole(c, said, (t) => amountInQuote(minor, e, t));
+  if (q === null) return abstain(c, path, "inconsistent");
   keep(c, path, q);
   return Number(minor);
 }
@@ -480,7 +514,7 @@ function bookingItem(c: Collector, raw: Record<string, unknown>, window: Window)
   merge(c, sc, "start");
   merge(c, ec, "end");
   const p = raw.price as Record<string, unknown>;
-  const currency = currencyField(c, "price.currency", p.currency);
+  const currency = currencyField(c, "price.currency", p.currency, p);
   const amount = amountField(c, "price.amount_minor", p.amount, p.quote, currency ? exponent(currency) : null);
   const price: Money | null = currency !== null && amount !== null ? { amount_minor: amount, currency } : null;
   if (!price && (currency !== null || amount !== null)) {
@@ -529,7 +563,7 @@ function validateReceipt(raw: Record<string, unknown>, ctx: ValidationContext): 
   const merchant = verbatim(c, "merchant", raw.merchant, 200);
   const date = raw.date as Record<string, unknown>;
   const purchased_on = dateField(c, "purchased_on", date.value, date.quote, windowAround(ctx.capturedDay, RECEIPT_PAST_DAYS, RECEIPT_FUTURE_DAYS));
-  const currency = currencyField(c, "currency", raw.currency);
+  const currency = currencyField(c, "currency", raw.currency, raw.total as Record<string, unknown>);
   const e = currency ? exponent(currency) : null;
   const total = raw.total as Record<string, unknown>, savings = raw.savings as Record<string, unknown>;
   const total_minor = amountField(c, "total_minor", total.amount, total.quote, e);
@@ -748,7 +782,7 @@ function validateInvoice(raw: Record<string, unknown>, ctx: ValidationContext): 
   const issued = raw.issued as Record<string, unknown>, due = raw.due as Record<string, unknown>;
   const issued_on = dateField(c, "issued_on", issued.value, issued.quote, windowAround(ctx.capturedDay, INVOICE_PAST_DAYS, INVOICE_FUTURE_DAYS));
   const due_on = dateField(c, "due_on", due.value, due.quote, windowAround(ctx.capturedDay, DUE_PAST_DAYS, DUE_FUTURE_DAYS));
-  const currency = currencyField(c, "currency", raw.currency);
+  const currency = currencyField(c, "currency", raw.currency, raw.total as Record<string, unknown>);
   const e = currency ? exponent(currency) : null;
   const total = raw.total as Record<string, unknown>, owed = raw.amount_due as Record<string, unknown>;
   const total_minor = amountField(c, "total_minor", total.amount, total.quote, e);

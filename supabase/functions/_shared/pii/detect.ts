@@ -13,6 +13,7 @@
 // Deno or Node API, no network, no logs.
 
 import * as L from "./lexicon.ts";
+import { identityFields } from "./identity.ts";
 
 export type PiiKind =
   | "email" | "phone" | "card" | "iban" | "bank" | "id" | "dob" | "ip" | "plate" | "ref" | "name" | "address" | "postcode"
@@ -77,8 +78,11 @@ const NW = "\\p{Lu}[\\p{L}\\p{M}'’]{0,24}(?:-\\p{L}[\\p{L}\\p{M}'’]{0,24}){0
 /** A name word after the first, which may carry a hyphenated particle ("al-Rashid", "el-Amin"). */
 const NWP = `(?:(?:${L.HYPHEN_PARTICLES})-)?${NW}`;
 /** One to five name words, with lowercase particles between them ("José Ángel Martínez Ruiz", "Ludwig van Beethoven",
- *  "Gwilym ap Rhys", "Omar al-Rashid"). */
-const NAMESEQ = `${NW}(?:[ \\t]{1,2}(?:(?:${L.PARTICLES})[ \\t]{1,2}){0,2}${NWP}){0,4}`;
+ *  "Gwilym ap Rhys", "Omar al-Rashid"). A full stop ends the name, as it ends a sentence ("… with Nova. Doors open"),
+ *  unless it stands after an initial or two letters ("J. R. Hartley", "Ma. Isabel"). */
+const NAMESEQ = `${NW}(?:(?<![\\p{L}\\p{M}]{3}\\.)[ \\t]{1,2}(?:(?:${L.PARTICLES})[ \\t]{1,2}){0,2}${NWP}){0,4}`;
+/** A shortened name in a field of its own: "Guest: Thos. Hardy". */
+const NAMESEQ_SHORTENED = `${NW}(?:[ \\t]{1,2}(?:(?:${L.PARTICLES})[ \\t]{1,2}){0,2}${NWP}){0,4}`;
 /** A name in Han, Kana or Hangul: "中村 陽翔", an optional honorific suffix (様, さま, 殿, さん, 씨) and a reading in
  *  brackets ("(ナカムラ ハルト)"). */
 const CJK_NAME = "(?:[\\p{Script=Han}]{1,4}(?:[ \\t\\u3000][\\p{Script=Han}]{1,4})?|[\\p{Script=Katakana}ー]{2,12}(?:[ \\t\\u3000・][\\p{Script=Katakana}ー]{2,12})?|[\\p{Script=Hangul}]{2,4}(?:[ \\t][\\p{Script=Hangul}]{1,4})?)(?:[ \\t\\u3000]?(?:様|さま|殿|さん|씨|님))?(?:[ \\t\\u3000]?[(（][\\p{Script=Katakana}\\p{Script=Hiragana}ー・ \\t\\u3000]{2,24}[)）])?";
@@ -277,7 +281,7 @@ function dni(number: string, letter: string): boolean { return DNI_LETTERS[Numbe
 
 // ---------------------------------------------------------------- the detectors
 
-type Ctx = { text: string; lines: Lines; mask: Uint8Array; out: Found[]; names: Found[]; context: PiiContext };
+type Ctx = { text: string; lines: Lines; mask: Uint8Array; out: Found[]; names: Found[]; joined: Found[]; context: PiiContext };
 const push = (c: Ctx, start: number, end: number, kind: Found["kind"], priority: number, label?: number) => {
   if (end > start) c.out.push({ start, end, kind, priority, ...(label === undefined ? {} : { label }) });
 };
@@ -296,7 +300,7 @@ const SPOKEN_DOT = `(?:[ \\t]{0,2}[\\[({<][ \\t]{0,2}${ci("dot")}[ \\t]{0,2}[\\]
 const EMAIL_OBFUSCATED = rx(`(?<![\\p{L}\\p{N}._%+-])[\\p{L}\\p{N}._%+-]{1,64}(?:${SPOKEN_DOT}[\\p{L}\\p{N}._%+-]{1,64}){0,3}[ \\t]{0,2}(?:[\\[({<][ \\t]{0,2}(?:${ci("at")}|@)[ \\t]{0,2}[\\])}>]|[ \\t]${ci("at")}[ \\t])[ \\t]{0,2}[\\p{L}\\p{N}-]{1,63}(?:[ \\t]{0,2}(?:[\\[({<][ \\t]{0,2}(?:${ci("dot")}|\\.)[ \\t]{0,2}[\\])}>]|[ \\t]${ci("dot")}[ \\t]|\\.)[ \\t]{0,2}[\\p{L}\\p{N}-]{1,63}){1,6}`);
 const TLD = /^(?:com|org|net|edu|gov|io|co|uk|ie|es|de|fr|it|nl|eu|info|biz|me|us|ca|au|example|test)$/i;
 // An address broken across two lines at its "@": "ana.ruiz@\nhost.example" or "ana.ruiz\n@host.example".
-const EMAIL_WRAPPED = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}(?:@[ \t]{0,3}\r?\n[ \t]{0,3}|[ \t]{0,3}\r?\n[ \t]{0,3}@)(?:[\p{L}\p{N}-]{1,63}\.){1,8}\p{L}{2,24}(?![\p{L}\p{N}-])/gu;
+const EMAIL_WRAPPED = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}(?:@[ \t]{0,3}\r?\n[ \t]{0,16}|[ \t]{0,3}\r?\n[ \t]{0,16}@)(?:[\p{L}\p{N}-]{1,63}\.){1,8}\p{L}{2,24}(?![\p{L}\p{N}-])/gu;
 
 function emails(c: Ctx) {
   for (const m of matches(EMAIL, c.text)) push(c, m.index, m.index + m[0].length, "email", 90);
@@ -315,7 +319,7 @@ function queries(c: Ctx) {
   for (const m of matches(URL_QUERY, c.text)) {
     const [qs, qe] = m.indices![1]!;
     const q = c.text.slice(qs, qe).replace(/[.,;:!?)\]}'"]+$/u, "");
-    if (q.length > 1) push(c, qs, qs + q.length, "query", 95);
+    if (q.length > 1) push(c, qs, qs + q.length, "query", 95, m.index);
   }
 }
 
@@ -371,10 +375,10 @@ function runs(c: Ctx, groups: Group[], sep: (between: string, prev: Group, next:
   return out;
 }
 
-const CARD_SEP = /^(?:[ \t]{1,3}|[ \t]{0,2}-?\r?\n[ \t]{0,2}|[ \t]?[-.][ \t]?)$/;
+const CARD_SEP = /^(?:[ \t]{1,3}|[ \t]{0,2}-?\r?\n[ \t]{0,16}|[ \t]?[-.][ \t]?)$/;
 const DOUBLED = [0, 2, 4, 6, 8, 1, 3, 5, 7, 9];
 function cards(c: Ctx, groups: Group[]) {
-  for (const run of runs(c, groups, (s) => s.length <= 6 && CARD_SEP.test(s))) {
+  for (const run of runs(c, groups, (s) => s.length <= 20 && CARD_SEP.test(s))) {
     // Luhn sums by parity, as prefix sums, so every window of groups is checked in constant time.
     const digits = run.length === 1 ? run[0].digits : run.map((g) => g.digits).join("");
     const n = digits.length;
@@ -421,7 +425,7 @@ function wideCards(c: Ctx) {
 }
 
 const PHONE_SEP = /^(?:[ \t]{1,2}|[ \t]?[-.–][ \t]?|[ \t]?\([ \t]?|[ \t]?\)[ \t]?(?:[-.][ \t]?)?)$/;
-const PHONE_WRAP = /^[ \t]{0,2}\r?\n[ \t]{0,2}$/;
+const PHONE_WRAP = /^[ \t]{0,2}\r?\n[ \t]{0,16}$/;
 /** `wide`: a slash, an underscore or a bar between two groups, one of them of three digits or more ("0171/1234567"), so
  *  fractions and short dates don't join. French numbers have only pairs: five of them, from 01 to 09. */
 const PHONE_MARK = /^[ \t]?[/_|][ \t]?$/;
@@ -440,7 +444,7 @@ function phones(c: Ctx, groups: Group[]) {
   const wide = c.context.wide === true;
   if (wide) for (const m of matches(PHONE_PAIRS, c.text)) push(c, m.index, m.index + m[0].length, "phone", 65);
   const marked = (s: string, a: Group, b: Group) => wide && PHONE_MARK.test(s) && Math.max(a.digits.length, b.digits.length) >= 3;
-  for (const run of runs(c, groups, (s, a, b) => s.length <= 6 && (PHONE_SEP.test(s) || PHONE_WRAP.test(s) || marked(s, a, b)))) {
+  for (const run of runs(c, groups, (s, a, b) => s.length <= 20 && (PHONE_SEP.test(s) || PHONE_WRAP.test(s) || marked(s, a, b)))) {
     let i = 0;
     while (i < run.length) {
       const first = run[i];
@@ -709,13 +713,14 @@ function handles(c: Ctx) {
     // "Contact:" is generic: only a link or a host after its colon. A bare host needs a known top-level domain.
     if (!/^\p{L}{2,24}$/u.test(tld) || (bare && !WEB_TLD.test(tld))) continue;
     if (/^contact$/i.test(m[0].trim().split(/[\s:：]/)[0]) && !m.groups!.colon) continue;
-    push(c, us, us + url.length, "id", 89);
+    push(c, us, us + url.length, "id", 89, m.groups!.colon ? m.index : undefined);
   }
 }
 
-// An entry code after "gate", "door", "lockbox" and the like: "gate code 4821", "the lockbox by the door is code 7392".
+// An entry code after "gate", "door", "lockbox" and the like: "gate code 4821", "the lockbox by the door is code 7392", in
+// groups too ("door code 48-21-7", "30 94").
 // A secret (R-03): never restored, as no feature needs one.
-const ACCESS = rx(`${B0}(?:${ci(L.ACCESS_CODE)})${B1}[^\\n\\d]{0,30}?${B0}(?:${ci("code|pin|combination|combo|passcode")})${B1}[ \\t]{0,2}[:：#=-]?[ \\t]{0,2}(?:${ci("is")}[ \\t]{1,2})?(?<v>[#*]?\\d{3,8}[#*]?)(?![\\p{L}\\p{N}])`, "dgu");
+const ACCESS = rx(`${B0}(?:${ci(L.ACCESS_CODE)})${B1}[^\\n\\d]{0,30}?${B0}(?:${ci("code|pin|combination|combo|passcode")})${B1}[ \\t]{0,2}[:：#=-]?[ \\t]{0,2}(?:${ci("is")}[ \\t]{1,2})?(?<v>[#*]?(?:\\d{1,8}(?:[-.]\\d{1,8}){1,5}|\\d{2}(?: \\d{2}){1,3}|\\d{3}(?: \\d{3}){1,2}|\\d{4} \\d{4}|\\d{3,8})[#*]?)(?![\\p{L}\\p{N}])`, "dgu");
 // A password, passcode or PIN after its label: "The Wi-Fi is Seagull!Harbour77", "WLAN-Passwort: 84729163", "- WLAN
 // Birke-Linde-4471", "PIN 5521 0094#". The value is one run with no space (digit groups for a number), and it reads as
 // a secret: a digit or a symbol in it, a capital inside it, or all capitals; "Wi-Fi is free", "password is on the
@@ -728,6 +733,8 @@ const SECRET_WORDS = new Set(["free", "available", "included", "provided", "belo
 function secrets(c: Ctx) {
   for (const m of matches(ACCESS, c.text)) {
     const [vs, ve] = m.indices!.groups!.v!;
+    // Fewer than three digits, or a day, a month and a full year, is no code.
+    if (m.groups!.v.replace(/\D/g, "").length < 3 || /^\d{1,2}[-.]\d{1,2}[-.](?:19|20)\d{2}$/.test(m.groups!.v)) continue;
     push(c, vs, ve, "secret", 82, m.index);
   }
   for (const m of matches(SECRET, c.text)) {
@@ -813,7 +820,7 @@ function labelled(c: Ctx, label: RegExp, value: RegExp, kind: Found["kind"], acc
     if (n === 0 || n !== next.trim().length) continue;
     // A word before a number on that line is another field ("Points 14"), unless it is a short capital prefix ("PA 123456").
     const head = v![0].slice(0, n).split(" ")[0];
-    if (head.length < n && !/\d/.test(head) && !/^[A-Z]{1,3}$/.test(head)) continue;
+    if (head.length < n && !/\d/.test(head) && !/^[A-Z]{1,3}(?:-[A-Z]{1,3})?$/.test(head)) continue;
     push(c, start, start + n, kind, priority, m.index);
   }
 }
@@ -959,10 +966,21 @@ function opaqueIds(c: Ctx) {
   }
 }
 
+/** An identity document's fields, by their place on it: they win over whatever a line of its own looked like. A name goes
+ *  in before `names`, so it is found wherever else it is printed. */
+function identity(c: Ctx) {
+  for (const f of identityFields(c.text, c.lines)) {
+    if (f.kind === "name") c.names.push({ ...f, priority: 101 });
+    else push(c, f.start, f.end, f.kind, 101);
+  }
+}
+
 function dobs(c: Ctx) { labelled(c, DOB_LABEL, DOB_VALUE, "dob", (v) => v.length); }
 
 function plates(c: Ctx) {
-  labelled(c, PLATE_LABEL, PLATE_VALUE, "plate", (v) => {
+  labelled(c, PLATE_LABEL, PLATE_VALUE, "plate", (found) => {
+    // A word after it is no part of it: "CW23 KRV as agreed".
+    const v = found.replace(/(?:[ -][A-Za-z0-9]*[a-z][A-Za-z0-9]*)+$/, "");
     const alnum = v.replace(/[ -]/g, "");
     return /^[A-Z0-9]+$/.test(alnum) && /[A-Z]/.test(alnum) && /\d/.test(alnum) && alnum.length >= 4 && alnum.length <= 9 ? v.length : 0;
   });
@@ -1040,12 +1058,14 @@ const HONOR = rx(`${B0}${HONORIFIC}`);
 // "Thanks for riding, Priya": a thank-you addressed to someone.
 const THANKS = rx(`${B0}(?:${ci("thanks|thank you|cheers|gracias|danke|merci|grazie")})(?:[ \\t]{1,2}${ci("for")}[ \\t]{1,2}[\\p{L}' ]{1,25}?)?,[ \\t]{1,2}`);
 const WITH = rx(`${B0}(?:${ci("with|w\\/|con|mit|avec|insieme a")})[ \\t]{1,2}`);
+const WITH_BUSINESS = rx(`${B0}(?:${ci(L.WITH_BUSINESS)})(?:[ \\t]{1,2}\\p{Ll}{1,12})?[ \\t]{1,2}$`, "u");
 const HEADER = rx(`(?<![^\\n])(?:${ci("from|to|cc|reply-to|sender")})[ \\t]{0,2}:[ \\t]{0,3}`);
 const CLOSING = rx(`(?<![^\\n])[ \\t]{0,3}(?:${ci(L.CLOSINGS)})[ \\t]{0,2}[,.!]?[ \\t]{0,3}$`, "gmu");
 const AIRLINE_ANY = rx(`(?<![\\p{L}\\p{N}/])${AIRLINE}(?![\\p{L}\\p{N}/])`);
 // A boarding pass's bar code text (IATA BCBP): "M1" then the passenger's SURNAME/GIVEN in a 20-character field.
 const BCBP = /(?<![A-Z0-9])M[1-4]([A-Z][A-Z'\/ -]{19})[E ]([A-Z0-9]{5,7}) {0,2}(?=[A-Z]{6})/g;
 const VALUE = sticky(`(?:${HONORIFIC})?(?:${AIRLINE}|${NAMESEQ})`);
+const FIELD_VALUE = sticky(`(?:${HONORIFIC})?${NAMESEQ_SHORTENED}(?=[ \\t]*(?:[,;|(<]|\\r?\\n|$))`);
 const SEQ = sticky(NAMESEQ);
 const HON_START = rx(`^${HONORIFIC}`, "u");
 const TITLED = new RegExp(` (?:${L.PAX_TITLES})$`);
@@ -1090,8 +1110,10 @@ function businessAfter(text: string, end: number): boolean {
  *  runs into a business word ("Wild Wales Adventures") or starts with a car make ("Toyota Prius") is no person. With
  *  [soft] (a labelled field), days and months may be name words ("Guest: Sunday Adebanjo"). */
 function nameAt(c: Ctx, index: number, min = 1, soft = false): [number, number] | null {
-  const m = at(VALUE, c.text, index);
-  if (!m) return null;
+  const whole = at(VALUE, c.text, index);
+  if (!whole) return null;
+  // A field's own full stop shortens a name: it goes on to the field's end.
+  const m = (soft && /\.$/.test(whole[0]) && at(FIELD_VALUE, c.text, index)) || whole;
   let start = index;
   const hon = HON_START.exec(m[0]);
   if (hon) start += hon[0].length;
@@ -1172,13 +1194,18 @@ function extendName(c: Ctx, e: number): number {
     if (!nameWord(m)) break;
     e += m[0].length;
     k++;
+    // A full stop after a whole word ends the sentence.
+    if (/\p{L}{3}\.$/u.test(m[0])) { e--; break; }
   }
   // Words that run into a business word are the business's name ("Prydderch Welsh Tuition"): not taken.
   return e > e0 && businessAfter(c.text, e) ? e0 : e;
 }
 
-function addName(c: Ctx, start: number, end: number) {
-  c.names.push({ start, end, kind: "name", priority: 55 });
+/** [label]: where the words that name the person begin ("Guest:", "Dear", "Mr"), when there are any. The full stop after
+ *  the last word is the sentence's. */
+function addName(c: Ctx, start: number, end: number, label?: number) {
+  if (/\p{L}{2}\.$/u.test(c.text.slice(Math.max(start, end - 4), end))) end--;
+  c.names.push({ start, end, kind: "name", priority: 55, ...(label === undefined ? {} : { label }) });
 }
 
 function names(c: Ctx) {
@@ -1203,7 +1230,8 @@ function names(c: Ctx) {
     let nextLine = false;
     // "Bill to:" with the name on the next line, alone; or a label alone on its line ("PASSENGER" above the name).
     if (!span && endsLine(text, end) && ln + 1 < c.lines.count) {
-      const next = nameAt(c, c.lines.start(ln + 1), 1, colon) ?? cjkNameAt(c, c.lines.start(ln + 1));
+      const from = c.lines.start(ln + 1) + /^[ \t]{0,16}/.exec(c.lines.line(ln + 1))![0].length;
+      const next = nameAt(c, from, 1, colon) ?? cjkNameAt(c, from);
       if (next && endsLine(text, next[1])) { span = next; nextLine = true; }
     }
     if (!span) continue;
@@ -1227,7 +1255,7 @@ function names(c: Ctx) {
       const k = at(CONTINUATION, text, c.lines.start(ln + 1));
       if (k && k[0].trim()) e = c.lines.start(ln + 1) + k[0].trimEnd().length;
     }
-    addName(c, s, e);
+    addName(c, s, e, m.index);
     // More people in the same field: "Guests: Ana Ruiz and Tom Lee", "Names: Ana Ruiz, Tom Lee".
     for (let k = 0; colon && k < 6; k++) {
       const join = at(LIST_JOIN, text, e);
@@ -1243,11 +1271,11 @@ function names(c: Ctx) {
     const end = m.index + m[0].length;
     // "for" and "from" take a full name: "cake for Lemon Drizzle", "received from HMRC" name no one.
     const span = nameAt(c, end, /(?:for|from)$/.test(phrase) ? 2 : 1) ?? (m.groups?.colon ? lowerNameAt(c, end) : null);
-    if (span) addName(c, span[0], span[1]);
+    if (span) addName(c, span[0], span[1], m.index);
   }
   for (const m of matches(INTRO, text)) {
     const span = nameAt(c, m.index + m[0].length);
-    if (span && (m.groups?.strong !== undefined || INTRO_ROLE.test(text.slice(span[1], span[1] + 40)))) addName(c, span[0], span[1]);
+    if (span && (m.groups?.strong !== undefined || INTRO_ROLE.test(text.slice(span[1], span[1] + 40)))) addName(c, span[0], span[1], m.index);
   }
   for (const m of matches(THANKS, text)) {
     const span = nameAt(c, m.index + m[0].length);
@@ -1282,7 +1310,7 @@ function names(c: Ctx) {
   tables(c);
   for (const m of matches(GREETING, text)) {
     const span = nameAt(c, m.index + m[0].length);
-    if (span && /^[ \t]*(?:[,!:;]|\r?\n|$)/.test(text.slice(span[1], span[1] + 3))) addName(c, span[0], span[1]);
+    if (span && /^[ \t]*(?:[,!:;]|\r?\n|$)/.test(text.slice(span[1], span[1] + 3))) addName(c, span[0], span[1], m.index);
   }
   let honoured = -1;
   for (const m of matches(HONOR, text)) {
@@ -1291,10 +1319,12 @@ function names(c: Ctx) {
     const s = at(SEQ, text, m.index + m[0].length);
     if (!s) continue;
     const n = nameLength(s[0]);
-    if (n > 0 && /\p{L}{2}/u.test(s[0].slice(0, n))) { addName(c, m.index + m[0].length, m.index + m[0].length + n); honoured = m.index + m[0].length + n; }
+    if (n > 0 && /\p{L}{2}/u.test(s[0].slice(0, n))) { addName(c, m.index + m[0].length, m.index + m[0].length + n, m.index); honoured = m.index + m[0].length + n; }
   }
   for (const m of matches(WITH, text)) {
     const ln = c.lines.of(m.index);
+    // "Thank you for dining with …", "Your order with …": a business writes to its customer about itself.
+    if (WITH_BUSINESS.test(text.slice(Math.max(c.lines.start(ln), m.index - 60), m.index))) continue;
     // A menu or receipt line ("Burger with Sweet Potato Fries 12.50") prints an amount: its "with" is food.
     const ls = c.lines.start(ln), le = c.lines.end(ln);
     if (/\d[.,]\d{2}(?!\d)/.test(text.slice(Math.max(ls, m.index - 80), Math.min(le, m.index + 120)))) continue;
@@ -1671,7 +1701,7 @@ const UNIT_BEFORE = rx(`${UNIT},?[ \\t]{1,2}$`, "u");
 const ADDRESS_LABEL = rx(`${B0}(?:${ci(L.ADDRESS_LABELS)})${B1}`);
 const ADDRESS_LABEL_ANY = rx(`${B0}(?:${ci(L.ADDRESS_LABELS)})${B1}`, "u");
 const BUSINESS_LABEL = rx(`${B0}${ci(L.BUSINESS_ADDRESS)}[^:\\n]{0,20}[:：]`, "u");
-const BLOCK_LABEL = rx(`^[ \\t]{0,3}(?:${ci(L.ADDRESS_LABELS)}|${ci("bill(?:ed)? to|ship(?:ped)? to|sold to|account holder|customer|card ?holder|guest|name|recipient|addressee|patient|titular|cliente|gast|kunde|client|destinataire|intestatario|liable person|owner|tenant|occupier|employee|student|pupil|member|landlord")})${B1}`, "u");
+const BLOCK_LABEL = rx(`^[ \\t]{0,3}(?:${ci(L.ADDRESS_LABELS)}|${ci("bill(?:ed)? to|ship(?:ped)? to|sold to|account holder|customer|card ?holder|guest|name|recipient|addressee|patient|titular|cliente|gast|kunde|client|destinataire|intestatario|liable person|owner|tenant|occupier|employee|student|pupil|member|landlord")}|${ci(L.POSTCODE_LABELS)})${B1}`, "u");
 // A business name and a comma right before the street: "Hôtel Lutetia, 45 Boulevard Raspail" (its last word is enough).
 const BUSINESS_PREFIX = rx(`(?:^|[\\s(])(?<word>${WORD}|${PART}),[ \\t]{0,2}$`, "du");
 const HEADER_LINE = rx(`^[ \\t]{0,3}(?:${ci("title|link|subject|from|to|date|sent|re|fwd")})[ \\t]{0,2}:`, "u");
@@ -1858,7 +1888,7 @@ function addresses(c: Ctx) {
       // A postcode and its city ("105 63 Athens", "Toronto M4Y 1B9"): the postcode is the postcode rule's, the city stays.
       if (POSTCODES.some(([re]) => { re.lastIndex = 0; const x = re.exec(trimmed); return x !== null && !/\d/.test(trimmed.slice(0, x.index) + trimmed.slice(x.index + x[0].length)); })) continue;
       const lead = part.length - part.trimStart().length;
-      push(c, ps + lead, pe - (part.length - part.trimEnd().length), "address", 50);
+      push(c, ps + lead, pe - (part.length - part.trimEnd().length), "address", 50, m.index);
     }
   }
 
@@ -1947,53 +1977,140 @@ function strictMode(c: Ctx) {
 // ---------------------------------------------------------------- values a line break splits
 
 // A narrow screen, a chat bubble or a small receipt breaks a long line anywhere, so half a value ends one line and the
-// other half starts the next. The detectors above read a value on one line. Here every one that reads a number or a code
-// reads the text again with its lines put back together, and only what crosses a join is taken:
+// other half starts the next. The detectors above read a value on one line. Here they read the text again with its lines
+// put back together, and only what crosses a join is taken. A break stands for one of three things, so there are three
+// readings:
 //   glued: a line that ends in a hyphen, a slash or an underscore goes on with the next one ("30-" / "94-57"). A mark
 //     like that never ends a value, so whatever the joined line shows is believed as it would be on one line.
-//   spaced, tight: any other break, read as a space (between two groups) and as nothing (in the middle of one). Numbers
-//     also simply stand under each other, so this needs a reason: a label or check digits that ask for more than the
-//     first line gives, or a first line that ran to the edge.
+//   spaced: the break stood for a space ("943 476" / "5919").
+//   tight: it stood for nothing, in the middle of a word or a number ("203.0.1" / "13.42"), a hyphen added there left out.
+// Numbers also simply stand under each other, and sentences end, so the last two need a reason: a label, check digits or a
+// shape that ask for more than the first line gives, or a first line that ran to the edge (`ranToEdge`). Names, streets,
+// postcodes and health words are read the same way: the words of a list or a form stand under each other too.
 // An empty line is never crossed.
 
-const GLUED = /(?<=[\p{L}\p{N}][-/_])[ \t]{0,3}\r?\n[ \t]{0,3}(?=[\p{L}\p{N}])|(?<=\d)[ \t]{0,3}\r?\n[ \t]{0,3}(?=[-/]\d)/gu;
-const BROKEN = /(?<=[\p{L}\p{N}:.#])[ \t]{0,3}\r?\n[ \t]{0,3}(?=[\p{L}\p{N}])/gu;
+/** A line break between two lines with something on them: from the end of line [line] to where the next one starts. */
+type Break = { line: number; end: number; start: number };
+/** Lines put back together: `from[i]` is where unit i of `text` was; each join is where the next line begins, or the space
+ *  put there. `hyphen`: a hyphen at the line's end was left out. */
+type Join = { at: number; brk: Break; hyphen: boolean };
+type View = { text: string; from: Int32Array; joins: Join[]; by: "" | " " };
 
-/** [text] with each break [at] matches replaced by [by]; `from[i]` is where its unit i was, `joins` where each join is. */
-function joined(text: string, breaks: RegExp, by: "" | " "): { text: string; from: Int32Array; joins: number[] } | null {
-  const found = [...matches(breaks, text)];
-  if (found.length === 0) return null;
-  const from = new Int32Array(text.length + 1), joins: number[] = [];
-  let out = "", at = 0, n = 0;
-  const copy = (end: number) => { out += text.slice(at, end); for (; at < end; at++) from[n++] = at; };
-  for (const m of found) {
-    copy(m.index);
-    joins.push(n);
-    if (by) { out += by; from[n++] = m.index; }
-    at = m.index + m[0].length;
+const blank = (code: number) => code === 32 || code === 9 || code === 13;
+
+class Breaks {
+  readonly list: Break[] = [];
+  readonly #c: Ctx;
+  readonly #width: Int32Array;
+  readonly #edge: Int8Array;
+  readonly #widest: Int32Array;
+  constructor(c: Ctx) {
+    const { text, lines } = c;
+    this.#c = c;
+    this.#width = new Int32Array(lines.count);
+    this.#edge = new Int8Array(lines.count);
+    this.#widest = new Int32Array(lines.count).fill(-1);
+    let end = -1;
+    for (let n = 0; n < lines.count; n++) {
+      let a = lines.start(n), b = lines.end(n);
+      while (a < b && blank(text.charCodeAt(a))) a++;
+      while (b > a && blank(text.charCodeAt(b - 1))) b--;
+      this.#width[n] = b - a;
+      if (end >= 0 && b > a) this.list.push({ line: n - 1, end, start: a });
+      end = b > a ? b : -1;
+    }
+  }
+  /** The width of the widest line near line [n], without it. */
+  #near(n: number): number {
+    if (this.#widest[n] < 0) {
+      let widest = 0;
+      for (let k = Math.max(0, n - 4); k <= Math.min(this.#width.length - 1, n + 5); k++) if (k !== n) widest = Math.max(widest, this.#width[k]);
+      this.#widest[n] = widest;
+    }
+    return this.#widest[n];
+  }
+  /** Whether line [n] is about as wide as a line can be here: letters differ in width, so not to the letter. */
+  isFull(n: number): boolean { return this.#width[n] >= 0.8 * this.#near(n); }
+  /** Whether line [n] ran to the edge: the next line's first word would have made it longer than every line near it. */
+  ranToEdge(n: number): boolean {
+    if (this.#edge[n] === 0) {
+      const word = /^[ \t]{0,64}(\S{1,80})/.exec(this.#c.lines.line(n + 1).slice(0, 144))?.[1].length ?? 0;
+      this.#edge[n] = this.#width[n] + 1 + word > this.#near(n) ? 1 : -1;
+    }
+    return this.#edge[n] === 1;
+  }
+}
+
+/** Which breaks one reading joins. Lines are joined two by two, the first with the second or (`odd`) the second with the
+ *  third: every line starts a line in one of the two, so a label is found at its start and a value's rest doesn't run into
+ *  the line under it. `long`: as many lines as a long value takes: one unbroken run cut where each line was full (a
+ *  wallet's address, a link), under its label too; or, for words, every line that ran to the edge. */
+type Pairs = "even" | "odd" | "long";
+function pairs(c: Ctx, breaks: Breaks, which: Pairs, joins: (b: Break) => boolean): (b: Break) => boolean {
+  if (which !== "long") return (b) => (b.line % 2 === 1) === (which === "odd") && joins(b);
+  const run = (n: number) => { const l = c.lines.line(n).trim(); return l.length >= 8 && l.length <= 200 && !/\s/.test(l) && /[\d._/@:=&?%+-]/.test(l); };
+  // The line's last word is the beginning of a run, not the word before one ("Device" / "086efabb-428e-").
+  const begins = (b: Break) => {
+    const w = /\S{1,80}$/.exec(c.text.slice(Math.max(c.lines.start(b.line), b.end - 80), b.end))?.[0] ?? "";
+    return /[\d._/@:=&?%+-]/.test(w.slice(0, -1)) || /[\d_/@:=&?%+-]$/.test(w);
+  };
+  return (b) => (run(b.line) || run(b.line + 1)) && begins(b) && (breaks.isFull(b.line) || c.text[b.end - 1] === ":") && joins(b);
+}
+
+/** The text with each break [joins] takes put back together by [by]. A hyphen a word or a number was broken with is left
+ *  out of the tight reading. */
+function joinLines(c: Ctx, breaks: Breaks, by: "" | " ", joins: (b: Break) => boolean, hyphens = by === ""): View | null {
+  const { text } = c;
+  const taken = breaks.list.filter(joins);
+  if (taken.length === 0) return null;
+  const from = new Int32Array(text.length + 1), out: Join[] = [], parts: string[] = [];
+  let at = 0, n = 0;
+  const copy = (end: number) => { parts.push(text.slice(at, end)); for (; at < end; at++) from[n++] = at; };
+  for (const brk of taken) {
+    const hyphen = hyphens && brokenByHyphen(text, brk);
+    copy(brk.end - (hyphen ? 1 : 0));
+    out.push({ at: n, brk, hyphen });
+    if (by) { parts.push(by); from[n++] = brk.end; }
+    at = brk.start;
   }
   copy(text.length);
-  return { text: out, from, joins };
+  return { text: parts.join(""), from, joins: out, by };
 }
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+const brokenByHyphen = (text: string, b: Break) => text[b.end - 1] === "-" && LETTER_OR_DIGIT.test(text[b.end - 2] ?? "") && LETTER_OR_DIGIT.test(text[b.start]);
 
-/** The first of [joins] (in order) from [start] on, if it is before [end]; else -1. */
-function joinIn(joins: number[], start: number, end: number): number {
+/** The first of [joins] (in order) in [start, end), or null. */
+function joinIn(joins: readonly Join[], start: number, end: number): Join | null {
   let lo = 0, hi = joins.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (joins[mid] < start) lo = mid + 1; else hi = mid; }
-  return lo < joins.length && joins[lo] < end ? joins[lo] : -1;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (joins[mid].at < start) lo = mid + 1; else hi = mid; }
+  return lo < joins.length && joins[lo].at < end ? joins[lo] : null;
 }
 
-/** Whether line [n] ran to the edge: no line near it, bar the one it would go on to, is longer. */
-function fullLine(c: Ctx, n: number): boolean {
-  const width = c.lines.line(n).trimEnd().length;
-  let others = 0;
-  for (let k = Math.max(0, n - 3); k <= Math.min(c.lines.count - 1, n + 4); k++) {
-    if (k === n || k === n + 1) continue;
-    const w = c.lines.line(k).trim().length;
-    if (w > width) return false;
-    if (w > 0) others++;
+const viewCtx = (c: Ctx, view: View): Ctx => ({ text: view.text, lines: new Lines(view.text), mask: protectedMask(view.text, c.context.wide), out: [], names: [], joined: [], context: c.context });
+
+/** Takes from [found], what was read in [view], what crosses a join as far as [takes] says (0: not at all). */
+function takeJoined(c: Ctx, view: View, found: readonly Found[], takes: (f: Found, inside: Join | null) => number) {
+  for (const f of found) {
+    if (!joinIn(view.joins, f.label ?? f.start + 1, f.end)) continue;
+    const end = takes(f, joinIn(view.joins, f.start + 1, f.end));
+    if (end > f.start) c.joined.push({ start: view.from[f.start], end: view.from[end - 1] + 1, kind: f.kind, priority: f.priority });
   }
-  return others > 0;
+}
+
+/** Adds what was read across lines: a value's whole beats the halves of it that were found on its lines. */
+function addJoined(c: Ctx) {
+  const all = [...c.out, ...c.names, ...c.joined].filter((f) => f.kind !== "keep").sort((a, b) => a.start - b.start);
+  const firstAt = (i: number) => { let lo = 0, hi = all.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (all[mid].start < i) lo = mid + 1; else hi = mid; } return lo; };
+  // Shorter ones first, so a whole is compared with what its parts became.
+  for (const f of [...c.joined].sort((a, b) => (a.end - a.start) - (b.end - b.start))) {
+    if (f.kind !== "keep") {
+      for (let k = firstAt(f.start), seen = 0; k < all.length && all[k].start < f.end && seen < 64; k++, seen++) {
+        const part = all[k];
+        if (part.end <= f.end && part.end - part.start < f.end - f.start) f.priority = Math.max(f.priority, part.priority >= 100 ? part.priority + 1 : Math.min(97, part.priority + 1));
+      }
+    }
+    c.out.push(f);
+  }
 }
 
 /** The rest of a value alone on its line, and no column of numbers under it. */
@@ -2003,80 +2120,342 @@ function restAlone(c: Ctx, n: number, rest: string): boolean {
   return c.lines.line(n).trim() === rest.trim() && lone(n) && !YEAR.test(rest.trim()) && !lone(n + 1);
 }
 
-/** Runs the detectors [run] names over [view] and takes what crosses a join, as far as [takes] says (0: not at all). */
-function readJoined(c: Ctx, view: { text: string; from: Int32Array; joins: number[] }, run: (v: Ctx) => void, takes: (f: Found, join: number, v: Ctx) => number) {
-  const v: Ctx = { text: view.text, lines: new Lines(view.text), mask: protectedMask(view.text, c.context.wide), out: [], names: [], context: c.context };
-  run(v);
-  for (const f of v.out) {
-    const join = joinIn(view.joins, f.label ?? f.start, f.end);
-    const end = join < 0 ? 0 : takes(f, join, v);
-    // Known by its whole shape, it beats the half a label found on the first line.
-    const priority = f.kind === "id" && f.label === undefined ? Math.max(f.priority, 81) : f.priority;
-    if (end > f.start) push(c, view.from[f.start], view.from[end - 1] + 1, f.kind, priority);
-  }
-}
-
-function gluedLines(c: Ctx) {
-  const glued = joined(c.text, GLUED, "");
-  if (!glued) return;
-  readJoined(c, glued, (v) => {
-    for (const m of matches(UUID, v.text)) push(v, m.index, m.index + m[0].length, "id", 100);
-    const groups = groupsOf(v);
-    ibans(v); cards(v, groups); phones(v, groups); nationalIds(v); wallets(v); secrets(v); refs(v); ids(v, c.context.codes === true); dobs(v); banks(v); plates(v); numbers(v, groups);
-    if (c.context.codes) codes(v);
-  }, (f) => joinIn(glued.joins, f.start, f.end) < 0 ? 0 : f.end);
-}
-
-function brokenLines(c: Ctx, by: "" | " ") {
-  const view = joined(c.text, BROKEN, by);
+function gluedLines(c: Ctx, breaks: Breaks) {
+  const { text } = c;
+  const view = joinLines(c, breaks, "", (b) => {
+    const last = text[b.end - 1], next = text[b.start];
+    return LETTER_OR_DIGIT.test(next) ? /[-/_]/.test(last) && LETTER_OR_DIGIT.test(text[b.end - 2] ?? "") : /[-/]/.test(next) && /\d/.test(last) && /\d/.test(text[b.start + 1] ?? "");
+  }, false);
   if (!view) return;
-  // What the first line gives by itself, by where it ends: a value that is whole there doesn't go on.
-  const ends = new Map(c.out.filter((f) => f.priority >= 75).map((f) => [f.end, f.end - f.start]));
-  const run = (v: Ctx) => {
-    nationalIds(v);
-    if (!by) { for (const m of matches(UUID, v.text)) push(v, m.index, m.index + m[0].length, "id", 100); wallets(v); vins(v); return; }
-    const groups = groupsOf(v);
-    ibans(v); phones(v, groups); secrets(v); refs(v); ids(v, c.context.codes === true); dobs(v); banks(v); plates(v); numbers(v, groups);
-    if (c.context.codes) codes(v);
-  };
-  readJoined(c, view, run, (f, join, v) => {
-    const value = v.text.slice(f.start, f.end), inside = joinIn(view.joins, f.start, f.end);
-    const splitLabel = join < f.start - 1;
-    if (inside < 0) {
+  const v = viewCtx(c, view), groups = groupsOf(v);
+  for (const m of matches(UUID, v.text)) push(v, m.index, m.index + m[0].length, "id", 100);
+  emails(v); ibans(v); cards(v, groups); phones(v, groups); nationalIds(v); wallets(v); secrets(v); refs(v); ids(v, c.context.codes === true); dobs(v); banks(v); plates(v); ips(v); numbers(v, groups);
+  if (c.context.codes) codes(v);
+  takeJoined(c, view, v.out, (f, inside) => !inside ? 0 : f.kind === "email" ? emailEnd(v, f, inside, view) : f.end);
+}
+
+/** Where each value of its own that the first reading found ends, and how many letters and digits it has: one that is
+ *  whole there needs a better reason to go on. */
+const wholes = (c: Ctx) => new Map(c.out.filter((f) => f.priority >= 75).map((f) => [f.end, c.text.slice(f.start, Math.min(f.end, f.start + 40)).replace(/[^\p{L}\p{N}]/gu, "").length]));
+
+function spacedLines(c: Ctx, breaks: Breaks) {
+  const { text } = c;
+  const view = joinLines(c, breaks, " ", (b) => /[\p{L}\p{N}:.#,)]/u.test(text[b.end - 1]) && /[\p{L}\p{N}(+]/u.test(text[b.start]));
+  if (!view) return;
+  const v = viewCtx(c, view), groups = groupsOf(v), ends = wholes(c);
+  nationalIds(v); ibans(v); phones(v, groups); secrets(v); refs(v); ids(v, c.context.codes === true); dobs(v); banks(v); plates(v); numbers(v, groups);
+  if (c.context.codes) codes(v);
+  takeJoined(c, view, v.out, codeEnd(c, breaks, view, v, ends));
+}
+
+function tightView(c: Ctx, breaks: Breaks, which: Pairs): View | null {
+  const { text } = c;
+  return joinLines(c, breaks, "", pairs(c, breaks, which, (b) => {
+    const next = text[b.start];
+    // An item of a list starts with a mark and a space.
+    return LETTER_OR_DIGIT.test(next) || (/[-.@_/=&?%+:#!]/.test(next) && !/\s/.test(text[b.start + 1] ?? " "));
+  }));
+}
+
+function tightLines(c: Ctx, breaks: Breaks, view: View) {
+  const v = viewCtx(c, view), ends = wholes(c);
+  for (const m of matches(UUID, v.text)) push(v, m.index, m.index + m[0].length, "id", 100);
+  nationalIds(v); ibans(v); wallets(v); secrets(v); refs(v); ids(v, c.context.codes === true); dobs(v); banks(v); plates(v);
+  takeJoined(c, view, v.out, codeEnd(c, breaks, view, v, ends));
+}
+
+/** Whether the groups of [value] come out even only with what follows [head]: "535 9" / "02", "7517-988" / "1-9827". */
+function evenGroups(value: string, head: string): boolean {
+  if (value.length > 40) return false;
+  const groups = value.split(/[ -]/), size = groups[0].length;
+  return groups.length >= 2 && size >= 3 && groups.every((g) => g.length === size && !YEAR.test(g)) && head.split(/[ -]/).pop()!.length % size !== 0;
+}
+
+const SORT_WORD = rx(`(?:${ci(L.SORT_CODE_LABELS)})`, "u");
+/** Where a number or a code read across a join ends, or 0 when the join is only two things under each other. */
+function codeEnd(c: Ctx, breaks: Breaks, view: View, v: Ctx, ends: ReadonlyMap<number, number>) {
+  const { text } = c;
+  const named = new Set(v.out.filter((f) => f.label !== undefined).map((f) => f.start));
+  return (f: Found, inside: Join | null): number => {
+    const value = v.text.slice(f.start, f.end), tight = view.by === "";
+    if (!inside) {
+      if (tight) return 0;
+      const join = joinIn(view.joins, f.label!, f.end)!.at, splitLabel = join < f.start - 1;
       // The label is what is split, or the value begins the line under its label. A bank's number and a birth date have a
       // shape of their own; any other label's words also end sentences, so there the label is split or ends in a colon.
       if (f.kind === "dob" || (f.kind === "bank" && (/^\d{2}-\d{2}-\d{2}$/.test(value) || !isProtected(v, f.start, f.end)))) return f.end;
-      if (isProtected(v, f.start, f.end) || YEAR.test(value) || !(splitLabel || /[:=#]/.test(v.text[join - 1]))) return 0;
+      if (isProtected(v, f.start, f.end) || YEAR.test(value)) return 0;
+      if (!(splitLabel || /[:=#]/.test(v.text[join - 1]))) {
+        // No colon: the label's line ran to the edge, and the value looks like nothing else (a flight, a count). But for a
+        // PIN or an entry code, the label starts its line or "is" follows it: its words also end sentences.
+        const is = /(?<!\p{L})(?:is|was|es|ist|est|è)$/iu.test(v.text.slice(f.label, join));
+        if (!is && !breaks.ranToEdge(joinIn(view.joins, f.label!, f.end)!.brk.line)) return 0;
+        if (f.kind === "secret") return /^[#*]?\d{4,8}[#*]?$|^\d+[ -]\d/.test(value) ? f.end : 0;
+        const from = view.from[f.label!];
+        if (/\S/.test(text.slice(c.lines.start(c.lines.of(from)), from)) && !is) return 0;
+        return /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/_ -]{6,}$/.test(value) && !FLIGHT_CODE.test(value.replace(/[ -]/g, "")) || (f.kind === "id" && /^(?:\d[ -]?){8,}$/.test(value)) ? f.end : 0;
+      }
       return f.kind === "ref" && !/^(?=.*[A-Z])(?=.*\d)[A-Z0-9/_-]{5,}$|\d{6}/.test(value) ? 0 : f.end;
     }
+    const n = inside.brk.line, second = inside.at + view.by.length;
+    const edge = () => breaks.ranToEdge(n);
+    const alone = () => edge() && restAlone(c, n + 1, v.text.slice(second, f.end));
     // An IBAN of a country this file knows: its length is settled, so its check digits aren't tried on every length.
     if (f.kind === "iban") return Object.hasOwn(IBAN_LENGTHS, value.slice(0, 2).toUpperCase()) ? f.end : 0;
-    if (f.kind === "dob") return f.end;
-    const n = c.lines.of(view.from[inside - (by ? 0 : 1)]), second = inside + by.length;
-    const edge = () => fullLine(c, n);
-    const alone = () => edge() && restAlone(c, n + 1, v.text.slice(second, f.end));
-    // Known by its shape or its check digits alone: digits by themselves pass one time in ten by chance.
-    // A year ends a line as often as a number does, and a code that begins with its letters is a code of its own.
-    if (f.label === undefined && (YEAR.test(/\d*$/.exec(v.text.slice(f.start, inside))![0]) || (f.kind === "number" && /^\p{L}/u.test(v.text.slice(second, second + 1))))) return 0;
-    if (f.label === undefined) return f.kind !== "phone" && f.kind !== "number" && f.kind !== "keep" && /[A-Za-z]/.test(value) || alone() ? f.end : 0;
+    // A birth date's year may be what is broken: only into a year somebody alive was born in.
+    if (f.kind === "dob") return tight && !/(?:19|20)\d{2}$|^(?:19|20)\d{2}/.test(value) ? 0 : f.end;
+    if (f.kind === "bank" && f.label === undefined) return f.end;
+    if (f.label === undefined) {
+      // Known by its shape or its check digits alone: digits by themselves pass one time in ten by chance, unless there are
+      // so many (`nationalIds` gives those 81) or a label stands before them.
+      const known = f.kind !== "phone" && f.kind !== "number" && f.kind !== "keep";
+      if (known && (f.priority >= 81 || named.has(f.start))) return f.end;
+      if (f.kind === "number" && evenGroups(value, v.text.slice(f.start, inside.at))) return f.end;
+      // Three groups of four or more after a word, over one line that ran to the edge, are one number; a table has the same
+      // number of them in each row, and a column a row for each.
+      const rows = () => {
+        const [a, b] = [v.text.slice(f.start, inside.at), v.text.slice(second, f.end)].map((x) => x.trim().split(/[ -]/).length);
+        return a === b && c.lines.line(n + 1).trim() === v.text.slice(second, f.end).trim();
+      };
+      if (f.kind === "number" && !joinIn(view.joins, inside.at + 1, f.end) && !rows() && /^\d{4,}(?:[ -]\d{4,}){2,}$/.test(value)
+        && value.split(/[ -]/).every((g) => !YEAR.test(g)) && edge() && /\p{L}/u.test(text.slice(c.lines.start(n), view.from[f.start]))) return f.end;
+      if (f.kind === "phone" && value[0] === "+" && edge()) return f.end;
+      // A year ends a line as often as a number does, and a code that begins with its letters is a code of its own.
+      if (YEAR.test(/\d*$/.exec(v.text.slice(f.start, inside.at))![0]) || (f.kind === "number" && /^\p{L}/u.test(v.text.slice(second, second + 1)))) return 0;
+      if (f.kind === "plate") return edge() || inside.hyphen ? f.end : 0;
+      return known && (inside.hyphen || /[A-Za-z]/.test(value)) || alone() ? f.end : 0;
+    }
+    // A sort code has six digits, however they break; another number may follow.
+    if (f.kind === "bank" && /^(?:\d{2}[- ]?){2}\d{2}$/.test(value)) return f.end;
+    if (f.kind === "bank" && SORT_WORD.test(v.text.slice(f.label, f.start)) && /^(?:\d{2}[- ]?){2}\d{2}$/.test(v.text.slice(f.start, inside.at))) return 0;
     // The value takes the groups its second line begins with until it is seven long: what follows may be a number of its own.
-    const word = /^[A-Za-z0-9-]+/.exec(v.text.slice(second, f.end))?.[0] ?? "";
-    let end = word ? second + word.length : f.end;
-    while (end < f.end && v.text.slice(f.start, end).replace(/[^A-Za-z0-9]/g, "").length < 7) {
-      const next = /^[^A-Za-z0-9]+[A-Za-z0-9-]+/.exec(v.text.slice(end, f.end));
+    const stop = Math.min(f.end, joinIn(view.joins, second + 1, f.end)?.at ?? f.end);
+    const word = /^[A-Za-z0-9-]+/.exec(v.text.slice(second, stop))?.[0] ?? "";
+    let end = word ? second + word.length : stop;
+    while (end < stop && v.text.slice(f.start, end).replace(/[^A-Za-z0-9]/g, "").length < 7) {
+      const next = /^[^A-Za-z0-9]+[A-Za-z0-9-]+/.exec(v.text.slice(end, stop));
       if (!next) break;
       end += next[0].length;
     }
-    if (alone()) return f.end;
+    const head = v.text.slice(f.start, inside.at);
+    // Fifteen digits that pass the check of a device's number are one, wherever they break.
+    if (/^(?:\d[ -]?){14}\d$/.test(value) && luhn(value.replace(/\D/g, ""))) return f.end;
+    // In the middle of a word, the second half is written as the first: capitals and digits go on in capitals and digits,
+    // and a word ("… reference is" / "HB-457725") is no half of a code.
+    if (tight && f.kind !== "secret") {
+      if (/^\p{Ll}{2,}$/u.test(head) || !/\p{Ll}/u.test(head) && /\p{Ll}/u.test(word)) return 0;
+      if (!/\d/.test(v.text.slice(second, end)) && !(word && (f.kind === "plate" || inside.hyphen || c.lines.line(n + 1).trim() === word))) return 0;
+    }
+    if (alone() || (/^[\d -]+$/.test(value) && evenGroups(value, head))) return f.end;
     if (isProtected(v, second, end) || YEAR.test(word)) return 0;
     // Half a reference has a digit or is all capitals; a plain word at a line's end is only the sentence's last word.
-    if (f.kind === "ref" && !/\d|^[A-Z]{2,}[-/]?$/.test(v.text.slice(f.start, inside))) return 0;
-    const whole = ends.get(view.from[inside]);
-    // Whole on its first line for all its label asks, but short, and the line ran to the edge with more of it below.
-    if (whole !== undefined || f.kind === "ref" || f.kind === "secret") return (whole ?? 0) < 8 && edge() && /\d{2}/.test(word) ? end : 0;
+    if (f.kind === "ref" && !/\d|^[A-Z]{2,}[-/]?$/.test(head) && !(tight && /^[A-Z]$/.test(head))) return 0;
     if (f.kind === "keep") return 0;
-    return end;
+    if (f.kind === "secret") return secretEnd(c, n, head, v.text.slice(second, stop), edge()) ? stop : 0;
+    if (inside.hyphen) return end;
+    const whole = ends.get(inside.brk.end);
+    // Whole on its first line for all its label asks, but short, and the line ran to the edge with more of it below.
+    if (whole === undefined && f.kind === "ref" && /^[A-Z]{1,3}[-/]?$/.test(head) && /[:=#][ \t]*$/.test(v.text.slice(f.label, f.start)) && /^(?=.*\d)[A-Z\d]/.test(v.text.slice(second, end))) return end;
+    // A last digit by itself goes on with a number only when nothing else is on its line.
+    if (whole === undefined && f.kind !== "ref") return end;
+    const more = /\d{2}|(?=.*\d).*[A-Z]/.test(v.text.slice(second, end)) || (f.kind === "plate" && /^[A-Z]{1,3}$/.test(word))
+      || (f.kind !== "ref" && /^\d$/.test(c.lines.line(n + 1).trim()));
+    return more && (whole ?? 0) < 8 && edge() ? end : 0;
+  };
+}
+
+/** Whether [rest], on line [n] + 1, goes on with the secret [head] ends the line with. A secret is never put back, so one
+ *  that reads as whole goes on only when nothing else stands on the next line. */
+function secretEnd(c: Ctx, n: number, head: string, rest: string, edge: boolean): boolean {
+  // A PIN or an entry code has four digits at least.
+  if (/^[#*]?[\d -]+$/.test(head)) return /^[-\d ]+[#*]?$/.test(rest) && (head.replace(/\D/g, "").length < 4 || /-$/.test(head) || rest[0] === "-");
+  if (!/[^\p{L}]/u.test(head + rest)) return false;
+  const whole = head.length >= 4 && /[^\p{L}]/u.test(head);
+  if (!edge || !whole) return edge;
+  // A word that begins in small letters and ends in digits, or a long one with both, is no ordinary word.
+  return /[^\p{L}]/u.test(rest) && c.lines.line(n + 1).trim() === rest || /^\p{Ll}+\d|^(?=.*\d)(?=.*\p{L}{3})\S{5,}$/u.test(rest);
+}
+
+/** E-mail and web addresses, links, handles and IP addresses, broken anywhere. */
+function tightMarks(c: Ctx, breaks: Breaks, view: View) {
+  const v = viewCtx(c, view);
+  emails(v); queries(v); handles(v); ips(v);
+  takeJoined(c, view, v.out, (f, inside) => {
+    if (f.kind === "query") return queryEnd(v, f, view);
+    // A website under its label.
+    if (!inside) return f.priority === 89 && joinIn(view.joins, f.label!, f.end)!.at === f.start ? f.end : 0;
+    if (f.kind === "email") return emailEnd(v, f, inside, view);
+    const head = v.text.slice(f.start, inside.at), rest = v.text.slice(inside.at, f.end);
+    // Numbers under each other ("1." / "2.") are no address: one break only, and never four single digits.
+    if (f.kind === "ip") return !joinIn(view.joins, inside.at + 1, f.end) && (/:/.test(head + rest) || /\d{2}/.test(head + rest)) ? f.end : 0;
+    const stop = joinIn(view.joins, inside.at + 1, f.end)?.at ?? f.end;
+    const goes = inside.hyphen || /[_./-]$/.test(head) || /^[_./-]/.test(rest);
+    const alone = breaks.ranToEdge(inside.brk.line) && c.lines.line(inside.brk.line + 1).trim() === rest;
+    if (f.priority === 88) return goes || /_|\p{L}\d/u.test(rest.slice(0, stop - inside.at)) || (alone && /^\d{1,4}$/.test(rest)) ? stop : 0;
+    return websiteEnd(c, breaks, v, f, view);
   });
+}
+
+/** Where the website [f] ends: each line goes on with it while it has no ending yet, or with more of its path. */
+function websiteEnd(c: Ctx, breaks: Breaks, v: Ctx, f: Found, view: View): number {
+  let end = 0;
+  for (let j = joinIn(view.joins, f.start + 1, f.end); j; j = joinIn(view.joins, j.at + 1, f.end)) {
+    const stop = joinIn(view.joins, j.at + 1, f.end)?.at ?? f.end;
+    const head = v.text.slice(f.start, j.at), rest = v.text.slice(j.at, stop), edge = breaks.ranToEdge(j.brk.line);
+    const alone = edge && c.lines.line(j.brk.line + 1).trim() === rest;
+    if (!j.hyphen && !/[_./-]$/.test(head) && !/^[_./-]/.test(rest) && /\.\p{L}{2,}/u.test(head) && !(edge && /[/.]/.test(rest)) && !(alone && /[^/]\/[^/]/.test(head) && /^[\p{Ll}\d-]+$/u.test(rest))) break;
+    end = stop;
+  }
+  return end;
+}
+
+/** A label right before an e-mail address. */
+const EMAIL_CUE = /(?<![\p{L}\p{N}])(?:e-?mail|mail|mailto|correo|courriel|posta)(?:[ \t]{1,2}(?:address|adresse))?[ \t]{0,2}[:：]?[ \t]{0,3}$/iu;
+/** Words that stand between such a label and an address: never the first half of one. */
+const NOT_LOCAL = /^(?:address(?:es)?|adresse|me|us|him|her|them|you|at|to|is|or|and|the|your|our|my|here|now|today|contact|an|a|for|on|by|via|using|from)$/i;
+
+/** Where the e-mail address [f], read across [inside], ends, or 0. */
+function emailEnd(v: Ctx, f: Found, inside: Join, view: View): number {
+  const value = v.text.slice(f.start, f.end), at = value.indexOf("@");
+  // Spelled out ("name [at] host"): its own rule read it.
+  if (at < 0 || /\s/.test(value)) return 0;
+  const head = v.text.slice(f.start, inside.at), rest = v.text.slice(inside.at, f.end);
+  const stop = joinIn(view.joins, inside.at + 1, f.end)?.at ?? f.end;
+  if (inside.at - f.start <= at) {
+    // The next line may hold an address of its own: this line's last word begins it when it is written as half of one.
+    if (inside.hyphen || !LETTER_OR_DIGIT.test(rest[0]) || /[\p{N}._%+-]/u.test(head.slice(0, -1)) || /[_%+-]$/.test(head)) return f.end;
+    const bare = head.replace(/\.$/, "");
+    return !NOT_LOCAL.test(bare) && EMAIL_CUE.test(v.text.slice(Math.max(v.lines.start(v.lines.of(f.start)), f.start - 40), f.start)) ? f.end : 0;
+  }
+  const known = (s: string) => WEB_TLD.test(s.split(".").pop() ?? "");
+  const host = head.slice(at + 1), whole = v.text.slice(f.start + at + 1, stop);
+  if (rest[0] === ".") return stop;
+  // The line gives a whole address, unless its ending goes on into another one ("example.co" / "m").
+  if (host.includes(".") && !host.endsWith(".")) return known(whole) && (!known(host) || stop - inside.at === 1) ? stop : 0;
+  if (host.endsWith(".")) return known(whole) ? stop : 0;
+  return whole.includes(".") || stop < f.end ? (whole.includes(".") ? stop : f.end) : 0;
+}
+
+/** Where the query [f] of a link broken over lines ends, or 0. Each line goes on with the link only when it is written as
+ *  part of one: a mark or a digit in its first word, or a mark at the end of the line before. */
+function queryEnd(v: Ctx, f: Found, view: View): number {
+  let end = 0;
+  for (let j = joinIn(view.joins, f.label! + 1, f.end); j; j = joinIn(view.joins, j.at + 1, f.end)) {
+    const stop = joinIn(view.joins, j.at + 1, f.end)?.at ?? f.end;
+    const word = /^\S*/.exec(v.text.slice(j.at, stop))![0];
+    if (!j.hyphen && !/[=&?/%_.~#-]$/.test(v.text.slice(f.label, j.at)) && !/[=&?/%_~#\d]/.test(word)) return end;
+    end = j.at + word.length > f.start ? Math.min(f.end, j.at + word.length) : 0;
+  }
+  return end;
+}
+
+/** The next line is a field of its own ("Phone: …") or an item of a list: the line before it ended. */
+const FIELD = /^[ \t]{0,64}(?:[-–•*|·]|\p{L}[\p{L}\p{M} .'’/-]{0,28}[:：])/u;
+
+function wordsView(c: Ctx, breaks: Breaks, by: "" | " ", which: Pairs): View | null {
+  const { text } = c;
+  const joins = (b: Break) => {
+    const last = text[b.end - 1], next = text[b.start];
+    if (FIELD.test(text.slice(c.lines.start(b.line + 1), b.start + 40))) return false;
+    if (by) return /[\p{L}\p{N},.:'’]/u.test(last) && /[\p{L}\p{N}#(]/u.test(next);
+    return /[\p{L}\p{N}/]/u.test(last) && /[\p{L}\p{N}/]/u.test(next) || brokenByHyphen(text, b);
+  };
+  return joinLines(c, breaks, by, which === "long" ? (b) => breaks.ranToEdge(b.line) && joins(b) : pairs(c, breaks, which, joins));
+}
+
+const POSTCODE_BEFORE = rx(`${B0}(?:${ci(L.POSTCODE_LABELS)})${B1}[^\\n]{0,4}$`, "u");
+const HONORIFIC_ONLY = rx(`^(?:${L.HONORIFICS})\\.?$`, "u");
+/** Words that stand after a name, never the rest of one: "Mr Smith" / "and Anna". */
+const NOT_THE_REST = /^(?:from|or|is|was|has|will|who|that|et|und|y|e|i|con|mit|avec|via|per|as|but|if|so|we|he|she|they|are|were|then|when)$/i;
+
+/** Names, streets, postcodes and health words read across lines, when the line ran to the edge or a label asks for them. */
+function takeWords(c: Ctx, breaks: Breaks, view: View, v: Ctx) {
+  const wholeStreets = new Set(c.out.filter((f) => (f.kind === "address" && f.label === undefined) || f.priority === 98).map((f) => f.end));
+  const isName = (w: string) => { const k = keyOf(w); return !L.NOT_NAMES.has(k) && !L.BUSINESS_WORDS.has(k) && !L.PLACE_WORDS.has(k) && !L.VEHICLES.has(k) && !SOFT.has(k); };
+  takeJoined(c, view, [...v.names, ...v.out], (f, inside) => {
+    const value = v.text.slice(f.start, f.end);
+    if (f.kind === "name") {
+      // A passenger's name broken at its slash needs no label.
+      if (f.label === undefined) return inside && value.includes("/") && value === value.toUpperCase() && (inside.hyphen || v.text[inside.at - 1] === "/" || v.text[inside.at] === "/") ? f.end : 0;
+      // The words that name a person end the line, and a whole name starts the next.
+      // "Hello," is whole by itself, and what stands under it may be a heading.
+      if (!inside) {
+        const join = joinIn(view.joins, f.label!, f.end)!.at, before = v.text[join - 1], after = v.text.slice(f.end, f.end + 2);
+        if (!view.by || wordsIn(value).length < 2 || !wordsIn(value).every(isName)) return 0;
+        if (before === ":") return f.end;
+        return /[\p{L}.]/u.test(before) && (!/^[ \t]?(?:\n|$)/.test(after) || HONORIFIC_ONLY.test(v.text.slice(f.label, join))) ? f.end : 0;
+      }
+      const head = v.text.slice(f.start, inside.at), rest = v.text.slice(inside.at, f.end).trimStart();
+      if (inside.hyphen) return f.end;
+      // A given name ends the line and the surname starts the next. Two names are a whole name.
+      const capitals = /^\p{Lu}{2,}$/u;
+      if (view.by) {
+        if (!breaks.ranToEdge(inside.brk.line) || (capitals.test(head.trim()) && !wordsIn(rest).every((w) => capitals.test(w)))) return 0;
+        return wordsIn(head).length <= 1 && wordsIn(rest).length <= 2 && wordsIn(rest).every(isName) && !/[.,]$/.test(head.trim()) ? f.end : 0;
+      }
+      if (value.includes("/")) return /\/$/.test(head) || !head.includes("/") ? f.end : 0;
+      // In the middle of a word: its rest starts the line, and either ends there or goes on into another name.
+      const word = /^\p{Ll}[\p{L}\p{M}'’]*/u.exec(rest)?.[0] ?? "";
+      if (!word || L.NOT_NAMES.has(keyOf(word)) || L.NOT_LOWER_NAMES.has(keyOf(word)) || NOT_THE_REST.test(word)) return 0;
+      return word.length < rest.length || (breaks.ranToEdge(inside.brk.line) && /^[ \t]*(?:[,.;:!?]|\r?\n|$)/.test(v.text.slice(f.end, f.end + 3))) || /(?:^|\s)\p{Lu}$/u.test(head) ? f.end : 0;
+    }
+    if (!inside) return 0;
+    const second = inside.at + view.by.length, last = v.text[inside.at - 1], next = v.text[second];
+    const before = v.text.slice(Math.max(v.lines.start(v.lines.of(f.start)), f.start - 40), f.start), edge = inside.hyphen || breaks.ranToEdge(inside.brk.line);
+    if (f.kind === "address") {
+      // "44 Wheelwright Av" / "enue": the street's own word goes on.
+      const kindOf = !view.by && TYPE_ONLY.test((/\p{L}*$/u.exec(v.text.slice(f.start, inside.at))![0]) + (/^\p{L}*/u.exec(v.text.slice(inside.at, f.end))![0]));
+      if (wholeStreets.has(inside.brk.end) && !(kindOf && /\p{Ll}/u.test(next))) {
+        const number = /\d/.test(last) && /^\d{1,3}\p{L}?$/u.test(c.lines.line(inside.brk.line + 1).trim());
+        return number && edge && !view.by && ADDRESS_LABEL_ANY.test(before) ? f.end : 0;
+      }
+      // A labelled address with no street word in it ("Address: 5" / "The Paddocks") goes on in capitalised words.
+      if (f.label !== undefined) {
+        const more = /^(?:\p{Lu}[\p{L}'’-]*(?:[ \t]{1,2}(?=\p{Lu}))?){1,3}/u.exec(v.text.slice(second, f.end));
+        return view.by && more && /^\d{1,5}\p{L}?$/u.test(v.text.slice(f.start, inside.at)) ? second + more[0].trimEnd().length : 0;
+      }
+      if (ADDRESS_LABEL_ANY.test(before)) return f.end;
+      // With no label: never a date's year above a street, nor two numbers under each other.
+      if (/[/.,:-]$/.test(before) || /^(?:19|20)\d{2}$/.test(v.text.slice(f.start, inside.at)) || (/\d/.test(last) && /\d/.test(next))) return 0;
+      return view.by ? (edge ? f.end : 0) : inside.hyphen || /\d/.test(last) || /[\p{Ll}\d]/u.test(next) ? f.end : 0;
+    }
+    // "Gate B12" / "3RD floor" has a postcode's shape.
+    if (f.kind === "postcode") {
+      if (POSTCODE_BEFORE.test(before) || ADDRESS_LABEL_ANY.test(before)) return f.end;
+      return !edge || /\d(?:ST|ND|RD|TH)$/.test(value) || STRICT_KEEP_BEFORE.test(before) || /^[.,]\d/.test(v.text.slice(f.end, f.end + 2)) ? 0 : f.end;
+    }
+    // The next line of a list begins with a capital: "Dairy" / "Free delivery".
+    if (f.kind === "health") return inside.hyphen || (!view.by || edge) && !/\p{Lu}/u.test(next) || value === value.toUpperCase() ? f.end : 0;
+    return 0;
+  });
+}
+
+/** The stages that read the text with its lines put back together, each timed on its own. */
+function joinedStages(c: Ctx): [string, () => void][] {
+  let breaks: Breaks;
+  const tight = (which: Pairs): [string, () => void][] => {
+    let view: View | null = null;
+    return [
+      [`${which} tight lines`, () => { view = tightView(c, breaks, which); if (view) tightLines(c, breaks, view); }],
+      [`${which} tight marks`, () => { if (view) tightMarks(c, breaks, view); }],
+    ];
+  };
+  const words = (by: "" | " ", which: Pairs): [string, () => void][] => {
+    let view: View | null = null, v: Ctx;
+    const name = `${which} ${by ? "wrapped" : "broken"}`;
+    return [
+      [`${name} names`, () => { view = wordsView(c, breaks, by, which); if (view) { v = viewCtx(c, view); names(v); } }],
+      [`${name} addresses`, () => { if (view) { addresses(v); health(v); } }],
+      [`${name} words`, () => { if (view) takeWords(c, breaks, view, v); }],
+    ];
+  };
+  return [
+    ["spaced lines", () => { breaks = new Breaks(c); spacedLines(c, breaks); }],
+    ["glued lines", () => gluedLines(c, breaks)],
+    ...tight("even"), ...tight("odd"), ...tight("long"),
+    ...words(" ", "even"), ...words(" ", "odd"), ...words(" ", "long"), ...words("", "even"), ...words("", "odd"),
+    ["joined", () => addJoined(c)],
+  ];
 }
 
 // ---------------------------------------------------------------- putting it together
@@ -2114,7 +2493,7 @@ export function detect(original: string, context: PiiContext = {}, timings?: Rec
   // Fullwidth digits, zero-width characters and the like are folded first; spans map back to the original's indices.
   const folded = context.wide ? widen(original, normalise(original)) : normalise(original);
   const text = folded ? folded.text : original;
-  const c: Ctx = { text, lines: new Lines(text), mask: protectedMask(text, context.wide), out: [], names: [], context };
+  const c: Ctx = { text, lines: new Lines(text), mask: protectedMask(text, context.wide), out: [], names: [], joined: [], context };
   let groups: Group[] = [];
   const stages: [string, () => void][] = [
     ["ids", () => { for (const m of matches(UUID, text)) push(c, m.index, m.index + m[0].length, "id", 100); }],
@@ -2122,8 +2501,8 @@ export function detect(original: string, context: PiiContext = {}, timings?: Rec
     ["cards", () => { cards(c, groups); if (context.wide) wideCards(c); }], ["phones", () => phones(c, groups)], ["nationalIds", () => nationalIds(c)],
     ["wallets", () => wallets(c)], ["handles", () => handles(c)], ["access", () => secrets(c)],
     ["refs", () => refs(c)], ["documents", () => ids(c, context.codes === true)], ["dobs", () => dobs(c)], ["banks", () => banks(c)],
-    ["plates", () => plates(c)], ["ips", () => ips(c)], ["health", () => health(c)], ["names", () => names(c)],
-    ["addresses", () => addresses(c)], ["numbers", () => { numbers(c, groups); if (context.codes) codes(c); }], ["spaced lines", () => brokenLines(c, " ")], ["tight lines", () => brokenLines(c, "")], ["glued lines", () => gluedLines(c)], ["repeats", () => repeats(c)],
+    ["plates", () => plates(c)], ["ips", () => ips(c)], ["health", () => health(c)], ["identity", () => identity(c)], ["names", () => names(c)],
+    ["addresses", () => addresses(c)], ["numbers", () => { numbers(c, groups); if (context.codes) codes(c); }], ...(text.includes("\n") ? joinedStages(c) : []), ["repeats", () => repeats(c)],
     ["strict", () => { if (context.strict === true) strictMode(c); }],
   ];
   if (timings) timings.setup = clock() - t0;

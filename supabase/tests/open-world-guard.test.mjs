@@ -43,6 +43,7 @@ const ALLOWED = {
     "subjects.dates.role": null, "subjects.dates.basis": null, // what a date does
     "subjects.places.role": null, "subjects.places.basis": null,
     "subjects.actions": null, // what the app can do
+    "change.what": null, // whether it tells of a change to something arranged before, whatever that thing is
   },
   // The nine old item types and the everyday words of the list kinds they file into.
   words: {
