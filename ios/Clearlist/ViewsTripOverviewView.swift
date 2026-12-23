@@ -6,6 +6,10 @@
 //  and the weather, then a vertical timeline of stop cards, "Add Stop", and the plans that sit in no stop. During the
 //  trip the header's "Day 3 of 7" leads to today's stop (F2, docs/plans/designs/F2-fewer-taps-itineraries.md §2.3).
 //
+//  The page is a plain `VStack`, never a `LazyVStack`, for the stop agenda's reason (see ViewsStopAgendaView): V2's hub is
+//  several times a stop card's height, and a lazy stack guessing the heights of what it hasn't built could go on for
+//  minutes on iOS 26. A trip's stops are few enough to lay out whole.
+//
 
 import SwiftData
 import SwiftUI
@@ -26,7 +30,7 @@ struct TripOverviewView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 TripHeader(node: node, lists: lists, accent: accent)
                     .padding(.bottom, 12)
                 // V2 only (it shows nothing otherwise).

@@ -61,6 +61,36 @@ final class TripHubUITests: XCTestCase {
         return found
     }
 
+    /// The page could stand still for a minute or two (iOS 26.5, 23 December 2026) while a sheet opened over it or in the
+    /// middle of a scroll: the lazy stack it was laid out in never settled. Each step is timed; none may take long.
+    @MainActor
+    func testTheTripsPageNeverStandsStill() {
+        let app = launch()
+        XCTAssertTrue(element(app, "trip-hub").waitForExistence(timeout: 20))
+        var slowest: (step: String, seconds: TimeInterval) = ("", 0)
+        func timed(_ step: String, _ body: () -> Void) {
+            let start = Date()
+            body()
+            let seconds = Date().timeIntervalSince(start)
+            if seconds > slowest.seconds { slowest = (step, seconds) }
+        }
+        for _ in 0..<3 {
+            timed("down") { app.swipeUp(velocity: .fast) }
+            timed("up") { app.swipeDown(velocity: .fast) }
+            // A tap while the bar still moves with the page's bounce opens nothing.
+            let more = app.buttons["trip-more"].firstMatch
+            XCTAssertTrue(app.waitUntilSettledInView(more), "The trip's More button is on screen")
+            more.tap()
+            let item = app.menuButton("trip-add-stay", title: "Add Stay…")
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            timed("open Add Stay") { item.tap() }
+            XCTAssertTrue(app.navigationBars["Find a Place"].waitForExistence(timeout: 10))
+            timed("close Add Stay") { app.navigationBars["Find a Place"].buttons.firstMatch.tap() }
+            XCTAssertTrue(app.navigationBars["Find a Place"].waitForNonExistence(timeout: 10))
+        }
+        XCTAssertLessThan(slowest.seconds, 15, "The page stood still at \"\(slowest.step)\"")
+    }
+
     @MainActor
     func testACancelByDateIsClearedAndAddedAgainOnThePlan() {
         let app = launch()

@@ -335,9 +335,9 @@ final class ClearlistUITests: XCTestCase {
             while Date() < deadline && !undo.exists {
                 // Tapped where it is the moment it shows: shown buttons can
                 // close again, and asking XCTest whether one is hittable
-                // while it slides fails the test.
-                if delete.exists, card.exists {
-                    let target = delete.frame, row = card.frame
+                // while it slides fails the test. So does asking for the
+                // frame of one that has just closed; a snapshot only throws.
+                if let target = (try? delete.snapshot())?.frame, let row = (try? card.snapshot())?.frame {
                     if target.width > 20, app.windows.firstMatch.frame.contains(CGPoint(x: target.midX, y: target.midY)) {
                         card.coordinate(withNormalizedOffset: .zero)
                             .withOffset(CGVector(dx: target.midX - row.minX, dy: target.midY - row.minY)).tap()
