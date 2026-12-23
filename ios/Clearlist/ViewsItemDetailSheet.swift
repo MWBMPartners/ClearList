@@ -76,23 +76,12 @@ struct ItemDetailSheet: View {
         })
     }
 
-    /// The name field wraps long names (vertical axis), where Return would insert a newline. Return ends editing instead and
-    /// no newline is ever stored, however it arrives (typed, pasted).
-    private var nameBinding: Binding<String> {
-        let base = editableBinding(\.name)
-        return Binding(get: { base.wrappedValue }, set: { value in
-            guard value.contains(where: \.isNewline) else { base.wrappedValue = value; return }
-            base.wrappedValue = value.split(whereSeparator: \.isNewline).joined(separator: " ")
-            nameFocused = false
-        })
-    }
-
     private static let notesScrollID = "item-notes-field"
     @FocusState private var notesFocused: Bool
     @State private var linkTarget: LinkTarget?
     @State private var notesSelection: TextSelection?
-    @FocusState private var nameFocused: Bool
-    @State private var nameSelection: TextSelection?
+    /// Goes up to ask the name field to start renaming.
+    @State private var renames = 0
     @State private var capture = InboxCaptureModel()
     @State private var details = ItemDetailsModel()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -255,7 +244,7 @@ struct ItemDetailSheet: View {
                     originalName = item.name
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(800))   // after the sheet has settled
-                        if startsRenaming() { beginRenaming() }
+                        if startsRenaming(), !isReadOnly { renames += 1 }
                     }
                     if let price = priced.estimatedPrice, price > 0 {
                         // Seed with the locale's decimal separator so the field matches
@@ -313,57 +302,13 @@ struct ItemDetailSheet: View {
             .accessibilityValue(ItemEmoji.shown(for: item) ?? "None")
             .accessibilityIdentifier("item-emoji")
 
-            // Name
-            HStack(spacing: 4) {
-                // A hidden copy of the name sizes the field to its text, so the pencil sits right
-                // after the name and the pair stays centred; a long name fills the row (the
-                // pencil keeps its own room) and the field scrolls as before.
-                Text(item.name.isEmpty ? "Item name" : item.name)
-                    .appFont(size: 24, weight: .bold)
-                    .lineLimit(1...3)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 4)
-                    .hidden()
-                    .accessibilityHidden(true)
-                    .overlay {
-                        TextField("Item name", text: nameBinding, selection: $nameSelection, axis: .vertical)
-                            .lineLimit(1...3)
-                            .appFont(size: 24, weight: .bold)
-                            .multilineTextAlignment(.center)
-                            .submitLabel(.done)
-                            .focused($nameFocused)
-                            .accessibilityIdentifier("item-name-field")
-                    }
-                if !isReadOnly {
-                    Button(action: beginRenaming) {
-                        Image(systemName: "pencil")
-                            .font(.app(size: 16, weight: .semibold))
-                            .foregroundStyle(accentColor)
-                            .frame(width: 32, height: 32)
-                            // 6 pt all round makes the tap target 44 × 44 (the HIG minimum) without a bigger glyph.
-                            .padding(6)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Rename")
-                    .accessibilityIdentifier("item-name-edit")
-                }
+            ItemNameField(name: ListViewSafety.isAvailable(item, in: modelContext) ? item.name : "", accentColor: accentColor,
+                          isReadOnly: isReadOnly, renames: renames) { name in
+                guard !isReadOnly else { return }
+                item.name = name
             }
         }
         .padding(.top, 8)
-    }
-
-    /// Focuses the name and selects all of it, so typing replaces it. The selection is set
-    /// once the field has focus (set earlier it is dropped).
-    private func beginRenaming() {
-        guard !isReadOnly, ListViewSafety.isAvailable(item, in: modelContext) else { return }
-        nameFocused = true
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(150))
-            guard nameFocused, !isReadOnly, ListViewSafety.isAvailable(item, in: modelContext) else { return }
-            let name = item.name
-            nameSelection = TextSelection(range: name.startIndex..<name.endIndex)
-        }
     }
 
     // MARK: - Photo

@@ -626,6 +626,7 @@ final class ClearlistUITests: XCTestCase {
                        .completed, "the name field is focused")
         Thread.sleep(forTimeInterval: 0.6)   // the selection lands just after the focus
         field.typeText(newName)
+        XCTAssertEqual(field.value as? String, newName, "every letter typed is kept")
         app.barButton("Done", in: app.navigationBars.firstMatch).tap()
         XCTAssertTrue(checkbox(for: newName, in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(checkbox(for: "example.com", in: app).exists)
