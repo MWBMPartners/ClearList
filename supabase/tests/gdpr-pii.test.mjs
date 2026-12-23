@@ -860,6 +860,68 @@ test("lines that only stand under each other stay two things: names above places
 
 // ---------------------------------------------------------------- the ReDoS bound
 
+/** What is left of [text] when every span is taken out: letters and digits of any of [values] there fail the test. */
+const hides = (text, ...values) => {
+  const spans = detect(text);
+  let from = 0;
+  for (const v of values) {
+    const at = text.indexOf(v, from);
+    assert.ok(at >= 0, `${v} is in the text`);
+    for (let i = at; i < at + v.length; i++) if (/[\p{L}\p{N}]/u.test(text[i])) assert.ok(spans.some((s) => s.start <= i && i < s.end), `${JSON.stringify(v)} must be masked whole in ${JSON.stringify(text)}: got ${JSON.stringify(spans)}`);
+    from = at + v.length;
+  }
+};
+
+test("an identity document's fields are masked by their place on it: names, birth date and place, numbers, address; issue and expiry stay", () => {
+  // By number, with a letter for a digit in the document's number, and as a line of its own.
+  const licence = "DRIVING LICENCE\n1. HOLLOWAY\n2. MR EDRIC JOHN\n3. 19.07.1983 NORWICH\n4a. 02.05.2021 4c. DVLA\n4b. 01.05.2031\n5. HOLL0807193EJ9GX 41\n7.\n8. 6 FENLAND ROW, ELY, CB7 9ZZ\n9. AM/B1/B";
+  hides(licence, "HOLLOWAY", "EDRIC JOHN", "19.07.1983 NORWICH", "HOLL0807193EJ9GX 41", "6 FENLAND ROW, ELY, CB7 9ZZ");
+  keeps(licence, "02.05.2021", "DVLA", "01.05.2031", "AM/B1/B", "DRIVING LICENCE");
+  hides(licence.replace("DRIVING LICENCE\n", ""), "HOLLOWAY", "19.07.1983", "HOLL0807193EJ9GX", "6 FENLAND ROW");
+  hides(licence.replace(/^(\d[abc]?\.) /gm, "$1\n"), "HOLLOWAY", "EDRIC JOHN", "19.07.1983 NORWICH", "HOLL0807193EJ9GX", "6 FENLAND ROW, ELY, CB7 9ZZ");
+  // Under a long message, lists in it included.
+  hides("Shopping\n4 eggs\n4. Milk\n".repeat(300) + licence, "HOLLOWAY", "EDRIC JOHN", "19.07.1983 NORWICH", "HOLL0807193EJ9GX 41", "6 FENLAND ROW, ELY, CB7 9ZZ");
+  // A field number misread ("l." for "1.") or lost.
+  hides(licence.replace("1. ", "l. ").replace("2. ", ""), "HOLLOWAY", "EDRIC JOHN", "19.07.1983");
+  // The numbers first, the values after them.
+  hides("PATENTE DI GUIDA\n1.\n2.\n3.\n4a.\n4b.\n5.\nBELLUCCINI\nORSOLA\n04/11/1979 LECCE (LE)\n12/06/2022\n04/11/2032\nLE5O82213K", "BELLUCCINI", "ORSOLA", "04/11/1979 LECCE", "LE5O82213K");
+  // By label, on the line above, in two languages; a passport's own numbers; an American licence.
+  const card = "PERSONALAUSWEIS IDENTITY CARD\nL7ZC9FN0K\nName/Surname/Nom\nHAGEDORN\nVornamen/Given names/Prénoms\nWIEBKE\nGeburtstag/Date of birth\n09.02.1991\nGeburtsort/Place of birth\nHUSUM\nGültig bis/Date of expiry\n30.08.2029";
+  hides(card, "L7ZC9FN0K", "HAGEDORN", "WIEBKE", "09.02.1991", "HUSUM");
+  keeps(card, "30.08.2029");
+  const passport = "REISEPASS\n1. HAGEDORN\n2. WIEBKE\n3. DEUTSCH\n4. 09.02.1991\n5. F\n6. HUSUM\n7. 01.09.2019\n8. Stadt Husum\n9. 31.08.2029";
+  hides(passport, "HAGEDORN", "WIEBKE", "09.02.1991", "HUSUM");
+  keeps(passport, "DEUTSCH", "01.09.2019", "31.08.2029");
+  hides("DRIVER LICENSE\n4d DLN RJ204417  9 CLASS D\n3 DOB 03/28/1990\n4b EXP 03/28/2031  4a ISS 04/02/2023\n1 PETTIBONE\n2 LORNA\n8 512 ASPEN CT\nMILLBROOK, OH 43001", "RJ204417", "03/28/1990", "PETTIBONE", "LORNA", "512 ASPEN CT\nMILLBROOK, OH 43001");
+});
+
+test("a numbered list is no identity document: recipes, agendas, receipts, what to bring, a tour's dates", () => {
+  for (const text of [
+    "Flapjacks\n1. Melt 150 g butter\n2. Stir in 300 g oats\n3. Press into a 20 cm tin\n4. Bake for 30 minutes\n5. Cut into 16",
+    "AGENDA\n1. Welcome\n2. Minutes\n3. 21.03.2027 deadline\n4a. 22.03.2027 budget\n4b. 23.03.2027 staff\n5. Room 204518 booked",
+    "Documents to bring\n1. Passport\n2. Driving licence\n3. Proof of address\nAppointment 14.01.2027 at 10:40",
+    "Your driving licence\nRenew it by 18.01.2027\n1. Take a photo\n2. Pay 14.00\n3. Post the old card",
+    "RECEIPT\n1. Passport photos 9.99\n2. Laminating 2.50\n3. Envelope 0.85\nTotal 13.34\n12/12/2026 11:08",
+    "Timeline\n1. 14.03.1921 First hall\n2. 02.06.1954 East wing\n4a. 05.05.2019 Shop\n4b. 01.02.2027 Garden\n5. Open daily",
+    "TEAM SHEET\n1. LANTERN\n2. KETTLE\n3. FINCH\n4. MARLOW\n5. TILE\nKick-off 15:00, 09.01.2027",
+  ]) assert.deepEqual(detect(text), [], text);
+});
+
+test("a name ends at a full stop: a business before one is no person, and a person is still found", () => {
+  keeps("Thank you for booking with Larkmoor. Doors open at 18:00.", "Larkmoor", "Doors");
+  keeps("Lunch with Quillfeather. Table 9 is yours.", "Quillfeather", "Table");
+  keeps("Hello Larkmoor. Great evening", "Great");
+  keeps("Thank you for dining with Amber Thimble. See you soon.", "Amber Thimble", "See");
+  keeps("Your order with Amber Thimble is on its way", "Amber Thimble");
+  assert.deepEqual(found("Lunch with Edric Holloway. Table 9 is yours.", "name"), ["Edric Holloway"]);
+  assert.deepEqual(found("Your host is Wiebke. Doors open at 18:00.", "name"), ["Wiebke"]);
+  assert.deepEqual(found("Your appointment is with Ms Lorna Pettibone. Please arrive early.", "name"), ["Lorna Pettibone"]);
+  assert.deepEqual(found("Guest: Thos. Hollowell", "name"), ["Thos. Hollowell"]);
+  assert.deepEqual(found("Dinner with Ma. Orsola Belluccini", "name"), ["Ma. Orsola Belluccini"]);
+  // A name found elsewhere in the text is a name in that sentence too.
+  assert.deepEqual(found("Your host: Edric Holloway\nThank you for booking with Edric Holloway.", "name"), ["Edric Holloway", "Edric Holloway"]);
+});
+
 test("codes: a long number or code is read by its shape, whatever its label says, and only when asked for", () => {
   // Labels in languages and words the lexicon doesn't have: a gym's, a library's, a pool's, a loyalty scheme's.
   for (const [text, value] of [["Könyvtárjegy 7714 0362", "7714 0362"], ["Kartotek GH 3308 517", "GH 3308 517"], ["Αριθμός μέλους: 660-18442", "660-18442"], ["मेम्बर M-481920", "M-481920"], ["רשום 6601844", "6601844"], ["شماره ۶۶۰۱ ۸۴۴۲", "۶۶۰۱ ۸۴۴۲"],

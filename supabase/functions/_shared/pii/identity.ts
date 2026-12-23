@@ -6,11 +6,12 @@
 //
 // The page has to show it: the document's name on a line of its own, and fields that fit (dates beside 4a and 4b, a birth
 // date years before the other dates, labels such a document prints). A numbered list, a recipe or an agenda has none.
-// Every pattern is bounded, and at most eight stretches of 60 lines are read.
+// Every pattern is bounded, and at most 80 stretches of 60 lines are read.
 
 import * as L from "./lexicon.ts";
 
-export type IdentityField = { start: number; end: number; kind: "name" | "dob" | "id" | "address" };
+/** `keep`: a date of issue or expiry, which a reminder needs. */
+export type IdentityField = { start: number; end: number; kind: "name" | "dob" | "id" | "address" | "keep" };
 type Lines = { readonly count: number; start(n: number): number; line(n: number): string };
 
 const B0 = "(?<![\\p{L}\\p{N}])", B1 = "(?![\\p{L}\\p{N}])";
@@ -20,9 +21,9 @@ type Label = keyof typeof L.IDENTITY_LABELS;
 const LABELS = (Object.entries(L.IDENTITY_LABELS) as [Label, string][]).map(([label, words]) => [label, new RegExp(`^(?:${words})${B1}`, "iu")] as const);
 
 /** A digit as a reader may give it. */
-const D = "[\\dOoIl|SBZ]", DAY = `${D}{1,2}`, YEAR = "(?:[12Il|Z][\\dOo][\\dOoIl|SBZ]{2}|\\d{2})";
+const D = "[\\dOoIl|SBZ]", DAY = `${D}{1,2}`, YEAR4 = "[12Il|Z][\\dOo][\\dOoIl|SBZ]{2}", YEAR = `(?:${YEAR4}|\\d{2})`;
 const MONTHS = "jan|feb|f[ée]v|mar|m[äa]r|m[ae]i|may|mrt|apr|abr|avr|jun|juin|giu|haz|jul|juil|lug|aug|ago|ao[uû]t|sep|set|sept|oct|okt|ott|out|eki|nov|kas|dec|d[ée]c|dez|dic|ara|ene|gen|oca|[şs]ub|nis";
-const DATE = new RegExp(`(?<![\\p{L}\\d])(?:(?<y1>[12]\\d{3})([-./ ])(?<m1>${DAY})\\2(?<d1>${DAY})|(?<d2>${DAY})(?<s2>[ ]?[-./][ ]?|[ ])(?<m2>${DAY})\\k<s2>(?<y2>${YEAR})|(?<d3>${DAY})[ .-]{1,2}(?<m3>${MONTHS})\\p{L}{0,7}\\.?(?:[ ]?\\/[ ]?\\p{L}{3,9}\\.?)?[ .-]{1,2}(?<y3>${YEAR}))(?![\\p{L}\\d]|[-./]\\d|[ ]\\d{4}(?!\\d))`, "giu");
+const DATE = new RegExp(`(?<![\\p{L}\\d])(?:(?<y1>${YEAR4})(?<s1>[-./ ])(?<m1>${DAY})\\k<s1>(?<d1>${DAY})|(?<d2>${DAY})(?<s2>[ ]?[-./][ ]?|[ ])(?<m2>${DAY})\\k<s2>(?<y2>${YEAR})|(?<d3>${DAY})[ .-]{1,2}(?<m3>${MONTHS})\\p{L}{0,7}\\.?(?:[ ]?\\/[ ]?\\p{L}{3,9}\\.?)?[ .-]{1,2}(?<y3>${YEAR}))(?![\\p{L}\\d]|[-./]\\d|[ ]\\d{4}(?!\\d))`, "giu");
 const digits = (s: string) => Number(s.replace(/[Oo]/g, "0").replace(/[Il|]/g, "1").replace(/Z/g, "2").replace(/S/g, "5").replace(/B/g, "8"));
 
 /** A date and the year it falls in: two digits are the century that keeps it in the past of an expiry date. */
@@ -40,6 +41,8 @@ function datesIn(line: string): Dated[] {
 /** The order an identity document's numbered fields come in. */
 const ORDER = ["1", "2", "3", "4", "4a", "4b", "4c", "4d", "5", "6", "7", "8", "9", "10", "11", "12"];
 const HEAD = /^[ \t•·*|-]{0,6}(?:(1[0-9]|[1-9])(?:[ ]?([a-dA-D])(?![\p{L}\d]))?|([lI|ZSB])(?=[.,)]))(?:[ ]?([.,):])(?=[ \t]|$|\p{L}|\d{1,2}[-./ ]\d{1,2}[-./ ]\d{2})|(?=[ \t]|$))/u;
+/** Both names in one field: "1,2 NAME". */
+const BOTH = /^[ \t]{0,6}1[ ]?[,./&+][ ]?2[.)]?(?=[ \t]|$)/;
 const INNER = /[ \t](?:(4)[ ]?([a-dA-D])(?![\p{L}\d])[.,):]?|([2-9]|1[0-9])[.)](?=[ \t]))/gu;
 const MISREAD: Record<string, string> = { l: "1", I: "1", "|": "1", Z: "2", S: "5", B: "8" };
 /** A numbered field: its number and where its value is, in the text. */
@@ -49,6 +52,11 @@ type Field = { mark: string; line: number; start: number; end: number; loose: bo
 type Row = { n: number; at: number; text: string; fields: Field[]; labels: Label[]; rest: number; title: boolean };
 
 function fieldsOf(n: number, at: number, text: string): Field[] {
+  const both = BOTH.exec(text);
+  if (both) {
+    const start = at + both[0].length + /^[ \t]*/.exec(text.slice(both[0].length))![0].length, end = Math.max(start, at + text.trimEnd().length);
+    return [{ mark: "1", line: n, start, end, loose: false }, { mark: "2", line: n, start, end, loose: false }];
+  }
   const head = HEAD.exec(text);
   // A line that begins with a whole date has no number of its own.
   if (!head || datesIn(text)[0]?.start === /^\s*/.exec(text)![0].length) return [];
@@ -78,11 +86,13 @@ function labelsOf(text: string): { labels: Label[]; rest: number } {
   const labels: Label[] = [];
   let i = /^[ \t•·*|]{0,6}/.exec(text)![0].length;
   for (let k = 0; k < 8; k++) {
-    const found = LABELS.map(([label, re]) => [label, re.exec(text.slice(i, i + 60))?.[0].length ?? 0] as const).sort((a, b) => b[1] - a[1])[0];
-    if (!found[1]) break;
-    labels.push(found[0]);
-    i += found[1];
-    i += /^(?:[ \t]{0,3}[/|,;:.-]|[ \t]{0,2}\(\d{1,2}[.)]{0,2}|[ \t]){0,6}/.exec(text.slice(i, i + 40))![0].length;
+    // The longest label that stands here; "place and date of birth" is two.
+    const found = LABELS.map(([label, re]) => [label, re.exec(text.slice(i, i + 60))?.[0].length ?? 0] as const);
+    const longest = Math.max(...found.map(([, length]) => length));
+    if (longest === 0) break;
+    for (const [label, length] of found) if (length === longest) labels.push(label);
+    i += longest;
+    i += /^(?:[ \t]{0,3}[/|,;:.-]|[ \t]{0,2}[(\[][\p{L}\d]{1,3}[.)\]]{1,2}|[ \t]){0,6}/u.exec(text.slice(i, i + 40))![0].length;
   }
   return { labels, rest: i };
 }
@@ -99,26 +109,42 @@ function isTitle(text: string): boolean {
 const WORDS = /^(?=.*\p{L}{2})[\p{L}\p{M}'’.,()\/ -]{2,60}$/u;
 const nameLike = (v: string) => WORDS.test(v) || (/^[\p{L}\p{M}\d'’., -]{3,60}$/u.test(v) && (v.match(/\d/g) ?? []).length === 1 && (v.match(/\p{L}/gu) ?? []).length >= 4);
 /** A document's number: groups of capitals and digits, digits enough, one character of another kind at most. */
-const NUMBER = /(?<![\p{L}\p{N}])[A-Z0-9#]{1,20}(?:[ -][A-Z0-9#]{1,12}){0,5}(?![\p{L}\p{N}])/gu;
+const NUMBER = /(?<![\p{L}\p{N}])[A-Z0-9#]{1,20}(?:[ ./-][A-Z0-9#]{1,12}){0,5}(?![\p{L}\p{N}])/gu;
 const numberLike = (v: string, least: number) => { const s = v.replace(/[^A-Z0-9#]/g, ""); return s.length >= least && s.length <= 24 && (s.match(/\d/g) ?? []).length >= 3; };
+/** The number after a label that asks for one: a digit is enough. */
+const documentNumber = (v: string) => /^[A-Z0-9# ./-]{6,30}$/.test(v.toUpperCase()) && /\d/.test(v) && !/ [A-Z]{4,}/.test(v.toUpperCase());
 /** Words an identity document prints about itself or its country: never the holder's name. */
 const HEADING = /(?<!\p{L})(?:republic|republik|bundesrepublik|r[ée]publique|repubblica|rep[úu]blica|kingdom|k[öo]nigreich|koninkrijk|reino|union|europe(?:an)?|government|ministry|state|province|cumhuriyeti|speci?men|licen[cs]e|licence|card|class|signature)(?!\p{L})/iu;
 const COUNTRY = (v: string) => { const words = v.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").split(/[^\p{L}]+/u).filter(Boolean); return words.length > 0 && words.every((w) => L.PLACE_WORDS.has(w) || L.COUNTRY_WORDS.has(w)); };
 
-const WINDOW = 60, MOST = 8;
+const WINDOW = 60, MOST = 40;
+
+/** Gives each of [needs], in order, the first of the next four [rows] that fits it, with the lines after it that nothing
+ *  else takes. */
+function align(needs: ((r: Row) => boolean)[], rows: readonly Row[]): Row[][] {
+  const starts: number[] = [];
+  let p = 0;
+  for (const need of needs) {
+    const near = rows.slice(p, p + 4).findIndex(need);
+    starts.push(near < 0 ? -1 : p + near);
+    if (near >= 0) p += near + 1;
+  }
+  return starts.map((from, x) => from < 0 ? [] : rows.slice(from, starts.slice(x + 1).find((s) => s >= 0) ?? rows.length));
+}
 
 /** The private fields of the identity documents in [text]. */
 export function identityFields(text: string, lines: Lines): IdentityField[] {
-  // Where to look: around a document's name, a field 4, 4a or 4b, and a birth date's label.
-  const stretches: [number, number][] = [];
-  for (let n = 0; n < lines.count && stretches.length < MOST; n++) {
-    const last = stretches[stretches.length - 1];
-    if (last && n <= last[0] + WINDOW / 2) continue;
+  // Where to look: around a document's name or its field 4a or 4b, and, with a share of its own so that a long text's
+  // lists can't use it up, around a line that begins with 4 or with a birth date's label.
+  const sure: number[] = [], maybe: number[] = [];
+  const near = (list: number[], n: number) => list.length > 0 && n < list[list.length - 1] + 10;
+  for (let n = 0; n < lines.count && sure.length < MOST; n++) {
     const line = lines.line(n);
-    if (line.length > 240) continue;
-    if ((isTitle(line.trim()) && fieldsOf(n, 0, line).length === 0) || /(?:^|[ \t])4(?:[ ]?[abAB])?[.,):]?(?:[ \t]|$)/.test(line) || (n < 4000 && labelsOf(line).labels.includes("birth"))) stretches.push([Math.max(last ? last[1] : 0, n - 14), Math.min(lines.count, n + WINDOW - 14)]);
+    if (line.length > 240 || line.length < 2) continue;
+    if (!near(sure, n) && (/(?:^|[ \t])4[ ]?[abAB][.,):]?(?:[ \t]|$)/.test(line) || isTitle(line.trim()))) sure.push(n);
+    else if (maybe.length < MOST && !near(maybe, n) && n < 4000 && (/^[ \t]{0,6}4[.,):]?(?:[ \t]|$)/.test(line) || labelsOf(line).labels.includes("birth"))) maybe.push(n);
   }
-  return stretches.flatMap(([from, to]) => documentIn(text, lines, from, to));
+  return [...sure, ...maybe].flatMap((n) => documentIn(text, lines, Math.max(0, n - 14), Math.min(lines.count, n + WINDOW - 14)));
 }
 
 function documentIn(text: string, lines: Lines, from: number, to: number): IdentityField[] {
@@ -133,21 +159,36 @@ function documentIn(text: string, lines: Lines, from: number, to: number): Ident
   }
   const value = (f: { start: number; end: number }) => text.slice(f.start, f.end);
 
-  // A field's number on a line of its own: its value is on the next line, or, when all the numbers come first, the
-  // values follow in the same order.
-  const waiting: Field[] = [];
+  // A field's number on a line of its own: its value is on the next line or, when several numbers stand together, the
+  // values follow in the same order, each fitting its field.
   const plain = (r: Row) => !r.title && r.fields.length === 0;
-  rows.forEach((r, i) => {
-    // A value under its number may begin with one ("8." / "14 MILL ROW").
-    if (waiting.length && r.fields.length === 1 && r.fields[0].loose && rows[i - 1].fields.includes(waiting[waiting.length - 1])) r.fields = [];
+  const dated = (r: Row) => datesIn(r.text).length > 0;
+  const fits = (mark: string) => (r: Row) => {
+    const v = r.text.trim();
+    if (mark === "3" || mark === "4a" || mark === "4b") return dated(r);
+    if (mark === "4d" || mark === "5") return !dated(r) && numberLike(v.toUpperCase(), 5);
+    if (mark === "8") return !dated(r) && (/\d/.test(v) || v.includes(","));
+    return !dated(r) || mark === "4" || mark === "7" || mark === "9";
+  };
+  for (let i = 0; i < rows.length; i++) {
     // Under 7 stands a signature, which is no text.
-    for (const f of r.fields) if (f.start === f.end && f.mark !== "7") waiting.push(f);
-    if (!plain(r) || waiting.length === 0) return;
-    const before = rows[i - 1];
-    if (waiting.length === 1 && before && !before.fields.includes(waiting[0])) { waiting.length = 0; return; }
-    const f = waiting.shift()!, lead = r.text.length - r.text.trimStart().length;
-    f.start = r.at + lead; f.end = r.at + r.text.trimEnd().length; f.line = r.n;
-  });
+    const bare: Field[] = [];
+    let k = i;
+    for (; k < rows.length && rows[k].fields.length > 0 && rows[k].fields.every((f) => f.start === f.end); k++) bare.push(...rows[k].fields.filter((f) => f.mark !== "7" || rows[k + 1]?.fields.length === 0));
+    if (k === i) continue;
+    // A value may begin with a number of its own ("8." / "14 MILL ROW").
+    const own = (r: Row) => { if (r.fields.length === 1 && r.fields[0].loose) r.fields = []; };
+    if (k < rows.length) own(rows[k]);
+    if (bare.length >= 3) rows.slice(k, k + 24).forEach(own);
+    const under: Row[] = [];
+    for (let j = k; j < rows.length && under.length < 24 && plain(rows[j]); j++) under.push(rows[j]);
+    align(bare.map((f) => fits(f.mark)), under).forEach((found, x) => {
+      if (!found.length) return;
+      const [r] = found, f = bare[x];
+      f.start = r.at + r.text.length - r.text.trimStart().length; f.end = r.at + r.text.trimEnd().length; f.line = r.n;
+    });
+    i = k - 1;
+  }
   const fields = rows.flatMap((r) => r.fields).filter((f) => f.end > f.start);
   const taken = new Set(fields.map((f) => f.line));
 
@@ -158,11 +199,12 @@ function documentIn(text: string, lines: Lines, from: number, to: number): Ident
   const early = (d: Dated) => latest - d.year >= 14 && latest - d.year <= 125;
   const dateIn = (f: Field) => dates.find((d) => d.start >= f.start && d.start - f.start <= 14 && d.end <= f.end);
   const by = (mark: string) => fields.filter((f) => f.mark === mark);
+  const bornIn = (mark: string) => by(mark).some((f) => { const d = dateIn(f); return d !== undefined && early(d); });
 
   // ---- does the page show it is one?
   const title = rows.some((r) => r.title);
   const issued = ["4a", "4b"].filter((m) => by(m).some(dateIn)).length;
-  const born = by("3").some((f) => { const d = dateIn(f); return d !== undefined && (early(d) || issued > 0); }) || by("4").some((f) => { const d = dateIn(f); return d !== undefined && early(d); });
+  const born = bornIn("3") || bornIn("4") || (issued > 0 && by("3").some(dateIn));
   const named = by("1").some((f) => nameLike(value(f))) && by("2").some((f) => nameLike(value(f)));
   const numbered = [...by("5"), ...by("4d")].some((f) => /^(?:\p{L}{2,8}(?:[/ ]\p{L}{2,8})?[.:]? )?[A-Z0-9# -]{6,}/u.test(value(f)) && /\d{2}/.test(value(f)));
   const classes = by("9").some((f) => /^(?:CLASS |AM|A1|A2|A|B1|B|C1|C|D)(?![a-z])/.test(value(f)));
@@ -170,8 +212,11 @@ function documentIn(text: string, lines: Lines, from: number, to: number): Ident
   const labelled = kinds.size >= 5 ? 3 : kinds.size >= 3 ? 2 : 0;
   const shown = (born ? 2 : 0) + issued + (named ? 1 : 0) + (numbered ? 1 : 0) + (classes ? 1 : 0);
   const old = dates.some(early);
-  const passport = named && ["7", "9"].every((m) => by(m).some(dateIn)) && by("4").some((f) => early(dateIn(f) ?? { start: 0, end: 0, year: latest }));
-  const isOne = passport || (title ? shown >= 3 || (labelled + shown >= 3 && (kinds.has("birth") || old)) : (shown >= 5 && by("3").some((f) => early(dateIn(f) ?? { start: 0, end: 0, year: latest }))) || (labelled === 3 && kinds.has("name") && kinds.has("birth") && kinds.has("expiry") && old));
+  // With its name on the page three signs are enough; without it, only a layout nothing else has.
+  const isOne = title
+    ? shown >= 3 || (labelled + shown >= 2 && old && (kinds.has("birth") || born)) || (labelled === 3 && kinds.has("birth"))
+    : (shown >= 5 && bornIn("3")) || (named && bornIn("4") && ["7", "9"].every((m) => by(m).some(dateIn))) ||
+      (labelled === 3 && ["name", "birth", "expiry"].every((l) => kinds.has(l as Label)) && old);
   if (!isOne) return [];
 
   // ---- its fields
@@ -185,14 +230,13 @@ function documentIn(text: string, lines: Lines, from: number, to: number): Ident
   const rowAt = new Map(rows.map((r, i) => [r.n, i]));
   /** The lines after [n] that go on with its field: no number, no label, no title. */
   const goesOn = (n: number, most: number, ok: (v: string) => boolean) => {
-    for (let i = rowAt.get(n)! + 1, k = 0; k < most && i < rows.length; i++, k++) {
-      const r = rows[i];
+    const more: Row[] = [];
+    for (const r of rows.slice(rowAt.get(n)! + 1, rowAt.get(n)! + 1 + most)) {
       if (!plain(r) || r.labels.length || taken.has(r.n) || !ok(r.text.trim())) break;
-      yielded.push(r);
+      more.push(r);
     }
-    return yielded.splice(0);
+    return more;
   };
-  const yielded: Row[] = [];
   const whole = (r: Row, kind: IdentityField["kind"]) => add(r.at, r.at + r.text.length, kind);
   /** The value of [f] after the words a licence prints before it ("DOB", "DLN", "NAME/NOM"). */
   const inside = (f: Field) => f.start + /^(?:(?:DOB|DDN|DLN?|DL|LIC|NO|NUMBER|NUM[ÉE]RO|ID|LN|FN|DD|R[ÉE]F|NAME|NOM|ADDRESS|ADRESSE)(?![\p{L}\p{N}])[./:# \t]{0,3}){0,4}/iu.exec(value(f))![0].length;
@@ -230,17 +274,55 @@ function documentIn(text: string, lines: Lines, from: number, to: number): Ident
     }
   }
 
+  // No number and no label for the name: it stands under the title, with the address under it.
+  if (!nameLines.size && !kinds.has("name")) {
+    let k = rows.findIndex((r) => r.title) + 1, names = 0, streets = 0;
+    while (k > 0 && k < rows.length && rows[k].title) k++;
+    for (; k > 0 && k < rows.length && plain(rows[k]) && !rows[k].labels.length && !taken.has(rows[k].n); k++) {
+      const v = rows[k].text.trim();
+      if (streets === 0 && names < 2 && isName(v)) { whole(rows[k], "name"); names++; }
+      else if (names > 0 && streets < 3 && datesIn(v).length === 0 && (streets > 0 || /\d/.test(v))) { whole(rows[k], "address"); streets++; }
+      else if (names > 0 || !(COUNTRY(v) || HEADING.test(v))) break;
+    }
+  }
+
+  // All the labels first and the values after them, in the same order: an address takes the lines that are left over.
+  const inOrder = new Map<number, { start: number; end: number }[]>();
+  let columns = 0;
+  for (let i = 0; i < rows.length; i++) {
+    let k = i;
+    while (k < rows.length && rows[k].labels.length && !rows[k].text.slice(rows[k].rest).trim()) k++;
+    if (k - i < 3) { i = Math.max(i, k - 1); continue; }
+    const heads = rows.slice(i, k), under: Row[] = [];
+    for (let j = k; j < rows.length && under.length < 24 && !rows[j].title && !rows[j].labels.length; j++) under.push(rows[j]);
+    if (under.length < 3) { i = k - 1; continue; }
+    columns = Math.max(columns, under.length);
+    const need = (h: Row) => (r: Row) => {
+      const v = r.text.trim();
+      if (h.labels.some((l) => l === "birth" || l === "issue" || l === "expiry")) return dated(r);
+      if (dated(r)) return false;
+      return h.labels.includes("number") ? documentNumber(v) : h.labels.includes("name") || h.labels.includes("birthplace") ? nameLike(v) : true;
+    };
+    align(heads.map(need), under).forEach((found, x) => {
+      // What is left over at the end may be the last label's: an address above it took a line of it.
+      const most = heads[x].labels.includes("address") ? 4 : x === heads.length - 1 && !heads[x].labels.includes("other") ? 3 : 1;
+      inOrder.set(heads[x].n, found.slice(0, most).map((r) => ({ start: r.at, end: r.at + r.text.length })));
+    });
+    i = k - 1;
+  }
+
   // Labels, each with its value beside it or on the lines under it.
   rows.forEach((r, i) => {
     if (!r.labels.length) return;
     const has = (l: Label) => r.labels.includes(l);
     const rest = r.text.slice(r.rest).trim();
     let values: { start: number; end: number }[] = rest ? [{ start: r.at + r.rest, end: r.at + r.text.length }] : [];
-    if (!rest) {
+    if (inOrder.has(r.n)) values = inOrder.get(r.n)!;
+    else if (!rest) {
       // A label in two languages may take two lines.
       let k = i + 1;
       while (k < rows.length && k <= i + 2 && rows[k].labels.length && rows[k].labels.some(has) && !rows[k].text.slice(rows[k].rest).trim()) k++;
-      const most = has("address") ? 3 : 1;
+      const most = has("address") ? 3 : r.labels.every((l) => l === "name") ? 2 : 1;
       for (let taken = 0; k < rows.length && taken < most; k++, taken++) {
         const next = rows[k];
         if (next.title || next.labels.length || (next.fields.length && !has("address"))) break;
@@ -254,21 +336,21 @@ function documentIn(text: string, lines: Lines, from: number, to: number): Ident
       if (has("birthplace")) { const d = dated[0]; for (const [a, b] of d ? [[x.start, d.start], [d.end, x.end]] : [[x.start, x.end]]) if (WORDS.test(text.slice(a, b).trim())) add(a, b, "address"); }
       else if (has("name") && r.labels.every((l) => l === "name") && isName(v)) add(x.start, x.end, "name");
       else if (has("address") && !dated.length) add(x.start, x.end, "address");
-      else if (has("number") && numberLike(v.toUpperCase(), 5) && !dated.length) add(x.start, x.end, "id");
+      else if (has("number") && documentNumber(v) && !dated.length) add(x.start, x.end, "id");
     }
   });
 
   // Every other birth date, and every other number long enough to be the document's, between its first and last field.
   const seen = rows.filter((r) => r.title || r.fields.length || r.labels.length).map((r) => r.n);
-  const top = seen[0] - 2, bottom = seen[seen.length - 1] + 3;
-  for (const d of dates) if (d.line >= top && d.line <= bottom && early(d)) add(d.start, d.end, "dob");
+  const top = seen[0] - 2, bottom = seen[seen.length - 1] + 3 + columns;
+  for (const d of dates) if (d.line >= top && d.line <= bottom) add(d.start, d.end, early(d) || out.some((f) => f.kind === "dob" && f.start < d.end && f.end > d.start) ? "dob" : "keep");
   for (const r of rows) {
     if (r.n < top || r.n > bottom || r.title) continue;
     for (const m of r.text.matchAll(NUMBER)) {
       // One word of eight to twelve capitals and digits is a card's number with two digits already.
       if (!(numberLike(m[0], 7) && /(?:\d\D*){4}/.test(m[0])) && !(/^[A-Z0-9]{8,12}$/.test(m[0]) && /\d\D*\d/.test(m[0]))) continue;
       const start = r.at + m.index, end = start + m[0].length;
-      if (dates.some((d) => d.start < end && d.end > start)) continue;
+      if (dates.some((d) => d.start < end && d.end > start) || out.some((f) => f.start < end && f.end > start)) continue;
       // Words before the number are no part of it.
       const lead = /^(?:[A-Z]{2,}[ -](?=.*\d{4}))*/.exec(m[0])![0].length;
       add(numberLike(m[0].slice(lead), 7) ? start + lead : start, end, "id");

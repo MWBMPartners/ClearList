@@ -5,6 +5,7 @@
 //
 //   node supabase/eval/pii/cards.mjs                     the first set of layouts
 //   node supabase/eval/pii/cards.mjs --set second        other countries and other ways a reader gives them, for proving a fix
+//   node supabase/eval/pii/cards.mjs --set third         and others again
 //   node supabase/eval/pii/cards.mjs --seed 7 --each 3   other values; more of each
 //   node supabase/eval/pii/cards.mjs --detector <path>   another copy of detect.ts (the one before a fix)
 //   node supabase/eval/pii/cards.mjs --misses 20         some of what stayed readable, and some of what was masked wrongly
@@ -14,8 +15,8 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
 const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
-const second = arg("set", "first") === "second", each = Number(arg("each", 6)), misses = Number(arg("misses", 0));
-const seed = Number(arg("seed", second ? 6_151 : 97));
+const set = arg("set", "first"), second = set === "second", third = set === "third", each = Number(arg("each", 6)), misses = Number(arg("misses", 0));
+const seed = Number(arg("seed", second ? 6_151 : third ? 40_427 : 97));
 const here = new URL("../../functions/_shared/pii/detect.ts", import.meta.url);
 const { detect } = await import(arg("detector", null) ? pathToFileURL(resolve(arg("detector"))).href : here.href);
 
@@ -133,6 +134,33 @@ const SECOND = {
   },
 };
 
+const THIRD = {
+  "licence, Poland": () => {
+    const p = person([["ZDZISŁAWA", "MIKOŁAJ", "BOGNA MARIA"], ["WIERZCHOWSKA", "PRZYBYLAK", "ŁĘCKI"], ["RADOM", "ŁOMŻA", "KIELCE"], [""]]);
+    return ["PRAWO JAZDY", "RZECZPOSPOLITA POLSKA", ["1.", v("name", p.last)], ["2.", v("name", p.first)], ["3.", `${v("birth date", p.birth("."))} ${v("birth place", p.place)}`], [["4a.", p.issue(".")], ["4b.", p.expiry(".")]], ["4c.", "PREZYDENT M. RADOM"], ["4d.", v("number", from("123456789", 11))], ["5.", v("number", `${from(N, 5)}/${from("12", 2)}/${from(N, 4)}`)], ["9.", "AM/B1/B"]];
+  },
+  "licence, Switzerland": () => {
+    const p = person([["Reto", "Seraina", "Flurina"], ["Caduff", "Zurbriggen", "Aeschlimann"], ["Chur GR", "Visp VS", "Thun BE"], [""]]);
+    return ["FÜHRERAUSWEIS", "SCHWEIZERISCHE EIDGENOSSENSCHAFT", ["1.", v("name", p.last)], ["2.", v("name", p.first)], ["3.", `${v("birth date", p.birth("."))} ${v("birth place", p.place)}`], ["4a.", p.issue(".")], ["4c.", "Strassenverkehrsamt"], ["5.", v("number", from(N, 12))], ["9.", "B, BE"]];
+  },
+  "licence, New Zealand": () => {
+    const p = person([["Mereana", "Callum", "Aroha"], ["PARATENE", "STRACHAN", "HENDERWICK"], [""], ["41 Kowhai Terrace\nOamaru 9400", "7B Pukeko Lane\nThames 3500"]]);
+    return ["NEW ZEALAND DRIVER LICENCE", ["1.", v("name", p.last)], ["2.", v("name", p.first)], ["3.", v("birth date", p.birth("-"))], ["4a.", p.issue("-")], ["4b.", p.expiry("-")], ["5a.", v("number", from(A, 2) + from(N, 6))], ["5b.", from(N, 3)], ["8.", v("address", p.street)], ["9.", "1, 6"]];
+  },
+  "identity card, Portugal": () => {
+    const p = person([["LEOCÁDIA", "TOMÉ", "GRAÇA MARIA"], ["VASCONCELHOS", "PIMENTEL REGO", "QUEIROGA"], [""], [""]]);
+    return ["REPÚBLICA PORTUGUESA", "CARTÃO DE CIDADÃO / CITIZEN CARD", ["APELIDO[S] / SURNAME", v("name", p.last)], ["NOME[S] / GIVEN NAME[S]", v("name", p.first)], ["SEXO / SEX", "F"], ["ALTURA / HEIGHT", "1,68"], ["NACIONALIDADE / NATIONALITY", "PRT"], ["DATA DE NASCIMENTO / DATE OF BIRTH", v("birth date", p.birth(" "))], ["Nº DOCUMENTO / DOCUMENT No.", v("number", `${from(N, 8)} ${from(N, 1)} ${from(A, 2)}${from(N, 1)}`)], ["DATA DE VALIDADE / EXPIRY DATE", p.expiry(" ")]];
+  },
+  "identity card, Belgium": () => {
+    const p = person([["Lieselot An", "Matthias", "Godelieve"], ["Vandecasteele", "Wauters", "Peumans"], ["Ieper", "Aalst", "Diest"], [""]]);
+    return ["BELGIË BELGIQUE BELGIEN BELGIUM", "IDENTITEITSKAART CARTE D'IDENTITÉ PERSONALAUSWEIS IDENTITY CARD", ["Naam / Name", v("name", p.last)], ["Voornamen / Given names", v("name", p.first)], ["Geslacht / Nationaliteit / Geboortedatum\nSex  Nationality  Date of birth", `V/F  BEL  ${v("birth date", p.birth(" "))}`], ["Rijksregisternr. / National Register No.", v("number", `${String(p.y).slice(2)}.${pad(p.m)}.${pad(p.d)}-${from(N, 3)}.${from(N, 2)}`)], ["Kaartnummer / Card No.", v("number", `${from(N, 3)}-${from(N, 7)}-${from(N, 2)}`)], ["Vervalt op / Expires on", p.expiry(" ")]];
+  },
+  "residence permit, UK": () => {
+    const p = person([["ZDZISŁAWA", "RETO", "MEREANA"], ["PRZYBYLAK", "CADUFF", "PARATENE"], ["RADOM", "CHUR", "OAMARU"], [""]]);
+    return ["RESIDENCE PERMIT", v("number", from(A, 2) + from(N, 7)), ["NAME", v("name", `${p.last}\n${p.first}`)], ["VALID UNTIL", p.expiryText], ["PLACE AND DATE OF ISSUE", `UK ${p.issueText}`], ["TYPE OF PERMIT", "SETTLEMENT"], ["REMARKS", "NO TIME LIMIT"], ["PLACE AND DATE OF BIRTH", `${v("birth place", p.place)} ${v("birth date", p.text())}`], ["NATIONALITY", "POL"]];
+  },
+};
+
 /** Pages that share a little with an identity document and are none: nothing here may be masked that wasn't before. */
 const PLAIN_FIRST = [
   "Traybake\n1. Heat the oven to 180C\n2. Line a 20 x 30 cm tin\n3. Mix 200 g flour with 3 eggs\n4. Bake for 25 minutes\n5. Cool, then cut into 12",
@@ -155,9 +183,25 @@ const PLAIN_SECOND = [
   "Workout\n1 SQUAT 5x5\n2 BENCH 5x5\n3 ROW 3x8\n4A CURL 3x12\n4B DIP 3x10\n5 PLANK 60S\nNext 07/01/2027",
 ];
 
+const PLAIN_THIRD = [
+  "Citizen card, resident's discount\n1. Pool 4.20\n2. Gym 6.00\n3. Library free\nValid until 31.12.2027",
+  "Family tree\n1. Grandfather 1921\n2. Grandmother 1924\n3. 14.02.1951 wedding\n4. Farm sold 1968\nReunion 21.08.2027, 12:00",
+  "HOMEWORK\n4a. Page 31\n4b. Page 32, sums 1-9\n5. Read chapter 12\nDue 18/01/2027",
+  "Führerausweis verlängern\n1. Formular ausfüllen\n2. Foto 35x45 mm\n3. Termin 22.02.2027\n4. Gebühr CHF 45.00",
+  "Ferry\nDeparture 08.05.2027 21:30\nPassport or identity card needed\n1 car, 2 adults\n3 GBP 4.50 wifi\n4 cabin 8112",
+  "League table\n1 Rovers 41\n2 Albion 38\n3 Wanderers 35\n4 Harriers 35\n5 United 29\nUpdated 03.01.2027",
+];
+
 // ---------------------------------------------------------------- how a reader gives a page
 
 /** The rows as lines: each entry of the result is one line. */
+const LOOKS_THIRD = {
+  "row by row": (rows) => flat(rows, " "),
+  "no dots, no gaps": (rows) => flat(rows, "").map((l) => l.replace(/^(\d[abcd]?)\.(?=[^\d]|$)/, "$1 ")),
+  "number over its value, blank lines": (rows) => rows.flatMap((row) => typeof row === "string" ? [row, ""] : fields(row).flatMap(([h, val]) => val ? [h, "", val, ""] : [h, ""])),
+  "values above their labels' second language": (rows) => flat(rows.map((row) => typeof row === "string" ? row : fields(row).map(([h, val]) => [h.replace(/ \/ .*$/, ""), val])), " "),
+  "misread": (rows) => misread(flat(rows, "  "), true),
+};
 const LOOKS = second ? {
   "numbers first, values after": (rows) => {
     const out = [], heads = [], values = [];
@@ -188,9 +232,9 @@ function misread(lines, dates) {
 
 // ---------------------------------------------------------------- the count
 
-const LAYOUTS = second ? SECOND : FIRST, table = new Map(), looks = new Map(), left = [], dates = [0, 0];
+const LAYOUTS = second ? SECOND : third ? THIRD : FIRST, table = new Map(), looks = new Map(), left = [], lost = [], dates = [0, 0];
 const add = (map, key, bad) => { const r = map.get(key) ?? [0, 0]; r[0] += bad ? 1 : 0; r[1]++; map.set(key, r); };
-for (const [layout, make] of Object.entries(LAYOUTS)) for (const [look, print] of Object.entries(LOOKS)) for (let i = 0; i < each; i++) {
+for (const [layout, make] of Object.entries(LAYOUTS)) for (const [look, print] of Object.entries(third ? LOOKS_THIRD : LOOKS)) for (let i = 0; i < each; i++) {
   const marked = print(make()).join("\n"), want = [];
   let text = "";
   for (let at = 0; at < marked.length;) {
@@ -209,18 +253,18 @@ for (const [layout, make] of Object.entries(LAYOUTS)) for (const [look, print] o
     if (open) left.push(`${layout}, ${look}: ${w.kind} ${JSON.stringify(text.slice(Math.max(0, w.start - 12), w.start))}[${text.slice(w.start, w.end).replace(/\n/g, " / ")}]`);
   }
   // The dates of issue and expiry are what a reminder is made of: they should stay.
-  for (const m of text.matchAll(/(?<!\d)(?:\d{2}[./ -]\d{2}[./ -]20[23]\d|20[23]\d\/\d{2}\/\d{2}|\d{2} [A-Z]{3} 20[23]\d)(?!\d)/g)) if (!want.some((w) => m.index < w.end && m.index + m[0].length > w.start)) { dates[1]++; if (masked.subarray(m.index, m.index + m[0].length).includes(1)) dates[0]++; }
+  for (const m of text.matchAll(/(?<!\d)(?:\d{2}[./ -]\d{2}[./ -]20[23]\d|20[23]\d\/\d{2}\/\d{2}|\d{2} [A-Z]{3} 20[23]\d)(?!\d)/g)) if (!want.some((w) => m.index < w.end && m.index + m[0].length > w.start)) { dates[1]++; if (masked.subarray(m.index, m.index + m[0].length).includes(1)) { dates[0]++; lost.push(`${layout}, ${look}: ${JSON.stringify(text.slice(Math.max(0, m.index - 30), m.index + 14))}`); } }
 }
 const pct = ([a, b]) => `${(100 * a / b).toFixed(1)}%`.padStart(7), sum = (rows) => rows.reduce((s, r) => [s[0] + r[0], s[1] + r[1]], [0, 0]);
-console.log(`${second ? "second" : "first"} set, seed ${seed}: part of the value stayed readable`);
+console.log(`${set} set, seed ${seed}: part of the value stayed readable`);
 for (const [k, r] of table) console.log(`  ${k.padEnd(30)}${pct(r)}`);
 console.log(`  ${"all".padEnd(30)}${pct(sum([...table.values()]))} of ${sum([...table.values()])[1]} values`);
 for (const [k, r] of looks) console.log(`    ${k.padEnd(28)}${pct(r)}`);
 console.log(`  ${"issue or expiry date masked".padEnd(30)}${pct(dates)} of ${dates[1]}`);
 let chars = 0, hit = 0; const wrong = [];
-for (const text of second ? PLAIN_SECOND : PLAIN_FIRST) {
+for (const text of second ? PLAIN_SECOND : third ? PLAIN_THIRD : PLAIN_FIRST) {
   chars += text.replace(/\s/g, "").length;
   for (const s of detect(text)) { hit += s.value.replace(/\s/g, "").length; wrong.push(`${s.kind} ${JSON.stringify(s.value)} in ${JSON.stringify(text.slice(0, 40))}`); }
 }
 console.log(`  ${"lists, recipes, receipts".padEnd(30)}${pct([hit, chars])} of ${chars} characters masked`);
-if (misses) { console.log("\nreadable:\n" + left.filter((_, i) => i % Math.max(1, Math.floor(left.length / misses)) === 0).slice(0, misses).join("\n")); console.log("\nmasked on plain pages:\n" + wrong.join("\n")); }
+if (misses) { console.log("\nreadable:\n" + left.filter((_, i) => i % Math.max(1, Math.floor(left.length / misses)) === 0).slice(0, misses).join("\n")); console.log("\ndates masked:\n" + lost.slice(0, misses).join("\n")); console.log("\nmasked on plain pages:\n" + wrong.join("\n")); }
