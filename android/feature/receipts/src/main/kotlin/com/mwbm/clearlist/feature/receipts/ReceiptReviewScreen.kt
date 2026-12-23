@@ -34,14 +34,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -85,10 +83,12 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.utcMillis
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -100,7 +100,6 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.Locale
 import java.util.UUID
 
@@ -390,31 +389,23 @@ private fun DateButton(
     if (picking) {
         val today = LocalDate.now(zone)
         val selected = date.atZone(zone).toLocalDate()
-        val picker =
-            rememberDatePickerState(
-                initialSelectedDateMillis = selected.utcMillis(),
-                selectableDates =
-                    object : SelectableDates {
-                        override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= today.utcMillis()
-
-                        override fun isSelectableYear(year: Int): Boolean = year <= today.year
-                    },
-            )
-        DatePickerDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    picking = false
-                    picker.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atOffset(ZoneOffset.UTC).toLocalDate()) }
-                }) { Text(stringResource(android.R.string.ok)) }
+        ClearlistDatePickerDialog(
+            day = selected,
+            cancel = stringResource(android.R.string.cancel),
+            onDismiss = { picking = false },
+            onPick = {
+                picking = false
+                it?.let(onPick)
             },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(android.R.string.cancel)) } },
-        ) { DatePicker(picker) }
+            selectable =
+                object : SelectableDates {
+                    override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= today.utcMillis()
+    
+                    override fun isSelectableYear(year: Int): Boolean = year <= today.year
+                },
+        )
     }
 }
-
-/** Material's date picker counts days as UTC midnights. */
-private fun LocalDate.utcMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
 /**
  * A menu picker (iOS 26's `Picker` in a row): the choice and ⌃⌄ in [tint]; a tap opens every option, the chosen one

@@ -39,19 +39,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDefaults
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDefaults
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -120,6 +112,8 @@ import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.data.detailBuiltIns
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
+import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
+import com.mwbm.clearlist.core.designsystem.component.ClearlistTimePickerDialog
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
@@ -130,6 +124,8 @@ import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.accentDatePickerColors
+import com.mwbm.clearlist.core.designsystem.component.accentTimePickerColors
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
@@ -147,12 +143,11 @@ import com.mwbm.clearlist.core.model.Place
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.Locale
-import com.mwbm.clearlist.core.designsystem.R as DesignR
 
 /** What the sheet's controls do: the view model's writes. */
 @Immutable
@@ -891,7 +886,6 @@ internal fun DuePill(
 }
 
 /** Android's date picker for "Due by", in the list's colour: the day picked keeps the time. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DueDateDialog(
     due: Instant,
@@ -901,32 +895,17 @@ private fun DueDateDialog(
     onPick: (LocalDate) -> Unit,
 ) {
     val day = due.atZone(zone).toLocalDate()
-    val state = rememberDatePickerState(initialSelectedDateMillis = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton({
-                val picked = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
-                if (picked == null || picked == day) onDismiss() else onPick(picked)
-            }) { Text(stringResource(android.R.string.ok), color = accent) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.item_cancel), color = accent) } },
-    ) {
-        DatePicker(
-            state,
-            colors =
-                DatePickerDefaults.colors(
-                    selectedDayContainerColor = accent,
-                    todayDateBorderColor = accent,
-                    todayContentColor = accent,
-                    selectedYearContainerColor = accent,
-                ),
-        )
-    }
+    ClearlistDatePickerDialog(
+        day = day,
+        cancel = stringResource(R.string.item_cancel),
+        onDismiss = onDismiss,
+        onPick = { if (it == null || it == day) onDismiss() else onPick(it) },
+        accent = accent,
+        colors = accentDatePickerColors(accent),
+    )
 }
 
 /** Android's time picker for "Due by", on the device's 12- or 24-hour clock, in the list's colour: the time picked keeps the day. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DueTimeDialog(
     due: Instant,
@@ -937,22 +916,15 @@ internal fun DueTimeDialog(
     onPick: (Int, Int) -> Unit,
 ) {
     val time = due.atZone(zone).toLocalTime()
-    val state = rememberTimePickerState(initialHour = time.hour, initialMinute = time.minute, is24Hour = use24Hour)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton({ onPick(state.hour, state.minute) }) { Text(stringResource(android.R.string.ok), color = accent) } },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.item_cancel), color = accent) } },
-        text = {
-            TimePicker(
-                state,
-                colors =
-                    TimePickerDefaults.colors(
-                        selectorColor = accent,
-                        timeSelectorSelectedContainerColor = accent.copy(alpha = 0.16f),
-                        periodSelectorSelectedContainerColor = accent.copy(alpha = 0.16f),
-                    ),
-            )
-        },
+    ClearlistTimePickerDialog(
+        hour = time.hour,
+        minute = time.minute,
+        cancel = stringResource(R.string.item_cancel),
+        onDismiss = onDismiss,
+        onPick = onPick,
+        accent = accent,
+        colors = accentTimePickerColors(accent),
+        use24Hour = use24Hour,
     )
 }
 

@@ -30,18 +30,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDefaults
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDefaults
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +79,8 @@ import com.mwbm.clearlist.core.data.PlaceSearch
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
+import com.mwbm.clearlist.core.designsystem.component.ClearlistTimePickerDialog
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
@@ -101,6 +95,8 @@ import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.designsystem.component.accentDatePickerColors
+import com.mwbm.clearlist.core.designsystem.component.accentTimePickerColors
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
@@ -543,40 +539,22 @@ public fun EventDateDialog(
     onPick: (LocalDate) -> Unit,
 ) {
     val day = date.atZone(zone).toLocalDate()
-    val state =
-        rememberDatePickerState(
-            initialSelectedDateMillis = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-            selectableDates =
-                object : SelectableDates {
-                    override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-                        selectable == null || Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate() in selectable
-                },
-        )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton({
-                val picked = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
-                if (picked == null || picked == day) onDismiss() else onPick(picked)
-            }) { Text(stringResource(android.R.string.ok), color = accent) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel), color = accent) } },
-    ) {
-        DatePicker(
-            state,
-            colors =
-                DatePickerDefaults.colors(
-                    selectedDayContainerColor = accent,
-                    todayDateBorderColor = accent,
-                    todayContentColor = accent,
-                    selectedYearContainerColor = accent,
-                ),
-        )
-    }
+    ClearlistDatePickerDialog(
+        day = day,
+        cancel = stringResource(R.string.cancel),
+        onDismiss = onDismiss,
+        onPick = { if (it == null || it == day) onDismiss() else onPick(it) },
+        accent = accent,
+        colors = accentDatePickerColors(accent),
+        selectable =
+            object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                    selectable == null || Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate() in selectable
+            },
+    )
 }
 
 /** Android's time picker for "Starts", on the device's 12- or 24-hour clock, in the style's accent: the time picked keeps the day. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 public fun EventTimeDialog(
     date: Instant,
@@ -587,22 +565,15 @@ public fun EventTimeDialog(
     onPick: (Int, Int) -> Unit,
 ) {
     val time = date.atZone(zone).toLocalTime()
-    val state = rememberTimePickerState(initialHour = time.hour, initialMinute = time.minute, is24Hour = use24Hour)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton({ onPick(state.hour, state.minute) }) { Text(stringResource(android.R.string.ok), color = accent) } },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel), color = accent) } },
-        text = {
-            TimePicker(
-                state,
-                colors =
-                    TimePickerDefaults.colors(
-                        selectorColor = accent,
-                        timeSelectorSelectedContainerColor = accent.copy(alpha = 0.16f),
-                        periodSelectorSelectedContainerColor = accent.copy(alpha = 0.16f),
-                    ),
-            )
-        },
+    ClearlistTimePickerDialog(
+        hour = time.hour,
+        minute = time.minute,
+        cancel = stringResource(R.string.cancel),
+        onDismiss = onDismiss,
+        onPick = onPick,
+        accent = accent,
+        colors = accentTimePickerColors(accent),
+        use24Hour = use24Hour,
     )
 }
 

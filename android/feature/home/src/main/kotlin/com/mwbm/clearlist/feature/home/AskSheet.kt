@@ -25,16 +25,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +53,8 @@ import com.mwbm.clearlist.core.data.ask.AskCommandCard
 import com.mwbm.clearlist.core.data.ask.AskSessionState
 import com.mwbm.clearlist.core.data.ask.AskStage
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
+import com.mwbm.clearlist.core.designsystem.component.ClearlistTimePickerDialog
 import com.mwbm.clearlist.core.designsystem.component.FormSwitch
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.Symbol
@@ -76,9 +70,7 @@ import com.mwbm.clearlist.core.featureslogic.AskText
 import com.mwbm.clearlist.core.featureslogic.text
 import com.mwbm.clearlist.core.network.AskFailure
 import com.mwbm.clearlist.core.network.AskResult
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.util.UUID
 
 // The Ask ClearList sheet (ClearList V2 P5-1; iOS ViewsAskSheet.swift): the agreement, which record is meant, exactly what will
@@ -699,25 +691,10 @@ private fun DayField(
     val day = runCatching { LocalDate.parse(value) }.getOrNull()
     AskButton(askDay(context, value), { picking = true }, Modifier.testTag("ask-field-day"))
     if (!picking) return
-    val state = rememberDatePickerState(initialSelectedDateMillis = day?.atStartOfDay()?.toInstant(ZoneOffset.UTC)?.toEpochMilli())
-    DatePickerDialog(
-        onDismissRequest = { picking = false },
-        confirmButton = {
-            TextButton({
-                picking = false
-                state.selectedDateMillis?.let {
-                    onChange(
-                        Instant
-                            .ofEpochMilli(it)
-                            .atZone(ZoneOffset.UTC)
-                            .toLocalDate()
-                            .toString(),
-                    )
-                }
-            }) { Text(stringResource(android.R.string.ok)) }
-        },
-        dismissButton = { TextButton({ picking = false }) { Text(stringResource(R.string.ask_edit_cancel)) } },
-    ) { DatePicker(state) }
+    ClearlistDatePickerDialog(day, stringResource(R.string.ask_edit_cancel), { picking = false }, {
+        picking = false
+        it?.let { picked -> onChange(picked.toString()) }
+    })
 }
 
 /** No time is a value of its own: the switch says whether there is one. */
@@ -743,23 +720,14 @@ private fun TimeField(
     AskButton(askTime(context, value), { picking = true }, Modifier.testTag("ask-field-time"))
     if (!picking) return
     val parts = value.split(':').mapNotNull { it.toIntOrNull() }
-    val state =
-        rememberTimePickerState(
-            initialHour = parts.getOrElse(0) { 18 },
-            initialMinute = parts.getOrElse(1) { 0 },
-            is24Hour =
-                android.text.format.DateFormat
-                    .is24HourFormat(context),
-        )
-    AlertDialog(
-        onDismissRequest = { picking = false },
-        confirmButton = {
-            TextButton({
-                picking = false
-                onChange("%02d:%02d".format(java.util.Locale.ROOT, state.hour, state.minute))
-            }) { Text(stringResource(android.R.string.ok)) }
+    ClearlistTimePickerDialog(
+        hour = parts.getOrElse(0) { 18 },
+        minute = parts.getOrElse(1) { 0 },
+        cancel = stringResource(R.string.ask_edit_cancel),
+        onDismiss = { picking = false },
+        onPick = { hour, minute ->
+            picking = false
+            onChange("%02d:%02d".format(java.util.Locale.ROOT, hour, minute))
         },
-        dismissButton = { TextButton({ picking = false }) { Text(stringResource(R.string.ask_edit_cancel)) } },
-        text = { TimePicker(state) },
     )
 }
