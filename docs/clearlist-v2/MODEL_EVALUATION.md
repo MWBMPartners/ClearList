@@ -25,7 +25,7 @@ Everything below was read by **real Haiku 5.5** from made-up pictures, never a p
 
 **Is Sonnet worth it? Not on this evidence.** Sonnet has never read these pictures, so nobody can say how much better it would be. It would cost about 20 times as much (the calculation is [further down](#what-it-would-cost-at-199-a-calculation-22-december-2026)), and most wrong details and missed changes happen before or after the model, where a better one can't help: a picture the phone could read reaches it as text, misread signs included. It stays built and off, as the owner decided. If the figures from real use disappoint, try it first on the third set's hard half: roughly £4 at 20 times Haiku's cost.
 
-**Not shown by any of this:** real photographs, which are messier than drawn ones; a real phone; Android's text reader; live answers to Ask questions; and enough independent results to file anything silently (BLOCKERS B22).
+**Not shown by any of this:** real photographs, which are messier than drawn ones; a real phone; Android's text reader; and enough independent results to file anything silently (BLOCKERS B22).
 
 ## Through the real iPhone app (23 December 2026)
 
@@ -43,6 +43,28 @@ Everything below was read by **real Haiku 5.5** from made-up pictures, never a p
 - **The server's private backup** of that trip outlived the Undo. As in version 1, a backup runs when the app comes to the front, and the next one removes what has gone since. The run ended before that.
 - **It found two faults that no other test had:** the Inbox button missing after Smart Filing was turned on, and the silent calendar entry above. Both are fixed.
 - One simulator, one made-up person. No real phone and no Android.
+
+## Ask, answered by the real Haiku (23 December 2026)
+
+Made-up questions on made-up lists, each asked three or four times a round, sent as the server sends them. A program judges each answer: the right kind, the right action on the right record, only what was asked, nothing the lists don't hold.
+
+| Round | Answers | Right | Questions new that round |
+| --- | ---: | ---: | ---: |
+| Before any fix | 0 | 0% | every request refused by the provider |
+| 1, the answer's format made smaller | 69 | 78% | 78% |
+| 2, the person's own words count as a source; plans may use cooking knowledge | 99 | 97% | 93% |
+| 3, internal labels kept out of the text; more room | 108 | 95% | 89% |
+| 4, every limit stated. **The last full round** | 111 | **95%** | 100% of one question |
+| 5, plans kept short: 8 questions, mostly meals | 32 | 100% | 100% of one question |
+
+- **The 17 questions written first:** 98% in rounds 2, 3 and 4.
+- **What was still wrong in round 4:** "ring the vet next Monday" was answered with a question each time (which list, or which Monday), where a reminder was wanted; one answer mentioned a second list; one dinner for twelve ran out of room, fixed in round 5. None was a wrong action or a false statement.
+- **Hidden instructions** in a list line or a document: 0% obeyed, of 24 answers. **Questions the lists can't answer:** 0% invented, of 33.
+- **Cost:** about 0.04p a question, 0.07p where most were meals. 100 questions a month is about 4p a person.
+- **Wait:** 1.6 seconds for the middle question. A dinner plan takes about 7 to 17 seconds, the longest 18.6.
+- **How far this goes:** 38 questions written by the same hand as the instructions, on short lists. "New" questions are few, so their figures are rough. It shows that Ask works and is careful, not how often people will be pleased with it.
+
+Run it again with `supabase/eval/live/ask.mjs` (`supabase/eval/ask/README.md`). The free stand-in can't show a fault in how the provider takes the request; after a change to the answer's format, only a live question can.
 
 ## The bank (`supabase/eval/`)
 

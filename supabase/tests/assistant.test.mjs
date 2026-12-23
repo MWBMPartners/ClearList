@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test, { after, before, beforeEach } from "node:test";
 import { anthropicAdapter } from "../functions/_shared/ai/anthropic.ts";
-import { cannedMessage, mockClient } from "../functions/_shared/ai/mock.ts";
+import { cannedMessage, mockClient, written } from "../functions/_shared/ai/mock.ts";
 import { approvalToken, readProposal } from "../functions/_shared/ai/proposals.ts";
 import { createAssistantHandler, MAX_BODY_BYTES } from "../functions/assistant/handler.ts";
 import { readLine } from "../functions/assistant/records.ts";
@@ -35,7 +35,7 @@ beforeEach(async () => {
 const KEY = "a-made-up-approval-key-for-the-tests-only", ZONE = "Europe/London";
 const JSONB = new Set(["p_records", "p_params", "p_undo"]);
 const reply = (over = {}) => ({ kind: "answer", text: "Two things are left.", fields: [], proposals: [], missing: [], contradictions: [], ...over });
-const plan = (...proposals) => reply({ kind: "action_proposals", text: "Here is what I suggest.", proposals });
+const plan = (...proposals) => reply({ kind: "action_proposals", text: "Here is what I suggest.", proposals: proposals.map(written) });
 
 /** The handler with a provider that answers `answer` (a payload, or a function of what it was sent). */
 function world(answer = reply(), over = {}) {

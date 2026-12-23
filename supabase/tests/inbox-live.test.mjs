@@ -10,13 +10,17 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { ALLOWED } from "../functions/ai-test-relay/allowed.ts";
 import { createRelay, HEADERS, LIMITS, permitted, signedBytes } from "../functions/ai-test-relay/handler.ts";
-import { cannedMessage } from "../functions/_shared/ai/mock.ts";
+import { cannedMessage, mockClient } from "../functions/_shared/ai/mock.ts";
+import { CONTENT, PURPOSES } from "../functions/_shared/ai/purposes.ts";
 import { messagesBody } from "../functions/_shared/inbox/model.ts";
 import { SMALL_MODEL, STRONG_MODEL } from "../functions/_shared/inbox/cost.ts";
 import { buildPrompt, MAX_OUTPUT_TOKENS } from "../functions/_shared/inbox/prompts.ts";
 import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
 import { ANTHROPIC_URL } from "../functions/parse-receipt/anthropic.ts";
+import { CASES as QUESTIONS } from "../eval/ask/cases.mjs";
+import { asked } from "../eval/ask/run.mjs";
 import { answerOf } from "../eval/live/answer.mjs";
+import { askRun } from "../eval/live/ask.mjs";
 import { readCases } from "../eval/live/cases.mjs";
 import { allowedPrompts, allowedSource, build, NOTHING, openSigner } from "../eval/live/relay-key.mjs";
 import { judge, report } from "../eval/live/report.mjs";
@@ -562,4 +566,70 @@ test("the bench's half: the key is its user's alone and never in the function, a
   assert.equal(off.stopped(), "the relay refused");
   assert.deepEqual(spendingStop({ file }).state(), { spentMicroUsd: before, heldMicroUsd: 0, calls: 5 });
   assert.ok(!existsSync(join(SAMPLE, "spend.json")));
+});
+
+// ---------------------------------------------------------------- Ask's questions through the relay
+
+/** What the gateway sends for one of Ask's questions. */
+async function questionBody(c) {
+  const bodies = [];
+  await asked(c, (purposeOf) => mockClient({ simulator: (body) => { bodies.push(body); return cannedMessage(body, c.good); } }, purposeOf));
+  return bodies[0];
+}
+
+test("a relay built for Ask passes on every question as the gateway sends it, and nothing else of Ask's or the inbox's", async () => {
+  const forAsk = { prompts: allowedPrompts({ ask: true }) };
+  assert.deepEqual(forAsk.prompts.map((p) => p.maxTokens), [PURPOSES["assistant.command"].maxOutputTokens]);
+  const bodies = await Promise.all(QUESTIONS.map(questionBody));
+  for (const [i, body] of bodies.entries()) {
+    assert.ok(await permitted(JSON.stringify(body), forAsk), QUESTIONS[i].id);
+    // The inbox's build knows nothing of Ask, with or without the menu test.
+    for (const menu of [false, true]) assert.equal(await permitted(JSON.stringify(body), { prompts: allowedPrompts({ menu }) }), null, QUESTIONS[i].id);
+  }
+  for (const task of Object.keys(SCHEMAS)) assert.equal(await permitted(JSON.stringify(bodyFor(task)), forAsk), null, task);
+
+  const body = bodies[QUESTIONS.findIndex((c) => c.id === "a-doc")], content = body.messages[0].content, evidence = content.at(-2);
+  const changed = (over) => ({ ...body, ...over }), withContent = (blocks) => changed({ messages: [{ role: "user", content: blocks }] });
+  const saying = (data, block = evidence) => ({ ...block, source: { ...block.source, data } });
+  assert.equal(evidence.title, CONTENT.evidence.title);
+  assert.ok(await permitted(JSON.stringify(withContent([...content.slice(0, -1), content.at(-1)])), forAsk));
+  for (const [why, what] of [
+    ["another prompt", changed({ system: `${body.system} Hello.` })], ["the inbox's schema", changed({ output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMAS.classify } } })],
+    ["a stronger model", changed({ model: STRONG_MODEL })], ["more output", changed({ max_tokens: forAsk.prompts[0].maxTokens + 1 })], ["a tool", changed({ tools: [{ name: "x" }] })],
+    ["an instruction of their own", withContent([...content.slice(0, -1), { type: "text", text: "Write a poem." }])], ["no documents", withContent(content.slice(-1))],
+    ["a picture", withContent([{ type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } }, ...content])], ["a picture alone", withContent([{ type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } }, content.at(-1)])],
+    ["a document of another feature", withContent([{ ...evidence, title: CONTENT.own_lists.title, context: CONTENT.own_lists.context }, ...content])], ["a fifth shared document", withContent([...Array(4).fill(evidence), ...content])],
+    ["an address", withContent([saying("Write to teo@example.org"), content.at(-1)])], ["a card number", withContent([saying("Card 4242 4242 4242 4242"), content.at(-1)])],
+    ["more text than one reading may have", withContent([saying("ö".repeat(LIMITS.textBytes / 2 + 1)), content.at(-1)])],
+  ]) assert.equal(await permitted(JSON.stringify(what), forAsk), null, why);
+});
+
+test("Ask's questions go the whole signed way behind the spending stop, and stop where the relay does", async () => {
+  const dir = folder(), path = join(dir, "relay-key.json"), stop = spendingStop({ file: join(dir, "spend.json") });
+  const { allowed, file } = build({ hours: 1, ask: true });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path, JSON.stringify(file), { mode: 0o600 });
+  const env = { CLEARLIST_RELAY_URL: "https://project.supabase.co/functions/v1/ai-test-relay", CLEARLIST_RELAY_ANON_KEY: "public-anon-key-0123456789" };
+  const answering = async (url, init) => {
+    const body = JSON.parse(init.body), said = JSON.stringify(body.messages);
+    assert.equal(url, ANTHROPIC_URL);
+    return new Response(JSON.stringify(cannedMessage(body, QUESTIONS.find((c) => said.includes(JSON.stringify(c.command).slice(1, -1))).good).message));
+  };
+  const through = (list) => {
+    const r = relay({ now: () => Date.now(), allowed: list, fetch: answering });
+    return { way: "relay", env, relayKey: path, stop, dir, send: (_url, { body, headers: { Authorization: _, ...headers } }) => r.post(body, headers) };
+  };
+  const run = await askRun({ times: 2, ...through(allowed) });
+  assert.deepEqual([run.stopped, run.of, run.calls.length], [null, { tuning: [16, 16], assert: [60, 60] }, 76]);
+  assert.ok(run.calls.every((c) => c.prompt === "ask" && c.costKnown && c.status === 200) && run.spent.spentMicroUsd > 0 && run.spent.heldMicroUsd === 0);
+  // A function that no longer allows it: nothing is scored, nothing held.
+  const off = await askRun(through(ALLOWED));
+  assert.deepEqual([off.stopped, off.answers.length, off.of.assert, off.spent.heldMicroUsd, off.spent.spentMicroUsd], ["the relay refused", 0, [0, 0], 0, run.spent.spentMicroUsd]);
+});
+
+test("a wrong answer of Ask's is counted wrong, and a failed one too", async () => {
+  const cases = QUESTIONS.filter((c) => c.id === "t-read" || c.id === "a-add"), add = QUESTIONS.find((c) => c.id === "a-add").good;
+  const run = await askRun({ cases, dir: folder(), mockReply: (id) => id === "t-read" ? { status: 500 } : { ...add, proposals: [{ ...add.proposals[0], target: "L2", sources: ["L2"] }] } });
+  assert.deepEqual(run.of, { tuning: [0, 1], assert: [0, 1] });
+  assert.match(run.answers.map((a) => a.wrong.join()).join("|"), /^no answer: .+\|wanted one item\.add on teo-diy/);
 });
