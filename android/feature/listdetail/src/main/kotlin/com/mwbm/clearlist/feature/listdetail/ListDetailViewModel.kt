@@ -691,7 +691,7 @@ public class ListDetailViewModel
 
         /** What this list's linked rows add to its budget ([SameItem.linkedAmounts]). */
         private val linkedAmounts: Flow<Map<UUID, Double?>> =
-            combine(itemsKey, store.visibleItems(scope)) { key, all -> key?.let { SameItem.linkedAmounts(all, it) }.orEmpty() }
+            combine(itemsKey, store.linkedItems(scope)) { key, all -> key?.let { SameItem.linkedAmounts(all, it) }.orEmpty() }
                 .distinctUntilChanged()
 
         /**

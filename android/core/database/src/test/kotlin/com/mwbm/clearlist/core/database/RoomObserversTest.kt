@@ -250,4 +250,24 @@ class RoomObserversTest : DatabaseTest() {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    @Test
+    fun `the linked rows are only what shows another item or is shown, on lists this account sees`() =
+        runTest {
+            val pantry = list("Pantry")
+            val shopping = list("Shopping")
+            val theirs = list("Theirs", shared = ACCOUNT_B)
+            val milk = item("milk")
+            val theirRice = item("their rice")
+            store.insertList(pantry, listOf(milk, item("eggs", order = 1), item("rice", order = 2)))
+            store.insertList(shopping, listOf(item("milk row").copy(sameItemId = milk.id), item("bread", order = 1)))
+            store.insertList(theirs, listOf(theirRice, item("their row", order = 1).copy(sameItemId = theirRice.id)))
+
+            val linked = store.linkedItems(ACCOUNT_A).first()
+
+            assertEquals(
+                mapOf(pantry.key to listOf("milk"), shopping.key to listOf("milk row")),
+                linked.mapValues { (_, rows) -> rows.map { it.name } },
+            )
+        }
 }

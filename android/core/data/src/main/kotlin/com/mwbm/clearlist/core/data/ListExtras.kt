@@ -83,7 +83,7 @@ private suspend fun ListStore.everyList(scope: String): List<ClearList> = active
 
 /** Every plain row that shows another item, with the list it is on. */
 internal suspend fun ListStore.placeRows(scope: String): List<Pair<ClearList, ListItem>> {
-    val items = visibleItems(scope).first()
+    val items = linkedItems(scope).first()
     if (items.values.none { rows -> rows.any { it.sameItemId != null } }) return emptyList()
     return everyList(scope).flatMap { list -> items[list.key].orEmpty().filter { it.sameItemId != null }.map { list to it } }
 }
@@ -92,7 +92,7 @@ internal suspend fun ListStore.placeRows(scope: String): List<Pair<ClearList, Li
 public suspend fun ListStore.isLinked(
     item: ListItem,
     scope: String,
-): Boolean = item.sameItemId != null || visibleItems(scope).first().values.any { rows -> rows.any { it.sameItemId == item.id } }
+): Boolean = item.sameItemId != null || linkedItems(scope).first().values.any { rows -> rows.any { it.sameItemId == item.id } }
 
 /** Marks a sort as reversed; "+" otherwise. */
 private const val DESCENDING = "-"
@@ -236,7 +236,7 @@ public class ListExtras(
     /** Each row's [Places], for every item that shows, or is shown, somewhere else (iOS `ItemPlaces.lines`). */
     public fun placeLines(): Flow<Map<UUID, Places>> {
         val scope = account()
-        return combine(store.visibleItems(scope), store.activeLists(scope), store.archivedLists(scope)) { items, active, archived ->
+        return combine(store.linkedItems(scope), store.activeLists(scope), store.archivedLists(scope)) { items, active, archived ->
             val rows = (active + archived).flatMap { list -> items[list.key].orEmpty().map { list.name to it } }
             // A trip's stops are in neither: the list an item is kept in is looked up by its key.
             val targets = rows.mapNotNull { it.second.sameItemId }.toSet()
@@ -264,7 +264,7 @@ public class ListExtras(
 
     /** For each plain row whose item is still here: that item's details, which say whether the row has passed too. */
     public fun keptFacts(): Flow<Map<UUID, String>> =
-        store.visibleItems(account()).map { items ->
+        store.linkedItems(account()).map { items ->
             val all = items.values.flatten()
             val byId = all.associateBy { it.id }
             all.mapNotNull { row -> byId[row.sameItemId]?.let { row.id to it.factsJson.orEmpty() } }.toMap()

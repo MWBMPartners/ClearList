@@ -31,6 +31,9 @@ public interface ListStore {
     /** The items of every list [scope] sees, by list. */
     public fun visibleItems(scope: String): Flow<Map<ListKey, List<ListItem>>>
 
+    /** Of [visibleItems], the rows that show another item or are shown by one ([ListItem.sameItemId]). */
+    public fun linkedItems(scope: String): Flow<Map<ListKey, List<ListItem>>>
+
     /**
      * The open items with a due date on the lists [scope] sees that are neither archived nor templates, each with its
      * list: what due reminders are armed for ([DueReminders]).

@@ -393,7 +393,7 @@ public class ItemDetailViewModel
 
         /** For a linked row of one's own lists: the item it shows, whose price the field shows and edits (`SameItem.amountRow`). */
         private val priced: StateFlow<Pair<ClearList, ListItem>?> =
-            combine(read, store.visibleItems(scope)) { current, items ->
+            combine(read, store.linkedItems(scope)) { current, items ->
                 val list = current?.list ?: return@combine null
                 val target = current.item?.sameItemId?.takeUnless { list.isSharedRemotely } ?: return@combine null
                 items.entries.firstNotNullOfOrNull { (key, held) ->
