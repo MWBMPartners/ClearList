@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +91,8 @@ import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.PrivateListRow
+import com.mwbm.clearlist.core.designsystem.component.PrivateListsSheet
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -238,6 +241,13 @@ public interface InboxHost {
     public fun dismissListOffer() {}
 
     public fun letTheAiSeeLists() {}
+
+    public fun setListPrivate(
+        list: String,
+        locked: Boolean,
+    ) {}
+
+    public fun finishListReview() {}
 
     /** Where an `item.save` might go, ranked with why. */
     public suspend fun saveModel(action: InboxActionRow): InboxSaveModel? = null
@@ -463,6 +473,22 @@ public fun InboxSheetContent(
     val listAccess = host.listAccess?.collectAsStateWithLifecycle()?.value
     val offersLists = listAccess?.isOfferDue == true && listAccess.isAvailable == true
     LaunchedEffect(host) { host.checkListOffer() }
+    // Agreed here: the Private Lists page follows, as the last step. Closed before Done, Settings asks it again.
+    var agreedHere by rememberSaveable { mutableStateOf(false) }
+    var reviewsLists by rememberSaveable { mutableStateOf(false) }
+    val reviewDue = listAccess?.isReviewDue == true
+    if (reviewsLists && listAccess != null && reviewDue) {
+        PrivateListsSheet(
+            listAccess.lists.map { PrivateListRow(it.id, it.name, it.lock, it.automatic) },
+            host::setListPrivate,
+            review = true,
+            onDone = {
+                reviewsLists = false
+                host.finishListReview()
+            },
+            onDismiss = { reviewsLists = false },
+        )
+    }
     DisposableEffect(host) {
         host.setSheetOpen(true)
         onDispose { host.setSheetOpen(false) }
@@ -528,8 +554,18 @@ public fun InboxSheetContent(
                         )
                         if (offersLists) {
                             item(key = "lists-about-offer") {
-                                InboxListOffer(host::letTheAiSeeLists, host::dismissListOffer)
+                                InboxListOffer(
+                                    {
+                                        agreedHere = true
+                                        reviewsLists = true
+                                        host.letTheAiSeeLists()
+                                    },
+                                    host::dismissListOffer,
+                                )
                             }
+                        }
+                        if (agreedHere && reviewDue && !offersLists) {
+                            item(key = "lists-review") { InboxListReview { reviewsLists = true } }
                         }
                         if (learned.isNotEmpty()) {
                             item(key = "learned-card") {

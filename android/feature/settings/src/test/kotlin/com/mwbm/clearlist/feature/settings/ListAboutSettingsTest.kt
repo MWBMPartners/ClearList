@@ -92,6 +92,14 @@ class ListAboutSettingsTest {
     }
 
     @Test
+    fun `agreed and not yet Done, it says so and leads to the choosing`() {
+        show(v2.copy(about = on.copy(isReviewDue = true)))
+        compose.onNodeWithTag("lists-about-note").assertTextEquals("On. Nothing is shared until you tap Done.")
+        compose.onNodeWithTag("lists-review-row").assertExists()
+        assertTrue(!present("lists-private-link") && !present("lists-about-again"))
+    }
+
+    @Test
     fun `it can be turned off where smart filing is off`() {
         val lists = listOf(AiList("a", "Owls", ListLock(false, null)), AiList("b", "Health", ListLock(true, ListLockReason.SENSITIVE)))
         show(InboxSettingsSamples.off.copy(choices = true, about = on.copy(lists = lists)))
