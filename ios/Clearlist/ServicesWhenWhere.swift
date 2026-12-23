@@ -36,7 +36,7 @@ struct CaptureLocationStore {
     /// Never one older than `keptDays`, whether or not another photo has been taken since.
     private func load(now: Date = .now) -> [Record] {
         let oldest = Int(now.timeIntervalSince1970) - Self.keptDays * 86_400
-        let all = defaults.data(forKey: Self.key(scope)).flatMap { try? JSONDecoder().decode([Record].self, from: $0) } ?? []
+        let all = defaults.json([Record].self, forKey: Self.key(scope)) ?? []
         return all.filter { $0.takenAt > oldest }
     }
 
@@ -50,7 +50,7 @@ struct CaptureLocationStore {
 
     private func save(_ records: [Record]) {
         if records.isEmpty { defaults.removeObject(forKey: Self.key(scope)) }
-        else if let data = try? JSONEncoder().encode(records) { defaults.set(data, forKey: Self.key(scope)) }
+        else { defaults.setJSON(records, forKey: Self.key(scope)) }
     }
 
     func add(_ record: Record, now: Date = .now) {
@@ -84,21 +84,17 @@ struct DateReminderStore {
     private static let sinceKey = "clearlist.dateReminders.since"
     private static let ledgerKey = "clearlist.dateReminders.ledger"
 
-    private func decoded<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
-    }
-
     private func encode<T: Encodable>(_ value: T?, _ key: String) {
         if let value, let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) }
         else { defaults.removeObject(forKey: key) }
     }
 
-    func settings(list: UUID) -> ReminderSettings { decoded(ReminderSettings.self, Self.listKey(list)) ?? ReminderSettings() }
+    func settings(list: UUID) -> ReminderSettings { defaults.json(ReminderSettings.self, forKey: Self.listKey(list)) ?? ReminderSettings() }
     func set(_ settings: ReminderSettings, list: UUID) {
         encode(settings == ReminderSettings() ? nil : settings, Self.listKey(list))
     }
 
-    func override(item: UUID) -> ReminderOverride? { decoded(ReminderOverride.self, Self.itemKey(item)) }
+    func override(item: UUID) -> ReminderOverride? { defaults.json(ReminderOverride.self, forKey: Self.itemKey(item)) }
     func set(_ override: ReminderOverride?, item: UUID) {
         encode(override == ReminderOverride() ? nil : override, Self.itemKey(item))
     }
@@ -107,7 +103,7 @@ struct DateReminderStore {
 
     /// Nothing when the item's dates have changed since.
     func hold(item: UUID, mark: String) -> ReminderHold {
-        decoded(ReminderHold.self, Self.holdKey(item)).flatMap { $0.mark == mark ? $0 : nil } ?? ReminderHold(mark: mark)
+        defaults.json(ReminderHold.self, forKey: Self.holdKey(item)).flatMap { $0.mark == mark ? $0 : nil } ?? ReminderHold(mark: mark)
     }
 
     func set(_ hold: ReminderHold, item: UUID) { encode(hold.isEmpty ? nil : hold, Self.holdKey(item)) }
@@ -129,7 +125,7 @@ struct DateReminderStore {
         let (was, now) = (ItemDates.prefix(item: old.uuidString.lowercased()), ItemDates.prefix(item: new.uuidString.lowercased()))
         func renamed(_ key: String) -> String { key.hasPrefix(was) ? now + key.dropFirst(was.count) : key }
         ledger = Dictionary(ledger.map { (renamed($0.key), $0.value) }) { first, _ in first }
-        if var hold = decoded(ReminderHold.self, Self.holdKey(old)) {
+        if var hold = defaults.json(ReminderHold.self, forKey: Self.holdKey(old)) {
             if var snooze = hold.snooze {
                 snooze.id = renamed(snooze.id)
                 hold.snooze = snooze
@@ -141,13 +137,13 @@ struct DateReminderStore {
     }
 
     var since: [String: Since] {
-        get { decoded([String: Since].self, Self.sinceKey) ?? [:] }
+        get { defaults.json([String: Since].self, forKey: Self.sinceKey) ?? [:] }
         nonmutating set { encode(newValue.isEmpty ? nil : newValue, Self.sinceKey) }
     }
 
     /// Reminder id to the second it was set for.
     var ledger: [String: Int] {
-        get { decoded([String: Int].self, Self.ledgerKey) ?? [:] }
+        get { defaults.json([String: Int].self, forKey: Self.ledgerKey) ?? [:] }
         nonmutating set { encode(newValue.isEmpty ? nil : newValue, Self.ledgerKey) }
     }
 }

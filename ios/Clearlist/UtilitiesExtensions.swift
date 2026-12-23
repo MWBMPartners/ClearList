@@ -310,6 +310,31 @@ extension View {
     }
 }
 
+// MARK: - Stored Values
+
+nonisolated extension UserDefaults {
+    /// What `setJSON` stored under `key`; nil when there is nothing, or nothing readable.
+    func json<T: Decodable>(_ type: T.Type, forKey key: String) -> T? {
+        data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
+    }
+
+    func setJSON<T: Encodable>(_ value: T, forKey key: String) {
+        if let data = try? JSONEncoder().encode(value) { set(data, forKey: key) }
+    }
+
+    /// One action's part of the dictionary under `key`, by the action's lowercased id.
+    func entry<T>(_ action: UUID, in key: String) -> T? {
+        (dictionary(forKey: key) as? [String: T])?[action.uuidString.lowercased()]
+    }
+
+    /// nil takes the action out.
+    func setEntry<T>(_ value: T?, for action: UUID, in key: String) {
+        var all = dictionary(forKey: key) as? [String: T] ?? [:]
+        all[action.uuidString.lowercased()] = value
+        set(all, forKey: key)
+    }
+}
+
 // MARK: - Date + Relative Formatting
 
 extension Date {

@@ -23,14 +23,14 @@ struct PantryStore {
     private var key: String { Self.keyPrefix + scope }
 
     private func read(_ key: String) -> [Pantry.Entry] {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([Pantry.Entry].self, from: $0) } ?? []
+        defaults.json([Pantry.Entry].self, forKey: key) ?? []
     }
 
     private func write(_ entries: [Pantry.Entry]) {
         if entries.isEmpty {
             defaults.removeObject(forKey: key)
-        } else if let data = try? JSONEncoder().encode(entries) {
-            defaults.set(data, forKey: key)
+        } else {
+            defaults.setJSON(entries, forKey: key)
         }
     }
 

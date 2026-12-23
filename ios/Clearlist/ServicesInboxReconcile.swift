@@ -296,14 +296,9 @@ nonisolated struct InboxReconcileReports: @unchecked Sendable {
 
     private var key: String { "clearlist.inbox.reconcileReports.\(scope)" }
 
-    private func load() -> [String: InboxReconcileReport] {
-        guard let data = defaults.data(forKey: key), let all = try? JSONDecoder().decode([String: InboxReconcileReport].self, from: data) else { return [:] }
-        return all
-    }
+    private func load() -> [String: InboxReconcileReport] { defaults.json([String: InboxReconcileReport].self, forKey: key) ?? [:] }
 
-    private func save(_ all: [String: InboxReconcileReport]) {
-        if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: key) }
-    }
+    private func save(_ all: [String: InboxReconcileReport]) { defaults.setJSON(all, forKey: key) }
 
     func report(for action: UUID) -> InboxReconcileReport? { load()[action.uuidString.lowercased()] }
 

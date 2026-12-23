@@ -100,12 +100,12 @@ nonisolated struct InboxChoiceJournal: @unchecked Sendable {
     private var key: String { "clearlist.inbox.choices.\(scope)" }
 
     private func load() -> [String: Entry] {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
+        defaults.json([String: Entry].self, forKey: key) ?? [:]
     }
 
     private func save(_ all: [String: Entry]) {
         if all.isEmpty { defaults.removeObject(forKey: key) }
-        else if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: key) }
+        else { defaults.setJSON(all, forKey: key) }
     }
 
     var actionIDs: Set<UUID> { Set(load().keys.compactMap(UUID.init(uuidString:))) }
@@ -139,27 +139,22 @@ nonisolated struct InboxLearningStore: @unchecked Sendable {
     private var key: String { "clearlist.inbox.learning.\(scope)" }
 
     var state: DestinationLearningState {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(DestinationLearningState.self, from: $0) }
-            ?? DestinationLearningState()
+        defaults.json(DestinationLearningState.self, forKey: key) ?? DestinationLearningState()
     }
 
     var isEmpty: Bool { state.entries.isEmpty }
 
-    func save(_ state: DestinationLearningState) {
-        if let data = try? JSONEncoder().encode(state) { defaults.set(data, forKey: key) }
-    }
+    func save(_ state: DestinationLearningState) { defaults.setJSON(state, forKey: key) }
 
     /// Today as `DestinationLearning` counts days.
     private var seenKey: String { "clearlist.inbox.learnedCard.\(scope)" }
 
     /// What the "What I learned" card has said.
     var seen: InboxLearnedSeen {
-        defaults.data(forKey: seenKey).flatMap { try? JSONDecoder().decode(InboxLearnedSeen.self, from: $0) } ?? InboxLearnedSeen()
+        defaults.json(InboxLearnedSeen.self, forKey: seenKey) ?? InboxLearnedSeen()
     }
 
-    func save(_ seen: InboxLearnedSeen) {
-        if let data = try? JSONEncoder().encode(seen) { defaults.set(data, forKey: seenKey) }
-    }
+    func save(_ seen: InboxLearnedSeen) { defaults.setJSON(seen, forKey: seenKey) }
 
     static func today(_ now: Date = Date()) -> Int { CivilDate.day(TripTime.localDate(now, zone: .autoupdatingCurrent)) ?? 0 }
 

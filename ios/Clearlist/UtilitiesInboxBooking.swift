@@ -153,25 +153,18 @@ nonisolated struct InboxBookingAnswers: @unchecked Sendable {
     let scope: String
 
     private static func key(_ scope: String) -> String { "clearlist.inbox.bookingAnswers.\(scope)" }
-    private func load() -> [String: [String: Bool]] { defaults.dictionary(forKey: Self.key(scope)) as? [String: [String: Bool]] ?? [:] }
 
-    func answers(for action: UUID) -> [String: Bool] { load()[action.uuidString.lowercased()] ?? [:] }
+    func answers(for action: UUID) -> [String: Bool] { defaults.entry(action, in: Self.key(scope)) ?? [:] }
 
     /// The first answer to a part stands.
     func record(_ part: String, accepted: Bool, for action: UUID) {
-        var all = load()
-        var answers = all[action.uuidString.lowercased()] ?? [:]
+        var answers = self.answers(for: action)
         guard answers[part] == nil else { return }
         answers[part] = accepted
-        all[action.uuidString.lowercased()] = answers
-        defaults.set(all, forKey: Self.key(scope))
+        defaults.setEntry(answers, for: action, in: Self.key(scope))
     }
 
-    func clear(_ action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = nil
-        defaults.set(all, forKey: Self.key(scope))
-    }
+    func clear(_ action: UUID) { defaults.setEntry([String: Bool]?.none, for: action, in: Self.key(scope)) }
 
     static func removeAll(scope: String, defaults: UserDefaults) { defaults.removeObject(forKey: key(scope)) }
 }

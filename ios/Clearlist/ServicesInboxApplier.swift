@@ -509,21 +509,12 @@ nonisolated struct InboxPendingAcks: @unchecked Sendable {
     let scope: String
 
     private var key: String { "clearlist.inbox.pendingAcks.\(scope)" }
-    private func load() -> [String: [String: String]] { defaults.dictionary(forKey: key) as? [String: [String: String]] ?? [:] }
 
-    func applied(for action: UUID) -> [String: String]? { load()[action.uuidString.lowercased()] }
+    func applied(for action: UUID) -> [String: String]? { defaults.entry(action, in: key) }
 
-    func set(_ applied: [String: String], for action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = applied
-        defaults.set(all, forKey: key)
-    }
+    func set(_ applied: [String: String], for action: UUID) { defaults.setEntry(applied, for: action, in: key) }
 
-    func clear(_ action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = nil
-        defaults.set(all, forKey: key)
-    }
+    func clear(_ action: UUID) { defaults.setEntry([String: String]?.none, for: action, in: key) }
 
     static func removeAll(scope: String, defaults: UserDefaults) { defaults.removeObject(forKey: "clearlist.inbox.pendingAcks.\(scope)") }
 }
@@ -538,22 +529,13 @@ nonisolated struct InboxAppliedLedger: @unchecked Sendable {
     let scope: String
 
     private var key: String { "clearlist.inbox.appliedLedger.\(scope)" }
-    private func load() -> [String: [String: String]] { defaults.dictionary(forKey: key) as? [String: [String: String]] ?? [:] }
 
     /// nil when this device never recorded the action (an earlier build, or applied elsewhere).
-    func recorded(for action: UUID) -> [String: String]? { load()[action.uuidString.lowercased()] }
+    func recorded(for action: UUID) -> [String: String]? { defaults.entry(action, in: key) }
 
-    func set(_ applied: [String: String], for action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = applied
-        defaults.set(all, forKey: key)
-    }
+    func set(_ applied: [String: String], for action: UUID) { defaults.setEntry(applied, for: action, in: key) }
 
-    func clear(_ action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = nil
-        defaults.set(all, forKey: key)
-    }
+    func clear(_ action: UUID) { defaults.setEntry([String: String]?.none, for: action, in: key) }
 
     static func removeAll(scope: String, defaults: UserDefaults) { defaults.removeObject(forKey: "clearlist.inbox.appliedLedger.\(scope)") }
 }
@@ -584,21 +566,14 @@ nonisolated struct InboxTripChoices: @unchecked Sendable {
     static let defaultsKey = "clearlist.inbox.tripChoices"
     let defaults: UserDefaults
 
-    private func load() -> [String: String] { defaults.dictionary(forKey: Self.defaultsKey) as? [String: String] ?? [:] }
 
-    func choice(for action: UUID) -> InboxTripChoice? { load()[action.uuidString.lowercased()].flatMap(InboxTripChoice.init(stored:)) }
-
-    func set(_ choice: InboxTripChoice, for action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = choice.stored
-        defaults.set(all, forKey: Self.defaultsKey)
+    func choice(for action: UUID) -> InboxTripChoice? {
+        defaults.entry(action, in: Self.defaultsKey).flatMap(InboxTripChoice.init(stored:))
     }
 
-    func clear(_ action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = nil
-        defaults.set(all, forKey: Self.defaultsKey)
-    }
+    func set(_ choice: InboxTripChoice, for action: UUID) { defaults.setEntry(choice.stored, for: action, in: Self.defaultsKey) }
+
+    func clear(_ action: UUID) { defaults.setEntry(String?.none, for: action, in: Self.defaultsKey) }
 }
 
 // MARK: - Local trip matching

@@ -228,11 +228,11 @@ struct InboxDetailJournal {
 
     private var key: String { "clearlist.inbox.detailUndo.\(scope)" }
     private func load() -> [String: Entry] {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
+        defaults.json([String: Entry].self, forKey: key) ?? [:]
     }
     private func save(_ all: [String: Entry]) {
         if all.isEmpty { defaults.removeObject(forKey: key) }
-        else if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: key) }
+        else { defaults.setJSON(all, forKey: key) }
     }
 
     static func removeAll(scope: String, defaults: UserDefaults) {

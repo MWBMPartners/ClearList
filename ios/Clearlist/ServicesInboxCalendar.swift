@@ -147,12 +147,12 @@ nonisolated struct InboxCalendarKept: @unchecked Sendable {
     private static func key(_ scope: String) -> String { "clearlist.inbox.calendar.\(scope)" }
 
     private func load() -> [String: Entry] {
-        defaults.data(forKey: Self.key(scope)).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
+        defaults.json([String: Entry].self, forKey: Self.key(scope)) ?? [:]
     }
 
     private func save(_ all: [String: Entry]) {
         if all.isEmpty { defaults.removeObject(forKey: Self.key(scope)) }
-        else if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: Self.key(scope)) }
+        else { defaults.setJSON(all, forKey: Self.key(scope)) }
     }
 
     func events(_ action: UUID) -> [InboxKeptEvent] { load()[action.uuidString.lowercased()]?.events ?? [] }

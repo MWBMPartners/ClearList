@@ -24,7 +24,7 @@ final class HomeFeedStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        stored = defaults.data(forKey: HomeFeedPrefs.key).flatMap { try? JSONDecoder().decode(HomeFeedPrefs.self, from: $0) } ?? HomeFeedPrefs()
+        stored = defaults.json(HomeFeedPrefs.self, forKey: HomeFeedPrefs.key) ?? HomeFeedPrefs()
     }
 
     func change(_ edit: (inout HomeFeedPrefs) -> Void) {
@@ -32,9 +32,7 @@ final class HomeFeedStore {
         save()
     }
 
-    private func save() {
-        if let data = try? JSONEncoder().encode(stored) { defaults.set(data, forKey: HomeFeedPrefs.key) }
-    }
+    private func save() { defaults.setJSON(stored, forKey: HomeFeedPrefs.key) }
 
     /// Counts a list being opened, only while V2 is on: V1 has no use for it. Nothing is drawn again for it, as the list is
     /// just then sliding in: Home reads it the next time it is on screen.

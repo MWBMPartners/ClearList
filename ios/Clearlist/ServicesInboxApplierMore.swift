@@ -170,21 +170,12 @@ nonisolated struct InboxListChoices: @unchecked Sendable {
     static let defaultsKey = "clearlist.inbox.listChoices"
     let defaults: UserDefaults
 
-    private func load() -> [String: String] { defaults.dictionary(forKey: Self.defaultsKey) as? [String: String] ?? [:] }
 
-    func choice(for action: UUID) -> UUID? { load()[action.uuidString.lowercased()].flatMap(UUID.init(uuidString:)) }
+    func choice(for action: UUID) -> UUID? { defaults.entry(action, in: Self.defaultsKey).flatMap(UUID.init(uuidString:)) }
 
-    func set(_ list: UUID, for action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = list.uuidString.lowercased()
-        defaults.set(all, forKey: Self.defaultsKey)
-    }
+    func set(_ list: UUID, for action: UUID) { defaults.setEntry(list.uuidString.lowercased(), for: action, in: Self.defaultsKey) }
 
-    func clear(_ action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = nil
-        defaults.set(all, forKey: Self.defaultsKey)
-    }
+    func clear(_ action: UUID) { defaults.setEntry(String?.none, for: action, in: Self.defaultsKey) }
 }
 
 /// Where shopping items go: the picked list, else the one personal list the hint names, else nowhere yet.
