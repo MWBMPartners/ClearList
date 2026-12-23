@@ -115,6 +115,18 @@ nonisolated struct FilingRule: Codable, Equatable, Sendable {
     var until: String?
 }
 
+/// Which of the person's lists the reading said this fits, from the menu it was read with (A13). It only puts what is offered in
+/// order: it never chooses a list, and what the person did with this kind of thing goes before it.
+nonisolated struct ReadingChoice: Codable, Equatable, Sendable {
+    /// Nil: none of them.
+    var list: String?
+    var also: [String]?
+    /// well, loosely or none.
+    var fit: String
+    /// Every list in the menu the phone sent, without the ones that are private now. A choice of any other is dropped.
+    var menu: [String]
+}
+
 /// Everything filing by meaning goes on, beside what `DestinationInput` has.
 nonisolated struct CaptureContext: Codable, Equatable, Sendable {
     var meaning: CaptureMeaning
@@ -126,6 +138,8 @@ nonisolated struct CaptureContext: Codable, Equatable, Sendable {
     var profiles: [ListProfile]?
     var account: String?
     var learned: MeaningLearningState?
+    /// Absent: the lists weren't shown to the reading, and everything is as without it.
+    var choice: ReadingChoice? = nil
 }
 
 /// Why the first suggestion may or may not be chosen for the person. Each is its own question.
@@ -134,7 +148,7 @@ nonisolated struct DestinationCheck: Codable, Equatable, Sendable {
     var understanding: String
     /// The meaning's `evidence`.
     var evidence: String
-    /// started, rule, related, learned, strong, close (another fits as well), weak or none.
+    /// started, rule, related, learned, strong, close (another fits as well), fits (the reading says so), weak or none.
     var match: String
     /// none, shared (others would see it), or gone (where it was started, or a rule's own place, can't take it now).
     var risk: String
@@ -181,7 +195,7 @@ nonisolated enum ListPurpose {
         var strong: Bool
         /// Only for putting lists in order.
         var score: Int
-        /// What it rests on most: chosen, contents, purpose, name, kind or about.
+        /// What it rests on most: chosen, contents, purpose, name, kind or about; fits when only the reading's choice brings it up.
         var from: String
         /// How many of the list's items share the word it rests on most.
         var items: Int
@@ -492,9 +506,8 @@ nonisolated enum ListPurpose {
 /// doesn't, and a few things just like this one say more than many that only belong to the same part of life.
 nonisolated enum Habit {
     static let maxPlaced = 60
-
-    static let P: [String: Int] = Dictionary(uniqueKeysWithValues: (ProcessInfo.processInfo.environment["HABIT"] ?? "").split(separator: ",").map { let p = $0.split(separator: "="); return (String(p[0]), Int(p[1])!) })
-    static func param(_ name: String, _ value: Int) -> Int { P[name] ?? value }
+    /// The least likeness that counts, and the most things that do.
+    private static let least = 4, most = 100
 
     nonisolated struct Vote: Equatable, Sendable {
         var id: String
@@ -504,6 +517,9 @@ nonisolated enum Habit {
         var like: Int
         /// The capture's own words they share, best first.
         var words: [String]
+        /// How many of their last choices about things like this were this list, one after another. 0 when the very last one that had
+        /// any word of it wasn't.
+        var run: Int
     }
 
     static func placed(_ items: ArraySlice<PurposeItem>) -> [ListProfile.Placed]? {
@@ -520,37 +536,78 @@ nonisolated enum Habit {
         ListPurpose.words(text).filter { !ListPurpose.vague.contains($0) && !ListPurpose.wide.contains($0) }.map(ListPurpose.form)
     }
 
-    /// The lists where things like this were put, best first.
-    static func votes(_ meaning: CaptureMeaning, _ profiles: [ListProfile]) -> [Vote] {
-        let type = Set(telling(meaning.type)), concepts = meaning.concepts.map { Set(telling($0)) }.filter { !$0.isEmpty }
-        let belongs = Set((meaning.belongs ?? []).prefix(ListPurpose.maxBelongs).flatMap(telling))
-        let known = concepts.reduce(into: type) { $0.formUnion($1) }
-        var found: [(id: String, since: Int, points: Int)] = []
-        for profile in profiles {
-            for thing in profile.placed ?? [] {
-                let its = Set(thing.type), all = thing.concepts.reduce(into: its) { $0.formUnion($1) }
-                var what = 0
-                if !type.isEmpty, its == type { what += param("type", 4) } else if !its.isDisjoint(with: type) { what += param("typeword", 2) }
-                let phrases = Set(thing.concepts.map(Set.init)), same = Set(concepts).intersection(phrases)
-                what += min(same.count, 3) * param("phrase", 2)
-                let rest = all.intersection(known).subtracting(same.reduce(into: Set<String>()) { $0.formUnion($1) }).subtracting(its == type ? type : [])
-                what += min(rest.count, 3) * param("word", 1)
-                let under = min(belongs.intersection(thing.belongs).count, 3) * param("under", 1)
-                let points = what + under
-                if points >= param("least", 2) { found.append((profile.id, thing.since, points)) }
+    /// A thing as it is compared: its type's words, each concept's, all of those, and what it is to be kept under.
+    private struct Thing {
+        var type: Set<String>, concepts: Set<Set<String>>, all: Set<String>, belongs: Set<String>
+
+        /// How far this is the same kind of thing as `other`: 0 to `cap`.
+        func kind(_ other: Thing) -> Int {
+            let isSame = !type.isEmpty && type == other.type
+            var points = isSame ? 4 : type.isDisjoint(with: other.type) ? 0 : 2
+            let same = concepts.intersection(other.concepts)
+            points += min(same.count, 3) * 2
+            let counted = same.reduce(into: isSame ? type : []) { $0.formUnion($1) }
+            points += min(all.intersection(other.all).subtracting(counted).count, 3)
+            return min(points, 5)
+        }
+
+        /// The same with what it is kept under, which says much less: the same part of life, not the same kind of thing.
+        func likeness(_ other: Thing) -> Int {
+            let kind = kind(other), under = min(belongs.intersection(other.belongs).count, 3)
+            return kind * kind * 2 + under * under
+        }
+    }
+
+    /// The lists where things like this were put, best first. `corrected`: the list they last moved such a thing to (`MeaningLearning.corrected`).
+    static func votes(_ meaning: CaptureMeaning, _ profiles: [ListProfile], corrected: String? = nil) -> [Vote] {
+        /// How many lists hold something with each of those words: one that most of them have says nothing.
+        var spread: [String: Int] = [:]
+        let used = profiles.filter { !($0.placed ?? []).isEmpty }
+        for profile in used { Set(profile.placed!.flatMap(\.belongs)).forEach { spread[$0, default: 0] += 1 } }
+        func isTelling(_ word: String) -> Bool { spread[word].map { $0 < 3 || $0 * 3 <= used.count } ?? true }
+        func thing(_ type: [String], _ concepts: [[String]], _ belongs: [String]) -> Thing {
+            let phrases = Set(concepts.map(Set.init)).subtracting([[]])
+            return Thing(type: Set(type), concepts: phrases, all: phrases.reduce(into: Set(type)) { $0.formUnion($1) }, belongs: Set(belongs.filter(isTelling)))
+        }
+        let own = thing(telling(meaning.type), meaning.concepts.map(telling), (meaning.belongs ?? []).prefix(ListPurpose.maxBelongs).flatMap(telling))
+        var found: [(id: String, since: Int, thing: Thing, points: Int)] = [], latest: (id: String, since: Int)?
+        for profile in used {
+            for placed in profile.placed! {
+                let its = thing(placed.type, placed.concepts, placed.belongs), points = own.likeness(its)
+                if points > 0, placed.since < latest?.since ?? .max { latest = (profile.id, placed.since) }
+                if points >= least { found.append((profile.id, placed.since, its, points)) }
             }
         }
         found.sort { $0.since < $1.since }
+        found = Array(found.prefix(most))
+        // They used to put other things too where things like the new one went, and now put two of them here: the new one follows.
+        let best = Dictionary(found.map { ($0.id, $0.points) }, uniquingKeysWith: max)
+        var gone: [String: [(index: Int, points: Int)]] = [:]
+        for (index, one) in found.enumerated() {
+            let left = found[(index + 1)...].filter { $0.id != one.id && one.thing.kind($0.thing) >= 4 }
+            if let most = left.map({ best[$0.id]! }).max() { gone[one.id, default: []].append((index, most)) }
+        }
+        for moved in gone.values where moved.count >= 2 {
+            for (index, points) in moved { found[index].points = max(found[index].points, points) }
+        }
+        // Their last choice about anything with a word of this: when that went elsewhere, nothing is sure.
+        let run = found.prefix { $0.id == found[0].id }.count, isSure = latest?.id == found.first?.id
         var out: [String: Vote] = [:]
         for (index, one) in found.enumerated() {
             // What they did since with things like it counts for more.
-            let later = found[..<index].filter { $0.points * param("later", 2) >= one.points }.count
-            var weight = 1000 * one.points * one.points
-            for _ in 0..<min(later, 24) { weight = weight * param("decay", 70) / 100 }
-            out[one.id, default: Vote(id: one.id, score: 0, alike: 0, like: 0, words: [])].score += weight / 100
+            let later = found[..<index].filter { $0.points * 3 >= one.points }.count
+            var weight = 1000 * one.points
+            for _ in 0..<min(later, 24) { weight = weight * 70 / 100 }
+            if index == 0 {
+                // Moving a thing to a list says more than putting it there; and one that goes where the two before it didn't may be an odd one.
+                if one.id == corrected { weight *= 3 }
+                else if run == 1, found.count > 2, found[1].id == found[2].id { weight = weight * 80 / 100 }
+            }
+            out[one.id, default: Vote(id: one.id, score: 0, alike: 0, like: 0, words: [], run: 0)].score += weight / 100
             out[one.id]!.like += 1
-            if one.points >= param("alike", 5) { out[one.id]!.alike += 1 }
+            if one.points >= 32 { out[one.id]!.alike += 1 }
         }
+        if let last = found.first?.id { out[last]!.run = isSure ? run : 0 }
         let phrases = ((meaning.belongs ?? []).prefix(ListPurpose.maxBelongs) + meaning.concepts + [meaning.type].compactMap { $0 })
         for profile in profiles where out[profile.id] != nil {
             let all = Set((profile.placed ?? []).flatMap { $0.type + $0.concepts.flatMap { $0 } + $0.belongs })
@@ -563,20 +620,41 @@ nonisolated enum Habit {
         return out.values.sorted { $0.score != $1.score ? $0.score > $1.score : $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
     }
 
-    /// `ranked` with what the person did taken in: their choices add to what the lists are called and hold, which count together for
-    /// about as much as one thing just like this one. Empty when they never placed anything like it.
-    static func lead(_ votes: [Vote], _ ranked: [ListPurpose.Match]) -> [ListPurpose.Match] {
-        guard !votes.isEmpty else { return [] }
-        let top = max(1, ranked.map(\.score).max() ?? 1), byID = Dictionary(uniqueKeysWithValues: ranked.map { ($0.id, $0) })
-        var out = ranked.map { match in
-            var match = match
-            match.score = match.score * param("prior", 24) * 10 / top + (votes.first { $0.id == match.id }?.score ?? 0)
-            return match
+    /// `ranked` with what the person did and what the reading chose taken in: their own choices count for most, then the reading's, then
+    /// what the lists are called and hold besides. Empty when there is neither. `choice`: with only lists that may come first by it.
+    static func lead(_ votes: [Vote], _ ranked: [ListPurpose.Match], _ meaning: CaptureMeaning, _ profiles: [ListProfile],
+                     choice: ReadingChoice? = nil) -> [ListPurpose.Match] {
+        guard !votes.isEmpty || choice != nil else { return [] }
+        let given = ListPurpose.rank(meaning, profiles.map(besides)), top = max(1, given.first?.score ?? 1)
+        let said = Dictionary(uniqueKeysWithValues: given.map { ($0.id, $0) }), did = Dictionary(uniqueKeysWithValues: votes.map { ($0.id, $0) })
+        // Once they put a thing of this very kind somewhere, the reading only settles what is even.
+        let isShown = votes.contains { $0.alike > 0 }
+        func chosen(_ id: String) -> Int {
+            guard let choice else { return 0 }
+            if choice.list == id { return choice.fit == "well" && !isShown ? 300 : 60 }
+            return choice.also?.contains(id) == true ? 40 : 0
         }
-        for vote in votes where byID[vote.id] == nil && vote.score >= param("floor", 90) {
-            out.append(ListPurpose.Match(id: vote.id, strong: false, score: vote.score, from: "chosen", items: vote.like, words: vote.words))
+        var out = ranked
+        func bring(_ match: ListPurpose.Match) { if !out.contains(where: { $0.id == match.id }) { out.append(match) } }
+        given.forEach(bring)
+        for vote in votes where vote.score >= 90 {
+            bring(ListPurpose.Match(id: vote.id, strong: false, score: 0, from: "chosen", items: vote.like, words: vote.words))
+        }
+        for id in [choice?.list].compactMap({ $0 }) + (choice?.also ?? []) {
+            bring(ListPurpose.Match(id: id, strong: false, score: 0, from: "fits", items: 0, words: []))
+        }
+        for index in out.indices {
+            let id = out[index].id
+            out[index].score = (said[id]?.score ?? 0) * 80 / top + (did[id]?.score ?? 0) + chosen(id)
         }
         return out.sorted { $0.score != $1.score ? $0.score > $1.score : $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
+    }
+
+    /// The list without what the person placed there themselves.
+    private static func besides(_ profile: ListProfile) -> ListProfile {
+        var bare = profile
+        bare.terms = profile.terms.compactMap { $0.items > $0.chosen ? ListProfile.Term(word: $0.word, items: $0.items - $0.chosen, chosen: 0) : nil }
+        return bare
     }
 }
 
@@ -628,6 +706,18 @@ nonisolated enum MeaningLearning {
             if same.count >= 2 || rule.by == "what" { out.append(rule) }
         }
         return out
+    }
+
+    /// Where the person's last choice about such a thing went, if it came after they took one back or moved it from elsewhere.
+    static func corrected(_ state: MeaningLearningState?, account: String?, _ meaning: CaptureMeaning, today: Int) -> String? {
+        guard let account else { return nil }
+        let own = own(state, account)
+        for key in keys(meaning) {
+            guard let events = own.entries.first(where: { $0.key == key })?.events.suffix(2), events.count == 2, events.first!.choice == nil,
+                  let last = events.last, last.day >= today - DestinationLearning.windowDays, let id = last.choice?.id else { continue }
+            return id
+        }
+        return nil
     }
 
     private static func own(_ state: MeaningLearningState?, _ account: String) -> DestinationLearningState {

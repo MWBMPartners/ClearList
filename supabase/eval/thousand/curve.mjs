@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // How fast the app learns where a person keeps things, from readings already paid for (README.md, "The learning curve"):
-//   node supabase/eval/thousand/curve.mjs --from <folder of make.mjs> --runs <run folder>,<run folder>… [--topics tune|check] [--calibration] [--misses <row>] [--json <file>]
+//   node supabase/eval/thousand/curve.mjs --from <folder of make.mjs> --runs <run folder>,<run folder>… [--topics tune|check] [--calibration] [--misses <words of a row> [--wrong]] [--json <file>]
 // Every reading of one thing is asked about in turn, as the next thing a made-up person keeps. What they filed before is other readings
 // of the same runs, never one with its title, put in an order made here; the stand-in's (standin.mjs) fill in where a kind has too few.
 // The right list is the one those filings went to, so it says how the rules learn, not how people behave. Free: no picture is read.
@@ -15,6 +15,7 @@ import { readRecords } from "../live/run.mjs";
 import { flag } from "../live/server.mjs";
 import { HOME } from "../live/spend.mjs";
 import { NOW } from "./forms.mjs";
+import { tells } from "./marking.mjs";
 import { reading } from "./standin.mjs";
 import { TONGUES } from "./tongues.mjs";
 import { OPAQUE, TOPICS } from "./topics.mjs";
@@ -45,13 +46,13 @@ const answers = (exe, lines) => new Promise((done, fail) => {
 
 const half = (key) => createHash("sha256").update(`curve/${key}`).digest()[0] % 2 ? "tune" : "check";
 
-/** Every reading of one known thing in the person's own language: [{ id, topic, kind, title, thing, capture }]. */
+/** Every reading of one known thing in the person's own language, where the page says what it is about at all: [{ id, topic, kind, title, thing, capture }]. */
 export async function readings(from, runs) {
   const all = new Map(readFileSync(join(from, "scenarios.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).map((s) => [s.id, s])), out = [];
   const topics = new Map([...TOPICS.map((t) => ({ ...t, language: "en" })), ...TONGUES.flatMap((g) => g.topics.map((t) => ({ ...t, language: g.language })))].map((t) => [`${t.language}/${t.key}`, t]));
   for (const run of runs) for (const [id, r] of await readRecords(join(run, "records.jsonl"))) {
     const s = all.get(id), is = s?.items[0]?.is, topic = topics.get(`${s?.language}/${s?.topic}`);
-    if (!s?.thing || !is || !topic || s.items.length !== 1 || s.abroad) continue;
+    if (!s?.thing || !is || !topic || s.items.length !== 1 || s.abroad || !tells(s)) continue;
     let g; try { g = JSON.parse(r.raw ?? "{}").subjects?.[0]; } catch { continue; }
     if (!g?.concepts) continue;
     const { title, actions: _, belongs, ...facts } = g, kind = topic.kinds.findIndex((k) => k.type === is.kind.type);
@@ -186,9 +187,9 @@ export function calibration(rows) {
 
 if (process.argv[1]?.endsWith("thousand/curve.mjs")) {
   const argv = process.argv.slice(2), rows = await curve(resolve(flag(argv, "from")), flag(argv, "runs").split(",").map((d) => resolve(d)), flag(argv, "topics")), misses = flag(argv, "misses");
-  if (misses) for (const x of rows.filter((x) => x.row.includes(misses) && !x.good)) {
+  if (misses) for (const x of rows.filter((x) => x.row.includes(misses) && (argv.includes("--wrong") ? x.wrong : !x.good))) {
     const n = new Map(x.person.lists.map((l) => [l.key, l.name])), g = x.probe.thing;
-    console.log(`${x.probe.id} n=${x.column} ${g.title} <${g.type}> [${(g.belongs ?? []).join(", ")}] {${g.concepts.join(", ")}}\n   want ${x.stop.ask ? "ASK " + x.stop.ask.map((k) => n.get(k)).join(" + ") : n.get(x.stop.right)}; got ${x.filing.chosen ? "CHOSE " : ""}${x.filing.offered.map((k, i) => `${n.get(k)} <${x.filing.why[i]}>`).join(" / ") || "nothing"}`);
+    console.log(`${x.probe.id} n=${x.column} ${g.title} <${g.type}> [${(g.belongs ?? []).join(", ")}] {${g.concepts.join(", ")}}\n   want ${x.stop.ask ? "ASK " + x.stop.ask.map((k) => n.get(k)).join(" + ") : n.get(x.stop.right)}; got (${x.row}) ${x.filing.chosen ? "CHOSE " : ""}${x.filing.offered.map((k, i) => `${n.get(k)} <${x.filing.why[i]}>`).join(" / ") || "nothing"}\n   filed: ${x.person.history.slice(0, x.stop.after).slice(-6).map((h) => h.thing ? `${n.get(h.list)}: ${h.thing.title} <${h.thing.type}> [${(h.thing.belongs ?? []).join(", ")}] {${h.thing.concepts.join(", ")}}` : `moved to ${n.get(h.to)}`).join("\n      ")}`);
   } else console.log(table(rows) + (argv.includes("--calibration") ? "\n\n" + calibration(rows) : ""));
   if (flag(argv, "json")) writeFileSync(resolve(flag(argv, "json")), JSON.stringify(rows.map((x) => ({ row: x.row, n: x.column, id: x.probe.id, good: x.good, filing: x.filing }))));
 }
