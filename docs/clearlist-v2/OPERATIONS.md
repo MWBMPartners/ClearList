@@ -9,6 +9,7 @@
 | `clearlist.v2.shell` | On the device | Off | Home, Lists and Groups tabs, and Insights |
 | `clearlist.v2.startScreen` | On the device | `lists` | Which tab opens at launch in V2 |
 | `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the assistant reserve AI spending |
+| `purpose:lists` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the setting "Learn what my lists are for" be offered and reserve AI spending |
 | `destinations` | Server, `clearlist_inbox_flags` | Off | Lets people choose where a captured item is saved, stores each item's type, and stops a booking making a trip without asking |
 | `universal` | Server, `clearlist_inbox_flags` | Off | Reads any capture in general terms, so it can be saved even when it is none of the six kinds. Works only while `destinations` is on too. How to apply, turn on and undo it: `supabase/ROLLOUT.md`, "Universal items" |
 
@@ -61,6 +62,19 @@ Asking, editing and approving stop at the next call. An answer already being wri
 - **New consent wording:** raise `consent_version` in `clearlist_ai_feature_limits`. Everyone is asked again. Release the wording first.
 - **Changing `ASSISTANT_APPROVAL_KEY`** cancels every approval and undo already given out. Do it if the key may have leaked.
 - **Logs** hold the purpose, the outcome, the number of calls and the time. `cannot_send` and `no_answer` in quantity point to our request or prompt, not to an outage.
+
+## Reading the lists
+The optional setting "Learn what my lists are for". Migration `20270107100000_list_about.sql` and the `assistant` function; how to apply and undo it: `supabase/ROLLOUT.md`, "Reading what each list is for". Turn it on only after the owner has approved the notice in the apps and the privacy paragraph.
+
+One request reads up to 10 lists in one Haiku call. It costs 0.17 US cents at the very most. A person is read once, then again only for new and renamed lists, so a month's use is a handful of requests. The capitals are the owner's numbers:
+
+```sql
+UPDATE public.clearlist_ai_feature_limits SET monthly_tasks = MONTHLY, task_ceiling_pence = 1, monthly_spend_cap_pence = SPEND,
+  daily_cap_pence = DAILY, max_concurrent = 1, tasks_per_minute = PER_MINUTE, calls_per_task = 1 WHERE feature = 'lists';
+SELECT public.inbox_set_flag('purpose:lists', 'beta', 'operator', 'lists_beta');
+```
+
+`MONTHLY` times 1p may not exceed `SPEND`. `PER_MINUTE` should be at least 5, so that somebody with 50 lists is read in one go. It spends from the same daily and monthly caps as the inbox. **Turn it off** with `'off'`: the phones keep the words they have and ask for no more. The daily cost report counts it; `clearlist_ai_report` doesn't show it as a purpose of its own yet.
 
 ## Smart Inbox destinations
 Migration `20261225100000_inbox_destinations.sql`. How to apply, check and undo it: `supabase/ROLLOUT.md`, "Smart Inbox destinations".

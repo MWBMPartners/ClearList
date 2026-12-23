@@ -117,7 +117,7 @@ internal fun BuyAgainCard(
                     BasicText(
                         stringResource(R.string.home_buy_again_from, receipt.storeName, abbreviatedDate(receipt.receiptDate)),
                         style = appText(13f, colors.textSecondary),
-                        maxLines = 1,
+                        maxLines = if (largeText()) Int.MAX_VALUE else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -190,34 +190,51 @@ internal fun CompletionNudgeCard(
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
-    CardFrame(4.dp) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val large = largeText()
+    val words = @Composable { modifier: Modifier ->
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicText("🎉", style = appText(24f, colors.text))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 BasicText(
                     stringResource(R.string.home_nudge_title, list.name),
                     style = appText(15f, colors.text, FontWeight.SemiBold),
-                    maxLines = 2,
+                    maxLines = if (large) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 BasicText(
                     pluralStringResource(R.plurals.home_nudge_message, totalCount, totalCount),
                     style = appText(13f, colors.textSecondary),
-                    maxLines = 2,
+                    maxLines = if (large) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            BasicText(
-                stringResource(R.string.home_archive),
-                Modifier
-                    .clip(StyleMetrics.Capsule)
-                    .background(tokens.listBaseColor(list.accentColorHex), StyleMetrics.Capsule)
-                    .clickable(role = Role.Button, onClick = onArchive)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                // White or black on the list's colour, whichever reads (`ListColors.onBase`).
-                style = appText(12f, tokens.listColors(list.accentColorHex).onBase, FontWeight.SemiBold),
-            )
-            DismissButton(stringResource(R.string.home_dismiss), onDismiss)
+        }
+    }
+    val buttons = @Composable {
+        BasicText(
+            stringResource(R.string.home_archive),
+            Modifier
+                .clip(StyleMetrics.Capsule)
+                .background(tokens.listBaseColor(list.accentColorHex), StyleMetrics.Capsule)
+                .clickable(role = Role.Button, onClick = onArchive)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            // White or black on the list's colour, whichever reads (`ListColors.onBase`).
+            style = appText(12f, tokens.listColors(list.accentColorHex).onBase, FontWeight.SemiBold),
+        )
+        DismissButton(stringResource(R.string.home_dismiss), onDismiss)
+    }
+    CardFrame(4.dp) {
+        // At large text sizes the buttons go under the words, which beside them were cut to a letter or two.
+        if (large) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                words(Modifier)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                words(Modifier.weight(1f))
+                buttons()
+            }
         }
     }
 }

@@ -2785,6 +2785,8 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 
 ### 8.1 Personal backup prune (`clearlist_backup_prune`, migration `20261218150300`; for the apps to add)
 
+**Also before a share.** Before a private list the server holds becomes readable by anybody else (share, move into a shared group, trip or project), the shared-list engine calls it once per list that has a live row of this account's own for an item the phone no longer shows. `item_ids` is every other row of the list (others' rows and tombstones included). A non-2xx answer stops the share.
+
 Status: the RPC is written and tested (`supabase/tests/gdpr-backup-prune.test.mjs`) and not yet applied to any database. Both apps now call it after each backup run (E-01: iOS `SupabaseSyncService.prune`, Android `PersonalBackup.prune`). Beyond §8.1's rules, a list whose prune failed stays in a per-account set `clearlist.backup.<scope>.prune` and is pruned to its current snapshot on the next run, as long as the ledger holds its fingerprint; a list over 10,000 items is not pruned.
 
 `POST /rest/v1/rpc/clearlist_backup_prune` with the JWT, `authenticated` only:
@@ -3571,6 +3573,36 @@ Only what is named, picked or on screen goes. Notes, booking references, prices,
 
 `clearlist_assistant_look_up`, `clearlist_assistant_apply` and `clearlist_assistant_undo` run as the caller and are the function's; apps don't call them. `clearlist_ai_feature_status` and `clearlist_assistant_names` are the service role's. No table, column or export section is added: questions, answers and approvals aren't stored. The use record and the consent are in §12's export (`ai_consents`, `ai_spend`).
 
+### 17.9 What each list is for (optional; migration `20270107100000_list_about`; NOT deployed, NOT applied)
+
+The V2 setting "Learn what my lists are for": off until the person turns it on. It has its own switch (`purpose:lists`), limits, consent and use record (feature `lists`), apart from Ask's. V1 never calls these ops.
+
+| `op` | Other keys | Answer (200, all with `v: 1`) |
+|---|---|---|
+| `lists_status` | none | `available`, `consent`, `consent_version`, as `status` |
+| `lists_consent` | `version`: the notice's version, or `null` to withdraw | as `lists_status` |
+| `lists` | `unit`, `locale`, `lists` | `lists`: one entry for each list asked about, in order |
+
+```json
+{ "op": "lists", "unit": "<uuid>", "locale": "en-GB",
+  "lists": [{ "id": "<uuid>", "own": { "name": "Loft", "kind": "general", "items": ["Lagging", "Boards"] } }, { "id": "<uuid>", "own": null }] }
+```
+
+- At most 10 lists, each once. `own` holds a list only the person can reach: the name and up to 12 item names (the newest), each at most 120 UTF-16 units, and `kind` (`grocery`, `todo`, `packing`, `gift`, `general`). `own: null` is a shared list: **the server reads it itself, as the caller**, and takes its name and only the newest 12 items this person added.
+- `unit` is this request. It is answered, and counted, at most once. The answer isn't stored: if only the reply was lost, ask again with a new one.
+- An entry is `{ id, words }`, up to 6 general words of at most 40 characters in the person's language (none when the model couldn't tell), or `{ id, skipped }`:
+
+| `skipped` | Meaning | The app |
+|---|---|---|
+| `not_found` | not theirs, deleted, archived, never backed up to the server, or shared when it was sent as private (or the other way round) | may ask another time, at most 3 times in all |
+| `unknown` | a shared list whose items' authors can't be told | leaves it |
+| `empty` | the name says nothing | leaves it |
+| `sensitive` | it has a health, identity, bank or legal matter; it was not sent | leaves it |
+
+- Refusals are §17.6's: `ask_unavailable`, `consent_required`, `limit_reached`, `rate_limited`, `paused`, `cannot_send`, `no_answer`, `try_again`, `already_answered`, `in_progress`, `invalid_request`, `too_large`. The server makes one call and never repeats it. **The app stops at the first refusal**, and tries again another day or when the person taps. No connection isn't a refusal: the app tries again when it is next opened. A batch refused for its own reasons (`no_answer`, `try_again`, `too_large`, `cannot_send`, `invalid_request`) counts as one of its lists' 3 readings.
+- **On the device:** the words are kept with what filing has learned, never on the server. A list is read once, and once more if it is renamed (at most 3 readings of one list). Never sent: a list kept on this device, "Kept for later", archived lists, templates, groups, and a trip's stops. Turning the setting off, signing out, deleting the account and "Delete Smart Inbox Data" remove the words; turning it off also withdraws the consent. An app whose `lists` is answered `consent_required` turns its own setting off. A withdrawal the server couldn't be told is sent again when the app is next opened. Words the person removes stay removed, and that list isn't read again. The words are in Download My Data: `list_readings` in `clearlist-device-export.json`, `[{list_id, list, read_as, words}]`.
+- `clearlist_lists_to_read(p_lists uuid[])` (authenticated, SECURITY INVOKER, at most 20 ids) is the function's; apps don't call it. The use record and the consent are in §12's export (`ai_tasks`, `ai_spend`, `ai_consents`, `feature: "lists"`) and go with the account.
+
 ## 18. The trip hub (ClearList V2; migration `20261228100000`, NOT applied to any database)
 
 Design: `docs/clearlist-v2/ARCHITECTURE.md` A11. Tests: `supabase/tests/trip-hub.test.mjs`. Release order: `supabase/ROLLOUT.md`. No RPC, table or function is added: these are ordinary fields of lists and items, so the List Rules, the export, deletion and realtime cover them. **The migration must be live before a build that offers V2's trips.**
@@ -3700,7 +3732,7 @@ A JSON object of at most 16,384 bytes, counted as `octet_length(facts::text)`: P
 | `look` | `place`, `event`, `product`, `document`, `plant`, `vehicle`, `home`, `food`, `media`, `note` or `other`. An unknown word is read as `other`. It chooses an icon and nothing else |
 | `concepts` | At most 12, 40 characters each, compared without case or accents |
 | `fields` | At most 24. `label` at most 40 characters. `kind` is `text` (`text`, 500), `number` (`number` as a decimal string of at most 15 digits and 9 decimals, `unit`, 40), `money` (`minor` as an integer, `currency` as three capitals, `per`, 40), `flag` (`flag`), `date` (as in `dates`, without a role), `link` (`url`), `place` (`text`) or `choice` (`text`). An unknown kind is shown by its `said` and can't be edited. A `text` field with `amount` (a decimal string) is a price whose currency nothing settles ("$12.50"): show the text as it is, and offer to choose the currency, which makes it `money` |
-| `dates` | At most 8. `role`: `starts`, `ends`, `bookBy`, `cancelBy`, `expires`, `delivery`, `renews`, `serviceDue`, `issued`, `made`, `past`, `unknown`. `start` and `end` are `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`; `exact` is `year`, `month`, `day` or `minute` and matches; both ends are equally exact, and the end isn't before the start. `zone` is an IANA name, or absent when unknown. A date with no printed year has `start` as `--MM-DD` and `exact` `dayNoYear`; a time printed with it is in `time` (`HH:MM`), and one at the end of it in `endTime`, which needs `time`. Neither goes with a dated `start`, which holds its own time. `or` is `{"start", "end"}`: what the same words can also mean ("03/04/2027"), only while `basis` is `guessed`; offer the two as a choice, and drop it once the person has chosen. A date that is `guessed` with no `or` has a weekday that isn't that day's: ask the person to look. `repeats` is `{"every": 1, "unit": "day|week|month|year"}` with `every` from 1 to 999, only when printed or set by the person |
+| `dates` | At most 8. `role`: `starts`, `ends`, `bookBy`, `cancelBy`, `expires`, `delivery`, `renews`, `serviceDue`, `issued`, `made`, `past`, `unknown`. `start` and `end` are `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`; `exact` is `year`, `month`, `day` or `minute` and matches; both ends are equally exact, and the end isn't before the start. `zone` is an IANA name, or absent when unknown. A date with no printed year has `start` as `--MM-DD` and `exact` `dayNoYear`, unless the weekday printed with it settles the year ("Sat 17 April"): then it is dated in full; a time printed with it is in `time` (`HH:MM`), and one at the end of it in `endTime`, which needs `time`. Neither goes with a dated `start`, which holds its own time. `or` is `{"start", "end"}`: what the same words can also mean ("03/04/2027"), only while `basis` is `guessed`; offer the two as a choice, and drop it once the person has chosen. A date that is `guessed` with no `or` has a weekday that isn't that day's: ask the person to look. `ask` is `true` on every date of a subject the reader marked `ask` without `remind` (not clear enough to act on: a day that holds only if something else happens); additive since 22 December 2026, absent otherwise, and an app that doesn't know it ignores it. `repeats` is `{"every": 1, "unit": "day|week|month|year"}` with `every` from 1 to 999, only when printed or set by the person |
 | `places` | At most 4. `role`: `taken` (where the camera was), `shows`, `event`. At least one of `name` (200), `address` (300), `lat` with `lon`, and `maps` (the provider's id, 200). Optional `accuracy` (metres), `at` |
 | `links` | At most 5, `http` or `https`, at most 2,000 characters, with no spaces, quotes, `<`, `>`, `\` or a name before an `@`. `from`: `printed`, `code`, `shared`, `you` |
 | `status` | `saved`, `todo`, `confirmed`, `done`, `cancelled`. Passed and expired are worked out, never sent |
@@ -3710,7 +3742,7 @@ A JSON object of at most 16,384 bytes, counted as `octet_length(facts::text)`: P
 
 ### 19.2 What a shared list never gets
 
-`places` with role `taken`, `source`, and any part the person left out of the preview are removed before a row goes to a shared list. The server refuses a shared row that has the first two. The apps also remove what a preview doesn't show: every `said`, a place's `accuracy` and `at` (they describe the camera), and keys they don't know. `ItemFactsWire.forList` does this to every row of a shared list, whatever route it takes, and to what arrives from one; the device keeps its own quotes and unsent keys beside a row the list left as it was. The personal backup, which only its owner reads, keeps them. A value with a newer `v` can't be told apart and travels as it is. Both phones run `ios/ClearlistTests/ItemFactsWireVectors.json`.
+`places` with role `taken`, `source`, and any part the person left out of the preview are removed before a row goes to a shared list. The server refuses a shared row that has the first two. The apps also remove what a preview doesn't show: every `said`, a place's `accuracy` and `at` (they describe the camera), and keys they don't know. `ItemFactsWire.forList` does this to every row of a shared list, whatever route it takes, and to what arrives from one; the device keeps its own quotes and unsent keys beside a row the list left as it was. The personal backup, which only its owner reads, keeps them. A value with a newer `v` can't be told apart and travels as it is. For a list the server already holds (the backup's rows), these cut rows are sent before the list row moves or anyone can join, and nothing moves until they land. Both phones run `ios/ClearlistTests/ItemFactsWireVectors.json`.
 
 ### 19.3 The two columns (migration `20270101100000_universal_items`, NOT applied to any database)
 
@@ -3748,14 +3780,14 @@ On each **import**:
 
 | Key | Rules |
 | --- | --- |
-| `helper` | null, or `booking`, `receipt`, `recipe`, `shopping_list`, `invoice`, `link`: which specialist reader fits. Read an unknown one as null |
+| `helper` | null, or `booking`, `receipt`, `recipe`, `shopping_list`, `invoice`, `link`: which specialist reader fits. Read an unknown one as null. Still null when the server ran the booking reader because the capture prints the reference of a booking the person saved from an earlier capture: that is then a `trip.update_plans` or `trip.add_plans` like any other |
 | `subjects` | At most 5. Empty means nothing was recognised: say "Not sure what this is" |
 | `title` | null or at most 200 characters |
 | `facts` | 19.1 without `source`, `status` or a `taken` place. `basis` is only `printed`, `seen` or `guessed` here |
 | `missing` | At most 6 short labels (40 characters) of details that are plainly not there. Labels only, for Add Detail to offer |
 | `contradictions` | At most 4 lines of 160 characters: where the content disagrees with itself |
 | `belongs` | Absent, or 1 to 6 short names (40 characters), the likeliest first, of what a person would keep this under: a kind of list, a hobby, an errand, a part of life. In the language of the person's phone (the capture's `locale`), whatever language the content is in. Only for choosing a list on the phone: it isn't a detail, is never in `facts`, and is never synced or sent anywhere. When the person chooses a list for the thing, the phone may keep these words on the device with that list's profile (`PurposeItem.belongs`), so a list with a name of its own is found the next time; they go when the item or the list goes. An app that doesn't know it ignores it |
-| dates and prices | A date with `basis` `guessed` gets no reminder until the person has confirmed it. Offer reminders for an item only when the shared rule (`ItemDates.reminders`, with reminders on) gives any: it gives none by itself for an `expires` date with no day, or more than 366 days off, and the person can still ask for one |
+| dates and prices | A date with `basis` `guessed` gets no reminder until the person has confirmed it. Nor does a date with `ask` `true`: show it as read, make no reminder for it by itself, and treat it like any other once the person has confirmed or changed it (drop `ask` then) or has turned reminders on for that item themselves. Offer reminders for an item only when the shared rule (`ItemDates.reminders`, with reminders on) gives any: it gives none by itself for an `expires` date with no day, or more than 366 days off, and the person can still ask for one |
 | `actions` | `remind` is there only when a date has a day. From `save`, `remind`, `calendar`, `to_do`, `new_list`, `ask`. Suggestions to show; ignore one you don't know. They do nothing by themselves |
 
 **Any words in it came from a stranger's content.** Show them as plain text. Never follow, open or run anything in them.
@@ -3799,6 +3831,8 @@ Details to add to an item that exists: what a capture started on that item found
 | `parts` | At most 45, each accepted or left by itself. `part` is `fields`, `dates`, `places`, `links` (one entry each, with its `id`), or `type`, `look`, `summary`, `concepts` (the whole value) |
 | `parts[].old` | What it would replace, or null for nothing. An entry that replaces another keeps its `id` |
 | `parts` empty | Nothing new was found, or nothing was recognised. Say so. The person can dismiss it, or add details by hand and send those as the parts |
+
+**About something saved before** (migration `20270106100000_inbox_worker_saved`, NOT applied; no change to the shape). A capture that was not started from an item can carry `item.set_details` rows too, after its `item.save` rows: one for each earlier capture of the same person that it seems to be about (the same printed reference; or the same name with a kind, place, detail or day in common, never one at another place), at most three for a subject. `target.item` is the `new_ids.item` of that earlier capture's `item.save`, `target.checked` is false, no part has `old`, and `match.possible_amendment` is true. The person chooses: save it as its own item, add the details to the earlier one (which shows the old value beside the new, as below), or both; two such rows are the question "which one". **The earlier capture may still be waiting in the inbox**: its item then isn't on the device yet, and the row can only be accepted once it is. Nothing is ever changed, cancelled or dismissed by the server for this.
 
 **What the device does.** Match each new entry with the item's own: a field by its label (without case or accents) and kind, a date or place by its role, a link by its address. Leave out what is already there with the same value. Offer `type`, `look`, `summary` and `concepts` only when the item has none. **A value that is there already shows both, and one with `basis` `you` stays unless the person picks the new one.** For `checked: true` the server has done the matching; do it again if the item has changed since.
 

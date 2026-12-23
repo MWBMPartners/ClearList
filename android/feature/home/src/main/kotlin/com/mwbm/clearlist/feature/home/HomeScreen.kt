@@ -369,18 +369,32 @@ internal fun HomeScreen(
                     )
                     if (style == ClearlistStyle.NATIVE) NativeLargeTitle() else Spacer(Modifier.height(SEARCH_TOP_GAP))
                     HomeSearchField(state.query, actions.onSearch)
-                    TopCards(
-                        state,
-                        rowActions,
-                        onOpened = actions.onOpenList,
-                        haptic = { haptics(ClearlistHaptic.SUCCESS) },
-                        scope = scope,
-                    )
+                    val topCards = @Composable {
+                        TopCards(
+                            state,
+                            rowActions,
+                            onOpened = actions.onOpenList,
+                            haptic = { haptics(ClearlistHaptic.SUCCESS) },
+                            scope = scope,
+                        )
+                    }
+                    // At large text sizes the cards scroll with the lists: fixed above them, three filled the screen (as on iOS).
+                    val cardsScroll = largeText() && content.hasAnyLists
+                    if (!cardsScroll) topCards()
                     when {
                         !state.loaded -> Unit
                         !content.hasAnyLists -> HomeEmptyState(actions.onNewList, Modifier.weight(1f))
                         state.showsNoResults && !findsInsights(state.query, actions) -> HomeNoResults(state.query, Modifier.weight(1f))
-                        else -> HomeListContent(state, rowActions, appeared, requests, quickAdd, Modifier.weight(1f))
+                        else ->
+                            HomeListContent(
+                                state,
+                                rowActions,
+                                appeared,
+                                requests,
+                                quickAdd,
+                                Modifier.weight(1f),
+                                topCards.takeIf { cardsScroll },
+                            )
                     }
                 }
                 UndoBarHost(state.pendingDelete.takeIf { !archiveShown }, actions.onUndoDelete, Modifier.align(Alignment.BottomCenter))

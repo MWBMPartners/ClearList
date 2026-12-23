@@ -155,6 +155,55 @@ public data class AskWireRecord(
     val lines: List<String>,
 )
 
+/** A list as `lists` sends it (§17.9). [own]: null for a shared one, which the server reads itself. */
+public data class ListToRead(
+    val id: String,
+    val name: String,
+    val own: Own? = null,
+) {
+    public data class Own(
+        val kind: String,
+        val items: List<String>,
+    )
+
+    internal val json: JsonObject
+        get() =
+            buildJsonObject {
+                put("id", id)
+                if (own == null) {
+                    put("own", JsonNull)
+                } else {
+                    put(
+                        "own",
+                        buildJsonObject {
+                            put("name", cut(name))
+                            put("kind", own.kind)
+                            putJsonArray("items") { own.items.forEach { add(cut(it)) } }
+                        },
+                    )
+                }
+            }
+
+    public companion object {
+        public const val MAX_ITEMS: Int = 12
+        private const val MAX_LENGTH = 120
+
+        /** At most [MAX_LENGTH] UTF-16 units, as the server counts them, never half a pair. */
+        private fun cut(text: String): String =
+            if (text.length <= MAX_LENGTH) {
+                text
+            } else {
+                text.take(if (text[MAX_LENGTH - 1].isHighSurrogate()) MAX_LENGTH - 1 else MAX_LENGTH)
+            }
+    }
+}
+
+/** What the server said of one list. [words] null: it wasn't read. [isMissing]: the server has no such list. */
+public data class ListAnswer(
+    val words: List<String>?,
+    val isMissing: Boolean = false,
+)
+
 // Failures (§17.6)
 
 public sealed class AskFailure : Exception() {
@@ -391,6 +440,44 @@ public class AskClient(
                 },
             )
         return AskUndone(json["state"].string ?: throw AskFailure.Unreachable, json["kept"].int ?: 0)
+    }
+
+    // What the lists are for (§17.9)
+
+    public suspend fun listsStatus(): AskStatus = readStatus(call(buildJsonObject { put("op", "lists_status") }))
+
+    /** [version]: the notice's, or null to withdraw. */
+    public suspend fun listsConsent(version: Int?): AskStatus =
+        readStatus(
+            call(
+                buildJsonObject {
+                    put("op", "lists_consent")
+                    put("version", version?.let(::JsonPrimitive) ?: JsonNull)
+                },
+            ),
+        )
+
+    /** By list id. One request, never repeated here: `unit` is new each time. */
+    public suspend fun lists(
+        lists: List<ListToRead>,
+        locale: String,
+    ): Map<String, ListAnswer> {
+        val json =
+            call(
+                buildJsonObject {
+                    put("op", "lists")
+                    put("unit", UUID.randomUUID().toString())
+                    put("locale", locale)
+                    putJsonArray("lists") { lists.forEach { add(it.json) } }
+                },
+                ASK_TIMEOUT,
+            )
+        val rows = json["lists"] as? JsonArray ?: throw AskFailure.Unreachable
+        return rows
+            .mapNotNull { row ->
+                val id = row.child("id").string ?: return@mapNotNull null
+                id to ListAnswer((row.child("words") as? JsonArray)?.strings, row.child("skipped").string == "not_found")
+            }.toMap()
     }
 
     public companion object {

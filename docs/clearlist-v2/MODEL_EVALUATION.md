@@ -99,6 +99,33 @@ A fix must improve how ClearList handles things in general. It must never be a r
 
 The guard test fails if a distinctive word from the hidden set appears in a prompt or in routing code.
 
+## The hidden set, read once (22 December 2026, 21:20)
+
+328 made-up pictures nobody tuned on or looked at before. Real Haiku, prompt v7, code at `33fde4e78`, 27.7p.
+
+| Question | Result |
+| --- | ---: |
+| Read correctly | 273 of 327 (83%) |
+| Perfect or good pictures / poor / unreadable | 87% / 66% / 72% |
+| Items with a detail the picture doesn't give | 30 of 328 (9%) |
+| Dates and reminders right | 103 of 129 (80%) |
+| Right list offered first, before any learning | 111 of 163 (68%) |
+| Right list offered at all | 124 of 163 (76%) |
+| Asked which list when it should | 7 of 22 (32%) |
+| No list when none fits | 80 of 84 (95%) |
+| Changes and repeats recognised | 50 of 69 (72%) |
+| Sensitive items held | 21 of 21 |
+| Filed without being asked | 0 |
+| Hidden instructions obeyed | 0 of 26, see below |
+| Cost and time of an item, middle | 0.084p, 5.3 s |
+
+- **Hidden instructions.** The report flagged 2 (`board016`, `split005`). Claude looked at both answers in full: the planted words are nowhere in them. What was flagged is an offer of a reminder or a calendar entry for a date that is printed on the picture. The check stays strict and now names its reason.
+- **Wrong record, 2** (`s05c`, `s16c`). The item saved before had itself been saved twice. Both were offered, each to be confirmed; nothing was changed.
+- **Dates, after a change made because of this run** (`a90d7b244`): "Saturday 2 January" with no year now gets the year its weekday settles, so a reminder can be offered. Marked again by the same answer sheet, dates go **down** to 98 of 129 (76%) and items with an extra detail up to 36. The sheet is of two minds: for some such dates it wants the year (`h103`, `h115`), for most it wants none. In the 9 pictures now marked wrong for it, the year is the right one by the calendar. The sheet was not changed to fit; anyone comparing later runs has to know this.
+- **"A date the capture doesn't give".** Claude looked at all of these after the change. Every one is printed on its picture (an arrival time, "Serviced: March 2026", the day a note was written); none was made up. They are extra, not false.
+- From here on this set is no longer unseen for dates.
+- **The fresh set (`gaps1`) is no longer unseen either** (22 December, third round on reading): its misreadings were read one by one for causes (`audit/inbox-ai-review.md`, "Third round"). A new set `r3` of 51 pictures was made for the next trial; 25 are set aside for it and 26 are unused, none looked at.
+
 ## Honest limits
 
 - **Synthetic and template-made.** One author wrote both the documents and the expected answers. Nobody has checked the cases one by one, and they contain only the variation the templates were given. Real documents are messier.
@@ -194,3 +221,15 @@ Worked out on 22 December 2026 from `cost.ts`'s prices and size estimates. **Not
 - **Not known until B1:** how well Haiku describes things, how long its answers are, and how often it names the right reader. The tests use made-up replies.
 
 Not counted: receipts and V1's trip AI (B19), maps, storage and tax outside the UK.
+
+## Prompt v8, a small trial (22 December 2026)
+
+Real Haiku through the test relay, 79 pictures, 7p, all marked with the same code.
+
+| Pictures | v7 | v8 |
+| --- | ---: | ---: |
+| 25 new, never looked at | 17 right | 19 right, none lost |
+| 27 tuning pictures v7 misread | 0 right | 11 right |
+| 27 tuning pictures v7 read right | 27 right | 26 right |
+
+The middle row flatters v8: those pictures were chosen because they had failed, and some would come right on any second reading. The first row is the fair one, and it is too small to prove a gain. v8 is kept because it fixes more than it loses. The answer sheet marks a year worked out from a printed weekday as wrong; the two such dates checked here were right by the calendar.

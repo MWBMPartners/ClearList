@@ -63,6 +63,14 @@ struct ShoppingSheet: View {
     private var newListName: String { plan.map { "\($0.name) shopping" } ?? "Shopping" }
     private var link: UUID? { target.flatMap { planner?.shoppingLink($0) } }
 
+    /// What a shared list's other people will see; nothing for a list of one's own. A recipe's name goes on the items
+    /// it adds; a plan's shopping sends none. OWNER REVIEW.
+    static func sharedNotice(shared: Bool, fromRecipe: Bool) -> String? {
+        guard shared else { return nil }
+        return fromRecipe ? "Others on this list will see these changes, and the recipe's name."
+            : "Others on this list will see these changes."
+    }
+
     var body: some View {
         let theme = Theme.current
         let result = loaded ? MealShoppingList(context: modelContext).proposal(meals, on: target, link: link) : nil
@@ -81,7 +89,13 @@ struct ShoppingSheet: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("shopping-list")
                 } footer: {
-                    Text("Nothing changes until you tap the button.").sectionNote()
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let notice = Self.sharedNotice(shared: target?.isSharedRemotely == true, fromRecipe: plan == nil) {
+                            Text(notice).accessibilityIdentifier("shopping-shared")
+                        }
+                        Text("Nothing changes until you tap the button.")
+                    }
+                    .sectionNote()
                 }
                 .styledRow()
                 if let result {

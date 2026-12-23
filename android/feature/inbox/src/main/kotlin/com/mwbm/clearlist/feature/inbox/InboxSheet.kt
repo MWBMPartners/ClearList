@@ -84,7 +84,6 @@ import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
 import com.mwbm.clearlist.core.data.inbox.chosen
 import com.mwbm.clearlist.core.data.inbox.inApplyShape
 import com.mwbm.clearlist.core.data.inbox.takesDestination
-import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.WarningText
@@ -943,8 +942,9 @@ internal fun InboxRowView(
                 },
                 minHeight = 44.dp,
                 label = InboxSheetModel.dismissLabel(row),
-                // iOS's `.bordered` is a wash of the tint (UtilitiesStyle.swift:273); Native's field grey is the page's own.
-                fill = colors.accent.copy(alpha = BORDERED_ALPHA).takeIf { ClearlistTheme.style == ClearlistStyle.NATIVE },
+                // iOS's `.bordered` is a wash of the tint (UtilitiesStyle.swift:273); this button sits on the page, where the
+                // field grey is the page's own in Native and Soft.
+                fill = colors.accent.copy(alpha = BORDERED_ALPHA),
             )
         }
         ui.note?.let { note ->

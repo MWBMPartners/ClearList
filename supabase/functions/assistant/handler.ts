@@ -4,15 +4,17 @@
 import { authenticate, jwtUserWithNames, type ServiceClient } from "../_shared/auth.ts";
 import { fail, json, postHandler, readObject } from "../_shared/http.ts";
 import { isObject } from "../_shared/json.ts";
+import { cleanText } from "../_shared/notice-text.ts";
 import { readRequest, type Scope } from "../_shared/ai/contract.ts";
 import { ask, type GatewayDeps, type GatewayError, oversized } from "../_shared/ai/gateway.ts";
 import { ledgerOver } from "../_shared/ai/ledger.ts";
 import { approvalToken, boundsOf, checkApproval, idempotencyKey, MAX_PROPOSALS, only, type Proposal, readProposal, readUndo, rebound, type Step, type Undo, undoToken } from "../_shared/ai/proposals.ts";
+import { aboutLists, LIST_KINDS, LIST_LIMITS, type ListToRead, mayRead } from "../_shared/ai/lists.ts";
 import { PURPOSES } from "../_shared/ai/purposes.ts";
 import { current, isUuid, namesIn, type PersonRpc, resolve } from "./records.ts";
 
 export const MAX_BODY_BYTES = 262_144;
-const FEATURE = "assistant", PURPOSE = "assistant.command";
+const FEATURE = "assistant", LISTS = "lists", PURPOSE = "assistant.command";
 
 export interface AssistantDeps {
   /** The service role's client: who a session belongs to, the switch, consent and the ledger. */
@@ -61,6 +63,22 @@ function refused(error: GatewayError, retryAfterS: number | null): Response {
   return res;
 }
 
+/** The lists a person's phone asks about, strictly. `own`: the words of a list only they can reach, which the phone knows best;
+ *  null for a shared one, which the server reads itself. */
+function readLists(v: unknown): { id: string; own: ListToRead | null }[] | null {
+  if (!Array.isArray(v) || v.length === 0 || v.length > LIST_LIMITS.lists) return null;
+  const text = (t: unknown): t is string => typeof t === "string" && t.length <= LIST_LIMITS.name;
+  const out = v.map((l) => {
+    if (!only(l, ["id", "own"]) || !isUuid(l.id)) return null;
+    if (l.own === null) return { id: l.id.toLowerCase(), own: null };
+    const o = l.own;
+    if (!only(o, ["name", "kind", "items"]) || !text(o.name) || !(LIST_KINDS as readonly unknown[]).includes(o.kind)
+      || !Array.isArray(o.items) || o.items.length > LIST_LIMITS.items || !o.items.every(text)) return null;
+    return { id: l.id.toLowerCase(), own: o as ListToRead };
+  });
+  return out.includes(null) || new Set(out.map((l) => l!.id)).size !== out.length ? null : out as { id: string; own: ListToRead | null }[];
+}
+
 // ---------------------------------------------------------------- the database
 
 /** `rpc` that gives the function's result or throws the database's refusal. */
@@ -92,21 +110,21 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
     } catch { /* the figures never fail a request */ }
   };
 
-  async function statusOf(user: string): Promise<Status> {
-    const s = await service("clearlist_ai_feature_status", { p_user: user, p_feature: FEATURE });
+  async function statusOf(user: string, feature: string): Promise<Status> {
+    const s = await service("clearlist_ai_feature_status", { p_user: user, p_feature: feature });
     if (!isObject(s) || typeof s.available !== "boolean" || typeof s.consent !== "boolean" || typeof s.consent_version !== "number" || typeof s.rate_limited !== "boolean") throw new Error("Invalid status");
-    return { available: configured && s.available, consent: s.consent, consent_version: s.consent_version, rate_limited: s.rate_limited };
+    return { available: (feature === LISTS ? deps.providers !== null : configured) && s.available, consent: s.consent, consent_version: s.consent_version, rate_limited: s.rate_limited };
   }
   /** Asking and approving need Ask to be on and the person's consent, and asking a place in the minute: looked at each time,
    *  before anything is read. Null when they hold. The ledger checks all of it again before a call. */
-  async function closed(user: string, asking: boolean): Promise<Response | null> {
-    const s = await statusOf(user);
+  async function closed(user: string, asking: boolean, feature = FEATURE): Promise<Response | null> {
+    const s = await statusOf(user, feature);
     if (!s.available) return unavailable();
     if (!s.consent) return fail(403, "consent_required", "Consent is needed first", { consent_version: s.consent_version });
     return asking && s.rate_limited ? refused("rate_limited", 60) : null;
   }
-  async function status(user: string): Promise<Response> {
-    const { available, consent, consent_version } = await statusOf(user);
+  async function status(user: string, feature: string): Promise<Response> {
+    const { available, consent, consent_version } = await statusOf(user, feature);
     return json({ v: 1, available, consent, consent_version });
   }
   /** Where a proposal was shown: signed into its approval, so it is good for that place only. */
@@ -131,6 +149,39 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
     const approvals = await Promise.all(outcome.result.proposals.map((p, index) =>
       p.needsApproval ? approvalToken(p, { user: user.userId, requestId: request.requestId, index }, nowS(), deps.approvalKey) : null));
     return json({ v: 1, ...outcome.result, approvals });
+  }
+
+  /** What each of the person's lists is for (API_CONTRACT §17.9). The phone names the lists; whose they are, and what of a
+   *  shared one may be read, is the database's to say, as the person. A list that can't be read is answered with why. */
+  async function lists(user: Scope & { names: string[] }, person: PersonRpc, body: Record<string, unknown>): Promise<Response> {
+    const asked = readLists(body.lists);
+    if (!asked || !isUuid(body.unit) || typeof body.locale !== "string" || !/^[A-Za-z]{2,3}(?:[_-][A-Za-z0-9]{2,8}){0,3}$/.test(body.locale)) return invalid();
+    const held = await person("clearlist_lists_to_read", { p_lists: asked.map((l) => l.id) });
+    if (!Array.isArray(held) || held.length !== asked.length) throw new Error("Invalid lists");
+    const names = [...user.names, ...await service("clearlist_assistant_names", { p_user: user.userId }) as string[]];
+    const read: { id: string; list: ListToRead }[] = [], skipped = new Map<string, string>();
+    asked.forEach(({ id, own }, i) => {
+      const h = held[i] as { personal: boolean; name: string; type: string; items: string[]; unknown: boolean } | null;
+      // Not theirs, or only on their phone; or the phone took it for private and it is shared, or the other way round.
+      if (h === null || h.personal !== (own !== null)) return skipped.set(id, "not_found");
+      const list = own ?? { name: h.name, kind: h.type, items: h.items };
+      if (own === null && h.items.length === 0 && h.unknown) return skipped.set(id, "unknown");
+      if (cleanText(list.name) === "") return skipped.set(id, "empty");
+      const there = namesIn(names, [], [list.name, ...list.items]);
+      if (there === null) return skipped.set(id, "unknown");
+      if (!mayRead(list, there)) return skipped.set(id, "sensitive");
+      read.push({ id, list });
+    });
+    const words = new Map<string, string[]>();
+    if (read.length > 0) {
+      const knownNames = namesIn(names, [], read.flatMap(({ list }) => [list.name, ...list.items]));
+      if (knownNames === null) return refused("too_large", null);
+      const outcome = await aboutLists(read.map((r) => r.list), body.unit, body.locale, { userId: user.userId, knownNames },
+        { ledger: ledgerOver(service), providers: deps.providers!, now: deps.now, log: (line) => console.log(JSON.stringify({ fn: "assistant", ...line })) });
+      if (!outcome.ok) return refused(outcome.error, outcome.retryAfterS);
+      read.forEach(({ id }, i) => words.set(id, outcome.words[i]));
+    }
+    return json({ v: 1, lists: asked.map(({ id }) => words.has(id) ? { id, words: words.get(id) } : { id, skipped: skipped.get(id) }) });
   }
 
   /** The proposal with the records it names as they are now, or null when one can't be seen. */
@@ -193,14 +244,19 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
     let own: ReturnType<AssistantDeps["person"]> | undefined;
     const person = over({ rpc: (fn, args) => (own ??= deps.person(jwt)).rpc(fn, args) });
     try {
-      if (body.op === "status" && only(body, ["op"])) return await status(user.id);
-      if (body.op === "consent" && only(body, ["op", "version"]) && (body.version === null || Number.isSafeInteger(body.version))) {
-        // Agreeing needs Ask to be there. Taking it back never does.
-        if (body.version !== null && !(await statusOf(user.id)).available) return unavailable();
-        await service("clearlist_ai_set_consent", { p_user: user.id, p_feature: FEATURE, p_version: body.version });
-        return await status(user.id);
+      if (body.op === "status" && only(body, ["op"])) return await status(user.id, FEATURE);
+      if (body.op === "lists_status" && only(body, ["op"])) return await status(user.id, LISTS);
+      if ((body.op === "consent" || body.op === "lists_consent") && only(body, ["op", "version"]) && (body.version === null || Number.isSafeInteger(body.version))) {
+        const feature = body.op === "consent" ? FEATURE : LISTS;
+        // Agreeing needs the feature to be there. Taking it back never does.
+        if (body.version !== null && !(await statusOf(user.id, feature)).available) return unavailable();
+        await service("clearlist_ai_set_consent", { p_user: user.id, p_feature: feature, p_version: body.version });
+        return await status(user.id, feature);
       }
       if (body.op === "undo" && only(body, ["op", "undo"])) return await undo(user.id, person, body);
+      if (body.op === "lists" && only(body, ["op", "unit", "locale", "lists"])) {
+        return await closed(user.id, true, LISTS) ?? await lists({ userId: user.id, names: user.knownNames }, person, body);
+      }
       const run = body.op === "ask" && only(body, ["op", "request", "picked"]) ? () => answer({ userId: user.id, names: user.knownNames }, person, body)
         : body.op === "revise" && only(body, ["op", "requestId", "index", "proposal", "timeZone"]) ? () => revise(user.id, person, body)
         : body.op === "approve" && only(body, ["op", "requestId", "index", "proposal", "token", "timeZone"]) ? () => approve(user.id, person, body) : null;

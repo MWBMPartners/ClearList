@@ -1437,6 +1437,7 @@ public class InboxStore(
             filing(account).rules.map { it.rule },
             filing(account).chosen,
             filing(account).keptUnder,
+            filing(account).about,
         ).copy(
             missing = missingLabels(understanding, save.facts),
             contradictions = subjectWords(understanding, save.facts, "contradictions"),

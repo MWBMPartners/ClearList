@@ -96,7 +96,7 @@ internal object InboxItemTags {
     const val ACCEPT = "inbox-item-accept"
     const val DISMISS = "inbox-item-dismiss"
 
-    fun place(id: String): String = "inbox-item-place-$id"
+    fun placeTag(id: String): String = "inbox-item-place-$id"
 
     fun part(part: String): String = "inbox-item-part-$part"
 }
@@ -306,14 +306,14 @@ private fun SaveProposal(
     suggested.forEachIndexed { index, suggestion ->
         val place = places.firstOrNull { it.id == suggestion.id } ?: return@forEachIndexed
         val marked = index == 0 && model?.preselect == true
-        PlaceRow(place.name, why(context, suggestion), InboxItemTags.place(place.id), marked) {
+        PlaceRow(place.name, why(context, suggestion), InboxItemTags.placeTag(place.id), marked) {
             choose(suggestion.destination, place.kind == "trip")
         }
     }
     val others = places.filter { place -> suggested.none { it.id == place.id } }
     if (showAll || suggested.isEmpty()) {
         for (place in if (showAll) others else others.take(PLACES_SHOWN)) {
-            PlaceRow(place.name, null, InboxItemTags.place(place.id)) {
+            PlaceRow(place.name, null, InboxItemTags.placeTag(place.id)) {
                 choose(
                     Destination(false, place.kind, place.id),
                     place.kind == "trip",
@@ -680,7 +680,7 @@ private fun ownPlaceOf(
                 }
             else -> null
         } ?: return null
-    val placed = ItemDetailsLayout.place(field, builtIns)
+    val placed = ItemDetailsLayout.placedAs(field, builtIns)
     val slot = placed.slot?.takeIf { it != ItemDetailsLayout.Slot.NOTES } ?: return null
     return slot to placed.has
 }

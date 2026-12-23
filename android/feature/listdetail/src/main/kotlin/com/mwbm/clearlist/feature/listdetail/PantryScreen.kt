@@ -191,7 +191,7 @@ internal fun PantryContent(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PantryEntrySheet(
+internal fun PantryEntrySheet(
     entry: Pantry.Entry,
     isNew: Boolean,
     today: String,

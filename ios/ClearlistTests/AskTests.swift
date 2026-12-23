@@ -329,6 +329,27 @@ private func cards(_ session: AskSession) async -> [AskProposalCard] {
         #expect(await cards(session)[0].state == .closed("Undone."))
     }
 
+    /// Security review 2, note: a crash between the change and its record must not let a repeat make it twice.
+    @Test func anApprovalIsRecordedBeforeItsChangeIsSaved() async throws {
+        let fixture = try Fixture()
+        let stub = StubAsk()
+        stub.on("ask", Fixture.answer("action_proposals", proposals: [fixture.addProposal()]))
+        stub.on("approve", ["state": "device", "undo": NSNull(), "key": "one-key"])
+        let session = fixture.session(stub)
+        session.start()
+        session.send()
+        #expect(await cards(session).count == 1)
+        let ledger = AskAppliedLedger(defaults: fixture.defaults, scope: "test")
+        nonisolated(unsafe) var recordedAtSave: [Bool] = []
+        let watch = NotificationCenter.default.addObserver(forName: ModelContext.willSave, object: fixture.context, queue: nil) { _ in
+            recordedAtSave.append(ledger.contains("one-key"))
+        }
+        defer { NotificationCenter.default.removeObserver(watch) }
+        await session.approve(0)
+        #expect(fixture.names == ["Milk", "Olive oil"])
+        #expect(recordedAtSave.first == true)
+    }
+
     @Test func aPrivateRecordThatChangedIsShownAgainAndNotApplied() async throws {
         let fixture = try Fixture()
         let stub = StubAsk()
@@ -588,6 +609,16 @@ private func cards(_ session: AskSession) async -> [AskProposalCard] {
             #expect(AskProposalText.make(card) { _ in nil }.sharedNotice != nil)
         }
         #expect(AskProposalText.make(proposal("item.add", [:])) { _ in nil }.sharedNotice == nil)
+    }
+
+    /// Security review 2, F4: two lists can hold "Milk".
+    @Test func aCardAboutOneItemNamesItsList() {
+        let target = AskBound(type: "item", id: "i", revision: "1", shared: false)
+        for action in ["item.mark", "reminder.propose", "assignment.propose"] {
+            let card = AskProposal(raw: .object(["action": .string(action), "target": target.json, "params": .object([:])]))
+            let words = AskProposalText.make(card) { _ in .init(name: "Milk", list: "Flat shop") }
+            #expect(words.lines.first == "On Flat shop", "\(action)")
+        }
     }
 
     @Test func daysAndTimesAreShownAsThePersonWritesThemAndSentAsTheWireDoes() {

@@ -402,8 +402,10 @@
         <item quantity="one">%1$d serving</item>
         <item quantity="other">%1$d servings</item>
     </plurals>
-    <!-- Android only: the brief asks that a shared list says others will see the changes; iOS has no such line. OWNER REVIEW -->
+    <!-- ViewsShoppingSheet.swift:71. OWNER REVIEW -->
     <string name="shop_others_see">Others on this list will see these changes.</string>
+    <!-- ViewsShoppingSheet.swift:70. OWNER REVIEW -->
+    <string name="shop_others_see_recipe">Others on this list will see these changes, and the recipe\'s name.</string>
     <!-- Android only: iOS's Stepper names its own buttons. OWNER REVIEW -->
     <string name="recipe_fewer">Fewer servings</string>
     <!-- Android only: iOS's Stepper names its own buttons. OWNER REVIEW -->

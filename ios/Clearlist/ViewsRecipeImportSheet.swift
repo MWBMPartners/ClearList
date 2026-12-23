@@ -110,15 +110,8 @@ struct RecipeImportSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let image = recipe.imageURL.flatMap(URL.init(string:)), image.scheme == "https" {
-                    AsyncImage(url: image) { picture in
-                        picture.resizable().scaledToFill()
-                    } placeholder: {
-                        Theme.current.field
-                    }
-                    .frame(height: 140)
-                    .frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .accessibilityHidden(true)
+                    // The page's own address for it, so it goes through the capped loader. The person asked for this page.
+                    RecipePictureView(url: image.absoluteString, ownRecipe: true, height: 140).id(image)
                 }
                 recipeHeader(recipe)
                 if let host = URL(string: recipe.sourceURL)?.host() {

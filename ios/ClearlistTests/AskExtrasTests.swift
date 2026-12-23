@@ -157,4 +157,38 @@ private struct Store {
         #expect(store.actions.items(of: list).map(\.name) == ["Theatre tickets"])
         #expect(store.actions.items(of: trip).isEmpty)
     }
+
+    /// Security review 2, F2: the move and its Undo lose nothing, and the card names what members will see.
+    @Test func aMovedBookingKeepsItsDetailsNamesThemFirstAndUndoRestoresIt() throws {
+        let store = try Store()
+        let list = try store.list("Nights out", items: ["Theatre tickets"])
+        let item = try #require(list.items.first)
+        let facts = #"{"v":1,"fields":[{"id":"f1","label":"Member","kind":"text","text":"made-up 42"}]}"#
+        (item.bookingRef, item.link, item.factsJSON) = ("AB12", "https://example.com/seats", facts)
+        let kept = try store.list("Kept", items: ["Seats"])
+        let row = try #require(kept.items.first)
+        row.sameItemID = item.id
+        let trip = try store.list("London trip")
+        trip.layout = TripLayout.itinerary
+        // The scope that shows while signed out, so the test doesn't depend on who is signed in on the simulator.
+        (trip.isSharedRemotely, trip.sharedAccountScope, trip.shareRole) = (true, "uitest-votes", "owner")
+        try store.context.save()
+
+        // The server has the details column, so members get them.
+        let card = try UniversalColumns.$override.withValue(true) {
+            try #require(store.actions.bookingMove("Move my theatre booking into the London trip"))
+        }
+        #expect(card.rows.contains { $0.text == "Others on London trip will see it, with its booking reference, link and details." })
+        guard case .moveBooking(let itemID, let tripID) = card.buttons[0].press,
+              case .done(let change) = store.actions.moveBooking(itemID: itemID, tripID: tripID) else {
+            Issue.record("not moved"); return
+        }
+        let moved = try #require(store.actions.items(of: trip).first)
+        #expect(moved.factsJSON == facts && moved.link == "https://example.com/seats")
+        #expect(row.sameItemID == moved.id)
+        #expect(change.undo?() == "Undone.")
+        let back = try #require(store.actions.items(of: list).first)
+        #expect(back.factsJSON == facts && back.bookingRef == "AB12" && back.link == "https://example.com/seats")
+        #expect(row.sameItemID == back.id)
+    }
 }

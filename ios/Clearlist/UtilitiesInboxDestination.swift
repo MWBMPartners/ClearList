@@ -264,7 +264,8 @@ nonisolated enum InboxDestinationText {
         case "startedHere": return "You started here."
         case "rule": return "Your rule."
         case "related": return "It belongs with something you saved here."
-        case "purpose": return "It fits what this list is for."
+        case "purpose":
+            return suggestion.field == "about" ? "It fits what ClearList learned this list is for." : "It fits what this list is for."
         case "earlierBooking": return "An earlier part of this booking is on this trip."
         default: return "Suggested from the item."
         }

@@ -20,6 +20,7 @@ import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
+import com.mwbm.clearlist.core.designsystem.component.listMarkerWidth
 import com.mwbm.clearlist.core.model.ListType
 import java.util.UUID
 
@@ -52,7 +53,7 @@ public fun MoveToGroupPicker(
                     FormRow(
                         FormRowPosition.of(index, targets.size),
                         Modifier.clickable(role = Role.Button) { onPick(target) }.testTag("move-target-${target.id}"),
-                        separatorStart = 16.dp + 30.dp + 12.dp,
+                        separatorStart = 16.dp + listMarkerWidth(30.dp) + 12.dp,
                     ) {
                         ListMarker(target.accentColorHex, target.emoji, ListType.GENERAL, size = 30.dp)
                         BasicText(

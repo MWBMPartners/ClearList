@@ -115,7 +115,7 @@
     <string name="sheet_grabber">Sheet Grabber</string>
     <string name="sheet_expand">Expand</string>
     <string name="sheet_collapse">Collapse</string>
-    <!-- And closing it, in the app's own word for that (ViewsHomeView.swift:493). -->
+    <!-- And closing it, in the app's own word for that (ViewsHomeView.swift:474). -->
     <string name="sheet_dismiss">Dismiss</string>
     <!-- AIHintBanner (ViewsComponentsAIHintBanner.swift:46): the xmark's label. -->
     <string name="ai_hint_dismiss">Dismiss Tip</string>

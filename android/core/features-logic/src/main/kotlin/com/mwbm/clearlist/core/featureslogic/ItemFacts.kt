@@ -398,6 +398,12 @@ public data class ItemFacts(
         val said: String? = null,
         val extra: RecipeJson.Obj = RecipeJson.Obj(),
     ) : Row<DateFact> {
+        /**
+         * The reader wasn't sure the item can be acted on (a date that holds only if something else happens): no reminder
+         * is made for it by itself. The person saying the date is right ends it. Swift: `DateFact.isAsk`.
+         */
+        val isAsk: Boolean get() = basis != Basis.YOU && (extra["ask"] as? RecipeJson.Bool)?.value == true
+
         override val json: RecipeJson.Obj
             get() =
                 obj(
@@ -690,7 +696,7 @@ public data class ItemFacts(
         id: String? = null,
     ): ItemFacts? {
         val old = dates.firstOrNull { it.id == id }
-        val row = DateFact("", role, date, Basis.YOU, old?.said, old?.extra?.without("or") ?: RecipeJson.Obj())
+        val row = DateFact("", role, date, Basis.YOU, old?.said, old?.extra?.without("or", "ask") ?: RecipeJson.Obj())
         return put(dates, row, id, DATES)?.let { copy(dates = it) }
     }
 
@@ -717,7 +723,7 @@ public data class ItemFacts(
     public fun confirm(part: String): ItemFacts =
         copy(
             fields = fields.map { if ("fields:${it.id}" == part) it.copy(basis = Basis.YOU, extra = it.extra.without("or")) else it },
-            dates = dates.map { if ("dates:${it.id}" == part) it.copy(basis = Basis.YOU, extra = it.extra.without("or")) else it },
+            dates = dates.map { if ("dates:${it.id}" == part) it.copy(basis = Basis.YOU, extra = it.extra.without("or", "ask")) else it },
             places = places.map { if ("places:${it.id}" == part) it.copy(basis = Basis.YOU) else it },
             status = if (part == "status") status?.copy(basis = Basis.YOU) else status,
         )

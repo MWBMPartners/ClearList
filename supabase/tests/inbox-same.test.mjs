@@ -1,0 +1,270 @@
+// A capture about something saved before (same.ts, 20270106100000_inbox_worker_saved; android/docs/API_CONTRACT.md §19.4):
+// the rule by itself, then the real worker with a mock model. Every capture here is made up for this file; none is taken
+// from the measured pictures.
+import "./inbox-test-ref-key.mjs";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { DESTINATIONS_FLAG, UNIVERSAL_FLAG } from "./inbox-fixture.mjs";
+import { rpc } from "./inbox-v1-wire.mjs";
+import { other, owner, workerFixture } from "./inbox-worker-harness.mjs";
+import { cannedMessage, emptyReply } from "../functions/_shared/inbox/model.ts";
+import { savedBefore } from "../functions/_shared/inbox/same.ts";
+import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
+
+// ---------------------------------------------------------------- the rule
+
+const text = (label, value) => ({ id: "f", label, kind: "text", text: value, basis: "printed" });
+const on = (start, role = "starts") => ({ id: "d", role, start, exact: start.length > 10 ? "minute" : "day", basis: "printed" });
+const at = (name) => ({ id: "p", role: "event", name, basis: "printed" });
+const facts = (more = {}) => ({ v: 1, ...more });
+let n = 0;
+const saved = (title, f = {}, state = "applied") => ({ import: `import-${++n}`, state, item: `item-${n}`, title, facts: facts(f) });
+// Something each prints, with nothing in common between the two: a join by name needs both to print something.
+const A = { fields: [text("Top line", "printed on it")] }, B = { fields: [text("Foot", "small print here")] };
+const fits = (title, f, ...earlier) => savedBefore(title, facts(f), earlier).map((x) => [earlier.find((e) => e.item === x.item).title, x.by]);
+
+test("the same reference is the same thing, whatever each is called and whenever it is", () => {
+  const order = saved("Allotment shed delivery", { type: "delivery note", fields: [text("Order", "GH-48213")], dates: [on("2027-06-03", "delivery")] });
+  assert.deepEqual(fits("Your delivery has a new day", { type: "message", fields: [text("Ref", "GH-48213")], dates: [on("2027-06-10", "delivery")] }, order), [["Allotment shed delivery", "reference"]]);
+  // In the name, in lower case, with a slash for the hyphen.
+  assert.deepEqual(fits("Order gh/48213 is delayed", {}, order), [["Allotment shed delivery", "reference"]]);
+  // A long number nobody labelled counts too; a short one, a year, a day or a time never does.
+  const ticket = saved("Choir trip coach", { fields: [{ id: "f", label: "Ticket", kind: "number", number: "90417765", basis: "printed" }] });
+  assert.deepEqual(fits("Coach leaves earlier", { fields: [text("Ticket no.", "90417765")] }, ticket), [["Choir trip coach", "reference"]]);
+  for (const weak of ["A12", "2027", "12/06/2027", "2027-06-12", "18:30", "Row 4 Seat 12"]) {
+    assert.deepEqual(fits("Coach leaves earlier", { fields: [text("Detail", weak)] }, saved("Choir trip coach", { fields: [text("Detail", weak)] })), [], weak);
+  }
+});
+
+test("the same name needs something more in common, and a name that only shares words is another thing", () => {
+  const fair = saved("Midsummer Plant Fair", { type: "plant fair", dates: [on("2027-06-19")] });
+  assert.deepEqual(fits("Midsummer Plant Fair", { type: "fair", dates: [on("2027-06-26")] }, fair), [["Midsummer Plant Fair", "name"]]);
+  assert.deepEqual(fits("plant fair, MIDSUMMER", { type: "fair", ...A }, fair), [["Midsummer Plant Fair", "name"]], "any order, any case");
+  assert.deepEqual(fits("Midsummer Plant Fair", { type: "poster", ...A }, fair), [], "nothing more in common");
+  assert.deepEqual(fits("Midsummer Plant Fair", { type: "poster", dates: [on("2027-06-19T10:00")] }, fair), [["Midsummer Plant Fair", "name"]], "the same day");
+  assert.deepEqual(fits("Midsummer Plant Fair", { type: "poster", fields: [text("Run by", "Dell Road Growers")] }, saved("Midsummer Plant Fair", { fields: [text("Organiser", "Dell Road Growers")] })), [["Midsummer Plant Fair", "name"]], "the same organiser");
+  for (const near of ["Midsummer Fair", "Midsummer Plant Fair Volunteers", "Autumn Plant Fair", ""]) assert.deepEqual(fits(near, { type: "plant fair", dates: [on("2027-06-19")] }, fair), [], near);
+  assert.deepEqual(savedBefore(null, facts({ type: "plant fair" }), [fair]), []);
+});
+
+test("a title that only says what kind of thing it is names nothing, and a detail that says something else parts two things", () => {
+  for (const [title, kind, theirs] of [["Shopping list", "shopping list", "handwritten shopping list"], ["Receipt", "till receipt", "receipt"], ["Voice memo", "voice memo", "memo"]]) {
+    assert.deepEqual(fits(title, { type: kind }, saved(title, { type: theirs })), [], title);
+  }
+  // Neither kind covers the name alone; the two together do, so it still names nothing. The same day or firm joins them.
+  const service = saved("Boiler service reminder", { type: "boiler service", fields: [text("From", "Copperkettle Heating")], dates: [on("2027-02-08")] });
+  const due = (more) => fits("Boiler service reminder", { type: "service reminder letter", ...more }, service).length;
+  assert.equal(due({ fields: [text("Business", "Larch & Flue")], dates: [on("2027-05-17")] }), 0, "another firm's, another day");
+  assert.equal(due({ fields: [text("Business", "Larch & Flue")], dates: [on("2027-02-08")] }), 1, "the same day");
+  assert.equal(due({ fields: [text("Business", "Copperkettle Heating")], dates: [on("2027-05-17")] }), 1, "the same firm, moved");
+  // With a name of its own it is one thing, whatever kind each reading called it.
+  assert.deepEqual(fits("Otter Lane shopping list", { type: "shopping list", ...A }, saved("Otter Lane shopping list", { type: "handwritten shopping list", ...B })).length, 1);
+  // One word is a heading as often as a name: the same kind and a line in common aren't enough, the same day is.
+  const rota = saved("Rota", { type: "cleaning schedule", fields: [text("Week 1", "bins and hallway")], dates: [on("2027-03-01")] });
+  assert.deepEqual(fits("Rota", { type: "schedule", fields: [text("Week one", "bins and hallway")] }, rota), []);
+  assert.deepEqual(fits("Rota", { type: "schedule", fields: [text("Week one", "stairs")], dates: [on("2027-03-01")] }, rota).length, 1);
+  // A photograph of a thing prints nothing: the name is only what the reader called it.
+  const seen = (label, value) => ({ ...text(label, value), basis: "seen" });
+  assert.deepEqual(fits("Red enamel kettle", { type: "kettle", fields: [seen("Colour", "red")] }, saved("Red enamel kettle", { type: "kettle", fields: [seen("Colour", "red")] })), []);
+  assert.deepEqual(fits("Red enamel kettle", { type: "kettle", fields: [text("Model", "Dorrin 1.7 L")] }, saved("Red enamel kettle", { type: "kettle", fields: [seen("Colour", "red")] })), [], "only one of them prints anything");
+  const bay = saved("Visitor parking", { type: "sign", fields: [text("Bay", "14"), text("Hours", "8am - 6pm")] });
+  assert.deepEqual(fits("Visitor parking", { type: "sign", fields: [text("Bay", "22"), text("Hours", "8am - 6pm")] }, bay), [], "another bay");
+  assert.deepEqual(fits("Visitor parking", { type: "sign", fields: [text("Bay", "14")] }, bay).length, 1);
+});
+
+test("near misses stay apart: the same name somewhere else, the same organiser's other event, another reference", () => {
+  const hall = saved("Beginners' Pottery", { type: "pottery class", places: [at("Tannery Yard Studio")], fields: [text("Run by", "Kiln & Co")] });
+  assert.deepEqual(fits("Beginners' Pottery", { type: "pottery class", places: [at("Harbour Arts Centre")], fields: [text("Run by", "Kiln & Co")] }, hall), [], "another place");
+  assert.deepEqual(fits("Beginners' Pottery", { type: "pottery class", places: [at("Tannery Yard")] }, hall), [["Beginners' Pottery", "name"]], "the same place, said shorter");
+  assert.deepEqual(fits("Glazing Evening", { type: "pottery class", places: [at("Tannery Yard Studio")], fields: [text("Run by", "Kiln & Co")] }, hall), [], "the organiser's other event");
+  const booked = saved("Canal boat day", { type: "boat hire", fields: [text("Booking", "CB-77120")] });
+  assert.deepEqual(fits("Canal boat day", { type: "boat hire", fields: [text("Booking", "CB-88431")] }, booked), [], "the same name under another reference");
+  // The same reference somewhere else is still two things: where it is outranks what it is numbered.
+  assert.deepEqual(fits("Canal boat day", { fields: [text("Booking", "CB-77120")], places: [at("Lower Lock")] }, saved("Canal boat day", { fields: [text("Booking", "CB-77120")], places: [at("Stone Wharf")] })), []);
+});
+
+test("several that fit are all offered, a numbered one before any by name, three at most and each item once", () => {
+  const a = saved("Lido season pass", { type: "pass", ...B }), b = saved("Lido season pass", { type: "swim pass", ...B });
+  assert.deepEqual(fits("Lido season pass", { type: "pass", ...A }, a, b), [["Lido season pass", "name"], ["Lido season pass", "name"]]);
+  const numbered = saved("Pass 2027", { fields: [text("No.", "LP-200431")] });
+  assert.deepEqual(fits("Lido season pass", { type: "pass", fields: [text("Pass", "LP-200431")] }, a, numbered), [["Pass 2027", "reference"]]);
+  const many = [1, 2, 3, 4].map(() => saved("Lido season pass", { type: "pass", ...B }));
+  assert.equal(savedBefore("Lido season pass", facts({ type: "pass", ...A }), many).length, 3);
+  assert.equal(savedBefore("Lido season pass", facts({ type: "pass", ...A }), [a, { ...a, import: "again" }]).length, 1);
+});
+
+// ---------------------------------------------------------------- the worker
+
+const subject = (more = {}) => ({ title: "", type: "", look: "other", concepts: [], summary: "", fields: [], dates: [], places: [], links: [], missing: [], contradictions: [], actions: ["save"], ...more });
+const field = (label, value, said = value) => ({ label, kind: "text", value, unit: "", per: "", basis: "printed", said });
+const date = (start, said) => ({ role: "starts", start, end: "", zone: "", repeats: "", basis: "printed", said });
+const place = (name) => ({ role: "event", name, address: "", basis: "printed", said: name });
+
+/** The worker with the general reading on. [answer]: the text of a capture -> the subjects the model gives for it. */
+async function withWorld(answer, fn) {
+  const w = await workerFixture({ simulator: (body) => {
+    const task = Object.keys(SCHEMAS).find((t) => SCHEMAS[t] === body.output_config.format.schema);
+    if (task !== "understand") return cannedMessage(body, emptyReply(SCHEMAS[task]));
+    const sent = JSON.stringify(body.messages), key = Object.keys(answer).find((k) => sent.includes(k.split("\n")[0]));
+    return cannedMessage(body, { sensitive: "none", helper: "none", subjects: key ? answer[key] : [] });
+  } });
+  try {
+    await w.enable(DESTINATIONS_FLAG);
+    await w.enable(UNIVERSAL_FLAG);
+    const capture = async (text, uid = owner) => { const e = await w.submitText(uid, text); await w.run(); return w.actions(e.import_id); };
+    await fn({ w, capture });
+  } finally { await w.db.close(); }
+}
+const kinds = (rows) => rows.map((a) => [a.ordinal, a.kind, a.policy, a.state]);
+
+const FAIR = "MIDSUMMER PLANT FAIR\nSaturday 19 June 2027\nDell Road allotments";
+const MOVED = "Midsummer Plant Fair: because of the roadworks it is now on 26 June 2027\nDell Road allotments";
+const fair = (day, said) => [subject({ title: "Midsummer Plant Fair", type: "plant fair", look: "event", dates: [date(day, said)], places: [place("Dell Road allotments")] })];
+
+test("a capture about something saved before offers its details for that item as well as saving it, and decides nothing", () => withWorld(
+  { [FAIR]: fair("2027-06-19", "19 June 2027"), [MOVED]: fair("2027-06-26", "26 June 2027") }, async ({ w, capture }) => {
+    const [first] = await capture(FAIR);
+    assert.deepEqual(kinds([first]), [[0, "item.save", "review", "proposed"]]);
+    const rows = await capture(MOVED);
+    assert.deepEqual(kinds(rows), [[0, "item.save", "review", "proposed"], [1, "item.set_details", "review", "proposed"]]);
+    const [own, change] = rows;
+    assert.notEqual(own.payload.new_ids.item, first.payload.new_ids.item, "it can still be saved as its own item");
+    // For the earlier item, which the server can't see: nothing says what a part replaces, so the device shows that.
+    assert.deepEqual(change.payload.target, { item: first.payload.new_ids.item, checked: false });
+    assert.ok(change.payload.parts.length > 0 && change.payload.parts.every((p) => !("old" in p)));
+    assert.deepEqual(change.payload.parts.filter((p) => p.part === "dates").map((p) => p.new.start), ["2027-06-26"]);
+    assert.equal(change.match.possible_amendment, true);
+    assert.ok(change.match.policy_reasons.includes("same_name"));
+    // The earlier proposal is as it was: nothing was changed, accepted or dismissed for the person.
+    assert.deepEqual((await w.db.query("SELECT state, version FROM inbox_actions WHERE id = $1", [first.id])).rows, [{ state: "proposed", version: first.version }]);
+    // A rerun gives the same proposals.
+    const again = await w.db.query("SELECT count(*)::int AS n FROM inbox_actions WHERE kind = 'item.set_details'");
+    assert.equal(again.rows[0].n, 1);
+  }));
+
+test("what the person turned down, another person's, and a thing somewhere else are never offered", () => withWorld(
+  { [FAIR]: fair("2027-06-19", "19 June 2027"), [MOVED]: fair("2027-06-26", "26 June 2027"),
+    "Midsummer Plant Fair at Quarry Bank": [subject({ title: "Midsummer Plant Fair", type: "plant fair", dates: [date("2027-06-19", "19 June 2027")], places: [place("Quarry Bank")] })] }, async ({ w, capture }) => {
+    // Another person's capture of the same poster.
+    await capture(FAIR, other);
+    const [mine] = await capture(MOVED);
+    assert.deepEqual(kinds([mine]), [[0, "item.save", "review", "proposed"]]);
+    const [first, toMine] = await capture(FAIR);
+    assert.equal(toMine.payload.target.item, mine.payload.new_ids.item, "the person's own earlier capture of it");
+    assert.deepEqual(kinds(await capture("Midsummer Plant Fair at Quarry Bank\n19 June 2027")), [[0, "item.save", "review", "proposed"]], "the same name and day, somewhere else");
+    const dismissed = await rpc(w, owner)("inbox_decide", { p_action: first.id, p_decision: "dismiss", p_version: first.version });
+    assert.ok(dismissed.ok, dismissed.message);
+    const later = await capture(`${MOVED}\nGates 10 am`);
+    assert.deepEqual(later.filter((a) => a.kind === "item.set_details").map((a) => a.payload.target.item), [mine.payload.new_ids.item], "not the one that was turned down");
+  }));
+
+test("a database without the function yet saves the capture as its own item, as before", () => withWorld(
+  { [FAIR]: fair("2027-06-19", "19 June 2027"), [MOVED]: fair("2027-06-26", "26 June 2027") }, async ({ w, capture }) => {
+    await capture(FAIR);
+    await w.db.exec("DROP FUNCTION public.inbox_worker_saved(uuid, uuid)");
+    assert.deepEqual(kinds(await capture(MOVED)), [[0, "item.save", "review", "proposed"]]);
+  }));
+
+test("the function is the worker's alone and tells of nobody else's captures", () => withWorld({ [FAIR]: fair("2027-06-19", "19 June 2027") }, async ({ w, capture }) => {
+  await capture(FAIR);
+  for (const role of ["anon", "authenticated"]) {
+    assert.equal((await w.db.query("SELECT has_function_privilege($1, 'public.inbox_worker_saved(uuid, uuid)', 'EXECUTE') AS ok", [role])).rows[0].ok, false, role);
+  }
+  await assert.rejects(w.db.query("SELECT public.inbox_worker_saved(gen_random_uuid(), gen_random_uuid())"), "a job that isn't leased");
+}));
+
+// ---------------------------------------------------------------- a change to a booking its own reader saved
+
+const end = (over = {}) => ({ date: "", time: "", place: "", time_zone: "", quote: "", ...over });
+const seat = (over) => ({ kind: "event", title: "", reference: "", number: "", start: end(), end: end(), price: { amount: 0, currency: "", quote: "" }, ...over });
+
+const CRUISE = "Seal cruise booked\nSaturday 12 June 2027 at 14:00\nSkerry Point\nRef HSC-4418";
+const LATER = "Seal cruise: we now leave at 16:30 on 12 June 2027\nHSC-4418";
+const readings = {
+  [CRUISE]: { helper: "booking", subjects: [subject({ title: "Seal cruise booked", type: "boat trip", fields: [field("Ref", "HSC-4418")], dates: [date("2027-06-12T14:00", "12 June 2027 at 14:00")] })] },
+  // Read as a message about anything: nothing in it reads like a booking but the reference.
+  [LATER]: { helper: "none", subjects: [subject({ title: "New leaving time", type: "message", fields: [field("Number", "HSC-4418")], dates: [date("2027-06-12T16:30", "16:30 on 12 June 2027")] })] },
+};
+const bookings = {
+  [CRUISE]: [seat({ title: "Seal cruise", reference: "HSC-4418", start: end({ date: "2027-06-12", time: "14:00", quote: "Saturday 12 June 2027 at 14:00", place: "Skerry Point" }) })],
+  [LATER]: [seat({ title: "Seal cruise", reference: "HSC-4418", start: end({ date: "2027-06-12", time: "16:30", quote: "we now leave at 16:30 on 12 June 2027" }) })],
+};
+
+/** The worker with both readers; `asked` is what each model call was for. */
+async function withReaders(fn, more = {}) {
+  const asked = [], said = { ...readings, ...more };
+  const w = await workerFixture({ simulator: (body) => {
+    const task = Object.keys(SCHEMAS).find((t) => SCHEMAS[t] === body.output_config.format.schema);
+    asked.push(task);
+    const sent = JSON.stringify(body.messages), of = (all) => all[Object.keys(all).find((k) => sent.includes(k.split("\n")[0]))];
+    if (task === "understand") return cannedMessage(body, { sensitive: "none", helper: "none", subjects: [], ...of(said) });
+    return cannedMessage(body, task === "booking" ? { bookings: of(bookings) ?? [] } : emptyReply(SCHEMAS[task]));
+  } });
+  try {
+    await w.enable(DESTINATIONS_FLAG);
+    await w.enable(UNIVERSAL_FLAG);
+    const capture = async (text, uid = owner) => {
+      asked.length = 0;
+      const e = await w.submitText(uid, text);
+      await w.run();
+      return { rows: await w.actions(e.import_id), asked: [...asked] };
+    };
+    await fn({ w, capture, asked });
+  } finally { await w.db.close(); }
+}
+
+test("a capture that prints the reference of a booking saved before is read by the booking reader too, and changes that booking", () => withReaders(async ({ w, capture, asked }) => {
+  const first = await capture(CRUISE);
+  assert.deepEqual([first.asked, first.rows.map((a) => a.kind)], [["understand", "booking"], ["trip.add_plans"]]);
+  const later = await capture(LATER);
+  assert.deepEqual(later.asked, ["understand", "booking"], "one more call, and only one");
+  assert.deepEqual(kinds(later.rows), [[0, "trip.update_plans", "review", "proposed"]], "for the person to accept");
+  assert.equal(later.rows[0].match.possible_amendment, true);
+  // Overnight the same, a batch request each.
+  asked.length = 0;
+  const night = await w.submitText(owner, `${LATER}\nSorry!`, { lane: "overnight" });
+  for (let i = 0; i < 2; i++) { await w.submitNight(); await w.poll(); }
+  assert.deepEqual(asked, ["understand", "booking"]);
+  // The booking says so already by now, so the reader's answer makes it a repeat.
+  assert.equal((await w.db.query("SELECT status FROM inbox_imports WHERE id = $1", [night.import_id])).rows[0].status, "duplicate");
+}));
+
+test("a cancellation the rules can't tie to the booking is read once more and still waits for the person", () => withReaders(async ({ capture }) => {
+  await capture(CRUISE);
+  // The booking reader gives no booking for a notice that only cancels one, so what the capture is stays the proposal.
+  const off = await capture("Skerry Point: sailing is cancelled\nHSC-4418");
+  assert.deepEqual([off.asked, kinds(off.rows)], [["understand", "booking"], [[0, "item.save", "review", "proposed"]]]);
+}, { "Skerry Point: sailing is cancelled": { helper: "none", subjects: [subject({ title: "Sailing cancelled", type: "message", fields: [field("Number", "HSC-4418")] })] } }));
+
+test("no booking of theirs with that reference: no second call", () => withReaders(async ({ w, capture }) => {
+  const alone = await capture(LATER);
+  assert.deepEqual([alone.asked, kinds(alone.rows)], [["understand"], [[0, "item.save", "review", "proposed"]]], "nothing saved before");
+  // Another person's booking is nobody else's business.
+  await capture(CRUISE, other);
+  assert.deepEqual((await capture(`${LATER}\nThank you`)).asked, ["understand"]);
+  // One the person turned down isn't theirs any more.
+  const mine = await capture(CRUISE);
+  assert.equal(mine.rows[0].kind, "trip.add_plans");
+  const dismissed = await rpc(w, owner)("inbox_decide", { p_action: mine.rows[0].id, p_decision: "dismiss", p_version: mine.rows[0].version });
+  assert.ok(dismissed.ok, dismissed.message);
+  assert.deepEqual((await capture(`${LATER}\nSee you there`)).asked, ["understand"]);
+}));
+
+test("a reference saved with something that isn't a booking asks for nothing more", () => {
+  const KILN = "Kiln repair logged\nJob KR-70215", READY = "Good news, it is ready to collect\nKR-70215";
+  const job = (title) => ({ helper: "none", subjects: [subject({ title, type: "repair", fields: [field("Job", "KR-70215")] })] });
+  return withReaders(async ({ capture }) => {
+    const first = await capture(KILN), next = await capture(READY);
+    assert.deepEqual([first.asked, next.asked], [["understand"], ["understand"]]);
+    // It is offered for the item it is about, as before.
+    assert.deepEqual(kinds(next.rows), [[0, "item.save", "review", "proposed"], [1, "item.set_details", "review", "proposed"]]);
+  }, { [KILN]: job("Kiln repair"), [READY]: job("Ready to collect") });
+});
+
+test("the reader the reading names is the one that runs, and a lookup that fails only means no booking reader", () => withReaders(async ({ w, capture }) => {
+  await capture(CRUISE);
+  assert.deepEqual((await capture(`Tide table\nHSC-4418`)).asked, ["understand", "receipt"]);
+  await w.db.exec("DROP FUNCTION public.inbox_reconcile_lookup(uuid, uuid, jsonb)");
+  const later = await capture(LATER);
+  assert.deepEqual([later.asked, later.rows[0].kind], [["understand"], "item.save"]);
+}, { "Tide table": { helper: "receipt", subjects: [subject({ title: "Tide table", fields: [field("No", "HSC-4418")] })] } }));

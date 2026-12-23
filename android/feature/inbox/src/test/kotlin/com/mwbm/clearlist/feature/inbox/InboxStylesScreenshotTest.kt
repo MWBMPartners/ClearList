@@ -6,8 +6,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.inbox.FileByHandActions
+import com.mwbm.clearlist.core.data.inbox.FileByHandDraft
+import com.mwbm.clearlist.core.data.inbox.FileByHandOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.core.data.inbox.InboxBookingReview
 import com.mwbm.clearlist.core.data.inbox.InboxFiledNotice
@@ -29,6 +34,7 @@ import com.mwbm.clearlist.core.featureslogic.InboxBooking
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -109,6 +115,40 @@ class InboxStylesScreenshotTest(
 
     @Test
     fun nothingToReview() = shoot("empty", sheet(InboxSamples.state()))
+
+    /** ClearList V2: a capture that never reached the server offers "File by Hand". */
+    @Test
+    fun byHandRow() = shoot("by-hand-row", byHandSheet())
+
+    /** The same at the largest text, once each style. */
+    @Test
+    fun byHandRowLarge() {
+        assumeFalse(dark)
+        shoot("by-hand-row-large") {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) { byHandSheet()() }
+        }
+    }
+
+    private fun byHandSheet(): @Composable () -> Unit {
+        val item = UUID(0, 7).toString()
+        val row = InboxSamples.nothingFound.copy(id = item, importId = null, outboxItemId = item)
+        val actions =
+            object : FileByHandActions {
+                override suspend fun draft(itemId: UUID): FileByHandDraft? = null
+
+                override suspend fun save(
+                    itemId: UUID,
+                    name: String,
+                    listId: UUID?,
+                ) = FileByHandOutcome.SAVED
+            }
+        val host =
+            object : InboxHost by FakeInboxHost() {
+                override val byHand: FileByHandActions = actions
+            }
+        return sheet(InboxSamples.state(row), host)
+    }
 
     @Test
     fun headsUp() =

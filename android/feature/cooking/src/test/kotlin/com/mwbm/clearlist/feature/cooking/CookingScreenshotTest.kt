@@ -48,7 +48,7 @@ internal enum class Look(
 }
 
 /**
- * Cooking's screens in Native and Soft: light, dark, font scale 2.0 and right to left, and Native at 320 dp
+ * Cooking's screens in all five styles: light, dark, font scale 2.0 and right to left, and Native at 320 dp
  * (src/test/screenshots/cooking/<screen>-<style>-<look>.png). Every one is also checked for cut or split words.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -157,7 +157,7 @@ internal class CookingScreenshotTest(
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} {1}")
         fun cases(): List<Array<Any>> =
-            listOf(ClearlistStyle.NATIVE, ClearlistStyle.SOFT).flatMap { style ->
+            ClearlistStyle.entries.flatMap { style ->
                 Look.entries.filter { !it.narrow || style == ClearlistStyle.NATIVE }.map { arrayOf<Any>(style, it) }
             }
     }

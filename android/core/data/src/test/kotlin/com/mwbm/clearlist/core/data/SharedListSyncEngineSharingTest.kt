@@ -86,12 +86,13 @@ class SharedListSyncEngineSharingTest {
                 RemoteList(personal.id.toString(), "user-a", "Party", "🎁", "gift", "#007AFF", 40.0, updatedAt = "t")
             val invite = engine.shareList(personal.id, InviteRole.VIEWER)
             assertEquals("viewer", invite.role)
-            assertEquals(listOf("listRow", "owner", "upsert", "invite"), backend.requests().take(4))
+            // The server holds the list (its backup), so its items go before its row, then again with the share.
+            assertEquals(listOf("listRows", "items", "upsert", "listRow", "owner", "upsert", "invite"), backend.requests().take(7))
             val listRow = backend.listRows.single()
             assertEquals(JsonPrimitive("user-a"), listRow["user_id"])
             assertEquals(JsonPrimitive(true), listRow["is_pinned"])
             assertEquals(personal.id to "Sam", backend.owners.single())
-            assertEquals(listOf("Sam", "Grandma"), backend.upserted.map { (it["added_by"] as JsonPrimitive).content })
+            assertEquals(listOf("Sam", "Grandma", "Sam", "Grandma"), backend.upserted.map { (it["added_by"] as JsonPrimitive).content })
             // The rows are still the owner's alone, so every optional column goes, null when unset (`SoleWriterRowsTest`).
             assertEquals(JsonNull, listRow["event_at"])
             assertEquals(JsonNull, listRow["event_place"])
@@ -123,6 +124,29 @@ class SharedListSyncEngineSharingTest {
             assertFailsWith<Exception> { engine.shareList(personal.id) }
             assertEquals(ShareRole.OWNER, store.lists.getValue(personal.id).shareRole)
             assertTrue(store.lists.getValue(personal.id).isSharedRemotely)
+        }
+
+    /** Security review 2, F1: a backed-up list's items are cut before its row moves or anyone can join. */
+    @Test
+    fun `sharing a backed-up list sends its items first, and shares nothing if they don't land`() =
+        runTest {
+            store.put(personal, milk)
+            val engine = started()
+            backend.remoteLists[personal.id] =
+                RemoteList(personal.id.toString(), "user-a", "Party", "🎁", "gift", "#007AFF", 40.0, updatedAt = "t")
+            backend.failAt = "upsert"
+            assertFailsWith<Exception> { engine.shareList(personal.id) }
+            assertTrue(backend.listRows.isEmpty())
+            assertTrue(backend.owners.isEmpty())
+            assertFalse(store.lists.getValue(personal.id).isSharedRemotely)
+
+            backend.failAt = null
+            backend.calls.clear()
+            engine.shareList(personal.id)
+            assertEquals(
+                listOf("upsert", "listRow", "owner"),
+                backend.requests().filter { it in setOf("upsert", "listRow", "owner") }.take(3),
+            )
         }
 
     @Test

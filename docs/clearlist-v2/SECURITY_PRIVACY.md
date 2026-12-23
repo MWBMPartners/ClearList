@@ -10,6 +10,7 @@ This is a working record. It is not a compliance certificate, and no independent
 | 2 Projects | Shared projects and their links, to the existing backend | Supabase, as for shared lists |
 | 3 AI boundary | Nothing new yet. The inbox sends the same bytes as before, except where V1 let a card, an email address or an IBAN through (below). The assistant is built and switched off (step 5) | Anthropic, as for the inbox |
 | 5 Ask ClearList | The question, and the records shown to the person first. Built, off, not deployed | Anthropic, once the owner turns it on and the person agrees |
+| Addendum: what each list is for | Only when the person turns it on: each of their lists' names and up to 12 of its item names, once. For a shared list, only the items they added. Built, off, not deployed | Anthropic, once the owner turns it on and the person agrees |
 | 6 Recipes, meals, cooking | A recipe, once its author puts it on a shared plan; planned meals; a cooking session's plan, cooks and taps | Supabase, as for shared lists. Nothing goes to Anthropic |
 | 7 Trips | A trip's number of travellers and its draft of where to stay (places, dates, prices the person typed); a booking's cancel-by date. For a shared trip, everyone on it reads them. What a confirmation said stays with the person who added it | Supabase, as for shared lists. Nothing new goes to Anthropic |
 | Addendum: anything, with details | A capture's picture or words, as the inbox sends them today. Coordinates are never sent, and a photo's hidden location is blanked before it is stored | Supabase, then Anthropic, as for the inbox |
@@ -48,8 +49,9 @@ This is a working record. It is not a compliance certificate, and no independent
 | --- | --- |
 | A sign, poster, email or code tells the reader what to do | Read as data only. The answer has no field that can act; actions come from the fixed list and need a tap |
 | Where someone was, leaving the phone | Capture location stays on the device. It isn't in the upload, the request, the logs or a shared copy. A test reads every outgoing body for it |
-| A private capture shown to a group | A shared list gets only the parts previewed and approved. Never the original, the capture place or private notes. Every row sent to a shared list is cut to what a preview shows: no quoted words, no camera accuracy or time, no unknown keys. Details written by a newer app version can't be told apart and travel as they are |
-| A recipe's author learning who opened it, or a link posing as another site | Someone else's picture loads only when tapped (iPhone, through the capped loader). A recipe's link is named by the address's real host; an address that hides where it goes gets no link |
+| A private capture shown to a group | A shared list gets only the parts previewed and approved. Never the original, the capture place or private notes. Every row sent to a shared list is cut to what a preview shows: no quoted words, no camera accuracy or time, no unknown keys. Details written by a newer app version can't be told apart and travel as they are. Where the personal backup already holds a list, its items are cut before its row moves or anyone can join, and nothing moves until they land. An item deleted while the list was private can still be a row on the server, uncut: the backup never deletes |
+| A change that shows others more than the card said | Ask's move of a booking carries everything the item holds, names what members will see, and Undo restores the original. A card about one item names its list. Shopping from a recipe into a shared list says the recipe's name goes too. An approved change is recorded before it is made |
+| A recipe's author learning who opened it, or a link posing as another site | Someone else's picture loads only when tapped (iPhone, through the capped loader). A recipe's link is named by the address's real host; an address that hides where it goes gets no link. An imported recipe's picture and page are fetched with size caps applied while they arrive |
 | Guessing at people | No one is identified from a face. No health, belief or other sensitive trait is described or learned |
 | A code or link that does harm | Codes are read on the phone and shown. Nothing is opened, paid or booked without a tap |
 | Many subjects to get round a limit | Five subjects at most, in one counted import |
@@ -90,6 +92,7 @@ The contracts, transfer terms and the privacy notice are the owner's to check (B
 | 22 Dec | Projects and the AI boundary (separate agent) | Nothing critical or high; one medium, five low. All fixed |
 | 22 Dec | Every V2 branch, before its merge (coordinator) | Two account-switch faults in Ask on iPhone and a missing account check in cooking's chooser: fixed. One inbox item that can stay stuck: to fix (PROGRESS) |
 | 22 Dec | Both apps, by reading (separate agent) | Seven findings, then two left-over kinds of local data. Fixed, with tests |
+| 22 Dec | What the first pass left out: AI and Ask, sharing stores, links, watches (separate agent) | Nothing critical or high; two medium, one low to medium, three low. Fixed, with tests |
 | Open | The later servers together, and both apps | Phase 8 |
 
 Reviews were done by AI agents. No outside person has reviewed V2, and the brief's reviews by other companies' models are blocked by B3.
@@ -142,7 +145,19 @@ For a shared target the server makes the change itself, as the person, once. For
 ### What is stored
 No question, answer, proposal or approval. An approved change is an ordinary edit, with the usual activity line. The undo token holds what is needed to put it back and stays on the device.
 
+## What each list is for
+Optional, off by default and with a consent of its own (feature `lists`). The person turns it on after a notice that says what is sent, that it may be shared with Anthropic, and that continuing means agreeing. Turning it off withdraws the consent and removes the words from the phone.
+
+- **What goes:** the list's name, its built-in kind, and up to 12 item names. No id, date, note, price, person or link. The kind is one of five fixed words. It passes the same detector, placeholders and final check as Ask.
+- **What never goes:** lists kept only on the phone, "Kept for later", archived lists, and a list in which the inbox's sensitive check finds a health, identity, bank or legal matter. That check reads words, so a list it doesn't recognise as sensitive can go.
+- **Shared lists:** the server reads them itself as the caller and takes only the items this person added. An item whose author can't be told is left out. The list's name goes even if somebody else wrote it (as for B15).
+- **A list the phone calls private is checked:** the server refuses one it doesn't have, and one that is really shared.
+- **What comes back** is data: up to 6 short words for each list. Links, markup, numbers and placeholders are dropped, and an answer about a list that wasn't asked about is refused whole. The words can only help order and offer lists; they can't choose one.
+- **What is stored:** on the server, the ledger's counts and costs and when the person agreed. No name and no word. On the phone, the words, with the list's id and the name they were read under. They are in Download My Data (the file from this device), and go at sign-out, with the account, and with "Delete Smart Inbox Data".
+- **Evidence:** `supabase/tests/lists-about.test.mjs`.
+
 ## Known gaps
+- **Deleted items of a list that was private: closed (22 Dec 2026).** The backup prunes them only on its next run (API_CONTRACT §8.1), so a share soon after a delete could show them. Before a private list is shared, joins a shared group or moves into a shared trip or project, both phones now delete its server rows for items they no longer show, with the same `clearlist_backup_prune` call (the server refuses a list anyone else can read); nothing moves until that lands. Rows someone else wrote are kept. An item another of the person's devices holds and this one hasn't received is deleted with them and sent again by that device's first pull. Left: a device holding a stale copy of a deleted item can send it back, as with any late iCloud delivery.
 - **Short and ordinary names get through.** The name finder skips a known name of fewer than four letters ("Leo"), and one that is also a common word.
 - **Some names get through.** Names are found by the words around them. "Call Maria Lopez" can be sent as written unless the server passes that name as known. A known first name on its own, in lower case, is also left, because it may be an ordinary word. Privacy wording must not promise that names are removed.
 - **Encoded or spelled-out values get through.** Text in base64 is sent as it is, for the assistant and the inbox alike. So is a number written in words, or split by words ("4111 x 1111").

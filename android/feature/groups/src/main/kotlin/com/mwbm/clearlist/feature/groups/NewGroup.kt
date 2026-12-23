@@ -30,6 +30,7 @@ import com.mwbm.clearlist.core.designsystem.component.ListMarker
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
+import com.mwbm.clearlist.core.designsystem.component.listMarkerWidth
 import com.mwbm.clearlist.core.model.ListType
 import java.util.UUID
 
@@ -152,7 +153,7 @@ public fun AddListsPicker(
                             ) { onToggle(choice.id) }
                             .semantics { this.selected = on }
                             .testTag("add-list-${choice.id}"),
-                        separatorStart = 16.dp + 30.dp + 12.dp,
+                        separatorStart = 16.dp + listMarkerWidth(30.dp) + 12.dp,
                     ) {
                         ListMarker(choice.accentColorHex, choice.emoji, choice.listType, size = 30.dp)
                         BasicText(choice.name, Modifier.weight(1f).padding(start = 12.dp), style = formBody(colors.text), maxLines = 1)

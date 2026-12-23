@@ -274,7 +274,8 @@ class ShareListViewModelTest {
             upload.complete(Unit)
             runCurrent()
             assertFalse(sheet.state.isWorking)
-            assertEquals(listOf("listRow", "owner", "upsert", "invite", "members"), backend.requests())
+            // "listRows": what the server already holds of it (the personal backup's copy) is tidied before anyone can join.
+            assertEquals(listOf("listRows", "listRow", "owner", "upsert", "invite", "members"), backend.requests())
             assertTrue(sheet.state.isShared)
             assertEquals(ShareRole.OWNER, sheet.state.list!!.shareRole)
             val row = sheet.state.invites.single()
@@ -299,7 +300,7 @@ class ShareListViewModelTest {
             runCurrent()
             sheet.vm.namePrompter.dismissed()
             runCurrent()
-            assertEquals(listOf("setName", "listRow", "owner", "upsert", "invite", "members"), backend.requests())
+            assertEquals(listOf("setName", "listRows", "listRow", "owner", "upsert", "invite", "members"), backend.requests())
             assertEquals(listOf(party.id to "Sam"), backend.owners)
         }
 

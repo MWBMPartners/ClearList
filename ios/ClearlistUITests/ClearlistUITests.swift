@@ -365,6 +365,8 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()
         name.typeText("Party \(UUID().uuidString.prefix(6))")
+        // Create moves with the keyboard, which comes back after the typing.
+        app.waitForKeyboardToSettle()
         app.buttons["create-list"].tap()
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))

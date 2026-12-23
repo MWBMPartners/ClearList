@@ -35,6 +35,7 @@ import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
+import com.mwbm.clearlist.core.designsystem.component.listMarkerWidth
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListType
 import java.util.UUID
@@ -116,7 +117,7 @@ public fun GroupPage(
                                 onLongClick = { menuOpen = true }.takeIf { state.canManage },
                                 onClick = { onOpenList(list.id) },
                             ).testTag("group-list-${list.id}"),
-                        separatorStart = 16.dp + 30.dp + 12.dp,
+                        separatorStart = 16.dp + listMarkerWidth(30.dp) + 12.dp,
                     ) {
                         ListMarker(list.accentColorHex, list.emoji, list.listType, size = 30.dp)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {

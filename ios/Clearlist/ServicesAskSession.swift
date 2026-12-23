@@ -418,11 +418,13 @@ final class AskSession: Identifiable {
             review = Review(index: index, key: key, kind: kind)
             return
         }
+        // Recorded before the change, as Android does: an app that dies in between loses the change, never makes it twice.
+        ledger.record(key)
         switch actions.apply(proposal) {
         case .closed(let message):
+            ledger.remove(key)
             close(index, message)
         case .done(let change):
-            ledger.record(key)
             if let undo = change.undo { undos[index] = .device(undo) }
             var message = change.message
             if change.needsNotifications, await !NotificationService.shared.requestAuthorizationIfNeeded() {

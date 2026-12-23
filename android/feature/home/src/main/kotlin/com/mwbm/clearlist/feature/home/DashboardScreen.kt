@@ -274,7 +274,7 @@ private fun AnnounceNewAttention(state: DashboardState) {
 private const val LARGE_TEXT = 1.5f
 
 @Composable
-private fun largeText(): Boolean = LocalDensity.current.fontScale >= LARGE_TEXT
+internal fun largeText(): Boolean = LocalDensity.current.fontScale >= LARGE_TEXT
 
 @Composable
 private fun cardLines(): Int = if (largeText()) Int.MAX_VALUE else 2

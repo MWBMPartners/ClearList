@@ -85,12 +85,8 @@ struct PlaceSearchView: View {
         .navigationTitle("Find a Place")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $search.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search for a place")
-        #else
-        .searchable(text: $search.query, placement: .automatic, prompt: "Search for a place")
         #endif
-        .searchFocused($searchFocused)
-        .accessibilityIdentifier("place-search-field")
+        .pageSearch(text: $search.query, prompt: "Search for a place", focus: $searchFocused)
         .task {
             // After the push settles: focus asked for during a navigation transition is dropped.
             guard initialQuery.isEmpty else { return }
@@ -113,7 +109,9 @@ struct PlaceSearchView: View {
 
     private func pick(_ suggestion: PlaceSearch.Suggestion) {
         Task {
-            if let place = await search.resolve(suggestion) { onPick(place) }
+            guard let place = await search.resolve(suggestion) else { return }
+            searchFocused = false
+            onPick(place)
         }
     }
 }

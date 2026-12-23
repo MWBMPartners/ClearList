@@ -14,8 +14,10 @@ import { blankLeft, certain, placeholderAll, tokenise, type Tokenised } from "..
  *  v4 (G-D1): personal values reach the model as placeholders, which it copies where their values belong. */
 export const PROMPT_VERSION = "inbox-prompts-v4";
 /** The general reading's prompt has its own version, so changing it leaves the readers' stored rows and replies alone. A
- *  stored understanding is reused only while this, the schema, the model and the policy stay the same (understand.ts). */
-export const UNDERSTAND_PROMPT_VERSION = "understand-prompt-v6";
+ *  stored understanding is reused only while this, the schema, the model and the policy stay the same (understand.ts).
+ *  v8 (22 December 2026): what a capture is of comes first, so what surrounds or carries it is no subject even when it is
+ *  all that can be made out; a kind is what the content shows, not a likely one; no line of a subject's own part is left out. */
+export const UNDERSTAND_PROMPT_VERSION = "understand-prompt-v8";
 /** classify: the domain from a minimal text excerpt; a domain: extraction; combined: both in one pass, for a file with no
  *  text (an image or a PDF), so the file is read once, not twice; combined_<domain> (S2-09): both in one pass for a text
  *  the rules couldn't settle but guessed a domain for, with only that domain's fields; change: what a notice about
@@ -56,6 +58,9 @@ Rules for every answer:
 ${NO_PERSONAL}`;
 
 const SENSITIVE = `- sensitive: health (medical records, prescriptions, test results), identity (a passport, driving licence, national insurance, tax or social security document), bank (a bank statement or account details), legal (court papers, legal letters, contracts); otherwise none. When in doubt between a class and none, choose the class.`;
+/** The general reading's own (v7; the owner, 22 December 2026): what somebody has to pay is not a paper of their bank for
+ *  saying how to pay it. The readers above keep V1's words. */
+const GENERAL_SENSITIVE = `- sensitive: health (medical records, prescriptions, test results), identity (a passport, driving licence, national insurance, tax or social security document), bank (the inside of the person's own account: its statement, its balance or list of transactions, their payment card, or what they sign in with), legal (court papers, legal letters, contracts); otherwise none. It is about what the content as a whole is, not about one line of it. What is owed, paid or earned, a ticket or an appointment is still that when it also says how or where to pay or carries an account or an identity number, and a placeholder hides the number already. When it is still in doubt between a class and none, choose the class.`;
 const CLASSES = `- domain: booking (a flight, hotel, train or event booking or ticket), receipt (a shop receipt, or a bill from a restaurant, café, bar, pub or takeaway), recipe (a recipe), link (a web page, an article, or a place such as a restaurant or attraction), shopping_list (a list of things to buy, with no prices), invoice (an invoice or a bill to pay from a business: a supplier, an amount due or a due date), or unknown (anything else, or when you are not sure).
 - booking_kind: for a booking, flight, hotel, train or event; otherwise none.
 ${SENSITIVE}`;
@@ -124,27 +129,27 @@ Rules for every answer:
 ${NO_PRIVATE}
 
 Fields:
-${SENSITIVE} It is about what the content as a whole is, not about one line of it: a bill, a ticket or an appointment that also carries an account or an identity number is still that, and a placeholder hides the number already.
+${GENERAL_SENSITIVE}
 - helper: the reader that fits the content as a whole, only when one clearly does: booking (a confirmed booking or a ticket), receipt (proof of what was paid), recipe, shopping_list (things to buy, with no prices), invoice (an amount still to pay), link (a web page kept for itself). Otherwise none, which is a normal answer.
 - country: where the content is from. code: its two-letter code, only when something in the content shows it, such as an address, a country's name or a telephone code; never from the language or a currency sign alone. said: the quote that shows it. Both "" when nothing does.
-- subjects: the separate things in the content that a person would keep as separate items, the most important first, at most 5. Whatever you can recognise and name is a subject, photographed, drawn or written, with or without words, however little there is to say about it. When there are words but they are about no one thing, the one subject is the content as a whole. One thing with many details is one subject; things that only share a page or a screen are separate subjects, and each detail goes to its own. An empty line marks a new block of the page; go by what fits together. What only surrounds a thing (menus, buttons, adverts, the app's or the site's own name, remarks under it, a phone's status bar, legal small print) or lies behind or beside what a picture is of (what it stands on, the room, the sky) is neither a subject nor a detail. subjects is [] only when neither words nor shapes are clear enough to say what anything is. How a picture looks (blurred, dark, a screenshot) is never a subject, and neither is a guess from a layout or from a stray word.
+- subjects: what the capture is of: the separate things a person would keep as separate items, the main one first, at most 5. A thing you can name is a subject, photographed, drawn or written, with or without words, however little there is to say about it. When there are words but they are about no one thing, the one subject is the content as a whole. One thing with many details is one subject; things that only share a page or a screen are separate subjects, and each detail goes to its own. An empty line marks a new block of the page; go by what fits together. What only surrounds a thing (menus, buttons, adverts, the app's or the site's own name, remarks under it, a phone's status bar, legal small print), lies behind or beside what a picture is of (what it stands on, the room, the sky), or only carries words nobody can read (a screen, a page, a message) is neither a subject nor a detail, even when it is all you can make out: then subjects is [], never a guess from how a picture looks, from a layout or from a stray word.
 
 For each subject:
 - title: its printed name, else a short plain description.
-- type: what it is, as specific as the content allows, in a few words, even when the title says it already; "" only when you can't tell.
-- look: the nearest icon; other when none is near. It decides nothing.
-- concepts: up to 12 single words or short phrases somebody might search for it by.
-- summary: one line that says what a person would want to remember.
-- fields: every other detail that belongs to this subject and would be useful to find again, one entry each, in the order of the content. Include all of them, not only the main ones, and who is behind it: the business, the group, whoever it is by. When it is a list, each thing on it is a detail, in its own words. Never repeat what is in dates, places or links.
-  - label: the name printed beside the value, else the short natural word for it; at most 40 characters.
+- type: the kind of thing the content prints or plainly shows it to be, in a few words, as specific as that and no more, even when the title says it already; "" when you can't tell.
+- look: the nearest icon, else other. It decides nothing.
+- concepts: up to 12 words or short phrases somebody might search for it by.
+- summary: one line of what a person would want to remember.
+- fields: every other detail that belongs to this subject, one entry each, in the order of the content. Include all of them, not only the main ones, and who is behind it: the business, the group, whoever it is by. Leave out no line of its own part of the content unless it is the title, a date, a place or private. When it is a list, each thing on it is a detail, in its own words. Never repeat what is in dates, places or links.
+  - label: the name printed beside the value, else the short natural word for it.
   - kind and value: money (value as a plain decimal such as 12.50, unit the three-letter currency code when the content settles whose money it is, else the sign as printed, per what one price buys, as printed, else ""), number (value as a plain decimal, unit as printed, else ""), flag (value yes or no), date (value as in dates), link (value the address), place (a place or an address), text (anything else, as printed).
   - basis: printed when the words are in the content, seen when only the picture shows it, guessed when you conclude it from what you see. Money, numbers, dates and links are never guessed.
   - said: the quote for a printed value, else "".
 - dates: each printed date that is this subject's; not the day a note, a message or a post was written, unless that is what it is about. role: what the date does for this subject: starts and ends of something that takes place; expires for the last day it holds, can be used or has to be dealt with; bookBy, cancelBy, delivery, renews, serviceDue, issued, made and past as they say; unknown when it isn't clear. start and end: YYYY-MM-DDTHH:MM, YYYY-MM-DD, YYYY-MM or YYYY, only as exact as printed; when no year is printed, --MM-DD or --MM-DDTHH:MM, never a year you worked out. Read the names of months and days in whatever language they are in. When a date in numbers can be read two ways, give the likelier one; it is checked. end is "" unless a range is printed. zone: an IANA zone only when a time and its place are printed, else "". repeats: "1 week" and the like only when a repeat is printed, else "". What these forms can't hold is a text field, not a date: a day given only in relation to today, a month with no year, a weekday alone, opening hours.
 - places: where it happens (event) or what the picture shows (shows): its own name, its address as printed, or both, never just a kind of place. Never a place you only suppose the picture was taken in.
 - links: each printed web address that belongs to it.
-- missing: up to 6 labels of details that are plainly absent and that a person would need; [] when nothing is. Labels only, never a value.
-- contradictions: up to 4 short lines, only where the content disagrees with itself.
+- missing: up to 6 labels of details a person would need that are plainly absent, else []. Labels only, never a value.
+- contradictions: up to 4 short lines where the content disagrees with itself.
 - actions: what could usefully be offered: save, remind (there is a firm date with a day that the person has to do something by, or would be sorry to miss; not every date is one), calendar (something to attend), to_do (something to do), new_list (several things that belong together), ask (it isn't clear enough to act on).
 - belongs: 5 or 6 short everyday names, the likeliest first, for what a person would keep this under: a kind of list, a hobby, an errand or a part of life. Go from what the thing is for in somebody's life, not from what it looks like. People name the same list in different ways, so after the likeliest name give the other plain words people use for the same thing, and then the wider part of life it sits in. Never a name that would fit anything, and [] when you can't tell what it is.`,
 

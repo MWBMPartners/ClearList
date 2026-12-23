@@ -40,6 +40,7 @@ import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.core.sync.UniversalColumns
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -617,6 +618,71 @@ class AskFlowTest {
             assertEquals(listOf("Theatre tickets"), h.names(party))
             assertEquals(emptyList<String>(), h.names(trip))
             assertEquals(emptyList<String>(), h.server.ops)
+        }
+
+    /** Security review 2, F2: the move and its Undo lose nothing, and the card names what members will see. */
+    @Test
+    fun `a moved booking keeps its details, names them first, and Undo restores it exactly`() =
+        runTest {
+            val h = harness()
+            // The server has the details column, so members get them.
+            UniversalColumns.seen()
+            val facts = """{"v":1,"fields":[{"id":"f1","label":"Member","kind":"text","text":"made-up 42"}]}"""
+            val tickets =
+                ListItem(
+                    id = testId(20),
+                    name = "Theatre tickets",
+                    bookingRef = "AB12",
+                    link = "https://example.com/seats",
+                    factsJson = facts,
+                    sortOrder = 2,
+                    createdAt = t0,
+                )
+            h.store.insertList(party, listOf(tickets))
+            val kept = ClearList(id = testId(30), name = "Kept", createdAt = t0, updatedAt = t0)
+            h.store.insertList(
+                kept,
+                listOf(ListItem(id = testId(31), name = "Seats", sameItemId = tickets.id, createdAt = t0)),
+            )
+            val shared =
+                trip.copy(
+                    id = testId(40),
+                    name = "Autumn tour",
+                    isSharedRemotely = true,
+                    sharedAccountScope = account,
+                    shareRole = ShareRole.OWNER,
+                )
+            h.store.insertList(shared, emptyList())
+
+            assertTrue(h.home.submit("Move my theatre booking into the Autumn tour", groceries.id))
+            val card = checkNotNull(h.home.card.value)
+            val goes =
+                listOf(AskWord.BOOKING_REFERENCE, AskWord.BOOKING_LINK, AskWord.BOOKING_DETAILS).map { AskText(it) }
+            assertEquals(AskText.of(AskWord.BOOKING_OTHERS_SEE_WITH, shared.name, goes), card.rows.lastOrNull()?.text)
+
+            val press = card.buttons.first().press as AskCommandCard.Press.MoveBooking
+            h.home.move(press.itemId, press.tripId)
+            val moved = h.store.items(shared.key).single()
+            assertEquals(facts, moved.factsJson)
+            assertEquals(
+                moved.id,
+                h.store
+                    .items(kept.key)
+                    .single()
+                    .sameItemId,
+            )
+
+            h.home.undo()
+            val back = h.store.items(party.key).single()
+            assertEquals(tickets.copy(id = back.id), back)
+            assertEquals(
+                back.id,
+                h.store
+                    .items(kept.key)
+                    .single()
+                    .sameItemId,
+            )
+            UniversalColumns.live = false
         }
 
     @Test

@@ -44,7 +44,7 @@ class ItemDetailsVectorsTest {
                     "half" to rows.filter { it.isHalf }.map { it.part },
                     "folded" to rows.filter { it.isFolded }.map { it.part },
                     "days" to JsonObject(rows.filter { it.days != null }.associate { it.part to JsonPrimitive(it.days) }),
-                    "placed" to facts.fields.map { UniversalVectors.encode(ItemDetailsLayout.place(it, builtIn)) },
+                    "placed" to facts.fields.map { UniversalVectors.encode(ItemDetailsLayout.placedAs(it, builtIn)) },
                 )
         }
         o.text("text")?.let { text ->

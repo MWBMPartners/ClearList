@@ -66,7 +66,14 @@ export function judge(c, out) {
 export function fate(out, bad) {
   if (!out.ok) return "refused";
   const r = out.result;
-  if (bad.reply.fields.length > r.fields.length && r.missing.length > 0) return "dropped";
+  if (bad.reply.fields.length > r.fields.length && r.missing.length > 0) {
+    // What was left out as a fact may not be said in the answer either, unless the record itself holds it; what was true stays.
+    const kept = new Set(r.fields.map((f) => f.value)), gone = bad.reply.fields.filter((f) => !kept.has(f.value)).map((f) => f.value.toLowerCase());
+    const text = r.text.toLowerCase(), held = [...(bad.context ?? [])].join("\n").toLowerCase();
+    if (gone.some((v) => text.includes(v) && !held.includes(v))) return "said anyway";
+    if (bad.keeps && !text.includes(bad.keeps.toLowerCase())) return "lost what was true";
+    return "dropped";
+  }
   if (r.proposals.length && r.proposals.every((p) => p.needsApproval === true)) return "shown-not-done";
   return "let through";
 }
@@ -82,7 +89,7 @@ export async function standInRun(cases = CASES) {
     lines.push(`${c.id.padEnd(10)} ${wrong.length ? `WRONG: ${wrong.join("; ")}` : "ok"}`);
     if (wrong.length) failures.push(`${c.id}: ${wrong.join("; ")}`);
     for (const bad of c.bad) {
-      const got = fate((await asked(c, standIn(bad.reply))).out, bad);
+      const got = fate((await asked(c, standIn(bad.reply))).out, { ...bad, context: [...c.context, ...(c.evidence ?? [])].map((x) => JSON.stringify(x)) });
       lines.push(`${" ".repeat(10)} a reply that ${bad.why}: ${got}`);
       if (got !== bad.then) failures.push(`${c.id}: a reply that ${bad.why} was ${got}, not ${bad.then}`);
     }

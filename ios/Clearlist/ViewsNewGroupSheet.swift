@@ -264,7 +264,7 @@ struct GroupHomeModals: ViewModifier {
                                 titleVisibility: .visible) {
                 if let group = groupToDelete {
                     let count = memberCount(group)
-                    Button("Delete Group, Keep Its Lists") { onDelete(group, false) }   // OWNER REVIEW
+                    Button("Delete Group, Keep Lists") { onDelete(group, false) }   // OWNER REVIEW
                     if count > 0 {
                         Button("Delete Group and Its \(count) \(count == 1 ? "List" : "Lists")", role: .destructive) {
                             onDelete(group, true)

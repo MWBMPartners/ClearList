@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.KeptItem
 import com.mwbm.clearlist.core.featureslogic.ListDetailChoice
+import com.mwbm.clearlist.core.featureslogic.ListProfile
 import com.mwbm.clearlist.core.featureslogic.ListPurpose
 import com.mwbm.clearlist.core.featureslogic.PurposeItem
 import com.mwbm.clearlist.core.featureslogic.RelatedCluster
@@ -374,8 +375,7 @@ public class ListExtras(
                     containers.any { it.id == list.id.toString() }
                 },
                 items,
-                memory.chosen,
-                memory.keptUnder,
+                memory,
             )
         val learned = InboxMeaningStore(prefs, scope).state
         val rules = memory.rules.map { it.rule }
@@ -413,20 +413,25 @@ public class ListExtras(
     private fun profiles(
         lists: List<ClearList>,
         items: Map<ListKey, List<ListItem>>,
-        chosen: Set<String>,
-        keptUnder: Map<String, List<String>>,
-    ) = lists.map { list ->
-        ListPurpose.profile(
-            list.id.toString(),
-            list.name,
-            list.purpose,
-            items[list.key].orEmpty().sortedByDescending { it.createdAt }.map { item ->
-                val facts = factsOf(item)
-                val id = item.id.toString()
-                PurposeItem(item.name, facts?.type, facts?.concepts.orEmpty(), id in chosen, keptUnder[id].orEmpty())
-            },
-            list.listType.everydayWords,
-        )
+        memory: FilingMemory,
+    ): List<ListProfile> {
+        val chosen = memory.chosen
+        val keptUnder = memory.keptUnder
+        val about = memory.about
+        return lists.map { list ->
+            ListPurpose.profile(
+                list.id.toString(),
+                list.name,
+                list.purpose,
+                items[list.key].orEmpty().sortedByDescending { it.createdAt }.map { item ->
+                    val facts = factsOf(item)
+                    val id = item.id.toString()
+                    PurposeItem(item.name, facts?.type, facts?.concepts.orEmpty(), id in chosen, keptUnder[id].orEmpty())
+                },
+                list.listType.everydayWords,
+                about?.words(list.id.toString(), list.name),
+            )
+        }
     }
 
     // A list suggested for what is kept
@@ -449,7 +454,7 @@ public class ListExtras(
         val items = store.visibleItems(scope).first()
         val own = items[kept.key].orEmpty().filter { !it.isChecked }
         val memory = FilingMemory(prefs, scope)
-        val profiles = profiles(store.activeLists(scope).first().filter { it.id != kept.id }, items, memory.chosen, memory.keptUnder)
+        val profiles = profiles(store.activeLists(scope).first().filter { it.id != kept.id }, items, memory)
         val found =
             RelatedCluster.find(
                 own.map {

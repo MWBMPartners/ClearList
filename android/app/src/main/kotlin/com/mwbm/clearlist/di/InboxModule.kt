@@ -19,6 +19,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxSmartFiling
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
 import com.mwbm.clearlist.core.data.inbox.InboxUploader
+import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomInboxMarkers
@@ -26,6 +27,7 @@ import com.mwbm.clearlist.core.database.RoomRecipeStore
 import com.mwbm.clearlist.core.datastore.EncryptedInboxCaptureKeyStore
 import com.mwbm.clearlist.core.datastore.EncryptedSecretStore
 import com.mwbm.clearlist.core.featureslogic.ItemRules
+import com.mwbm.clearlist.core.network.AskClients
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseRest
@@ -57,6 +59,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
+import java.util.Locale
 import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
@@ -215,6 +218,30 @@ object InboxModule {
             // Choosing where an item is saved (API_CONTRACT §15) is V2's.
             destinations = { v2.isOn },
             noteUniversal = { on -> runCatching { InboxReadsBlocks.set(settings, on) } },
+        )
+
+    /** "Learn What My Lists Are For" (API_CONTRACT §17.9): V2's, and only where the server reads any kind of capture. */
+    @Provides
+    @Singleton
+    fun listAboutReader(
+        store: InboxStore,
+        clients: AskClients,
+        auth: AuthClient,
+        settings: AppSettings,
+        v2: V2Switch,
+        @ApplicationScope scope: CoroutineScope,
+    ): ListAboutReader =
+        ListAboutReader(
+            store,
+            clients::current,
+            { auth.accountScope },
+            isAllowed = { v2.isOn && store.state.value.universal && InboxSmartFiling.isEnabled(settings) },
+            locale = {
+                val locale = Locale.getDefault()
+                val language = locale.language.ifEmpty { "en" }
+                if (locale.country.isEmpty()) language else "$language-${locale.country}"
+            },
+            background = scope,
         )
 
     // A-04: Settings ▸ Smart Inbox, Learned Rules, Export and Delete.

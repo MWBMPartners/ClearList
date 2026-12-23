@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.AskBound
+import com.mwbm.clearlist.core.sync.ItemFactsWire
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 
@@ -46,7 +47,12 @@ public fun AskActions.bookingMove(
             val press = AskCommandCard.Press.MoveBooking(itemId, tripId)
             if (single) {
                 rows += AskCommandCard.Row(AskText.of(AskWord.BOOKING_NOW_ON, item.name, list.name), list.id)
-                moveNotice(item, list, trip)?.let { rows += AskCommandCard.Row(it) }
+                moveNotice(
+                    item,
+                    list,
+                    trip,
+                    people(trip, records).any { it.id == item.assigneeKey },
+                )?.let { rows += AskCommandCard.Row(it) }
                 buttons += AskCommandCard.Button(AskText(AskWord.BOOKING_MOVE), press, prominent = true)
             } else {
                 var label = AskText.of(AskWord.BOOKING_FROM, item.name, list.name)
@@ -66,19 +72,58 @@ public fun AskActions.bookingMove(
     return AskCommandCard(title, rows, buttons, text = text)
 }
 
+/**
+ * The item as it goes to another list: what [moveBooking] copies, and so what the notice names, one description for both.
+ * Everything a booking holds goes; only what belongs to the list it was on stays there.
+ */
+internal fun travelling(item: ListItem): ListItem =
+    item.copy(
+        assignedTo = null,
+        assignedToUserId = null,
+        crossedOutAt = null,
+        crossedOutBy = null,
+        mealJson = null,
+        mealShoppingJson = null,
+        addedBy = null,
+        addedByUserId = null,
+        checkedByUserId = null,
+        tickPendingBy = null,
+        tickPendingAt = null,
+        tickPendingName = null,
+        travelModeToNext = null,
+        extensionToggleSequences = emptyMap(),
+    )
+
+/** What of it the others on a shared list will see, in words. [person]: who has it goes too. */
+private fun shown(
+    item: ListItem,
+    person: Boolean,
+): List<AskText> {
+    val goes = travelling(item)
+    return listOfNotNull(
+        AskWord.BOOKING_REFERENCE.takeIf { !goes.bookingRef.isNullOrEmpty() },
+        AskWord.BOOKING_NOTE.takeIf { !goes.notes.isNullOrEmpty() },
+        AskWord.BOOKING_PRICE.takeIf { goes.costMinor != null || goes.estimatedPrice != null },
+        AskWord.BOOKING_LINK.takeIf { goes.link != null },
+        AskWord.BOOKING_DETAILS.takeIf { ItemFactsWire.forList(goes.factsJson) != null },
+        AskWord.BOOKING_TIMES.takeIf { goes.startAt != null || goes.endAt != null || goes.dayDate != null },
+        AskWord.BOOKING_PLACE.takeIf { goes.place != null },
+        AskWord.BOOKING_CANCEL_BY.takeIf { !goes.cancelByText.isNullOrEmpty() },
+        AskWord.BOOKING_REMINDER.takeIf { goes.dueDate != null },
+        AskWord.BOOKING_RECIPE.takeIf { !goes.recipeSource.isNullOrEmpty() },
+        AskWord.BOOKING_PERSON.takeIf { person },
+    ).map { AskText(it) }
+}
+
 /** What changes for other people, said before the tap. */
 private fun moveNotice(
     item: ListItem,
     from: ClearList,
     to: ClearList,
+    person: Boolean,
 ): AskText? {
     if (to.isSharedRemotely) {
-        val goes =
-            listOfNotNull(
-                AskText(AskWord.BOOKING_REFERENCE).takeIf { !item.bookingRef.isNullOrEmpty() },
-                AskText(AskWord.BOOKING_NOTE).takeIf { !item.notes.isNullOrEmpty() },
-                AskText(AskWord.BOOKING_PRICE).takeIf { item.costMinor != null || item.estimatedPrice != null },
-            )
+        val goes = shown(item, person)
         return if (goes.isEmpty()) {
             AskText.of(AskWord.BOOKING_OTHERS_SEE, to.name)
         } else {
@@ -109,7 +154,9 @@ public suspend fun AskActions.moveBooking(
     val movedId = AskActions.id(moved.id)
     val movedRevision = revisionOfItem(movedId)
     val sourceId = AskActions.id(source.id)
-    val oldDay = item.dayDate
+    // The original as it was, for Undo: the copy in the trip has left some of it behind.
+    val photo = store.observePhoto(source.key, item.id).first()
+    repository.moveShown(item.id, moved.id)
     repository.deleteItem(source, item.id)
     val word = if (day != null && !inTrip) AskWord.BOOKING_MOVED_NO_DAY else AskWord.BOOKING_MOVED
     return AskApplied.Done(
@@ -122,10 +169,15 @@ public suspend fun AskActions.moveBooking(
                     AskText(AskWord.CHANGED_SINCE)
                 !canEdit(back) || !canEdit(now.second) || !engine.canRemove(now.first, now.second) || !mayAdd(back) ->
                     AskStep.undone("refused", 0)
-                copy(now.first, now.second, back, oldDay) == null -> AskStep.undone("refused", 0)
                 else -> {
-                    repository.deleteItem(now.second, now.first.id)
-                    AskText(AskWord.UNDONE)
+                    val restored = add(item.copy(id = UUID.randomUUID()), photo, back)
+                    if (restored == null) {
+                        AskStep.undone("refused", 0)
+                    } else {
+                        repository.moveShown(now.first.id, restored.id)
+                        repository.deleteItem(now.second, now.first.id)
+                        AskText(AskWord.UNDONE)
+                    }
                 }
             }
         }),
@@ -145,31 +197,20 @@ private suspend fun AskActions.copy(
 ): ListItem? {
     val photo = store.observePhoto(source.key, item.id).first()
     val person = people(target, read()).firstOrNull { it.id == item.assigneeKey }
-    val made =
-        item.copy(
-            id = UUID.randomUUID(),
-            dayDate = day,
-            assignedTo = null,
-            assignedToUserId = null,
-            // What belongs to the list it was on stays there.
-            crossedOutAt = null,
-            crossedOutBy = null,
-            mealJson = null,
-            mealShoppingJson = null,
-            addedBy = null,
-            addedByUserId = null,
-            checkedByUserId = null,
-            tickPendingBy = null,
-            tickPendingAt = null,
-            tickPendingName = null,
-            travelModeToNext = null,
-            extensionToggleSequences = emptyMap(),
-        )
+    val made = travelling(item).copy(id = UUID.randomUUID(), dayDate = day)
+    return add(if (person == null) made else made.assigned(person), photo, target, atEnd = true)
+}
+
+private suspend fun AskActions.add(
+    item: ListItem,
+    photo: ByteArray?,
+    target: ClearList,
+    atEnd: Boolean = false,
+): ListItem? {
     val added =
         repository
             .addItems(target) { _, items ->
-                val placed = made.copy(sortOrder = ListDetail.nextSortOrder(items))
-                listOf(if (person == null) placed else placed.assigned(person))
+                listOf(if (atEnd) item.copy(sortOrder = ListDetail.nextSortOrder(items)) else item)
             }.firstOrNull() ?: return null
     if (photo != null) repository.setPhoto(target, added.id, photo)
     return added

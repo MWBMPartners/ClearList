@@ -8,6 +8,7 @@ import type { ItemDetails, VisibleTrip } from "../_shared/inbox/details.ts";
 import type { EntityView, ReconcileRecord, RefKey } from "../_shared/inbox/reconcile.ts";
 import type { GeneralSoFar } from "../_shared/inbox/router.ts";
 import type { Rule } from "../_shared/inbox/rules.ts";
+import type { SavedBefore } from "../_shared/inbox/same.ts";
 
 export interface RpcClient {
   rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }>;
@@ -66,6 +67,7 @@ export type Loaded = {
   known_names?: string[];
 };
 
+export type { SavedBefore };
 export type Related = {
   id: string; status: string; content_hash: string; url: string | null; created_at: string; domain: string | null;
   draft: unknown; evidence: unknown; trip_id: string | null;
@@ -138,6 +140,10 @@ export class WorkerStore {
    *  null; what the same person's same content was understood as before, under the same versions; and what it is now. */
   originItem(job: Pick<Job, "job_id" | "lease_token">): Promise<OriginItem | null> {
     return this.call("inbox_worker_item", { p_job: job.job_id, p_token: job.lease_token });
+  }
+  /** 20270106100000: what the same person's other captures were saved as (waiting or accepted), newest first. */
+  saved(job: Pick<Job, "job_id" | "lease_token">): Promise<SavedBefore[]> {
+    return this.call("inbox_worker_saved", { p_job: job.job_id, p_token: job.lease_token });
   }
   understood(job: Pick<Job, "job_id" | "lease_token">, key: Record<string, string>): Promise<{ understanding: unknown; own: boolean } | null> {
     return this.call("inbox_worker_understood", { p_job: job.job_id, p_token: job.lease_token, p_key: key });

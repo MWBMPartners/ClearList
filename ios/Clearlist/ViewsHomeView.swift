@@ -89,6 +89,7 @@ struct HomeView: View {
     @State private var rowAppeared: [UUID: Bool] = [:]
     @State private var showBuyAgain = false
     @State private var searchText = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// V2 has no Analytics tab: Lists' search finds Insights.
     @State private var showInsights = false
     @AppStorage(V2Flags.shellKey) private var v2Shell = false
@@ -304,29 +305,9 @@ struct HomeView: View {
                                         templates: templateLists, query: searchText)
         let firstGroceryList = Self.firstGroceryList(in: lists)
         return VStack(spacing: 0) {
-            #if canImport(UIKit)
-            if autoDetectReceipts && receiptDetector.showBanner {
-                receiptDetectedBanner
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            #endif
-
-            if firstGroceryList != nil, let latestReceipt = recentReceipt,
-               latestReceipt.id.uuidString != dismissedBuyAgainReceiptID {
-                buyAgainCard(receipt: latestReceipt)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-
-            if travelEnabled, let trip = pendingTrips.first {
-                tripSuggestionCard(trip: trip)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-
-            // Auto-archive nudge: one card per completed list, up to 2
-            ForEach(completionNudgeLists(in: lists).prefix(2), id: \.persistentModelID) { list in
-                completionNudgeCard(for: list)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
+            // At the accessibility text sizes the cards scroll with the lists: fixed above them, three filled the screen.
+            let cardsScroll = typeSize.isAccessibilitySize && sections.hasAnyLists
+            if !cardsScroll { topCards(lists, firstGroceryList) }
 
             if !sections.hasAnyLists {
                 EmptyStateView(onCreateList: { showNewListSheet = true })
@@ -718,46 +699,52 @@ struct HomeView: View {
     /// A dismissible banner card suggesting the user archive a completed list.
     @ViewBuilder
     private func completionNudgeCard(for list: ClearList) -> some View {
-        HStack(spacing: 12) {
-            Text("🎉")
-                .appFont(size: 24)
+        let large = typeSize.isAccessibilitySize
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            HStack(spacing: 12) {
+                Text("🎉")
+                    .appFont(size: 24)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(list.name) is done!")
-                    .appFont(size: 15, weight: .semibold)
-                    .lineLimit(2)
-                Text("All ^[\(list.checkedCount) item](inflect: true) checked off")
-                    .appFont(size: 13)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-
-            Spacer()
-
-            // Archive: the card has said why, so it files the list as Completed in one tap (F3 §6). The swipe and the
-            // long press keep the reason dialog.
-            Button {
-                withAnimation {
-                    _ = dismissedNudgeIDs.insert(list.id.uuidString)
-                    performArchive(list, reason: "Completed")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(list.name) is done!")
+                        .appFont(size: 15, weight: .semibold)
+                        .lineLimit(large ? nil : 2)
+                    Text("All ^[\(list.checkedCount) item](inflect: true) checked off")
+                        .appFont(size: 13)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(large ? nil : 2)
                 }
-            } label: {
-                Text("Archive")
-                    .appFont(size: 12, weight: .semibold)
-                    .foregroundStyle(Theme.current.listColors(list.accentColorHex).onBase)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Theme.current.listBaseColor(list.accentColorHex), in: Capsule())
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            // A 44 pt tap target that reaches into the card's padding, as the ✕ beside it does.
-            .padding(.vertical, -9)
 
-            // Dismiss
-            CardDismissButton(label: "Dismiss") {
-                withAnimation { _ = dismissedNudgeIDs.insert(list.id.uuidString) }
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 12) {
+                // Archive: the card has said why, so it files the list as Completed in one tap (F3 §6). The swipe and the
+                // long press keep the reason dialog.
+                Button {
+                    withAnimation {
+                        _ = dismissedNudgeIDs.insert(list.id.uuidString)
+                        performArchive(list, reason: "Completed")
+                    }
+                } label: {
+                    Text("Archive")
+                        .appFont(size: 12, weight: .semibold)
+                        .foregroundStyle(Theme.current.listColors(list.accentColorHex).onBase)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Theme.current.listBaseColor(list.accentColorHex), in: Capsule())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                // A 44 pt tap target that reaches into the card's padding, as the ✕ beside it does.
+                .padding(.vertical, -9)
+
+                // Dismiss
+                CardDismissButton(label: "Dismiss") {
+                    withAnimation { _ = dismissedNudgeIDs.insert(list.id.uuidString) }
+                }
             }
         }
         .padding(12)
@@ -799,7 +786,7 @@ struct HomeView: View {
                         Text("From \(receipt.storeName) · \(receipt.receiptDate.formatted(date: .abbreviated, time: .omitted))")
                             .appFont(size: 13)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     }
 
                     Spacer()
@@ -1030,6 +1017,34 @@ struct HomeView: View {
         .listRowSeparator(.hidden)
     }
 
+    /// The cards above the lists: a receipt found, Buy Again, a trip found, and lists that are done.
+    @ViewBuilder
+    private func topCards(_ lists: [ClearList], _ firstGroceryList: ClearList?) -> some View {
+        #if canImport(UIKit)
+        if autoDetectReceipts && receiptDetector.showBanner {
+            receiptDetectedBanner
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
+        #endif
+
+        if firstGroceryList != nil, let latestReceipt = recentReceipt,
+           latestReceipt.id.uuidString != dismissedBuyAgainReceiptID {
+            buyAgainCard(receipt: latestReceipt)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
+
+        if travelEnabled, let trip = pendingTrips.first {
+            tripSuggestionCard(trip: trip)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
+
+        // Auto-archive nudge: one card per completed list, up to 2
+        ForEach(completionNudgeLists(in: lists).prefix(2), id: \.persistentModelID) { list in
+            completionNudgeCard(for: list)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+
     // MARK: List Content
 
     private func listContent(_ sections: HomeListSections, _ lists: [ClearList], _ firstGroceryList: ClearList?,
@@ -1047,6 +1062,13 @@ struct HomeView: View {
                     ? (quickAddListID.flatMap { id in lists.first { $0.id == id }?.id } ?? firstGroceryList?.id)
                     : nil
                 List {
+                    if searchText.isEmpty && typeSize.isAccessibilitySize {
+                        topCards(lists, firstGroceryList)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
+
                     if searchText.isEmpty {
                         Section { homeHeader(theme, lists: lists, firstGroceryList: firstGroceryList) }
                             .listSectionSeparator(.hidden)

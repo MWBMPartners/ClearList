@@ -81,7 +81,7 @@ struct CurrencyPickerView: View {
         .overlay {
             if searching && results.isEmpty { ContentUnavailableView.search(text: query) }
         }
-        .searchable(text: $query, prompt: "Search currencies")
+        .pageSearch(text: $query, prompt: "Search currencies")
         .navigationTitle("Currency")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)

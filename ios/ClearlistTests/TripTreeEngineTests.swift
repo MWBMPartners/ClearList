@@ -317,6 +317,217 @@ final class TreeDevice {
 
     deinit { TreeDevice.removeDefaults(scope: scope) }
 
+    /// Security review 2, F1: a backed-up list's server rows keep quoted words. Moved into a shared trip, its items are cut
+    /// before its row moves, and while they don't land nothing moves, a patch of the list included.
+    @Test func aBackedUpListMovedIntoASharedTripHasItsItemsCutBeforeItsRowMoves() async throws {
+        let root = device.trip()
+        let madrid = device.stop("Madrid", under: root)
+        let hotel = device.plan("Hotel", in: madrid)
+        hotel.factsJSON = #"{"v":1,"fields":[{"id":"f1","label":"Code","kind":"text","text":"4","said":"made-up door code"}]}"#
+        device.server.put(root.id, name: "Italy", parent: nil, root: nil)
+        device.server.put(madrid.id, name: "Madrid", parent: nil, root: nil)
+        try await device.start()
+        var itemsFail = true
+        device.server.intercept = { request in
+            guard itemsFail, request.httpMethod == "POST", request.url?.path == "/rest/v1/list_items" else { return nil }
+            return (Data(), HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!)
+        }
+        UniversalColumns.seen()   // the server has the details column
+        device.engine.treeListAdded(madrid)
+        await device.engine.settle()
+        madrid.name = "Madrid weekend"
+        try device.context.save()
+        try await Task.sleep(for: .milliseconds(600))
+        await device.engine.settle()
+        #expect(device.server.count("POST /rest/v1/grocery_lists") == 0)
+        #expect(device.server.count("PATCH /rest/v1/grocery_lists") == 0)
+
+        itemsFail = false
+        device.server.clearLog()
+        await device.engine.reconcileUnit(root.id)
+        await device.engine.settle()
+        let order = device.server.writes.map(\.path).filter { $0 == "/rest/v1/list_items" || $0 == "/rest/v1/grocery_lists" }
+        #expect(Array(order.prefix(2)) == ["/rest/v1/list_items", "/rest/v1/grocery_lists"])
+        let sent = device.server.writes.filter { $0.path == "/rest/v1/list_items" }.map { "\($0.body)" }.joined()
+        #expect(!sent.isEmpty && !sent.contains("made-up door code"))
+    }
+
+    // MARK: Security review 2, the leftover gap: items deleted while a list was private
+
+    /// The server as a backup left it: a live row for each of `list`'s items, one for an item deleted on this phone
+    /// since, and one somebody else wrote. `clearlist_backup_prune` deletes as the RPC does.
+    private func backedUp(_ list: ClearList, keeping names: [String]) -> [ListItem] {
+        let server = device.server
+        if server.row(list.id) == nil { server.put(list.id, name: list.name, parent: nil, root: nil, layout: list.layout) }
+        let kept = names.map { device.plan($0, in: list) }
+        let rows = kept.map { ($0.id, $0.name, device.scope) }
+            + [(UUID(), "Deleted secret", device.scope), (UUID(), "Theirs", "someone-else")]
+        for (id, name, author) in rows {
+            server.putItem(id, name: name, in: list.id, by: author)
+            var stored = server.items[lower(list.id)] ?? []
+            stored[stored.count - 1]["user_id"] = author
+            server.items[lower(list.id)] = stored
+        }
+        return kept
+    }
+
+    private func prunes() {
+        let server = device.server
+        server.intercept = { request in
+            guard request.url?.path == "/rest/v1/rpc/clearlist_backup_prune",
+                  let body = request.httpBody.flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any]
+            else { return nil }
+            for entry in body["p_lists"] as? [[String: Any]] ?? [] {
+                let list = entry["list_id"] as? String ?? ""
+                let keep = Set(entry["item_ids"] as? [String] ?? [])
+                server.items[list]?.removeAll { !keep.contains(($0["id"] as? String ?? "").lowercased()) }
+            }
+            return (Data("{}".utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+    }
+
+    private func serverNames(_ list: ClearList) -> [String] {
+        (device.server.items[lower(list.id)] ?? []).compactMap { $0["name"] as? String }.sorted()
+    }
+
+    /// The prune is sent, and before `write` (the request that makes the list readable, or comes before it).
+    private func prunedBefore(_ write: String) -> Bool {
+        let paths = device.server.writes.map(\.path)
+        guard let prune = paths.firstIndex(of: "/rest/v1/rpc/clearlist_backup_prune"),
+              let next = paths.firstIndex(of: write) else { return false }
+        return prune < next
+    }
+
+    private func personal(_ name: String, layout: String? = nil) -> ClearList {
+        let list = ClearList(name: name, emoji: "🛒")
+        list.layout = layout
+        list.backupAccountScope = device.scope
+        device.context.insert(list)
+        return list
+    }
+
+    @Test func sharingAListDeletesTheRowsOfItemsDeletedWhilePrivate() async throws {
+        let list = personal("Shopping")
+        _ = backedUp(list, keeping: ["Milk"])
+        try await device.start()
+        prunes()
+        _ = try await device.engine.shareList(list)
+        await device.engine.settle()
+        #expect(serverNames(list) == ["Milk", "Theirs"])
+        #expect(prunedBefore("/rest/v1/grocery_lists"))
+        // Nor does it come back here.
+        await device.engine.reconcileUnit(list.id)
+        await device.engine.settle()
+        #expect(list.items.map(\.name).contains("Deleted secret") == false)
+    }
+
+    @Test func aShareWhoseTidyUpFailsSharesNothingAndARetryDoes() async throws {
+        let list = personal("Shopping")
+        _ = backedUp(list, keeping: [])   // every item deleted: nothing to send, the rows still go
+        try await device.start()
+        device.server.intercept = { request in
+            guard request.url?.path == "/rest/v1/rpc/clearlist_backup_prune" else { return nil }
+            throw URLError(.networkConnectionLost)
+        }
+        await #expect(throws: (any Error).self) { try await device.engine.shareList(list) }
+        #expect(device.server.count("POST /rest/v1/grocery_lists") == 0)
+        #expect(device.server.count("POST /rest/v1/list_shares") == 0)
+        #expect(device.server.count("POST /rest/v1/share_invites") == 0)
+        prunes()
+        _ = try await device.engine.shareList(list)
+        #expect(serverNames(list) == ["Theirs"])
+    }
+
+    @Test func sharingATripDeletesThem() async throws {
+        let root = device.trip(role: nil)
+        root.backupAccountScope = device.scope
+        _ = backedUp(root, keeping: ["Hotel"])
+        try await device.start()
+        prunes()
+        _ = try await device.engine.shareList(root)
+        await device.engine.settle()
+        #expect(serverNames(root) == ["Hotel", "Theirs"])
+        #expect(prunedBefore("/rest/v1/grocery_lists"))
+    }
+
+    @Test func sharingAGroupDeletesThemFromItsLists() async throws {
+        let group = personal("Home", layout: GroupLayout.group)
+        let list = personal("Shopping")
+        list.groupID = group.id
+        device.server.put(group.id, name: "Home", parent: nil, root: nil, layout: GroupLayout.group)
+        _ = backedUp(list, keeping: ["Milk"])
+        try await device.start()
+        prunes()
+        _ = try await device.engine.shareList(group)
+        await device.engine.settle()
+        #expect(serverNames(list) == ["Milk", "Theirs"])
+        #expect(prunedBefore("/rest/v1/grocery_lists"))
+    }
+
+    @Test func movingAListIntoASharedGroupDeletesThemBeforeItJoins() async throws {
+        let group = personal("Home", layout: GroupLayout.group)
+        group.isSharedRemotely = true
+        group.sharedAccountScope = device.scope
+        group.shareRole = "owner"
+        group.shareOwnerId = device.scope
+        let list = personal("Shopping")
+        _ = backedUp(list, keeping: ["Milk"])
+        try await device.start()
+        prunes()
+        try? await device.engine.moveList(list, into: group)
+        #expect(serverNames(list) == ["Milk", "Theirs"])
+        #expect(prunedBefore("/rest/v1/rpc/clearlist_group_add_list"))
+    }
+
+    /// The network drops after the rows are deleted and before the list's row moves: nothing has moved, and the
+    /// retry moves it with the rows still gone.
+    @Test func movingIntoASharedTripDeletesThemAndSurvivesAFailureHalfWay() async throws {
+        let root = device.trip()
+        let madrid = device.stop("Madrid", under: root)
+        device.server.put(root.id, name: "Italy", parent: nil, root: nil)
+        _ = backedUp(madrid, keeping: ["Hotel"])
+        try await device.start()
+        prunes()
+        let prune = device.server.intercept
+        var drops = true
+        device.server.intercept = { request in
+            if drops, request.httpMethod == "POST", request.url?.path == "/rest/v1/list_items" {
+                throw URLError(.networkConnectionLost)
+            }
+            return try await prune?(request)
+        }
+        device.engine.treeListAdded(madrid)
+        await device.engine.settle()
+        #expect(serverNames(madrid) == ["Hotel", "Theirs"])
+        #expect(device.server.count("POST /rest/v1/grocery_lists") == 0)
+
+        drops = false
+        await device.engine.reconcileUnit(root.id)
+        await device.engine.settle()
+        #expect(device.server.count("POST /rest/v1/grocery_lists") == 1)
+        #expect(serverNames(madrid) == ["Hotel", "Theirs"])
+    }
+
+    /// The other phone's side: an item it holds whose row the share deleted (iCloud hadn't brought it to the sharing
+    /// phone) is sent by its first pull as a normal item, once.
+    @Test func anItemOnlyThisPhoneHoldsIsSentAgainOnceTheListIsShared() async throws {
+        let list = personal("Shopping")
+        list.isSharedRemotely = true
+        list.sharedAccountScope = device.scope
+        list.shareRole = "owner"
+        list.shareOwnerId = device.scope
+        device.server.put(list.id, name: "Shopping", parent: nil, root: nil, layout: nil)
+        let late = device.plan("Added on the iPad", in: list)
+        try await device.start()
+        for _ in 0..<2 {
+            await device.engine.reconcileUnit(list.id)
+            await device.engine.settle()
+        }
+        #expect(serverNames(list) == ["Added on the iPad"])
+        #expect(device.server.count("POST /rest/v1/list_items") == 1)
+        #expect(list.items.contains { $0.id == late.id })
+    }
+
     // MARK: S1: the pull's generation (`since: started`)
 
     /// The upload's reply confirms a stop after a tree pull's fetch began; the pull's older snapshot lacks it.

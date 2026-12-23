@@ -46,8 +46,11 @@ public fun Modifier.glass(
     return if (tokens.darkMode) {
         background(darkFill, shape).border(0.5.dp, Color.White.copy(alpha = 0.12f), shape)
     } else {
-        shadow(6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
-            .background(Color.White, shape)
+        val lifted =
+            shadow(6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
+                .background(Color.White, shape)
+        // On a white page (Ledger, Tint) the shadow alone barely shows the button; iOS's glass still reads there.
+        if (tokens.colors.canvas == Color.White) lifted.border(0.5.dp, Color.Black.copy(alpha = 0.08f), shape) else lifted
     }
 }
 

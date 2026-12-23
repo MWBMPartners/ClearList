@@ -1,6 +1,9 @@
 package com.mwbm.clearlist.feature.home
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.Density
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.HomeFeedFacts
@@ -15,6 +18,7 @@ import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.After
+import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -27,6 +31,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.util.TimeZone
+import java.util.UUID
 
 /**
  * V2's Home in each style, light and dark (src/test/screenshots/dashboard/home-<style>-<mode>.png): something needing
@@ -186,6 +191,42 @@ class DashboardScreenshotTest(
         }
         compose.mainClock.advanceTimeBy(2_000)
         compose.captureRoot("src/test/screenshots/dashboard/home-cook-again-${style.raw}-${if (dark) "dark" else "light"}.png")
+    }
+
+    /** "Kept for later" (home-kept-<style>-<mode>.png), over a Home with nothing needing attention. */
+    @Test
+    fun keptForLater() = kept(if (dark) "dark" else "light", 1f)
+
+    /** The same at the largest text, once each style. */
+    @Test
+    fun keptForLaterLarge() {
+        assumeFalse(dark)
+        kept("large", 2f)
+    }
+
+    private fun kept(
+        variant: String,
+        fontScale: Float,
+    ) {
+        val now = Instant.parse("2026-12-23T10:00:00Z")
+        compose.setContentForCapture {
+            ClearlistTheme(style = style, darkMode = dark) {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                    DashboardFrame(
+                        DashboardState(HomeFeedFacts(), now = now, loaded = true),
+                        HomeSamples.state(),
+                        DashboardActions(),
+                        quickAdd = null,
+                        tabBar = {},
+                        zone = ZoneId.of("Europe/London"),
+                        kept = KeptRow(UUID(0, 9), "Kept for later", 3),
+                    )
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.captureRoot("src/test/screenshots/dashboard/home-kept-${style.raw}-$variant.png")
     }
 
     companion object {

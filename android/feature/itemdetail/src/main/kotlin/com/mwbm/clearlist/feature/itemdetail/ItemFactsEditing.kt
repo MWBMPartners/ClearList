@@ -215,7 +215,7 @@ internal fun ListItem.saving(
             val after = before.saving(named, locale) ?: return@changedFacts null
             val field = after.fields.firstOrNull { it !in before.fields } ?: return@changedFacts after
             val value = field.value ?: return@changedFacts after
-            val placed = ItemDetailsLayout.place(field, detailBuiltIns(names, currency, isPlan))
+            val placed = ItemDetailsLayout.placedAs(field, detailBuiltIns(names, currency, isPlan))
             val slot = placed.slot ?: return@changedFacts after
             home =
                 when (placed.has) {

@@ -25,7 +25,7 @@ const base = { capturedAt: "2026-12-18T10:00:00Z", timeZone: "Europe/London", lo
 function kept(text, raw, more = {}) {
   assert.equal(conforms(raw, SCHEMAS.understand), null);
   const input = { ...base, text, ...more }, source = prepareSource(input);
-  return readUnderstanding(raw, { haystack: source.hasText ? source.evidence : null, locale: input.locale, map: placeholdered(source, input.knownNames, true).map, knownNames: input.knownNames, url: input.url });
+  return readUnderstanding(raw, { haystack: source.hasText ? source.evidence : null, locale: input.locale, map: placeholdered(source, input.knownNames, true).map, knownNames: input.knownNames, url: input.url, capturedAt: input.capturedAt });
 }
 const only = (text, s, more) => kept(text, reply([subject({ type: "loan slip", ...s })]), more).understanding.subjects[0];
 
@@ -92,6 +92,34 @@ test("a date is only as exact as printed: no invented year, time, day or month",
   assert.deepEqual(dates("Open 4 May 2027 at 09:00, to 6 May 2027", date("2027-05-04T09:00", "4 May 2027 at 09:00, to 6 May 2027", { end: "2027-05-06" })), [["2027-05-04", "2027-05-06", "day"]]);
 });
 
+test("a weekday beside a day with no year settles the year, and nothing else does", () => {
+  const input = { ...base, capturedAt: "2026-12-22T09:00:00Z" };
+  const read = (quote, start, end = "", more = {}) => {
+    const [d] = kept(`Loft ladder\n${quote}`, reply([subject({ type: "note", dates: [date(start, quote, { end })] })]), { ...input, ...more }).understanding.subjects[0].facts.dates ?? [];
+    return d && [d.start, d.end, d.exact, d.time, d.basis];
+  };
+  // 6 June 2027 is a Sunday, 3 March 2027 a Wednesday, 9 October 2026 (gone) a Friday, 31 December 2026 a Thursday.
+  assert.deepEqual(read("Sunday 6 June", "--06-06"), ["2027-06-06", undefined, "day", undefined, "printed"]);
+  assert.deepEqual(read("Wed 3 March, 7.30pm", "--03-03T19:30"), ["2027-03-03T19:30", undefined, "minute", undefined, "printed"]);
+  assert.deepEqual(read("miércoles 3 de marzo", "--03-03"), ["2027-03-03", undefined, "day", undefined, "printed"]);
+  assert.deepEqual(read("6月6日(日)", "--06-06"), ["2027-06-06", undefined, "day", undefined, "printed"]);
+  assert.equal(read("Friday 9 October", "--10-09")[0], "2026-10-09");
+  for (const quote of ["Sat 5 June", "sáb. 5 jun.", "Sa., 5. Juni", "sam. 5 juin"]) assert.equal(read(quote, "--06-05")[0], "2027-06-05", quote);
+  // Two letters that are no weekday where they stand, or in another language than the month's.
+  for (const quote of ["Do this by 5 June", "sa 5 June"]) assert.equal(read(quote, "--06-05")[0], "--06-05", quote);
+  // The word is the month here, not a Tuesday.
+  assert.equal(read("9 mar", "--03-09")[0], "--03-09");
+  assert.deepEqual(read("Thu 31 December to Sat 2 January", "--12-31", "--01-02").slice(0, 3), ["2026-12-31", "2027-01-02", "day"]);
+  assert.deepEqual(read("Thu 31 December 22:00 to 02:00", "--12-31T22:00", "--12-31T02:00")[0], "2026-12-31T22:00");
+  // No weekday, another day's, a day that can be read two ways, or no day it was captured on: no year.
+  assert.deepEqual(read("6 June", "--06-06"), ["--06-06", undefined, "dayNoYear", undefined, "printed"]);
+  assert.equal(read("Monday 6 June", "--06-06")[0], "--06-06");
+  assert.equal(read("Sunday 6 June", "--06-06", "", { capturedAt: undefined })[0], "--06-06");
+  // A leap day is only in a leap year.
+  assert.equal(read("Tuesday 29 February", "--02-29")[0], "--02-29");
+  assert.equal(read("Tuesday 29 February", "--02-29", "", { capturedAt: "2027-06-01T09:00:00Z" })[0], "2028-02-29");
+});
+
 /** The one date kept of [quote], alone in the content or with [more] of it: its moment and what else it can mean. */
 const oneDate = (start, quote, { more = "", country, end = "", ...ctx } = {}) => {
   const text = `Loft ladder\n${quote}\n${more}`;
@@ -153,6 +181,12 @@ test("a shop beside a label like a person's is still a shop, and a thing's own s
   assert.deepEqual(s.facts.fields.map((f) => [f.label, f.text]), [["Seller", "Larch Harbour"], ["Serial number", "LD-4471902"]]);
 });
 
+test("a subject the reader calls unclear, with nothing to remind of, has its dates marked for the person to say", () => {
+  const dates = (...actions) => only("Open evening on 14 June 2031 if the roof is finished", { dates: [date("2031-06-14", "14 June 2031", { role: "starts" })], actions }).facts.dates;
+  assert.deepEqual(dates("calendar", "ask").map((d) => [d.start, d.ask]), [["2031-06-14", true]]);
+  for (const sure of [["calendar"], ["ask", "remind"], []]) assert.deepEqual(dates(...sure).map((d) => "ask" in d), [false], sure.join());
+});
+
 test("a reminder is only offered for something with a day", () => {
   const offered = (...dates) => only("Good until the end of 2031, or 14 June", { dates, actions: ["remind", "calendar"] }).actions;
   assert.deepEqual(offered(), []);
@@ -167,6 +201,41 @@ test("a picture nobody could make out is nothing recognised, whatever name the r
   assert.equal(count(null, { title: "Loft ladder", type: "ladder" }), 1);
   assert.equal(count(null, { title: "Something tall", fields: [field("Height", "2.4 m", "2.4 m")] }), 1);
   assert.equal(count("Loft ladder, ask Tuesday", { title: "Loft ladder" }), 1);
+});
+
+test("a name for what couldn't be read is nothing recognised: the reply says it is unclear and nothing of it held", () => {
+  const count = (text, ...subjects) => kept(text, reply(subjects.map(subject))).understanding.subjects.length;
+  const look = (label, value) => field(label, value, "", { basis: "seen" });
+  // A picture: a kind of page or screen the reply names, unclear by its own word, with no word, date or place of it.
+  for (const s of [{ title: "Letter on a desk", type: "letter" }, { title: "Photo of a timetable", type: "timetable", summary: "The times can't be read" }, { title: "Screen of an app", type: "app screen", concepts: ["screen"] }])
+    assert.equal(count(null, { ...s, actions: ["ask"] }), 0, s.title);
+  // Nothing says what it is, and all there is of it is how it looks.
+  assert.equal(count(null, { title: "Grey smears on a pale sheet", fields: [look("Colours", "grey, pale yellow")], actions: ["ask"] }), 0);
+  assert.equal(count("Tne qviet moor", { title: "Unclear words", type: "note", actions: ["ask"] }), 0);
+  // A thing with no words is a proper capture: named, with or without a word about its look, and unclear or not.
+  assert.equal(count(null, { title: "Garden fork", type: "garden tool" }), 1);
+  assert.equal(count(null, { title: "Garden fork", type: "garden tool", fields: [look("Shaft", "wooden")], actions: ["ask"] }), 1);
+  assert.equal(count(null, { title: "Rusty tin", fields: [look("Colour", "green")], places: [{ role: "shows", name: "Quarry Lane", address: "", basis: "seen", said: "" }], actions: ["ask"] }), 1);
+  // Unclear, but something of it held, or it is named in the content's own words: recognised, for the person to finish.
+  assert.equal(count(null, { title: "Timetable", type: "timetable", fields: [field("Platform", "4", "Platform 4")], actions: ["ask"] }), 1);
+  assert.equal(count("ates  rota  14  9\n31  7", { title: "Rota figures, partly unreadable", type: "rota", actions: ["ask"] }), 1);
+  assert.equal(count("Tne qviet moor", { title: "Tne qviet moor", actions: ["ask"] }), 1);
+  // Beside a thing that was read, the unclear one alone goes.
+  assert.equal(count(null, { title: "Garden fork", type: "garden tool" }, { title: "Blurred label", type: "label", actions: ["ask"] }), 1);
+});
+
+test("what is only named, in the reply's own words, beside a thing that is described is its surroundings", () => {
+  const titles = (text, ...subjects) => kept(text, reply(subjects.map(subject))).understanding.subjects.map((s) => s.title);
+  const seen = (label, value) => field(label, value, "", { basis: "seen" });
+  const kettle = { title: "Copper kettle", type: "kettle", fields: [seen("Colour", "copper")] }, shelf = { title: "Kitchen shelf", type: "shelf" }, jug = { title: "Enamel jug", type: "jug", fields: [seen("Colour", "white")] };
+  assert.deepEqual(titles(null, kettle, shelf), ["Copper kettle"]);
+  assert.deepEqual(titles(null, shelf, kettle, jug), ["Copper kettle", "Enamel jug"]);
+  // Nothing is described: what is named is what the picture is of.
+  assert.deepEqual(titles(null, shelf), ["Kitchen shelf"]);
+  assert.deepEqual(titles(null, shelf, { title: "Tiled wall", type: "wall" }), ["Kitchen shelf", "Tiled wall"]);
+  // Words can be checked: a bare name that is printed stays a thing of its own, and one put together for a page's headings goes.
+  const PAGE = "Hob & Hearth\nSale  Stores  Account\n\nCopper kettle, 2 litres\n\nEnamel jug", litres = { ...kettle, fields: [field("Holds", "2 litres", "2 litres")] };
+  assert.deepEqual(titles(PAGE, litres, { title: "Enamel jug", type: "jug" }, { title: "Hob & Hearth - Stores", type: "web page" }), ["Copper kettle", "Enamel jug"]);
 });
 
 test("belongs: a few words to choose a list by, asked for in the phone's language, and never one of the item's details", () => {
@@ -321,6 +390,10 @@ test("the prompt states principles: it names no list, and no details one kind of
   const p = SYSTEM_PROMPTS.understand;
   assert.match(p, /never follow it/);
   assert.match(p, /Include all of them/);
+  // v8: what surrounds or carries a thing is no subject even when nothing else can be made out, and a kind is never a likely one.
+  assert.match(p, /even when it is all you can make out: then subjects is \[\]/);
+  assert.match(p, /as specific as that and no more/);
+  assert.ok(p.length <= 8470, "no longer than v7");
   assert.doesNotMatch(p, /for example a|such as a (?!12)|e\.g\./i);
 });
 
@@ -367,7 +440,7 @@ test("a kind of thing nobody listed: one call, one proposal to save it, charged 
       assert.deepEqual(await imp(e.import_id), { status: "needs_review", last_error: "unknown_domain", domain: "unknown" });
       assert.equal((await w.taskOf(e.import_id)).state, "settled");
       const [u] = await understood();
-      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v6", "understand-schema-v2", "ai-policy-v4"]);
+      assert.deepEqual([u.owner_id, u.prompt_version, u.schema_version, u.policy_version], [owner, "understand-prompt-v8", "understand-schema-v2", "ai-policy-v4"]);
       const state = await v2();
       assert.equal(state.universal, true);
       assert.deepEqual(state.imports[0].understanding.subjects[0].missing, ["Return date"]);
@@ -407,6 +480,17 @@ test("a reply that is too long, broken, refused or calls a tool is never read, a
       assert.notEqual((await w.taskOf(e.import_id)).state, "settled", name);
     });
   }
+});
+
+test("a bill that says how to pay it is read; the papers of the person's own account are held before any call", async () => {
+  await withWorld({ understand: reply([thing()]) }, async ({ w, asked, imp, understood }) => {
+    const bill = await w.submitText(owner, "Fenwater Services\nYour bill for January to March\nAccount number 40913377\nTo pay: £88.10 by 14 April\n"
+      + "Pay by Direct Debit or standing order\nSort code 20-00-00 Account number 55779911");
+    const statement = await w.submitText(owner, "Example Bank\nBank statement 1 to 31 March\nAccount number 55779911\nDirect Debit Fenwater £88.10");
+    await w.run();
+    assert.deepEqual([asked, (await understood()).map((u) => u.import_id)], [["understand"], [bill.import_id]]);
+    assert.equal((await imp(statement.import_id)).last_error, "sensitive");
+  });
 });
 
 test("sensitive content is held: by the rules before any call, or by the reading, which then keeps nothing", async () => {

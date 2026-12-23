@@ -46,7 +46,7 @@ const KIND = { group: "group", project: "project", trip: "trip" };
 export function question(person, subject, { startedFrom = null, now, zone }) {
   const id = (key) => person.listIds.get(key);
   const lists = (person.lists ?? []).map((l) => ({
-    id: id(l.key), name: l.name, purpose: l.purpose, type: l.type, lastDay: l.ends?.slice(0, 10), kind: KIND[l.kind] ?? "list", groupId: person.lists.find((x) => x.key === l.in)?.kind === "group" ? id(l.in) : undefined,
+    id: id(l.key), name: l.name, purpose: l.purpose, about: l.about, type: l.type, lastDay: l.ends?.slice(0, 10), kind: KIND[l.kind] ?? "list", groupId: person.lists.find((x) => x.key === l.in)?.kind === "group" ? id(l.in) : undefined,
     archived: l.archived === true, shared: l.by !== undefined || (l.shared ?? []).length > 0, editable: l.role !== "viewer", items: [
       // What was filed there before is in it, with what it is, as the app keeps it.
       ...(person.past ?? []).filter((p) => p.list === l.key).map((p) => ({ title: p.title, type: p.type, concepts: p.concepts, belongs: p.belongs, chosen: true })),

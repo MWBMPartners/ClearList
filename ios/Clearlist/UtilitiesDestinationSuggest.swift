@@ -48,7 +48,7 @@ nonisolated struct DestinationSuggestion: Codable, Equatable, Sendable {
     var count: Int?
     /// `learned`: sender, type, what or concept. `rule`: written or accepted.
     var by: String?
-    /// `nameMatch`: sender, title or place. `purpose`: chosen, contents, purpose or name.
+    /// `nameMatch`: sender, title or place. `purpose`: chosen, contents, purpose, name or about.
     var field: String?
     /// `purpose`: the capture's own words that fit, best first.
     var words: [String]?
@@ -268,7 +268,7 @@ nonisolated enum DestinationSuggest {
         let lead = ranked.prefix { $0.strong }.prefix(2)
         if let best = lead.first {
             // Another list fits about as well, or the capture names another list in its own words: then the person says which.
-            let rival = ranked.count > 1 && (ListPurpose.isClose(best, ranked[1]) || ListPurpose.fitsToo(ranked[1])) || named.contains { $0.container.id != best.id }
+            let rival = ListPurpose.isDoubted(ranked) || named.contains { $0.container.id != best.id }
             purpose(best, rival ? "close" : "strong", may: !rival && meaning.isClear && evidence.isFirm)
             lead.dropFirst().forEach { purpose($0, "strong", may: false) }
         }

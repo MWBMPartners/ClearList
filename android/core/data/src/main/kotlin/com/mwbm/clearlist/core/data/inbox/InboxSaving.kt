@@ -81,6 +81,8 @@ internal fun saveModel(
     chosen: Set<String> = emptySet(),
     /** What each of [chosen] is kept under ([PurposeItem.belongs]). */
     keptUnder: Map<String, List<String>> = emptyMap(),
+    /** What the lists were read to be for, while the person has that on. */
+    about: ListsAbout? = null,
 ): InboxSaveModel {
     // "Kept for later" is offered by itself, never as a place among the lists.
     val kept = keptListId(account).toString()
@@ -100,6 +102,7 @@ internal fun saveModel(
                     PurposeItem(item.name, own?.type, own?.concepts.orEmpty(), id in chosen, keptUnder[id].orEmpty())
                 },
                 list.listType.everydayWords,
+                about?.words(list.id.toString(), list.name),
             )
         }
     val from = origin as? JsonObject

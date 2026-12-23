@@ -3486,6 +3486,12 @@
      "i.d1.20290621.1"
     ]
    }
-  }
- ]
+  },
+    {"name": "a date the reader wasn't sure can be acted on: no reminder from the list's settings", "input": {"facts": {"v": 1, "dates": [{"id": "d1", "role": "starts", "start": "2027-09-18", "basis": "printed", "ask": true}]}, "now": "2027-09-01T12:00Z", "settings": {"on": true, "daysBefore": [1]}}, "expected": {"ids": [], "times": []}},
+    {"name": "asked for on the item itself: it has one", "input": {"facts": {"v": 1, "dates": [{"id": "d1", "role": "starts", "start": "2027-09-18", "basis": "printed", "ask": true}]}, "now": "2027-09-01T12:00Z", "settings": {"on": true, "daysBefore": [1]}, "override": {"on": true}}, "expected": {"ids": ["i.d1.20270918.1"], "times": ["2027-09-17T08:00Z"]}},
+    {"name": "once the person has said the date is right, it is like any other", "input": {"facts": {"v": 1, "dates": [{"id": "d1", "role": "starts", "start": "2027-09-18", "basis": "you", "ask": true}]}, "now": "2027-09-01T12:00Z", "settings": {"on": true, "daysBefore": [1]}}, "expected": {"ids": ["i.d1.20270918.1"], "times": ["2027-09-17T08:00Z"]}},
+    {"name": "only the date that was marked waits: the item's other date is reminded of", "input": {"facts": {"v": 1, "dates": [{"id": "d1", "role": "starts", "start": "2027-09-18", "basis": "printed", "ask": true}, {"id": "d2", "role": "bookBy", "start": "2027-09-10", "basis": "printed"}]}, "now": "2027-09-01T12:00Z", "settings": {"on": true, "daysBefore": [1]}}, "expected": {"ids": ["i.d2.20270910.1"], "times": ["2027-09-09T08:00Z"]}},
+    {"name": "a mark that isn't a plain yes changes nothing", "input": {"facts": {"v": 1, "dates": [{"id": "d1", "role": "starts", "start": "2027-09-18", "basis": "printed", "ask": "maybe"}]}, "now": "2027-09-01T12:00Z", "settings": {"on": true, "daysBefore": [1]}}, "expected": {"ids": ["i.d1.20270918.1"], "times": ["2027-09-17T08:00Z"]}},
+    {"name": "it still passes when its day is over", "input": {"facts": {"v": 1, "dates": [{"id": "d1", "role": "starts", "start": "2027-09-18", "basis": "printed", "ask": true}]}, "now": "2027-09-20T12:00Z"}, "expected": {"state": {"state": "passed", "dateID": "d1"}}}
+  ]
 }
