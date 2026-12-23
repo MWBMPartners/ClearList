@@ -10,6 +10,7 @@ import { other, owner, workerFixture } from "./inbox-worker-harness.mjs";
 import { cannedMessage, emptyReply } from "../functions/_shared/inbox/model.ts";
 import { savedBefore } from "../functions/_shared/inbox/same.ts";
 import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
+import { WorkerStore } from "../functions/inbox-worker/store.ts";
 
 // ---------------------------------------------------------------- the rule
 
@@ -307,3 +308,88 @@ test("the reader the reading names is the one that runs, and a lookup that fails
   const later = await capture(LATER);
   assert.deepEqual([later.asked, later.rows[0].kind], [["understand"], "item.save"]);
 }, { "Tide table": { helper: "receipt", subjects: [subject({ title: "Tide table", fields: [field("No", "HSC-4418")] })] } }));
+
+// A notice whose reading says nothing of a change, names no reader and gives no number: only the text prints the booking's reference.
+const RETIMED = "Seal cruise: new sailing time\n12 June 2027 at 16:30\nSkerry Point\nRef HSC-4418";
+const silent = { [RETIMED]: { helper: "none", subjects: [subject({ title: "Seal cruise", type: "boat trip", dates: [date("2027-06-12T16:30", "12 June 2027 at 16:30")] })] } };
+/** `store` whose `fn` fails with `error` each of the first `times` times; `failed.n` counts them. */
+const failing = (w, fn, error, times = Infinity) => {
+  const failed = { n: 0 };
+  const store = new WorkerStore({ ...w.client, rpc: (name, args) => name === fn && failed.n < times ? (failed.n++, Promise.resolve({ data: null, error })) : w.client.rpc(name, args) });
+  return { store, failed };
+};
+const REFUSED = { code: "22023", hint: "invalid_request", message: "Invalid inbox worker write" };
+/** Runs the job to its end, its lease or its wait over each time; the number of runs it took. */
+async function toTheEnd(w, id, over, most = 12) {
+  for (let runs = 1; runs <= most; runs++) {
+    await w.run(over);
+    const job = await w.job(id);
+    if (["done", "dead"].includes(job.state)) return runs;
+    if (job.state === "leased") await w.expire(job.id);
+    await w.sweep();
+    await w.ready(id);
+  }
+  return Infinity;
+}
+
+test("a change known only by the reference the text prints finishes at once, for review, with the one reading paid", () => withReaders(async ({ w, capture, asked }) => {
+  await capture(CRUISE);
+  asked.length = 0;
+  const e = await w.submitText(owner, RETIMED), before = (await w.spends(owner)).length;
+  assert.equal(await toTheEnd(w, e.import_id), 1);
+  assert.deepEqual([(await w.importRow(e.import_id)).status, (await w.importRow(e.import_id)).domain, asked], ["needs_review", "booking", ["understand"]]);
+  assert.deepEqual(kinds(await w.actions(e.import_id)), [[0, "trip.update_plans", "review", "proposed"]]);
+  assert.equal((await w.extractions(e.import_id)).length, 1);
+  assert.equal((await w.spends(owner)).length, before + 1);
+}, silent));
+
+test("a worker that dies after that write ends the same way when it runs again, and pays for nothing more", () => withReaders(async ({ w, capture, asked }) => {
+  await capture(CRUISE);
+  asked.length = 0;
+  const e = await w.submitText(owner, RETIMED);
+  await w.run({ store: failing(w, "inbox_record_event", { message: "gone" }, 1).store });
+  const first = await w.actions(e.import_id);
+  assert.deepEqual(kinds(first), [[0, "trip.update_plans", "review", "proposed"]]);
+  await w.expire((await w.job(e.import_id)).id);
+  assert.equal(await toTheEnd(w, e.import_id), 1);
+  assert.deepEqual([(await w.importRow(e.import_id)).status, asked], ["needs_review", ["understand"]]);
+  assert.deepEqual((await w.actions(e.import_id)).map((a) => [a.id, a.kind, a.state]), [[first[0].id, "trip.update_plans", "proposed"]]);
+}, silent));
+
+test("a write the database refuses is not tried again: a person decides, nothing is charged, and no reading is paid twice", () => withReaders(async ({ w, capture, asked }) => {
+  await capture(CRUISE);
+  // What only the general reading read, a booking its reader read, and a change to one.
+  for (const [text, calls] of [["Kettle descaled\nNext in May", ["understand"]], [CRUISE.replaceAll("4418", "4419"), ["understand", "booking"]], [RETIMED, ["understand"]]]) {
+    asked.length = 0;
+    const e = await w.submitText(owner, text), { store, failed } = failing(w, "inbox_worker_write", REFUSED);
+    assert.equal(await toTheEnd(w, e.import_id, { store }), 1, text);
+    const row = await w.importRow(e.import_id);
+    assert.deepEqual([failed.n, asked, row.status, row.last_error], [1, calls, "needs_review", "write_refused"], text);
+    assert.deepEqual([(await w.actions(e.import_id)).length, (await w.taskOf(e.import_id)).state], [0, "released"], text);
+  }
+}, silent));
+
+test("overnight the same: the change is proposed from the one batch request, and a refused write is not read again", () => withReaders(async ({ w, capture, asked }) => {
+  await capture(CRUISE);
+  for (const [text, over, want] of [[RETIMED, {}, [["trip.update_plans"], null]], [`${RETIMED}\nThank you`, { store: failing(w, "inbox_worker_write", REFUSED).store }, [[], "write_refused"]]]) {
+    asked.length = 0;
+    const e = await w.submitText(owner, text, { lane: "overnight" });
+    for (let i = 0; i < 3; i++) { await w.submitNight(over); await w.poll(over); await w.ready(e.import_id); }
+    const row = await w.importRow(e.import_id);
+    assert.deepEqual([row.status, asked, [(await w.actions(e.import_id)).map((x) => x.kind), row.last_error === "write_refused" ? row.last_error : null]], ["needs_review", ["understand"], want]);
+  }
+}, silent));
+
+test("a write that never gets through stops at the job's last attempt: the general reading is paid once, a reader once an attempt", () => withReaders(async ({ w, capture, asked }) => {
+  await capture(CRUISE);
+  for (const [text, calls] of [["Kettle descaled\nNext in May", () => ({ understand: 1 })], [CRUISE.replaceAll("4418", "4419"), (n) => ({ understand: 1, booking: n })]]) {
+    asked.length = 0;
+    const e = await w.submitText(owner, text), { store } = failing(w, "inbox_worker_write", { code: "08006", message: "connection lost" });
+    const max = (await w.job(e.import_id)).max_attempts;
+    await toTheEnd(w, e.import_id, { store });
+    const job = await w.job(e.import_id), task = await w.taskOf(e.import_id);
+    assert.deepEqual([job.state, job.attempts], ["dead", max], text);
+    assert.deepEqual(Object.fromEntries([...new Set(asked)].map((t) => [t, asked.filter((x) => x === t).length])), calls(max), text);
+    assert.ok(Number(task.cost_micro_usd) <= Number(task.ceiling_micro_usd), "and never more than the task's ceiling");
+  }
+}, silent));
