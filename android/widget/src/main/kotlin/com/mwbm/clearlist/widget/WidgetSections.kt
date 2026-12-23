@@ -3,18 +3,14 @@ package com.mwbm.clearlist.widget
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RectF
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.createBitmap
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -60,7 +56,6 @@ import com.mwbm.clearlist.widget.theme.WidgetStyleChoice
 import com.mwbm.clearlist.widget.theme.WidgetStyleResolver
 import com.mwbm.clearlist.widget.theme.flatten
 import com.mwbm.clearlist.widget.theme.resolve
-import kotlin.math.roundToInt
 
 /*
  * What the Today, Group, Chores and Smart Inbox widgets share (iOS `WidgetSections.swift` and `WidgetComponents.swift`): the small
@@ -243,42 +238,15 @@ internal fun approveBitmap(
     border: Color?,
     glyph: Color,
     density: Float,
-): Bitmap {
-    val size = (points * density).roundToInt().coerceAtLeast(1)
-    val bitmap = createBitmap(size, size)
-    val canvas = Canvas(bitmap)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val bounds = RectF(0f, 0f, size.toFloat(), size.toFloat())
-    val radius = 6f * density
-
-    fun draw(rect: RectF) =
-        when (shape) {
-            PlusShape.CIRCLE -> canvas.drawOval(rect, paint)
-            PlusShape.SQUARE -> canvas.drawRect(rect, paint)
-            PlusShape.ROUNDED -> canvas.drawRoundRect(rect, radius, radius, paint)
-        }
-    if (fill != null) {
-        paint.color = fill.toArgb()
-        draw(bounds)
+): Bitmap =
+    buttonBitmap(shape, points, fill, border, glyph, density) { canvas, paint, size ->
+        paint.strokeJoin = Paint.Join.ROUND
+        val check = Path()
+        check.moveTo(size * 0.28f, size * 0.52f)
+        check.lineTo(size * 0.43f, size * 0.67f)
+        check.lineTo(size * 0.73f, size * 0.34f)
+        canvas.drawPath(check, paint)
     }
-    if (border != null) {
-        paint.color = border.toArgb()
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = density
-        draw(RectF(density / 2, density / 2, size - density / 2, size - density / 2))
-    }
-    paint.style = Paint.Style.STROKE
-    paint.color = glyph.toArgb()
-    paint.strokeWidth = size * 0.1f
-    paint.strokeCap = Paint.Cap.ROUND
-    paint.strokeJoin = Paint.Join.ROUND
-    val check = Path()
-    check.moveTo(size * 0.28f, size * 0.52f)
-    check.lineTo(size * 0.43f, size * 0.67f)
-    check.lineTo(size * 0.73f, size * 0.34f)
-    canvas.drawPath(check, paint)
-    return bitmap
-}
 
 /**
  * The Approve glyph of [points], [touch] wide and [height] tall to tap (iOS 44 × 36 around a 26 pt glyph). Native and Material You

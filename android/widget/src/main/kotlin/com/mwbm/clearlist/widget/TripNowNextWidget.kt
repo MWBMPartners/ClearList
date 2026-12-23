@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.widget
 
 import android.content.Context
-import android.content.res.Configuration
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -161,9 +160,6 @@ internal fun NowNextBody(
 /** What the empty widget colours itself with when there's no trip: Indigo, the app's own colour. */
 private const val NOW_NEXT_EMPTY_HEX = "#5856D6"
 
-private fun Context.isNight(): Boolean =
-    resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-
 /**
  * The trip's colour as readable text on the widget (iOS `AccentContrast.readable(hex, on: black or white)`): mixed toward
  * black on a light widget and white on a dark one, in 2% steps, until it reaches 3:1.
@@ -196,7 +192,7 @@ private fun bigColor(
 ): Color =
     when (skin.look.style) {
         LookStyle.LEDGER, LookStyle.TINT -> skin.palette.text.resolve(context)
-        LookStyle.NATIVE, LookStyle.MATERIAL_YOU -> readableAccent(hex, context.isNight())
+        LookStyle.NATIVE, LookStyle.MATERIAL_YOU -> readableAccent(hex, context.isNightMode())
         LookStyle.SOFT, LookStyle.COMPACT -> readableAccent(hex, skin.palette.container.resolve(context))
     }
 
