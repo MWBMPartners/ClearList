@@ -41,6 +41,8 @@ export const fold = (code: string): string => code.normalize("NFKC").toUpperCase
 /** What is somebody's and no booking's, whatever a page calls it. A phone number only when it is written as one. */
 const personal = (page: string) => detect(page, { codes: true }).filter((s) => ["card", "iban", "email", "dob", "secret"].includes(s.kind)
   || (s.kind === "phone" && /^[+(]|^0(?:\D?\d){9}/.test(s.value.trim())));
+/** Whether `code` is one of those by its own look. */
+export const looksPersonal = (code: string): boolean => personal(code).length > 0;
 
 /** One group of a code printed with spaces ("QD4 7RX", "518 224 903"): not an hour's half of the day or a month. */
 const GROUP = /^(?!(?:AM|PM|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$)(?:[A-Z]{1,8}|(?=.*\d)[A-Z0-9]{1,5})$/;

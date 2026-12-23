@@ -6,8 +6,9 @@
 
 import type { ItemFacts } from "./facts.ts";
 import { type PiiMap, restore } from "../pii/tokenise.ts";
-import { bareCode, strengthOf } from "./codes.ts";
+import { bareCode, looksPersonal, strengthOf } from "./codes.ts";
 import { norm, suspectLine } from "./prompts.ts";
+import { holdsPersonal } from "./understand.ts";
 
 const any = (...words: string[]) => new RegExp(`(?<!\\p{L})(?:${words.join("|")})(?!\\p{L})`, "u");
 const CANCELLED = any("cancell?ed", "called off", "annulled", "storniert\\p{L}{0,2}", "abgesagt\\p{L}{0,2}", "annulliert\\p{L}{0,2}", "annul[ée]e?s?", "(?:cancel|anul)ad[oa]s?", "(?:annull|cancell)at[oaie]", "disdett[oaie]",
@@ -29,15 +30,15 @@ export type Told = { what?: "changed" | "cancelled"; reference?: string };
 
 const squash = (s: string) => norm(s).replace(/[^\p{L}\p{N}]+/gu, "");
 /** The reply's `change` as far as the content bears it out: the quote and the number have to be printed, however the lines break;
- *  a line that gives orders to a model tells nothing. Null for a reply without one, or one that says nothing. `haystack`: null for a
- *  picture, whose words can't be checked. */
+ *  a line that gives orders to a model tells nothing, and a number that is somebody's (a phone, a passport) is no booking's. Null for
+ *  a reply without one, or one that says nothing. `haystack`: null for a picture, whose words can't be checked. */
 export function toldOf(raw: unknown, haystack: string | null, map: PiiMap): Told | null {
   const c = (raw as { change?: { what: string; said: string; reference: string } } | null)?.change;
   if (!c) return null;
   const page = haystack === null ? null : squash(haystack), printed = (s: string) => squash(s) !== "" && (page === null || page.includes(squash(s)));
   const said = restore(c.said, map), number = bareCode(restore(c.reference, map));
   const what = (c.what === "changed" || c.what === "cancelled") && said.length <= 300 && printed(said) && !suspectLine(said) ? c.what : undefined;
-  const reference = number.length <= 40 && strengthOf(number) && printed(number) ? number : undefined;
+  const reference = !holdsPersonal(c.reference) && !looksPersonal(number) && number.length <= 40 && strengthOf(number) && printed(number) ? number : undefined;
   return what || reference ? { ...(what ? { what } : {}), ...(reference ? { reference } : {}) } : null;
 }
 const toldAs = (strength: "strong" | "weak") => (u: Described | null | undefined): string[] =>

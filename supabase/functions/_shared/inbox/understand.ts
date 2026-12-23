@@ -60,6 +60,8 @@ export const withoutCoordinates = (text: string): string => COORDINATES.reduce((
 /** Personal kinds that are never kept in a detail. An address, a postcode, a reference or a number is what a detail is for. */
 const PERSONAL: ReadonlySet<PiiKind> = new Set(["name", "email", "phone", "dob", "id", "bank", "iban", "card", "health", "plate", "ip", "secret"]);
 const KEPT_LABELS: ReadonlySet<string> = new Set(["ADDRESS", "POSTCODE", "REF", "NUM", "QUERY"]);
+/** Whether `raw`, a part of a reply, has a placeholder of something about a person: a phone, a passport, an account. */
+export const holdsPersonal = (raw: string): boolean => [...raw.matchAll(PLACEHOLDER)].some((m) => !KEPT_LABELS.has(m[1]));
 
 export type ReadContext = {
   /** The source as evidence (prompts.ts `PreparedSource.evidence`), or null for a picture or a PDF with no text of its own. */
@@ -88,8 +90,7 @@ class Reader {
 
   /** `raw` with the values its placeholders stand for, or null when one of them is about a person. */
   private restored(raw: unknown): string | null {
-    if (typeof raw !== "string") return null;
-    for (const m of raw.matchAll(PLACEHOLDER)) if (!KEPT_LABELS.has(m[1])) return null;
+    if (typeof raw !== "string" || holdsPersonal(raw)) return null;
     const text = restore(raw, this.ctx.map);
     return /[⟦⟧]/u.test(text) ? null : text;
   }
