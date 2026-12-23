@@ -128,7 +128,8 @@ struct InboxChoiceModel {
     /// What each of those lists is about, from what is in it, the items the person placed themselves and what those would be
     /// kept under. An item counts for the list it is on now.
     static func profiles(_ places: InboxPlaces, ids: Set<String>, memory: FilingMemory) -> [ListProfile] {
-        let chosen = Set(memory.chosen)
+        // The newest choice is the last one.
+        let since = Dictionary(memory.chosen.reversed().enumerated().map { ($1, $0) }, uniquingKeysWith: min)
         return places.lists.compactMap { list in
             let id = list.id.uuidString.lowercased()
             guard ids.contains(id) else { return nil }
@@ -136,9 +137,9 @@ struct InboxChoiceModel {
                 .map { item in
                     let details = item.details
                     // A row that only shows an item, or a copy of it in a shared list, stands for that item.
-                    let held = [item.id, item.sameItemID].compactMap { $0?.uuidString.lowercased() }.first(where: chosen.contains)
+                    let held = [item.id, item.sameItemID].compactMap { $0?.uuidString.lowercased() }.first { since[$0] != nil }
                     return PurposeItem(title: item.name, type: details.type, concepts: details.concepts,
-                                       chosen: held != nil, belongs: held.flatMap { memory.belongs?[$0] })
+                                       chosen: held != nil, belongs: held.flatMap { memory.belongs?[$0] }, since: held.flatMap { since[$0] })
                 }
             return ListPurpose.profile(id: id, name: list.name, purpose: list.purpose, kindWords: list.listType.everydayWords, items: items,
                                        about: memory.about?.words(for: id, named: list.name))

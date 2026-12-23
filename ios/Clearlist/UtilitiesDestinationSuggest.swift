@@ -239,15 +239,19 @@ nonisolated enum DestinationSuggest {
         }
         func isOpen(_ id: String) -> Bool { inTime(id) && !isOver(id) }
 
-        let ranked = ListPurpose.rank(meaning, (capture.profiles ?? []).filter { byID[$0.id] != nil && isOpen($0.id) })
+        let profiles = (capture.profiles ?? []).filter { byID[$0.id] != nil && isOpen($0.id) }
+        var ranked = ListPurpose.rank(meaning, profiles)
+        // Where they put things like this themselves, newest first, goes before what the lists are called and hold.
+        let habit = Habit.lead(Habit.votes(meaning, profiles), ranked)
+        if !habit.isEmpty { ranked = habit }
         let strong = ranked.filter(\.strong)
         /// What they usually do is only chosen when nothing else fits well.
         func agrees(_ target: Destination) -> Bool { strong.allSatisfy { $0.id == target.id } }
         let usual = today.map { MeaningLearning.rules(capture.learned, account: capture.account, meaning, today: $0) } ?? []
         for rule in usual {
-            guard let target = usable(rule.choice), target.id.map(isOpen) ?? true else { continue }
+            guard let target = usable(rule.choice), target.id.map(isOpen) ?? true, habit.isEmpty || target.id == nil || target.id == habit[0].id else { continue }
             add(DestinationSuggestion(calendar: target.calendar, kind: target.kind, id: target.id, reason: "learned", count: rule.count, by: rule.by),
-                "learned", may: usual.count == 1 && meaning.isClear && agrees(target))
+                "learned", may: usual.count == 1 && meaning.isClear && agrees(target) && (habit.count < 2 || !ListPurpose.isClose(habit[0], habit[1])))
         }
         if let learned = learned(input, type, byID, dated: dated, trips: trips) {
             // "The last three events" is too wide to go on by itself.
@@ -265,11 +269,11 @@ nonisolated enum DestinationSuggest {
                                       field: match.field), "weak", may: false)
         }
         if calendar && shape?.decision == "newTrip" { offer("newTrip", here("newTrip", nil), "weak", may: false) }
-        let lead = ranked.prefix { $0.strong }.prefix(2)
+        let lead = habit.isEmpty ? ranked.prefix { $0.strong }.prefix(2) : ranked.prefix(1) + ranked.dropFirst().prefix(1).filter { $0.strong || ListPurpose.isClose(ranked[0], $0) }
         if let best = lead.first {
             // Another list fits about as well, or the capture names another list in its own words: then the person says which.
             let rival = ListPurpose.isDoubted(ranked) || named.contains { $0.container.id != best.id }
-            purpose(best, rival ? "close" : "strong", may: !rival && meaning.isClear && evidence.isFirm)
+            purpose(best, rival ? "close" : "strong", may: best.strong && !rival && meaning.isClear && evidence.isFirm)
             lead.dropFirst().forEach { purpose($0, "strong", may: false) }
         }
         whole.prefix(2).forEach(name)

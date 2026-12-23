@@ -32,6 +32,8 @@ nonisolated struct PurposeItem: Codable, Equatable, Sendable {
     /// What the reading said a person would keep it under, when they chose this list for it. Kept on this device only, with the
     /// list's profile: it is how a list with a name of its own ("Quacks") comes to be known for what goes in it.
     var belongs: [String]? = nil
+    /// `chosen`: how many things the person has placed since, in any list. 0 is their latest choice.
+    var since: Int? = nil
 }
 
 /// What one list is about. Bounded, and only for this device.
@@ -46,6 +48,15 @@ nonisolated struct ListProfile: Codable, Equatable, Sendable {
         var kept: Int?
     }
 
+    /// One thing the person placed here, as the words a new one is compared by.
+    nonisolated struct Placed: Codable, Equatable, Sendable {
+        var type: [String]
+        var concepts: [[String]]
+        var belongs: [String]
+        /// `PurposeItem.since`.
+        var since: Int
+    }
+
     /// The list's id, as in `DestinationContainer`.
     var id: String
     var name: [String]
@@ -58,6 +69,8 @@ nonisolated struct ListProfile: Codable, Equatable, Sendable {
     var terms: [Term]
     /// What a reading of the list itself said it is for, if the person let it be read (`ListAbout`). Absent: not read.
     var about: [String]? = nil
+    /// The last things the person placed here, the newest first, at most `Habit.maxPlaced`. Absent: none, or it isn't known in what order.
+    var placed: [Placed]? = nil
 }
 
 /// What was understood of a capture. Each part is judged by itself and never averaged with another.
@@ -157,7 +170,7 @@ nonisolated enum ListPurpose {
             }
         return ListProfile(id: id, name: words(name), purpose: words(purpose), kind: words(kindWords),
                            said: [name, purpose].map(whole), terms: Array(terms.prefix(maxTerms)),
-                           about: about.map { Array($0.prefix(maxBelongs)) })
+                           about: about.map { Array($0.prefix(maxBelongs)) }, placed: Habit.placed(items.prefix(maxItems)))
     }
 
     /// How a list fits a capture.
@@ -469,6 +482,101 @@ nonisolated enum ListPurpose {
         case 0x3040...0x30FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0x20000...0x3FFFF, 0x0E00...0x0EFF, 0x1000...0x109F, 0x1780...0x17FF: true
         default: false
         }
+    }
+}
+
+// MARK: - Where the person has put things like this
+
+/// The person's own choices, one by one: each thing they placed speaks for its list by how much a new one is like it, and less for
+/// every choice about something like it that they made since. So one choice counts at once, two settle a change of mind, one odd one
+/// doesn't, and a few things just like this one say more than many that only belong to the same part of life.
+nonisolated enum Habit {
+    static let maxPlaced = 60
+
+    static let P: [String: Int] = Dictionary(uniqueKeysWithValues: (ProcessInfo.processInfo.environment["HABIT"] ?? "").split(separator: ",").map { let p = $0.split(separator: "="); return (String(p[0]), Int(p[1])!) })
+    static func param(_ name: String, _ value: Int) -> Int { P[name] ?? value }
+
+    nonisolated struct Vote: Equatable, Sendable {
+        var id: String
+        var score: Int
+        /// How many things here are of the same kind, or like it.
+        var alike: Int
+        var like: Int
+        /// The capture's own words they share, best first.
+        var words: [String]
+    }
+
+    static func placed(_ items: ArraySlice<PurposeItem>) -> [ListProfile.Placed]? {
+        let own = items.filter { $0.chosen == true && $0.since != nil }.sorted { $0.since! < $1.since! }
+        guard !own.isEmpty else { return nil }
+        return own.prefix(maxPlaced).map { item in
+            ListProfile.Placed(type: telling(item.type), concepts: (item.concepts ?? []).prefix(ItemFacts.maxConcepts).map(telling).filter { !$0.isEmpty },
+                               belongs: (item.belongs ?? []).prefix(ListPurpose.maxBelongs).flatMap(telling), since: item.since!)
+        }
+    }
+
+    /// The forms of a phrase's words, without those people use of everything.
+    private static func telling(_ text: String?) -> [String] {
+        ListPurpose.words(text).filter { !ListPurpose.vague.contains($0) && !ListPurpose.wide.contains($0) }.map(ListPurpose.form)
+    }
+
+    /// The lists where things like this were put, best first.
+    static func votes(_ meaning: CaptureMeaning, _ profiles: [ListProfile]) -> [Vote] {
+        let type = Set(telling(meaning.type)), concepts = meaning.concepts.map { Set(telling($0)) }.filter { !$0.isEmpty }
+        let belongs = Set((meaning.belongs ?? []).prefix(ListPurpose.maxBelongs).flatMap(telling))
+        let known = concepts.reduce(into: type) { $0.formUnion($1) }
+        var found: [(id: String, since: Int, points: Int)] = []
+        for profile in profiles {
+            for thing in profile.placed ?? [] {
+                let its = Set(thing.type), all = thing.concepts.reduce(into: its) { $0.formUnion($1) }
+                var what = 0
+                if !type.isEmpty, its == type { what += param("type", 4) } else if !its.isDisjoint(with: type) { what += param("typeword", 2) }
+                let phrases = Set(thing.concepts.map(Set.init)), same = Set(concepts).intersection(phrases)
+                what += min(same.count, 3) * param("phrase", 2)
+                let rest = all.intersection(known).subtracting(same.reduce(into: Set<String>()) { $0.formUnion($1) }).subtracting(its == type ? type : [])
+                what += min(rest.count, 3) * param("word", 1)
+                let under = min(belongs.intersection(thing.belongs).count, 3) * param("under", 1)
+                let points = what + under
+                if points >= param("least", 2) { found.append((profile.id, thing.since, points)) }
+            }
+        }
+        found.sort { $0.since < $1.since }
+        var out: [String: Vote] = [:]
+        for (index, one) in found.enumerated() {
+            // What they did since with things like it counts for more.
+            let later = found[..<index].filter { $0.points * param("later", 2) >= one.points }.count
+            var weight = 1000 * one.points * one.points
+            for _ in 0..<min(later, 24) { weight = weight * param("decay", 70) / 100 }
+            out[one.id, default: Vote(id: one.id, score: 0, alike: 0, like: 0, words: [])].score += weight / 100
+            out[one.id]!.like += 1
+            if one.points >= param("alike", 5) { out[one.id]!.alike += 1 }
+        }
+        let phrases = ((meaning.belongs ?? []).prefix(ListPurpose.maxBelongs) + meaning.concepts + [meaning.type].compactMap { $0 })
+        for profile in profiles where out[profile.id] != nil {
+            let all = Set((profile.placed ?? []).flatMap { $0.type + $0.concepts.flatMap { $0 } + $0.belongs })
+            var words: [String] = []
+            for phrase in phrases where words.count < 3 {
+                if !all.isDisjoint(with: telling(phrase)), !words.contains(where: { ItemFacts.plain($0) == ItemFacts.plain(phrase) }) { words.append(phrase) }
+            }
+            out[profile.id]!.words = words
+        }
+        return out.values.sorted { $0.score != $1.score ? $0.score > $1.score : $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
+    }
+
+    /// `ranked` with what the person did taken in: their choices add to what the lists are called and hold, which count together for
+    /// about as much as one thing just like this one. Empty when they never placed anything like it.
+    static func lead(_ votes: [Vote], _ ranked: [ListPurpose.Match]) -> [ListPurpose.Match] {
+        guard !votes.isEmpty else { return [] }
+        let top = max(1, ranked.map(\.score).max() ?? 1), byID = Dictionary(uniqueKeysWithValues: ranked.map { ($0.id, $0) })
+        var out = ranked.map { match in
+            var match = match
+            match.score = match.score * param("prior", 24) * 10 / top + (votes.first { $0.id == match.id }?.score ?? 0)
+            return match
+        }
+        for vote in votes where byID[vote.id] == nil && vote.score >= param("floor", 90) {
+            out.append(ListPurpose.Match(id: vote.id, strong: false, score: vote.score, from: "chosen", items: vote.like, words: vote.words))
+        }
+        return out.sorted { $0.score != $1.score ? $0.score > $1.score : $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }
     }
 }
 
