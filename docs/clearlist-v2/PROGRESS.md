@@ -2,7 +2,7 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
-## 23 December 2026, 10:20: calendar clashes and Undo merged on Android; its whole check passes; the iPhone half read, its tests running
+## 23 December 2026, 10:08: calendar clashes and Undo merged on Android; its whole check passes; the iPhone half read, its tests running
 
 - **Merged:** `v2/calendar-android` (`2118bc0be`). Fixed in review (`f8a466482`): an event with only the same start could be taken for the one ClearList
   added; Undo now asks first whenever the title and start aren't both the draft's.
