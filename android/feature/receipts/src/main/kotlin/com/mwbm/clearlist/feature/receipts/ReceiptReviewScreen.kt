@@ -34,8 +34,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
@@ -84,6 +82,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
+import com.mwbm.clearlist.core.designsystem.component.PickerMenu
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.Symbol
@@ -419,7 +418,6 @@ private fun MenuPicker(
     leadingInset: Dp = 12.dp,
     onSelect: (Int) -> Unit,
 ) {
-    val tokens = ClearlistTheme.tokens
     var open by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -440,30 +438,7 @@ private fun MenuPicker(
             )
             Symbol("chevron.up.chevron.down", 13f, tint)
         }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(14.dp),
-            containerColor = tokens.colors.surface,
-        ) {
-            options.forEachIndexed { index, option ->
-                DropdownMenuItem(
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                                if (index == selectedIndex) Symbol("checkmark", 14f, tokens.colors.text)
-                            }
-                            BasicText(option, style = systemText(tokens.colors.text), maxLines = 1)
-                        }
-                    },
-                    onClick = {
-                        open = false
-                        if (index != selectedIndex) onSelect(index)
-                    },
-                    modifier = Modifier.semantics { selected = index == selectedIndex },
-                )
-            }
-        }
+        PickerMenu(open, { open = false }, options, selectedIndex, onSelect)
     }
 }
 

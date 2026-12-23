@@ -118,6 +118,7 @@ import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
 import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
+import com.mwbm.clearlist.core.designsystem.component.PickerMenu
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -1018,30 +1019,7 @@ internal fun PickerRow(
                 )
                 Symbol("chevron.up.chevron.down", 12f, labels.secondary)
             }
-            DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                shape = RoundedCornerShape(14.dp),
-                containerColor = tokens.colors.surface,
-            ) {
-                options.forEachIndexed { index, option ->
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                                    if (index == selectedIndex) Symbol("checkmark", 14f, tokens.colors.text)
-                                }
-                                BasicText(option, style = systemText(tokens.colors.text), maxLines = 1)
-                            }
-                        },
-                        onClick = {
-                            open = false
-                            if (index != selectedIndex) onSelect(index)
-                        },
-                        modifier = Modifier.semantics { selected = index == selectedIndex },
-                    )
-                }
-            }
+            PickerMenu(open, { open = false }, options, selectedIndex, onSelect)
         }
     }
 }
