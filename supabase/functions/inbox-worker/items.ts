@@ -8,14 +8,14 @@ import { POLICY_VERSION } from "../_shared/ai/purposes.ts";
 import type { InboxActionPayload } from "../_shared/inbox/contract.ts";
 import { validateActionPayload } from "../_shared/inbox/contract.ts";
 import { detailParts, type ItemFacts } from "../_shared/inbox/facts.ts";
-import { pageCodes } from "../_shared/inbox/codes.ts";
-import { toldReference, toldWeakly } from "../_shared/inbox/happened.ts";
+import { fold, mayBeCodes, tokensOf, unsayable } from "../_shared/inbox/codes.ts";
+import { happened, toldReference, toldWeakly } from "../_shared/inbox/happened.ts";
 import { matchRecord } from "../_shared/inbox/match.ts";
 import { UNDERSTAND_PROMPT_VERSION } from "../_shared/inbox/prompts.ts";
-import { bookedBefore, normalizeReference } from "../_shared/inbox/reconcile.ts";
+import { bookedBefore, daysOf, normalizeReference } from "../_shared/inbox/reconcile.ts";
 import type { GeneralReading, GeneralSoFar, OvernightState, RouteResult } from "../_shared/inbox/router.ts";
 import { UNDERSTAND_SCHEMA_VERSION } from "../_shared/inbox/schemas.ts";
-import { savedBefore, type SavedBefore } from "../_shared/inbox/same.ts";
+import { savedBefore, type SavedBefore, words } from "../_shared/inbox/same.ts";
 import { savedSubject, storedUnderstanding, type Understanding } from "../_shared/inbox/understand.ts";
 import { type ActionRow, type Carry, type ExtractionRow, type Job, type Kept, type Loaded, type OriginItem, StoreError, type WorkerStore } from "./store.ts";
 
@@ -23,8 +23,8 @@ import { type ActionRow, type Carry, type ExtractionRow, type Job, type Kept, ty
  *  content, which the database checks). */
 export type UnderstandKey = { model: string; prompt: string; schema: string; policy: string };
 
-/** `saved`: what the person's other captures were saved as, for a capture that wasn't started from an item. `codes`: codes.ts. */
-export type General = { reading: GeneralReading; key: UnderstandKey; item: OriginItem | null; saved: SavedBefore[]; codes: string[] };
+/** `saved`: what the person's other captures were saved as, for a capture that wasn't started from an item. `codes`, `words`: what the page prints (codes.ts). */
+export type General = { reading: GeneralReading; key: UnderstandKey; item: OriginItem | null; saved: SavedBefore[]; codes: ReturnType<typeof tokensOf>; words: string[]; page: ReadonlySet<string> };
 
 /** Whether this person's captures get the general reading: its own flag, and the one for choosing where an item goes. */
 export const generalOn = (l: Pick<Loaded, "flags">): boolean => l.flags.universal === true && l.flags.destinations === true;
@@ -63,7 +63,7 @@ export async function generalFor(job: Job, loaded: Loaded, store: WorkerStore, k
   const saved = item ? [] : await store.saved(job).then((rows) => Array.isArray(rows) ? rows : [],
     (e) => { if (e instanceof StoreError && (e.code === "PGRST202" || e.code === "42883")) return []; throw e; });
   const general: General = {
-    key: plainKey, item, saved, codes: saved.length ? pageCodes(text) : [],
+    key: plainKey, item, saved, codes: tokensOf(saved.length ? text : null), words: mayBeCodes(saved.length ? text : null).filter(unsayable), page: new Set(saved.length ? words(text) : []),
     reading: {
       before: keptOf(loaded.job.carry)?.general ?? null,
       // On `loaded` too: finishing the job clears it.
@@ -127,11 +127,13 @@ export function itemActions(u: Understanding | null, g: General, loaded: Loaded,
  */
 export function detailsForSaved(u: Understanding, g: General, loaded: Loaded, reasons: string[], from: number, numbered = false): ActionRow[] {
   const rows: ActionRow[] = [], taken = new Set<string>();
-  if (g.item) return rows;
+  if (g.item || !g.saved?.length) return rows;
   // Of several things, which one the page's number is for isn't said.
-  const by = u.subjects.length === 1 ? { told: toldReference(u), weak: toldWeakly(u).map(normalizeReference), codes: g.codes } : {};
+  const its = (r: string) => !g.codes.own.includes(fold(r)), says = happened(u), source = isObject(loaded.import.source) ? loaded.import.source : {}, sent = { capturedAt: new Date(loaded.import.captured_at ?? loaded.import.created_at).toISOString(), timeZone: typeof source.time_zone === "string" ? source.time_zone : "UTC" };
+  const by = u.subjects.length === 1 ? { told: toldReference(u).filter(its), weak: toldWeakly(u).map(normalizeReference).filter(its), codes: g.codes.tokens, loose: g.codes.whole, words: g.words, page: g.page,
+    ...(says.changed || says.cancelled ? { had: daysOf(u, sent, says.changed).had } : {}) } : {};
   u.subjects.forEach((subject, i) => {
-    for (const fit of savedBefore(subject.title, subject.facts, g.saved ?? [], by)) {
+    for (const fit of savedBefore(subject.title, subject.facts, g.saved, by)) {
       if (taken.has(fit.item) || from + rows.length >= MAX_ROWS || (numbered && fit.by !== "reference")) continue;
       const parts = detailParts(subject.facts, undefined, `${loaded.import.id.slice(0, 8)}-${i}`);
       const valid = parts.length ? validateActionPayload("item.set_details", { new_ids: {}, target: { item: fit.item, checked: false }, parts }) : null;
