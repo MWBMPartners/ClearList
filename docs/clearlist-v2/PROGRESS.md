@@ -2,6 +2,19 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 23 December 2026, 10:20: calendar clashes and Undo merged on Android; its whole check passes; the iPhone half read, its tests running
+
+- **Merged:** `v2/calendar-android` (`2118bc0be`). Fixed in review (`f8a466482`): an event with only the same start could be taken for the one ClearList
+  added; Undo now asks first whenever the title and start aren't both the draft's.
+- **Android's whole check on `2118bc0be`: 100%** (12,078 tests over all variants, 0 failed, 34 skipped; 34 minutes). Not run on an emulator or a phone.
+- **iPhone (`v2/calendar-ios`):** read in full before its agent has finished. Added on review: an event's identifier can change when it first syncs, so
+  Undo looks for exactly one identical copy before it says "already gone", and says it couldn't when there are several. What is kept of an added event goes on sign-out, account
+  deletion, Delete Smart Inbox Data and withdrawing the agreement, on both phones, as the privacy page says.
+- **Fifth set:** 252 pictures of 120 scenarios are made and read on the Mac; not yet run on Haiku. The third linking round is being written.
+- **Disk:** 3 GB free again. 2 GB of merged Android build output deleted; old run output (22 GB of scratch) is being copied to
+  `~/ExternalDev/ClearList-builds/v2/scratch`.
+- Next: merge the iPhone calendar and the third linking round; the fifth set once on real Haiku before 17:13 UTC; the six pictures again; delete the relay; the final pass.
+
 ## 23 December 2026, 09:28: the second linking round merged; 56% on the unseen half, so a third round with another rule
 
 - **Merged:** `v2/b3-server` (`ddf19a5c2`). Its agent ran 578 tests over 36 files (100%); the whole server suite is owed on the final tip.
