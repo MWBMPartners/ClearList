@@ -7,7 +7,7 @@
 // It never logs content, never acts, and never throws for a refusal: it answers with a code. A unit is answered at most once:
 // a repeat of a finished or running one calls nothing. No answer is stored, so a lost reply is asked again as a new command.
 
-import { callCostMicroUsd, worstCaseMicroUsd } from "../inbox/cost.ts";
+import { worstCaseMicroUsd } from "../inbox/cost.ts";
 import { norm } from "../inbox/prompts.ts";
 import { conforms } from "../inbox/schemas.ts";
 import { modelJson } from "../json.ts";
@@ -17,7 +17,7 @@ import { plain, unsafe } from "../../trip-ai/sanitize.ts";
 import { ASSISTANT_SCHEMA, ASSISTANT_SYSTEM, assistantInstruction, type ResultKind } from "./assistant.ts";
 import { type ContextItem, type IntelligenceResult, readRequest, SCHEMA_VERSION, type Scope, type SourcedField } from "./contract.ts";
 import { placeholderParts } from "./egress.ts";
-import { type CallUsage, type Ledger, PROVIDER_STOP } from "./ledger.ts";
+import { type CallUsage, type Ledger, PROVIDER_STOP, sumAttempts, ZERO } from "./ledger.ts";
 import { readProposals, REQUEST_LABEL } from "./proposals.ts";
 import { accountFault, type ModelCall, type ModelFailure, type ModelResult, type ProviderAdapter, type ProviderName } from "./provider.ts";
 import { type ContentClass, POLICY_VERSION, type Purpose, purposeOf, type PurposePolicy } from "./purposes.ts";
@@ -56,21 +56,13 @@ const REFUSALS: Readonly<Record<string, GatewayError>> = {
 };
 export const refusedBy = (reason: string | null): GatewayError => REFUSALS[reason ?? ""] ?? "unavailable";
 
-const ZERO: CallUsage = { tokensIn: 0, tokensOut: 0, cacheRead: 0, cacheWrite: 0 };
 /** Failures that say the provider did no work. After any other (a timeout, a lost connection, an unreadable reply) it may
  *  still bill, so the call's maximum stays held. */
 const UNBILLED: ReadonlySet<ModelFailure["error"]> = new Set(["rate_limited", "bad_request", "unauthorized", "account", "no_recording", "egress_refused", "provider_not_implemented"]);
 
 export function costOf(r: ModelResult): { usage: CallUsage; cost: number | null } {
   if (!r.ok) return { usage: ZERO, cost: UNBILLED.has(r.error) ? 0 : null };
-  const usage = { ...ZERO };
-  let cost: number | null = 0;
-  for (const a of r.reply.attempts) {
-    usage.tokensIn += a.usage.inputTokens; usage.tokensOut += a.usage.outputTokens;
-    usage.cacheRead += a.usage.cacheReadTokens ?? 0; usage.cacheWrite += a.usage.cacheWriteTokens ?? 0;
-    const c = callCostMicroUsd(a.model, "standard", a.usage);
-    cost = cost === null || c === null ? null : cost + c;
-  }
+  const { usage, cost } = sumAttempts(r.reply.attempts, "standard");
   // A reply that reports no usage isn't free: its cost is unknown.
   return { usage, cost: usage.tokensIn + usage.tokensOut === 0 ? null : cost };
 }

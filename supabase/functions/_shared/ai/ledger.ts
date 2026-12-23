@@ -2,6 +2,8 @@
 // call's worst case before it is sent, record what it cost, then settle or release the unit. The database decides, under
 // its own locks; this only calls it. The RPCs are the ones the inbox's worker uses, and only the service role may call them.
 
+import { callCostMicroUsd, type CallMode, type Usage } from "../inbox/cost.ts";
+
 export type Reservation = {
   reserved: boolean;
   /** The unit already had a task: it is running, or it was answered. Nothing may call a model for it again. */
@@ -13,6 +15,20 @@ export type Reservation = {
 };
 export type Begun = { allowed: boolean; spend_id: number | null; reason: string | null };
 export type CallUsage = { tokensIn: number; tokensOut: number; cacheRead: number; cacheWrite: number };
+export const ZERO: CallUsage = { tokensIn: 0, tokensOut: 0, cacheRead: 0, cacheWrite: 0 };
+
+/** What a reply's attempts used and cost together. The cost is null when any attempt ran on a model with no price. */
+export function sumAttempts(attempts: readonly { model: string; usage: Usage }[], mode: CallMode): { usage: CallUsage; cost: number | null } {
+  const usage = { ...ZERO };
+  let cost: number | null = 0;
+  for (const a of attempts) {
+    usage.tokensIn += a.usage.inputTokens; usage.tokensOut += a.usage.outputTokens;
+    usage.cacheRead += a.usage.cacheReadTokens ?? 0; usage.cacheWrite += a.usage.cacheWriteTokens ?? 0;
+    const c = callCostMicroUsd(a.model, mode, a.usage);
+    cost = cost === null || c === null ? null : cost + c;
+  }
+  return { usage, cost };
+}
 
 /** One line of the operator's figures (20261230100000_ai_measures): codes, counts and a time, never a person or content. */
 export type Measure = {

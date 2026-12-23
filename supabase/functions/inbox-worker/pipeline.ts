@@ -24,13 +24,14 @@
  *  amendment guard stands in for it. */
 
 import { logCode } from "../_shared/log.ts";
+import { type CallUsage, sumAttempts, ZERO } from "../_shared/ai/ledger.ts";
 import { accountFault } from "../_shared/ai/provider.ts";
 import {
   type AdapterRegistry, type DomainDraft, type EvidenceMap, type ExtractionInput, inputFromItem, type ProposedAction, SLICE_DOMAINS,
   type SliceDomain, type StructuredData,
 } from "../_shared/inbox/adapter.ts";
 import type { InboxActionPayload, InboxEnvelope, InboxItem } from "../_shared/inbox/contract.ts";
-import { callCostMicroUsd, estimateInputTokens, type Lane, worstCaseMicroUsd } from "../_shared/inbox/cost.ts";
+import { estimateInputTokens, type Lane, worstCaseMicroUsd } from "../_shared/inbox/cost.ts";
 import { type Candidate, factsOf, matchDraft, type MatchResult, matchRecord, tripFacts } from "../_shared/inbox/match.ts";
 import { type BatchPoll, type MessagesBody, MODEL_TIMEOUT_MS, type ModelClient, type ModelResult } from "../_shared/inbox/model.ts";
 import { preferredLane } from "../_shared/inbox/lane.ts";
@@ -143,21 +144,11 @@ export async function providerStopped(store: Pick<WorkerStore, "stopAi">): Promi
 
 // ---------------------------------------------------------------- the ledger around every model call
 
-const ZERO = { tokensIn: 0, tokensOut: 0, cacheRead: 0, cacheWrite: 0 };
-
 /** Usage and cost of a finished call, for clearlist_ai_call_end. A timeout may still bill, so its cost is unknown (the
  *  maximum stays held); a model the catalog doesn't price keeps the maximum too. */
-export function callUsage(r: ModelResult, mode: "standard" | "batch"): { usage: typeof ZERO; cost: number | null } {
+export function callUsage(r: ModelResult, mode: "standard" | "batch"): { usage: CallUsage; cost: number | null } {
   if (!r.ok) return { usage: ZERO, cost: r.error === "timeout" ? null : 0 };
-  const usage = { ...ZERO };
-  let cost: number | null = 0;
-  for (const a of r.reply.attempts) {
-    usage.tokensIn += a.usage.inputTokens; usage.tokensOut += a.usage.outputTokens;
-    usage.cacheRead += a.usage.cacheReadTokens ?? 0; usage.cacheWrite += a.usage.cacheWriteTokens ?? 0;
-    const c = callCostMicroUsd(a.model, mode, a.usage);
-    cost = cost === null || c === null ? null : cost + c;
-  }
-  return { usage, cost };
+  return sumAttempts(r.reply.attempts, mode);
 }
 
 /** The model client the router sees for one job: every standard call is begun and ended in the ledger, so the database's

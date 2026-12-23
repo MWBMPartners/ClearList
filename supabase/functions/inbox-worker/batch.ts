@@ -11,6 +11,7 @@
  *  second night, with no charge. The provider's client here is the simulated Message Batches API unless live mode is set. */
 
 import { logCode } from "../_shared/log.ts";
+import { ZERO } from "../_shared/ai/ledger.ts";
 import { withMenuNow } from "../_shared/ai/choice.ts";
 import { accountFault } from "../_shared/ai/provider.ts";
 import type { OvernightState } from "../_shared/inbox/router.ts";
@@ -27,7 +28,6 @@ export const OVERNIGHT = { limit: 50, rounds: 4, leaseSeconds: 93_600, nights: 2
 
 type Entry = { job: Job; spendId: number; state: OvernightState; body: MessagesBody };
 
-const ZERO = { tokensIn: 0, tokensOut: 0, cacheRead: 0, cacheWrite: 0 };
 const log = (deps: WorkerDeps, line: Record<string, string | number | boolean>) => { try { deps.log?.({ fn: "inbox-worker", ...line }); } catch { /* a logger never stops a job */ } };
 
 /** Begins the ledger call for a batch request under [task] (the job's, reserved by the Meter before its first model
