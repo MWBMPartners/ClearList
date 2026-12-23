@@ -16,6 +16,7 @@ build_check trips-check trips-logic-check -swift-version 5 -default-isolation Ma
   "$ios_root/Clearlist/UtilitiesStayDraft.swift" \
   "$ios_root/Clearlist/UtilitiesTripCopy.swift" \
   "$ios_root/Clearlist/UtilitiesTripHub.swift" \
+  "$ios_root/ClearlistTests/VectorCompare.swift" \
   "$ios_root/scripts/TripsLogicCheck.swift"
 "$check" "$ios_root/ClearlistTests/TripCopyVectors.json" \
   "$ios_root/ClearlistTests/TripHubVectors.json" "$ios_root/ClearlistTests/BookingChangeVectors.json" \

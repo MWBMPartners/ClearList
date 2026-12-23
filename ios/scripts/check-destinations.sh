@@ -11,5 +11,6 @@ build_check destination-check destination-logic-check -swift-version 5 -default-
   "$ios_root/Clearlist/UtilitiesItemFacts.swift" \
   "$ios_root/Clearlist/UtilitiesRecipeJSON.swift" \
   "$ios_root/Clearlist/UtilitiesCalendarDraft.swift" \
+  "$ios_root/ClearlistTests/VectorCompare.swift" \
   "$ios_root/scripts/DestinationLogicCheck.swift"
 "$check" "$ios_root/ClearlistTests/DestinationVectors.json"

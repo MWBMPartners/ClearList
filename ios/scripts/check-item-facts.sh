@@ -20,5 +20,6 @@ build_check item-facts-check item-facts-logic-check -swift-version 5 -default-is
   "$ios_root/Clearlist/UtilitiesTextBlocks.swift" \
   "$ios_root/Clearlist/UtilitiesAmountSigns.swift" \
   "$ios_root/scripts/UniversalAnswers.swift" \
+  "$ios_root/ClearlistTests/VectorCompare.swift" \
   "$ios_root/scripts/ItemFactsLogicCheck.swift"
 "$check" "$ios_root/ClearlistTests"
