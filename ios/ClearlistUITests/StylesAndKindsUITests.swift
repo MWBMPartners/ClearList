@@ -314,6 +314,10 @@ final class StylesAndKindsUITests: XCTestCase {
         // (The field's own frame is clipped to the visible part, so a stable landmark is used instead.)
         let header = app.scrollViews.staticTexts["Notes"].firstMatch
         let navBottom = app.navigationBars["Item Details"].frame.maxY
+        // On iOS 27 the keyboard slides away after typing and comes back: measured while it is away, the room above it is the
+        // whole screen, and the tap below lands where the keyboard returns.
+        app.waitForKeyboardToSettle()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         let ceiling = keyboardCeiling(app)
         for _ in 0..<8 where !(header.exists && header.frame.minY > navBottom + 8 && header.frame.minY < ceiling - 200) {
             let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: navBottom + 40))
@@ -321,7 +325,9 @@ final class StylesAndKindsUITests: XCTestCase {
             from.press(forDuration: 0.1, thenDragTo: to)
             RunLoop.current.run(until: Date().addingTimeInterval(0.6))
         }
-        XCTAssertTrue(header.exists && header.frame.minY > navBottom + 8, "The Notes header is back on screen")
+        app.waitForKeyboardToSettle()
+        XCTAssertTrue(header.exists && header.frame.minY > navBottom + 8 && header.frame.maxY + 60 < keyboardCeiling(app),
+                      "The Notes header is back on screen, with the field's first lines above the keyboard")
         let headerBefore = header.frame.minY
 
         // Tap the second line of the field (just under its header), then type.
