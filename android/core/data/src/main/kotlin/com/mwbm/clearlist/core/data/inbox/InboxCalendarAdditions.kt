@@ -30,6 +30,11 @@ public data class InboxAddedEvent(
     val start: Long,
     val end: Long,
     val allDay: Boolean,
+    /**
+     * It has the draft's name and start. When only one of them agrees, it was edited while it was added, or it is another
+     * event that arrived just then: Undo asks first.
+     */
+    val sure: Boolean = true,
 )
 
 /** The entries being opened, written down so the app can be recreated while a prompt or the calendar app is in front. */
@@ -58,7 +63,7 @@ public sealed interface InboxCalendarUndo {
     /** Others are invited: the same. */
     public data object HasGuests : InboxCalendarUndo
 
-    /** Changed since it was added: asked about first. */
+    /** Changed since it was added, or not surely the one added: asked about first, by its name. */
     public data class Changed(
         val title: String,
     ) : InboxCalendarUndo
@@ -129,7 +134,8 @@ public class InboxCalendarAdditions(
         }
         val event = found.singleOrNull() ?: return null
         if (!stillThere()) return null
-        val added = InboxAddedEvent(index, event.id, event.title, event.start, event.end, event.allDay)
+        val sure = event.title.trim() == draft.title.trim() && event.start == draft.androidBegin
+        val added = InboxAddedEvent(index, event.id, event.title, event.start, event.end, event.allDay, sure)
         keep(account, action, added(account, action).filterNot { it.index == index } + added)
         return added
     }
@@ -149,7 +155,11 @@ public class InboxCalendarAdditions(
         if (event.repeats) return InboxCalendarUndo.Repeats
         if (event.hasGuests) return InboxCalendarUndo.HasGuests
         val changed =
-            event.title != added.title || event.start != added.start || event.end != added.end || event.allDay != added.allDay
+            !added.sure ||
+                event.title != added.title ||
+                event.start != added.start ||
+                event.end != added.end ||
+                event.allDay != added.allDay
         if (changed && !evenIfChanged) return InboxCalendarUndo.Changed(event.title)
         return when (calendar.remove(added.eventId)) {
             null -> InboxCalendarUndo.NoAccess

@@ -71,6 +71,20 @@ class InboxCalendarAdditionsTest {
         }
 
     @Test
+    fun `an event with only the name or only the start is asked about before it is removed`() =
+        runTest {
+            // Edited while it was added, or somebody else's that arrived while the calendar app was open.
+            for (other in listOf(event(2, "Optician"), event(3, at = start + 7200))) {
+                calendar.events.clear()
+                val added = addedEvent(other)
+                assertEquals(false, added.sure)
+                assertEquals(listOf(added to InboxCalendarUndo.Changed(other.title)), additions.takeBack("alice", "action"))
+                assertTrue(calendar.removed.isEmpty())
+                assertEquals(listOf(added), additions.added("alice", "action"))
+            }
+        }
+
+    @Test
     fun `none or several new events keep nothing`() =
         runTest {
             calendar.events += event(1)
