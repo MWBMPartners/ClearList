@@ -11,6 +11,8 @@ import com.mwbm.clearlist.core.network.inbox.InboxRequest
 import com.mwbm.clearlist.core.network.inbox.InboxResponse
 import com.mwbm.clearlist.core.network.inbox.InboxUploadOutcome
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.json
+import com.mwbm.clearlist.core.sync.putJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -21,7 +23,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.time.Instant
 import java.util.UUID
@@ -39,8 +40,7 @@ public class InboxCaptureKeyFlag(
 ) {
     private val serializer = ListSerializer(String.serializer())
 
-    private fun scopes(): List<String> =
-        prefs.getString(KEY)?.let { runCatching { Json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
+    private fun scopes(): List<String> = prefs.json(KEY, serializer).orEmpty()
 
     @Synchronized
     public fun isFlagged(scope: String): Boolean = scope in scopes()
@@ -48,13 +48,13 @@ public class InboxCaptureKeyFlag(
     @Synchronized
     public fun set(scope: String) {
         val current = scopes()
-        if (scope !in current) prefs.putString(KEY, Json.encodeToString(serializer, current + scope))
+        if (scope !in current) prefs.putJson(KEY, serializer, current + scope)
     }
 
     @Synchronized
     public fun clear(scope: String) {
         val remaining = scopes().filter { it != scope }
-        if (remaining.isEmpty()) prefs.remove(KEY) else prefs.putString(KEY, Json.encodeToString(serializer, remaining))
+        prefs.putJson(KEY, serializer, remaining.ifEmpty { null })
     }
 
     public companion object {
@@ -71,16 +71,9 @@ public class InboxRetrySchedule(
 ) {
     private val serializer = MapSerializer(String.serializer(), Double.serializer())
 
-    private fun load(): Map<String, Double> =
-        prefs
-            .getString(KEY)
-            ?.let {
-                runCatching { Json.decodeFromString(serializer, it) }.getOrNull()
-            }.orEmpty()
+    private fun load(): Map<String, Double> = prefs.json(KEY, serializer).orEmpty()
 
-    private fun save(all: Map<String, Double>) {
-        if (all.isEmpty()) prefs.remove(KEY) else prefs.putString(KEY, Json.encodeToString(serializer, all))
-    }
+    private fun save(all: Map<String, Double>): Unit = prefs.putJson(KEY, serializer, all.ifEmpty { null })
 
     @Synchronized
     public fun notBefore(id: UUID): Instant? = load()[id.toString()]?.let { Instant.ofEpochMilli((it * 1000).toLong()) }

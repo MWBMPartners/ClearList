@@ -1,5 +1,8 @@
 package com.mwbm.clearlist.core.sync
 
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.Json
+
 /**
  * Small durable key-value storage for sync bookkeeping (iOS UserDefaults). The
  * app backs it with DataStore; tests use [InMemoryPreferenceStore]. Reads see
@@ -25,6 +28,23 @@ public interface PreferenceStore {
      * (SYNC_SPEC §2.9). An in-memory store has nothing to wait for.
      */
     public suspend fun flush() {}
+}
+
+/** The JSON value at [key]; null when there's none, or it can't be read as [serializer]'s with [json]'s settings. */
+public fun <T> PreferenceStore.json(
+    key: String,
+    serializer: KSerializer<T>,
+    json: Json = Json,
+): T? = getString(key)?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }
+
+/** Keeps [value] at [key] as JSON; null removes the key. */
+public fun <T> PreferenceStore.putJson(
+    key: String,
+    serializer: KSerializer<T>,
+    value: T?,
+    json: Json = Json,
+) {
+    if (value == null) remove(key) else putString(key, json.encodeToString(serializer, value))
 }
 
 public class InMemoryPreferenceStore : PreferenceStore {

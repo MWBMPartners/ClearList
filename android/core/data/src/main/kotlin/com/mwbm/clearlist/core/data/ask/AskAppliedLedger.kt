@@ -1,9 +1,10 @@
 package com.mwbm.clearlist.core.data.ask
 
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.json
+import com.mwbm.clearlist.core.sync.putJson
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 
 /**
  * The approvals this device has applied, by the server's `key` (API_CONTRACT §17.4): one approval changes things once, however
@@ -17,19 +18,18 @@ public class AskAppliedLedger(
     private val name = KEY_PREFIX + scope.lowercase()
     private val serializer = ListSerializer(String.serializer())
 
-    private fun keys(): List<String> =
-        prefs.getString(name)?.let { runCatching { Json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
+    private fun keys(): List<String> = prefs.json(name, serializer).orEmpty()
 
     public fun contains(approval: String): Boolean = approval in keys()
 
     public fun record(approval: String) {
         if (contains(approval)) return
-        prefs.putString(name, Json.encodeToString(serializer, (keys() + approval).takeLast(LIMIT)))
+        prefs.putJson(name, serializer, (keys() + approval).takeLast(LIMIT))
     }
 
     /** For an approval that turned out to change nothing. */
     public fun remove(approval: String) {
-        prefs.putString(name, Json.encodeToString(serializer, keys() - approval))
+        prefs.putJson(name, serializer, keys() - approval)
     }
 
     /** Once the keys are on disk. */

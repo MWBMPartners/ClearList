@@ -9,12 +9,13 @@ import com.mwbm.clearlist.core.featureslogic.ClashDraft
 import com.mwbm.clearlist.core.featureslogic.ClashEvent
 import com.mwbm.clearlist.core.featureslogic.ClashFinding
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.json
+import com.mwbm.clearlist.core.sync.putJson
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 
 // Adding to the phone's calendar with full access (ARCHITECTURE A9): what is there already, which event the calendar app
 // saved, and Undo for that one event. What is kept stays in the sync preferences, which no backup carries, per account,
@@ -197,31 +198,17 @@ public class InboxCalendarAdditions(
     ) {
         val rest = all(account) - action.lowercase()
         val next = if (events.isEmpty()) rest else rest + (action.lowercase() to events.sortedBy { it.index })
-        if (next.isEmpty()) {
-            prefs.remove(addedKey(account))
-        } else {
-            prefs.putString(addedKey(account), Json.encodeToString(ADDED, next))
-        }
+        prefs.putJson(addedKey(account), ADDED, next.ifEmpty { null })
     }
 
-    private fun all(account: String): Map<String, List<InboxAddedEvent>> =
-        prefs.getString(addedKey(account))?.let { runCatching { Json.decodeFromString(ADDED, it) }.getOrNull() } ?: emptyMap()
+    private fun all(account: String): Map<String, List<InboxAddedEvent>> = prefs.json(addedKey(account), ADDED).orEmpty()
 
-    public fun pending(account: String): InboxCalendarPending? =
-        prefs.getString(pendingKey(account))?.let {
-            runCatching { Json.decodeFromString(InboxCalendarPending.serializer(), it) }.getOrNull()
-        }
+    public fun pending(account: String): InboxCalendarPending? = prefs.json(pendingKey(account), InboxCalendarPending.serializer())
 
     public fun setPending(
         account: String,
         pending: InboxCalendarPending?,
-    ) {
-        if (pending == null) {
-            prefs.remove(pendingKey(account))
-        } else {
-            prefs.putString(pendingKey(account), Json.encodeToString(InboxCalendarPending.serializer(), pending))
-        }
-    }
+    ): Unit = prefs.putJson(pendingKey(account), InboxCalendarPending.serializer(), pending)
 
     public companion object {
         private const val DAY = 86_400L

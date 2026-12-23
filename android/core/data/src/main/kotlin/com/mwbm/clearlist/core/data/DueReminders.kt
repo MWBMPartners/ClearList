@@ -5,6 +5,8 @@ import com.mwbm.clearlist.core.featureslogic.ReminderAct
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.json
+import com.mwbm.clearlist.core.sync.putJson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -21,6 +23,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.time.ZoneId
@@ -184,17 +188,13 @@ internal class ArmedReminders(
         }
     }
 
-    private fun load(): Map<String, Armed> =
-        prefs.getString(key)?.let { text ->
-            runCatching { json.decodeFromString<Map<String, Armed>>(text) }.getOrNull()
-        } ?: emptyMap()
+    private fun load(): Map<String, Armed> = prefs.json(key, ARMED, json).orEmpty()
 
-    private fun save(armed: Map<String, Armed>) {
-        if (armed.isEmpty()) prefs.remove(key) else prefs.putString(key, json.encodeToString(armed))
-    }
+    private fun save(armed: Map<String, Armed>): Unit = prefs.putJson(key, ARMED, armed.ifEmpty { null }, json)
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
+        val ARMED = MapSerializer(String.serializer(), Armed.serializer())
     }
 }
 
