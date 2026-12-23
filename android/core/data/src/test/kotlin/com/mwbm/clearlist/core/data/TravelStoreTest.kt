@@ -27,73 +27,73 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** The clock only the store's sleeps move: one reading for the monotonic clock, one for wall time. */
+internal class Clock {
+    var ms = 0L
+    var wall: Instant = Instant.ofEpochSecond(1_800_000_000)
+
+    fun advance(millis: Long) {
+        ms += millis
+        wall = wall.plusMillis(millis)
+    }
+}
+
+/** Answers from a script, else every destination 840 s; keeps the bodies. */
+internal class FakePlaces {
+    val script = ArrayDeque<() -> HttpResponse>()
+    val bodies = mutableListOf<JsonObject>()
+
+    fun answer(body: JsonObject): HttpResponse {
+        bodies += body
+        script.removeFirstOrNull()?.let { return it() }
+        val count = body.getValue("to").jsonArray.size
+        return ok((0 until count).joinToString(",") { """{"seconds":840,"meters":1100}""" })
+    }
+
+    fun ok(etas: String) = HttpResponse(200, """{"etas":[$etas]}""")
+}
+
+internal val departure = 1_800_003_600L
+
+internal fun request(
+    n: Int = 0,
+    mode: TravelMode = TravelMode.DRIVE,
+    at: Long? = departure,
+): TravelRequest = TravelRequests.of(TravelPoint(51.5, -0.1), TravelPoint(51.5 + n / 100.0, -0.05), mode, at, ZoneOffset.UTC)
+
+internal class Fixture(
+    scope: TestScope,
+    val clock: Clock = Clock(),
+    val places: FakePlaces = FakePlaces(),
+    directory: File? = null,
+    budget: TravelBudget = TravelBudget(),
+    signedIn: Boolean = true,
+    val prefs: InMemoryPreferenceStore = InMemoryPreferenceStore(),
+    quota: TravelQuota = TravelQuota(directory),
+) {
+    val cache = TravelCache(directory)
+    val store =
+        TravelEtaStore(
+            scope = scope.backgroundScope,
+            fetch = { places.answer(it) },
+            isSignedIn = { signedIn },
+            gate = ServiceGate(prefs, "gate") { clock.wall },
+            cache = cache,
+            quota = quota,
+            clock = { clock.wall },
+            monotonicMs = { clock.ms },
+            sleep = { clock.advance(it) },
+            io = Dispatchers.Unconfined,
+            budget = budget,
+        )
+}
+
 /**
  * Port of iOS TravelStoreTests (ClearlistTests/TravelTests.swift, same names) over a fake clock and a fake `places` client, plus
  * what Android adds: one `eta` call per batch of up to 10 destinations, 429 `retryAfter`, the 503 gate and its two codes, 422,
  * the `departAt` rule, the client's hour and day counts, a row taking its request back, and the cache going with the account.
  */
 class TravelStoreTest {
-    /** The clock only the store's sleeps move: one reading for the monotonic clock, one for wall time. */
-    private class Clock {
-        var ms = 0L
-        var wall: Instant = Instant.ofEpochSecond(1_800_000_000)
-
-        fun advance(millis: Long) {
-            ms += millis
-            wall = wall.plusMillis(millis)
-        }
-    }
-
-    /** Answers from a script, else every destination 840 s; keeps the bodies. */
-    private class FakePlaces {
-        val script = ArrayDeque<() -> HttpResponse>()
-        val bodies = mutableListOf<JsonObject>()
-
-        fun answer(body: JsonObject): HttpResponse {
-            bodies += body
-            script.removeFirstOrNull()?.let { return it() }
-            val count = body.getValue("to").jsonArray.size
-            return ok((0 until count).joinToString(",") { """{"seconds":840,"meters":1100}""" })
-        }
-
-        fun ok(etas: String) = HttpResponse(200, """{"etas":[$etas]}""")
-    }
-
-    private val departure = 1_800_003_600L
-
-    private fun request(
-        n: Int = 0,
-        mode: TravelMode = TravelMode.DRIVE,
-        at: Long? = departure,
-    ): TravelRequest = TravelRequests.of(TravelPoint(51.5, -0.1), TravelPoint(51.5 + n / 100.0, -0.05), mode, at, ZoneOffset.UTC)
-
-    private class Fixture(
-        scope: TestScope,
-        val clock: Clock = Clock(),
-        val places: FakePlaces = FakePlaces(),
-        directory: File? = null,
-        budget: TravelBudget = TravelBudget(),
-        signedIn: Boolean = true,
-        val prefs: InMemoryPreferenceStore = InMemoryPreferenceStore(),
-        quota: TravelQuota = TravelQuota(directory),
-    ) {
-        val cache = TravelCache(directory)
-        val store =
-            TravelEtaStore(
-                scope = scope.backgroundScope,
-                fetch = { places.answer(it) },
-                isSignedIn = { signedIn },
-                gate = ServiceGate(prefs, "gate") { clock.wall },
-                cache = cache,
-                quota = quota,
-                clock = { clock.wall },
-                monotonicMs = { clock.ms },
-                sleep = { clock.advance(it) },
-                io = Dispatchers.Unconfined,
-                budget = budget,
-            )
-    }
-
     @Test
     fun aRequestWaitsASecondThenFetchesOnceAndIsCached() =
         runTest {
