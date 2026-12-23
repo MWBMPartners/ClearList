@@ -67,6 +67,10 @@ internal fun PurposeSheet(
     list: ClearList,
     items: List<ListItem>,
     extras: ListExtras,
+    /** The list's lock and what was learned of it (A13), under the rest; the screen's, since it has its own view model. */
+    access: @Composable () -> Unit = {},
+    /** The AI may see this list, so these words go with its name (A13): say so. */
+    isSeenByAi: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
@@ -166,10 +170,16 @@ internal fun PurposeSheet(
                         scope.launch { extras.setPurpose(list, suggestion, true) }
                     }, Modifier.heightIn(min = MinTouch).testTag("list-purpose-suggestion"))
                 }
-                BasicText(
-                    stringResource(if (list.isSharedRemotely) R.string.purpose_note_shared else R.string.purpose_note),
-                    style = appText(13f, colors.textSecondary),
-                )
+                val note =
+                    when {
+                        !isSeenByAi ->
+                            stringResource(if (list.isSharedRemotely) R.string.purpose_note_shared else R.string.purpose_note)
+                        list.isSharedRemotely ->
+                            stringResource(R.string.purpose_note_seen) + " " + stringResource(R.string.purpose_note_seen_everyone)
+                        else -> stringResource(R.string.purpose_note_seen)
+                    }
+                BasicText(note, style = appText(13f, colors.textSecondary))
+                access()
             }
         }
     }

@@ -65,6 +65,8 @@ internal class FilingActions(
     val write: (String, Destination) -> Unit = { _, _ -> },
     val reset: () -> Unit = {},
     val changeAbout: ((ListsAbout) -> ListsAbout) -> Unit = {},
+    /** Opens the person's own words for a list. */
+    val editAbout: (String) -> Unit = {},
 )
 
 @Composable
@@ -145,7 +147,7 @@ internal fun filingSections(
                 rowKeys = state.keptUnder.map { "words:" + it.list },
             )
     }
-    listAboutWords(state.about, actions.changeAbout)?.let { sections += it }
+    listAboutWords(state.about, actions.changeAbout, actions.editAbout)?.let { sections += it }
     val rows: MutableList<@Composable (com.mwbm.clearlist.core.designsystem.component.FormRowPosition) -> Unit> =
         state.rules
             .map<StoredFilingRule, @Composable (com.mwbm.clearlist.core.designsystem.component.FormRowPosition) -> Unit> { rule ->

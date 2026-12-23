@@ -189,7 +189,7 @@ public data class ListToRead(
         private const val MAX_LENGTH = 120
 
         /** At most [MAX_LENGTH] UTF-16 units, as the server counts them, never half a pair. */
-        private fun cut(text: String): String =
+        internal fun cut(text: String): String =
             if (text.length <= MAX_LENGTH) {
                 text
             } else {
@@ -203,6 +203,44 @@ public data class ListAnswer(
     val words: List<String>?,
     val isMissing: Boolean = false,
 )
+
+/**
+ * `lists_status` (§20). [agreed]: the version of the live agreement; the switch is on at 2 or more. [menu]: the server reads
+ * captures with a menu of lists. [locks]: "private" or "open" by list id; null when the server didn't say.
+ */
+public data class ListsStatus(
+    val available: Boolean,
+    val consent: Boolean,
+    val consentVersion: Int,
+    val agreed: Int? = null,
+    val menu: Boolean = false,
+    val locks: Map<String, String>? = null,
+)
+
+/** A list in the menu the reading is given (§20): never a private one, and never an item name. */
+public data class MenuList(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val words: List<String>,
+    val shared: Boolean,
+) {
+    internal val json: JsonObject
+        get() =
+            buildJsonObject {
+                put("id", id)
+                put("name", ListToRead.cut(name))
+                put("kind", kind)
+                putJsonArray("words") { words.forEach { add(it) } }
+                put("shared", shared)
+            }
+
+    public companion object {
+        public const val MAX_LISTS: Int = 60
+        public const val RESEND_AFTER_DAYS: Int = 30
+        public val KINDS: Set<String> = setOf("grocery", "todo", "packing", "gift", "general")
+    }
+}
 
 // Failures (§17.6)
 
@@ -444,11 +482,70 @@ public class AskClient(
 
     // What the lists are for (§17.9)
 
-    public suspend fun listsStatus(): AskStatus = readStatus(call(buildJsonObject { put("op", "lists_status") }))
+    public suspend fun listsStatus(): ListsStatus = readListsStatus(call(buildJsonObject { put("op", "lists_status") }))
+
+    private fun readListsStatus(json: JsonObject): ListsStatus {
+        val status = readStatus(json)
+        return ListsStatus(
+            status.available,
+            status.consent,
+            status.consentVersion,
+            json["agreed"].int,
+            json["menu"].bool == true,
+            locks(json),
+        )
+    }
+
+    /** Sets locks, each "private", "open" or "auto" (§20). Answers every lock the server has. */
+    public suspend fun listsPrivate(set: Map<String, String>): Map<String, String> {
+        val json =
+            call(
+                buildJsonObject {
+                    put("op", "lists_private")
+                    putJsonArray("set") {
+                        for ((id, state) in set) {
+                            add(
+                                buildJsonObject {
+                                    put("id", id)
+                                    put("state", state)
+                                },
+                            )
+                        }
+                    }
+                },
+            )
+        return locks(json) ?: throw AskFailure.Unreachable
+    }
+
+    /** The open lists the reading may choose from (§20); an empty one clears it. Answers why each list left out was, by id. */
+    public suspend fun listsMenu(lists: List<MenuList>): Map<String, String> {
+        val json =
+            call(
+                buildJsonObject {
+                    put("op", "lists_menu")
+                    putJsonArray("lists") { lists.forEach { add(it.json) } }
+                },
+            )
+        return (json["left_out"] as? JsonArray)
+            .orEmpty()
+            .mapNotNull { row ->
+                val id = row.child("id").string ?: return@mapNotNull null
+                val why = row.child("why").string ?: return@mapNotNull null
+                id.lowercase() to why
+            }.toMap()
+    }
+
+    private fun locks(json: JsonObject): Map<String, String>? =
+        (json["private"] as? JsonArray)
+            ?.mapNotNull { row ->
+                val id = row.child("id").string ?: return@mapNotNull null
+                val state = row.child("state").string ?: return@mapNotNull null
+                id.lowercase() to state
+            }?.toMap()
 
     /** [version]: the notice's, or null to withdraw. */
-    public suspend fun listsConsent(version: Int?): AskStatus =
-        readStatus(
+    public suspend fun listsConsent(version: Int?): ListsStatus =
+        readListsStatus(
             call(
                 buildJsonObject {
                     put("op", "lists_consent")

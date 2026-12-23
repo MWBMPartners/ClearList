@@ -19,11 +19,13 @@ import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.data.ask.AskActions
 import com.mwbm.clearlist.core.data.inbox.InboxStore
+import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.network.AskClient
 import com.mwbm.clearlist.core.network.AskClients
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.SupabaseAskTransport
 import com.mwbm.clearlist.core.network.SupabaseRest
+import dagger.Lazy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -99,7 +101,11 @@ object HomeModule {
         customItems: UserCustomItemStore,
         purchases: PurchaseHistoryStore,
         clock: Clock,
-    ): AskActions = AskActions(store, repository, engine, auth, settings, rememberedEmoji, customItems, purchases, clock)
+        lists: Lazy<ListAboutReader>,
+    ): AskActions =
+        AskActions(store, repository, engine, auth, settings, rememberedEmoji, customItems, purchases, clock, privateLists = {
+            lists.get().leftOutIds()
+        })
 
     /** The assistant for whoever is signed in; none when nobody is. */
     @Provides
