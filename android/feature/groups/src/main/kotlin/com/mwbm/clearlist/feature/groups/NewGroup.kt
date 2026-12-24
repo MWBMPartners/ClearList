@@ -47,6 +47,10 @@ private val ACCENTS: List<String> = listOf("#007AFF", "#34C759", "#FF9500", "#FF
 /** The icons New Group offers (a group's emoji is shown on its card). */
 private val ICONS: List<String> = listOf("📁", "🏖️", "🏠", "👨‍👩‍👧", "🎉", "💼")
 
+/** What a new folder starts with. */
+public const val NEW_FOLDER_EMOJI: String = "📁"
+public const val NEW_FOLDER_ACCENT: String = "#007AFF"
+
 /** New Group (§5.3 2): name, icon, colour; Create is on once there is a name. */
 @Composable
 public fun NewGroupSheet(

@@ -99,10 +99,8 @@ internal fun ListMenu(
                 !actions.canManage(folder)
         val movable = GroupLogic.canFile(list) && !actions.isKept(list) && !held
         val remove = actions.onRemoveFromGroup?.takeIf { movable && folder != null }
-        val move =
-            actions.onMoveToGroup?.takeIf {
-                movable && GroupLogic.movableTargets(state.content.groups.map { it.group }).any { it.id != folder?.id }
-            }
+        // Offered with no folder to go to as well: the sheet makes one.
+        val move = actions.onMoveToGroup?.takeIf { movable }
         if (remove != null || move != null) HorizontalDivider()
         if (move != null) {
             MenuEntry(stringResource(GroupsR.string.groups_move_title) + "…", "folder.badge.plus") { run { requests.moveToGroup(list) } }

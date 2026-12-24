@@ -92,42 +92,6 @@ class GroupViewModelTest {
         return Page(vm, engine)
     }
 
-    private fun item(
-        n: Long,
-        checked: Boolean = false,
-        same: UUID? = null,
-        crossedOut: Boolean = false,
-    ) = ListItem(
-        id = UUID(1, n),
-        name = "Thing $n",
-        isChecked = checked,
-        sameItemId = same,
-        crossedOutAt = t0.takeIf { crossedOut },
-        createdAt = t0,
-    )
-
-    @Test
-    fun `each list says what is still open, a linked thing once`() =
-        runTest {
-            val items =
-                listOf(
-                    item(1),
-                    item(2, checked = true),
-                    item(3, crossedOut = true),
-                    item(4),
-                    // Item 4 again, on the same list.
-                    item(5, same = UUID(1, 4)),
-                )
-            val page = page(lists = mapOf(packing to items))
-            assertEquals(
-                listOf(2),
-                page.vm.state.value
-                    ?.page
-                    ?.lists
-                    ?.map { it.remaining },
-            )
-        }
-
     private fun row(
         id: String,
         name: String,

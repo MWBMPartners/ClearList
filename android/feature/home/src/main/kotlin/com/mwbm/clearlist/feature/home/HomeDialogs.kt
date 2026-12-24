@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -36,13 +35,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.feature.groups.MoveConfirmKind
 import com.mwbm.clearlist.feature.groups.MoveConfirmation
 import com.mwbm.clearlist.feature.groups.MoveTarget
 import com.mwbm.clearlist.feature.groups.MoveToGroupPicker
-import com.mwbm.clearlist.feature.groups.R as GroupsR
+import com.mwbm.clearlist.feature.groups.NEW_FOLDER_ACCENT
+import com.mwbm.clearlist.feature.groups.NEW_FOLDER_EMOJI
+import com.mwbm.clearlist.feature.groups.NewGroupSheet
+import com.mwbm.clearlist.feature.groups.NewGroupState
 
 // The prompts Home's row actions open (ViewsHomeView.swift:518-574; ViewsComponentsListDeletionUndo.swift:120-127):
 // iOS alerts and confirmation dialogs, drawn as Material alert dialogs in the style's colours.
@@ -235,42 +238,6 @@ internal fun CouldntDeleteDialog(
 }
 
 /**
- * Delete a group (docs/groups/DESIGN.md D17, §5.3 1): "Delete group, keep its lists" (they stay as ordinary lists), "Delete group and
- * its N lists" (destructive, each list deleted first), or Cancel. OWNER REVIEW copy.
- */
-@Composable
-internal fun DeleteGroupDialog(
-    name: String,
-    listCount: Int,
-    onChoose: (keepLists: Boolean) -> Unit,
-    onCancel: () -> Unit,
-) {
-    Prompt(
-        stringResource(GroupsR.string.groups_delete_title, name),
-        onCancel,
-        buttons = {
-            PromptButton(stringResource(R.string.home_cancel), onCancel, bold = true)
-            PromptButton(
-                stringResource(GroupsR.string.groups_delete_keep),
-                { onChoose(true) },
-                modifier = Modifier.testTag(DELETE_GROUP_KEEP_TAG),
-            )
-            if (listCount > 0) {
-                PromptButton(
-                    pluralStringResource(GroupsR.plurals.groups_delete_with_lists, listCount, listCount),
-                    { onChoose(false) },
-                    color = ClearlistTheme.tokens.system.red,
-                    modifier = Modifier.testTag(DELETE_GROUP_ALL_TAG),
-                )
-            }
-        },
-    ) { Message(stringResource(GroupsR.string.groups_delete_message)) }
-}
-
-internal const val DELETE_GROUP_KEEP_TAG: String = "delete-group-keep"
-internal const val DELETE_GROUP_ALL_TAG: String = "delete-group-all"
-
-/**
  * Move to Folder… (docs/groups/DESIGN.md §5.3 4, D46): the folders the list can go into, then what the move says first: who
  * loses access on leaving a shared folder (D14), and who will see it in a shared one. The picker is a page over the screen; the
  * confirmations are prompts over it. [current] is the folder the list is in now.
@@ -282,11 +249,15 @@ internal fun MoveToGroupDialogs(
     groups: List<ClearList>,
     canManage: (ClearList) -> Boolean,
     onMove: (ClearList) -> Unit,
+    onNewFolder: (NewGroupState) -> Unit,
     onCancel: () -> Unit,
 ) {
     var chosen by remember { mutableStateOf<ClearList?>(null) }
     var left by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf<NewGroupState?>(null) }
     MoveToGroupPicker(
+        listName = list.name,
+        onNewFolder = { naming = NewGroupState("", NEW_FOLDER_EMOJI, NEW_FOLDER_ACCENT) },
         targets = groups.filter { it.id != current?.id }.map { MoveTarget(it.id, it.name, it.emoji, it.accentColorHex) },
         onPick = { target ->
             chosen = groups.firstOrNull { it.id == target.id }
@@ -294,6 +265,18 @@ internal fun MoveToGroupDialogs(
         },
         onCancel = onCancel,
     )
+    naming?.let { draft ->
+        ClearlistBottomSheet(onDismissRequest = { naming = null }) {
+            NewGroupSheet(
+                draft,
+                onNameChange = { naming = draft.copy(name = it) },
+                onEmoji = { naming = draft.copy(emoji = it) },
+                onAccent = { naming = draft.copy(accentColorHex = it) },
+                onCreate = { onNewFolder(draft) },
+                onCancel = { naming = null },
+            )
+        }
+    }
     chosen?.let { group ->
         val leaving = current?.takeIf { !left && it.isSharedRemotely && list.groupId == it.id }
         when {
@@ -307,6 +290,8 @@ internal fun MoveToGroupDialogs(
                     onConfirm = { onMove(group) },
                     onDismiss = { chosen = null },
                 )
+            group.isSharedRemotely ->
+                MoveConfirmation(MoveConfirmKind.PERSONAL, group.name, null, onConfirm = { onMove(group) }, onDismiss = { chosen = null })
             else ->
                 LaunchedEffect(group.id) {
                     chosen = null

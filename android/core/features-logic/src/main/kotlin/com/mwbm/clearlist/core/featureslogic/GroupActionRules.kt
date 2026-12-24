@@ -8,7 +8,7 @@ import com.mwbm.clearlist.core.model.ShareRole
  * members and transfer ownership is the People sheet's. Words are OWNER REVIEW.
  */
 public object GroupActionRules {
-    public enum class Action { COLOUR, RENAME, PEOPLE, ARCHIVE, LEAVE }
+    public enum class Action { COLOUR, RENAME, PEOPLE, ARCHIVE, LEAVE, DELETE }
 
     /** [isAdmin]: the owner or a delegated admin. [membershipAvailable] false: an owner can't leave, there being no hand-over. */
     public fun actions(
@@ -24,12 +24,18 @@ public object GroupActionRules {
             if (!revoked && (!isShared || role == ShareRole.OWNER || isAdmin)) add(Action.PEOPLE)
             if (!viewer || revoked) add(Action.ARCHIVE)
             if (isShared && !revoked && (role != ShareRole.OWNER || membershipAvailable != false)) add(Action.LEAVE)
+            if (!isShared || role == ShareRole.OWNER) add(Action.DELETE)
         }
     }
 
     public fun archiveMessage(isShared: Boolean): String =
         "Its lists go to the Archive with it and come back when you restore it. Nothing is deleted." +
             if (isShared) " This is only for you: everyone else keeps using the folder." else ""
+
+    /** [isShared]: a list in the folder is shared. */
+    public fun deleteMessage(isShared: Boolean): String =
+        "Lists you keep go back to the Lists tab." +
+            if (isShared) " Deleting a shared list stops sharing it if it's yours, and leaves it if it isn't." else ""
 
     public const val MEMBER_LEAVE_MESSAGE: String =
         "The folder and the lists you have through it are removed from this device. Lists shared with you on their own stay. " +

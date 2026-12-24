@@ -7,7 +7,6 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
-import com.mwbm.clearlist.core.data.GroupExpansion
 import com.mwbm.clearlist.core.data.GroupRepository
 import com.mwbm.clearlist.core.data.HomeCardsStore
 import com.mwbm.clearlist.core.data.ListDeleter
@@ -41,6 +40,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.feature.groups.NewGroupState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -113,8 +114,6 @@ public data class HomeState(
     val archive: ArchiveContent = ArchiveContent.EMPTY,
     /** Settings ▸ Currency, for the archived lists' estimates and prices. */
     val currencyCode: String = CurrencyFormat.DEFAULT_CODE,
-    /** The group cards the person collapsed, per device (§5.3 1); every other group is open. */
-    val collapsedGroups: Set<UUID> = emptySet(),
     /** Why a move into or out of a group was refused (docs/groups/DESIGN.md D13, D14), until it is dismissed. */
     val groupMessage: String? = null,
 ) {
@@ -142,7 +141,7 @@ public data class HomeState(
 public class HomeViewModel
     @Inject
     constructor(
-        store: ListStore,
+        private val store: ListStore,
         auth: AuthClient,
         private val settings: AppSettings,
         deleters: ListDeleterFactory,
@@ -159,8 +158,6 @@ public class HomeViewModel
         private val purchases: PurchaseHistoryStore,
         /** And learns the typed name for "Your Items" (iOS `UserCustomItem.learn`). */
         private val customItems: UserCustomItemStore,
-        /** Which group cards are collapsed, per device (docs/groups/DESIGN.md §5.3 1). */
-        private val groupExpansion: GroupExpansion = GroupExpansion(),
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
         private val myUserId: String? = auth.currentUserId
@@ -235,14 +232,13 @@ public class HomeViewModel
         private class ScreenChoices(
             val quickAddTarget: UUID?,
             val currency: String,
-            val collapsedGroups: Set<UUID>,
             val groupMessage: String?,
         )
 
         private val groupMessage = MutableStateFlow<String?>(null)
 
         private val screenChoices: Flow<ScreenChoices> =
-            combine(quickAddListId, settings.flow(AppSetting.CURRENCY_CODE), groupExpansion.collapsed, groupMessage, ::ScreenChoices)
+            combine(quickAddListId, settings.flow(AppSetting.CURRENCY_CODE), groupMessage, ::ScreenChoices)
 
         public val state: StateFlow<HomeState> =
             combine(shown, deleter.state, cardInputs, members, screenChoices) { home, deletion, cards, others, choices ->
@@ -260,7 +256,6 @@ public class HomeViewModel
                     now = now,
                     archive = home.archive,
                     currencyCode = choices.currency,
-                    collapsedGroups = choices.collapsedGroups,
                     groupMessage = choices.groupMessage,
                 )
             }.stateIn(
@@ -305,16 +300,25 @@ public class HomeViewModel
                         // A stop's id (a shared trip's alert) opens its trip: the stop isn't among Home's lists, so it's looked up.
                         val stop = Ids.parse(id)?.let { store.observeList(it, scope) } ?: flowOf(null)
                         combine(stored.filterNotNull(), stop) { lists, stop ->
-                            OpenListRequest.resolve(id, lists.open, scope, stop)?.let { id to it.id }
+                            OpenListRequest.resolve(id, lists.open, scope, stop)?.let { id to it }
                         }
                     }.distinctUntilChanged()
                     .filterNotNull()
-                    .map { (_, listId) -> listId }
-                    .collect { listId ->
+                    .map { (_, list) -> list }
+                    .collect { list ->
                         clearOpenRequest()
-                        send(listId)
+                        if (list.isGroup) openFolder(list.id) else send(list.id)
                     }
             }
+
+        /** The Folders tab's own request, as a folder widget writes it. */
+        private suspend fun openFolder(id: UUID) {
+            try {
+                settings.set(AppSetting.OPEN_GROUP_ID, id.toString())
+            } catch (_: IOException) {
+                // Not saved: the folder is on the Folders tab all the same.
+            }
+        }
 
         public fun search(text: String) {
             query.value = text
@@ -322,15 +326,6 @@ public class HomeViewModel
 
         // List actions (ViewsHomeView.swift:1247-1311, 1262-1336). Each acts on the copy the row shows; a list sync
         // removed meanwhile is left alone by the repository.
-
-        /** Deletes a folder (docs/groups/DESIGN.md D17): see [GroupRepository.deleteGroup]. */
-        public fun deleteGroup(
-            group: ClearList,
-            inGroup: List<ClearList>,
-            keepLists: Boolean,
-        ) {
-            viewModelScope.launch { groups.deleteGroup(group, inGroup, keepLists) }
-        }
 
         /** "Kept for later" is private: never filed in a folder. */
         public fun isKept(list: ClearList): Boolean = repository.isKept(list)
@@ -351,13 +346,28 @@ public class HomeViewModel
             viewModelScope.launch { groupMessage.value = groups.removeList(list) }
         }
 
-        public fun dismissGroupMessage() {
-            groupMessage.value = null
+        /** A new folder for [list], which moves into it (the Move to Folder sheet's "New Folder…"). */
+        public fun moveToNewFolder(
+            list: ClearList,
+            draft: NewGroupState,
+        ) {
+            viewModelScope.launch {
+                val folder = groups.createGroup(draft.name, draft.emoji, draft.accentColorHex) ?: return@launch
+                groupMessage.value = groups.addList(folder, list)
+            }
         }
 
-        /** The group card's chevron: collapses an open group and opens a collapsed one, kept on this device. */
-        public fun toggleGroup(id: UUID) {
-            groupExpansion.toggle(id)
+        /** Files a list just made from a folder's page in that folder, before it opens. */
+        public suspend fun fileNewList(
+            list: ClearList,
+            folderId: UUID,
+        ) {
+            val folder = store.activeLists(scope).first().firstOrNull { it.id == folderId && it.isGroup } ?: return
+            groupMessage.value = groups.addList(folder, list)
+        }
+
+        public fun dismissGroupMessage() {
+            groupMessage.value = null
         }
 
         /** The shared groups whose channel this screen holds (docs/groups/DESIGN.md §5.2): those Home shows, live. */

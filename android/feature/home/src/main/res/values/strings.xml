@@ -196,6 +196,8 @@
     <!-- No lists at all (ViewsHomeView.swift:1808-1830); on a wide screen the list side stays blank beside it. -->
     <string name="home_empty_title">No Lists Yet</string>
     <string name="home_empty_message">Make a list for your shopping, a trip or anything else.</string>
+    <string name="home_empty_filed_title">All Your Lists Are in Folders</string>
+    <string name="home_empty_filed_message">Open the Folders tab to see them, or make a new list here.</string>
     <string name="home_create_list">New List</string>
 
     <!-- V2's Home (UtilitiesHomeCardText.swift, ViewsDashboardView.swift). -->

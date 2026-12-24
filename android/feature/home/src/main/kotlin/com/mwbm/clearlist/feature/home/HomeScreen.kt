@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +43,7 @@ import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.feature.groups.MoveConfirmKind
 import com.mwbm.clearlist.feature.groups.MoveConfirmation
+import com.mwbm.clearlist.feature.groups.NewGroupState
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -85,13 +89,6 @@ internal data class HomeActions(
     val learnedLayout: suspend (ClearList) -> LearnedStoreLayout? = { null },
     /** The emoji the person chose per item name: only those show on the read-only view's rows. */
     val rememberedEmoji: suspend () -> Map<String, String> = { emptyMap() },
-    // Groups (docs/groups/DESIGN.md §5.3 1): the card's chevron, its menu and what opens elsewhere.
-    val onToggleGroup: (UUID) -> Unit = {},
-    val onOpenGroup: (ClearList) -> Unit = {},
-    val onShareGroup: (ClearList) -> Unit = {},
-    /** Deletes the group: [keepLists] "Delete group, keep its lists", else "Delete group and its N lists" (D17). */
-    val onDeleteGroup: (ClearList, List<ClearList>, Boolean) -> Unit = { _, _, _ -> },
-    /** "Move to Group…": [list] goes into the group chosen (§5.3 4). Null hides the entry. */
     val onMoveToGroup: ((ClearList, ClearList) -> Unit)? = null,
     val isKept: (ClearList) -> Boolean = { false },
     /** Whether the person moves lists in and out of a folder on the server (its owner or an admin). */
@@ -99,6 +96,8 @@ internal data class HomeActions(
     /** "Remove from Group": the list leaves its group. Null hides the entry. */
     val onRemoveFromGroup: ((ClearList) -> Unit)? = null,
     val onDismissGroupMessage: () -> Unit = {},
+    /** "New Folder…" on the Move to Folder sheet: makes the folder, then moves the list in. */
+    val onMoveToNewFolder: (ClearList, NewGroupState) -> Unit = { _, _ -> },
     /** V2 has no Analytics tab: Lists' search finds Insights. Null in V1. */
     val onShowInsights: (() -> Unit)? = null,
 )
@@ -122,8 +121,6 @@ public fun HomeScreen(
     onBuyAgain: (Receipt) -> Unit = {},
     onOpenArchivedTrip: (UUID) -> Unit = {},
     inbox: HomeInbox = HomeInbox.Hidden,
-    onOpenGroup: (ClearList) -> Unit = {},
-    onShareGroup: (ClearList) -> Unit = {},
     onShowRecipes: (() -> Unit)? = null,
     onShowInsights: (() -> Unit)? = null,
 ) {
@@ -141,52 +138,18 @@ public fun HomeScreen(
             onBuyAgain,
             onOpenArchivedTrip,
             inbox,
-            onOpenGroup,
-            onShareGroup,
             onShowRecipes,
             onShowInsights,
         ) {
-            HomeActions(
-                onSearch = viewModel::search,
-                onOpenList = onOpenList,
+            homeActions(viewModel, onOpenList).copy(
                 onNewList = onNewList,
                 onShowArchive = { archiveShown = true },
                 onShowSettings = onShowSettings,
                 inbox = inbox,
                 onShowRecipes = onShowRecipes,
-                onTogglePin = viewModel::togglePin,
-                onTogglePermanent = viewModel::togglePermanent,
-                onArchive = viewModel::archive,
-                onRename = viewModel::rename,
-                onClearCollected = viewModel::clearCollected,
-                onDelete = viewModel::delete,
-                onUndoDelete = viewModel::undoDelete,
-                onDismissDeleteError = viewModel::dismissDeleteError,
                 onBuyAgain = onBuyAgain,
-                onDismissBuyAgain = viewModel::dismissBuyAgain,
-                onDismissNudge = viewModel::dismissNudge,
-                onDismissTrip = viewModel::dismissTrip,
-                onCreatePackingList = viewModel::createPackingList,
-                onChooseQuickAddList = viewModel::chooseQuickAddList,
-                onQuickAdd = viewModel::quickAdd,
-                onStartFromTemplate = viewModel::startFromTemplate,
-                onSaveCopyAsTemplate = viewModel::saveCopyAsTemplate,
-                onMoveToTemplates = viewModel::moveToTemplates,
-                onMoveToLists = viewModel::moveToLists,
-                onRestore = viewModel::restore,
                 onOpenArchivedTrip = onOpenArchivedTrip,
-                learnedLayout = viewModel::learnedLayout,
-                rememberedEmoji = viewModel::rememberedEmoji,
-                onToggleGroup = viewModel::toggleGroup,
-                onOpenGroup = onOpenGroup,
                 onShowInsights = onShowInsights,
-                onShareGroup = onShareGroup,
-                onDeleteGroup = viewModel::deleteGroup,
-                onMoveToGroup = viewModel::moveToGroup,
-                isKept = viewModel::isKept,
-                canManage = viewModel::canManage,
-                onRemoveFromGroup = viewModel::removeFromGroup,
-                onDismissGroupMessage = viewModel::dismissGroupMessage,
             )
         }
     CompositionLocalProvider(LocalPrivateLists provides privateListIds()) {
@@ -198,6 +161,85 @@ public fun HomeScreen(
             archiveShown = archiveShown,
             onArchiveClosed = { archiveShown = false },
         )
+    }
+}
+
+/** What a list's row does, wherever it shows; what only Lists' own screen does is left for it to add. */
+private fun homeActions(
+    viewModel: HomeViewModel,
+    onOpenList: (ClearList) -> Unit,
+): HomeActions =
+    HomeActions(
+        onSearch = viewModel::search,
+        onOpenList = onOpenList,
+        onNewList = {},
+        onShowArchive = {},
+        onShowSettings = {},
+        onTogglePin = viewModel::togglePin,
+        onTogglePermanent = viewModel::togglePermanent,
+        onArchive = viewModel::archive,
+        onRename = viewModel::rename,
+        onClearCollected = viewModel::clearCollected,
+        onDelete = viewModel::delete,
+        onUndoDelete = viewModel::undoDelete,
+        onDismissDeleteError = viewModel::dismissDeleteError,
+        onDismissBuyAgain = viewModel::dismissBuyAgain,
+        onDismissNudge = viewModel::dismissNudge,
+        onDismissTrip = viewModel::dismissTrip,
+        onCreatePackingList = viewModel::createPackingList,
+        onChooseQuickAddList = viewModel::chooseQuickAddList,
+        onQuickAdd = viewModel::quickAdd,
+        onStartFromTemplate = viewModel::startFromTemplate,
+        onSaveCopyAsTemplate = viewModel::saveCopyAsTemplate,
+        onMoveToTemplates = viewModel::moveToTemplates,
+        onMoveToLists = viewModel::moveToLists,
+        onRestore = viewModel::restore,
+        learnedLayout = viewModel::learnedLayout,
+        rememberedEmoji = viewModel::rememberedEmoji,
+        onMoveToGroup = viewModel::moveToGroup,
+        onMoveToNewFolder = viewModel::moveToNewFolder,
+        isKept = viewModel::isKept,
+        canManage = viewModel::canManage,
+        onRemoveFromGroup = viewModel::removeFromGroup,
+        onDismissGroupMessage = viewModel::dismissGroupMessage,
+    )
+
+/**
+ * [page] with the rows Lists has to hand, for a screen that shows some lists itself (a folder's page, D47): the same
+ * row, menu, swipes, prompts and Undo. A delete still waiting is done when the page goes.
+ */
+@Composable
+public fun ListRowsHost(
+    viewModel: HomeViewModel,
+    onOpenList: (ClearList) -> Unit,
+    page: @Composable (rows: @Composable (List<UUID>) -> Unit) -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val actions = remember(viewModel, onOpenList) { homeActions(viewModel, onOpenList) }
+    DisposableEffect(viewModel) { onDispose { viewModel.commitDelete() } }
+    CompositionLocalProvider(LocalPrivateLists provides privateListIds()) { ListRowsHost(state, actions, page) }
+}
+
+@Composable
+internal fun ListRowsHost(
+    state: HomeState,
+    actions: HomeActions,
+    page: @Composable (rows: @Composable (List<UUID>) -> Unit) -> Unit,
+) {
+    val appeared = remember { mutableStateMapOf<UUID, Boolean>() }
+    RowPrompts(state, actions, Modifier) { rowActions, requests ->
+        page { ids ->
+            val wanted = ids.toSet()
+            val lists = state.content.lists.filter { it.id in wanted }
+            Column {
+                lists.forEachIndexed { index, list ->
+                    key(list.id) {
+                        ListRow(list, index, lists.size, index, state, rowActions, appeared, requests, isHighlighted = false)
+                    }
+                }
+            }
+        }
+        UndoBarHost(state.pendingDelete, actions.onUndoDelete, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -273,12 +315,6 @@ private sealed interface HomeDialog {
     data class RemoveFromGroup(
         override val list: ClearList,
     ) : HomeDialog
-
-    /** Delete group: keep its lists, or delete them with it (docs/groups/DESIGN.md D17). */
-    data class DeleteGroup(
-        override val list: ClearList,
-        val lists: List<ClearList>,
-    ) : HomeDialog
 }
 
 /**
@@ -299,8 +335,77 @@ internal fun HomeScreen(
     val haptics = rememberClearlistHaptics()
     val scope = rememberCoroutineScope()
     val appeared = remember { mutableStateMapOf<UUID, Boolean>() }
-    var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     val content = state.content
+    val quickAdd = QuickAddState(state.quickAddLists, state.quickAddTarget, actions.onChooseQuickAddList, onAdd = actions.onQuickAdd)
+
+    RowPrompts(state, actions, modifier) { rowActions, requests ->
+        Column(Modifier.fillMaxSize().background(tokens.colors.canvas)) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.fillMaxSize()) {
+                    HomeTopBar(
+                        content.archivedCount,
+                        actions.onNewList,
+                        actions.onShowArchive,
+                        actions.onShowSettings,
+                        actions.inbox,
+                        actions.onShowRecipes,
+                    )
+                    if (style == ClearlistStyle.NATIVE) NativeLargeTitle() else Spacer(Modifier.height(SEARCH_TOP_GAP))
+                    HomeSearchField(state.query, actions.onSearch)
+                    val topCards = @Composable {
+                        TopCards(
+                            state,
+                            rowActions,
+                            onOpened = actions.onOpenList,
+                            haptic = { haptics(ClearlistHaptic.SUCCESS) },
+                            scope = scope,
+                        )
+                    }
+                    // At large text sizes the cards scroll with the lists: fixed above them, three filled the screen (as on iOS).
+                    val cardsScroll = largeText() && content.hasAnyLists
+                    if (!cardsScroll) topCards()
+                    when {
+                        !state.loaded -> Unit
+                        !content.hasAnyLists -> HomeEmptyState(actions.onNewList, content.allInFolders, Modifier.weight(1f))
+                        state.showsNoResults && !findsInsights(state.query, actions) -> HomeNoResults(state.query, Modifier.weight(1f))
+                        else ->
+                            HomeListContent(
+                                state,
+                                rowActions,
+                                appeared,
+                                requests,
+                                quickAdd,
+                                Modifier.weight(1f),
+                                topCards.takeIf { cardsScroll },
+                            )
+                    }
+                }
+                UndoBarHost(state.pendingDelete.takeIf { !archiveShown }, actions.onUndoDelete, Modifier.align(Alignment.BottomCenter))
+            }
+            if (tokens.metrics.usesSystemTabBar) {
+                if (content.hasAnyLists) NativeNewListButton(actions.onNewList)
+            } else {
+                tabBar(content.hasAnyLists)
+            }
+        }
+        if (archiveShown) ArchiveSheet(state, actions, onDismiss = onArchiveClosed)
+    }
+}
+
+/**
+ * [content] with the prompts its rows' actions open over it: in one box, so the prompts, when drawn in place (tests,
+ * screenshots), lie over the screen.
+ */
+@Composable
+private fun RowPrompts(
+    state: HomeState,
+    actions: HomeActions,
+    modifier: Modifier,
+    content: @Composable BoxScope.(rowActions: HomeActions, requests: HomeRequests) -> Unit,
+) {
+    val haptics = rememberClearlistHaptics()
+    val scope = rememberCoroutineScope()
+    var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     // A prompt for a list sync has since deleted goes, as Save, Archive or Start would have nothing to act on (iOS
     // `dropUnavailableListReferences`, ViewsHomeView.swift:1471-1485).
     val prompted = dialog?.list
@@ -330,13 +435,6 @@ internal fun HomeScreen(
                     dialog = HomeDialog.RemoveFromGroup(list)
                 }
 
-                override fun deleteGroup(
-                    group: ClearList,
-                    lists: List<ClearList>,
-                ) {
-                    dialog = HomeDialog.DeleteGroup(group, lists)
-                }
-
                 override fun startFromTemplate(template: ClearList) {
                     if (actions.onStartFromTemplate != null) dialog = HomeDialog.StartFromTemplate(template)
                 }
@@ -359,59 +457,8 @@ internal fun HomeScreen(
                     },
             )
         }
-    val quickAdd = QuickAddState(state.quickAddLists, state.quickAddTarget, actions.onChooseQuickAddList, onAdd = actions.onQuickAdd)
-
-    // One box: the prompts and the Archive sheet, when drawn in place (tests, screenshots), lie over the screen.
     Box(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(tokens.colors.canvas)) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                Column(Modifier.fillMaxSize()) {
-                    HomeTopBar(
-                        content.archivedCount,
-                        actions.onNewList,
-                        actions.onShowArchive,
-                        actions.onShowSettings,
-                        actions.inbox,
-                        actions.onShowRecipes,
-                    )
-                    if (style == ClearlistStyle.NATIVE) NativeLargeTitle() else Spacer(Modifier.height(SEARCH_TOP_GAP))
-                    HomeSearchField(state.query, actions.onSearch)
-                    val topCards = @Composable {
-                        TopCards(
-                            state,
-                            rowActions,
-                            onOpened = actions.onOpenList,
-                            haptic = { haptics(ClearlistHaptic.SUCCESS) },
-                            scope = scope,
-                        )
-                    }
-                    // At large text sizes the cards scroll with the lists: fixed above them, three filled the screen (as on iOS).
-                    val cardsScroll = largeText() && content.hasAnyLists
-                    if (!cardsScroll) topCards()
-                    when {
-                        !state.loaded -> Unit
-                        !content.hasAnyLists -> HomeEmptyState(actions.onNewList, Modifier.weight(1f))
-                        state.showsNoResults && !findsInsights(state.query, actions) -> HomeNoResults(state.query, Modifier.weight(1f))
-                        else ->
-                            HomeListContent(
-                                state,
-                                rowActions,
-                                appeared,
-                                requests,
-                                quickAdd,
-                                Modifier.weight(1f),
-                                topCards.takeIf { cardsScroll },
-                            )
-                    }
-                }
-                UndoBarHost(state.pendingDelete.takeIf { !archiveShown }, actions.onUndoDelete, Modifier.align(Alignment.BottomCenter))
-            }
-            if (tokens.metrics.usesSystemTabBar) {
-                if (content.hasAnyLists) NativeNewListButton(actions.onNewList)
-            } else {
-                tabBar(content.hasAnyLists)
-            }
-        }
+        content(rowActions, requests)
 
         when (val shown = dialog) {
             is HomeDialog.Archive ->
@@ -470,6 +517,10 @@ internal fun HomeScreen(
                         dialog = null
                         actions.onMoveToGroup?.invoke(shown.list, group)
                     },
+                    onNewFolder = { draft ->
+                        dialog = null
+                        actions.onMoveToNewFolder(shown.list, draft)
+                    },
                     onCancel = { dialog = null },
                 )
             is HomeDialog.RemoveFromGroup -> {
@@ -486,19 +537,8 @@ internal fun HomeScreen(
                     LaunchedEffect(shown) { remove() }
                 }
             }
-            is HomeDialog.DeleteGroup ->
-                DeleteGroupDialog(
-                    shown.list.name,
-                    shown.lists.size,
-                    onChoose = { keepLists ->
-                        dialog = null
-                        actions.onDeleteGroup(shown.list, shown.lists, keepLists)
-                    },
-                    onCancel = { dialog = null },
-                )
             null -> Unit
         }
-        if (archiveShown) ArchiveSheet(state, actions, onDismiss = onArchiveClosed)
         state.deleteError?.let { message -> CouldntDeleteDialog(message, actions.onDismissDeleteError) }
         state.groupMessage?.let { message -> CouldntDeleteDialog(message, actions.onDismissGroupMessage) }
     }

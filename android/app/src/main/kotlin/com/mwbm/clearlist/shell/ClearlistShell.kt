@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -126,6 +127,7 @@ import com.mwbm.clearlist.feature.home.DashboardViewModel
 import com.mwbm.clearlist.feature.home.HomeInbox
 import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
+import com.mwbm.clearlist.feature.home.ListRowsHost
 import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
 import com.mwbm.clearlist.feature.inbox.InboxChromeViewModel
 import com.mwbm.clearlist.feature.inbox.InboxFiledNoticeHost
@@ -162,6 +164,7 @@ import com.mwbm.clearlist.feature.trip.BookingImportTarget
 import com.mwbm.clearlist.feature.trip.InboxBookingChangeSheet
 import com.mwbm.clearlist.feature.trip.ListOrTrip
 import com.mwbm.clearlist.feature.trip.TripRoot
+import kotlinx.coroutines.launch
 import java.util.UUID
 import com.mwbm.clearlist.feature.listdetail.R as ListDetailR
 
@@ -198,7 +201,12 @@ fun ClearlistAppShell(
                         // The New List sheet while it shows: a new presentation each time it opens (iOS
                         // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet.
                         var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
-                        val onNewList = { newListPresentation = UUID.randomUUID().toString() }
+                        // The folder a new list goes into, when its page asked for the list.
+                        var newListFolder by rememberSaveable { mutableStateOf<String?>(null) }
+                        val onNewList = {
+                            newListFolder = null
+                            newListPresentation = UUID.randomUUID().toString()
+                        }
                         // New Project while it shows: the group it goes into ("" for none) and the showing's key.
                         var newProject by rememberSaveable { mutableStateOf<String?>(null) }
                         val onNewProject = { group: UUID? -> newProject = "${group ?: ""}|${UUID.randomUUID()}" }
@@ -420,8 +428,6 @@ fun ClearlistAppShell(
                                     HomeScreen(
                                         home,
                                         onOpenList = { openList(it.id) },
-                                        onOpenGroup = { openGroup(it.id, GroupRoute(it.id.toString())) },
-                                        onShareGroup = { shareGroupId = it.id },
                                         // There is no Analytics tab: Lists' search finds Insights.
                                         onShowInsights = { navController.navigate(InsightsRoute()) { launchSingleTop = true } },
                                         onNewList = onNewList,
@@ -439,18 +445,27 @@ fun ClearlistAppShell(
                                 },
                                 group = { route, onBack ->
                                     RouteId(route, onBack) { groupId ->
-                                        GroupScreen(
-                                            groupId,
-                                            onClose = onBack,
-                                            onOpenList = {
-                                                viewModel.opened(it)
-                                                navController.openList(it)
-                                            },
-                                            onNewList = onNewList,
-                                            onShare = { shareGroupId = it },
-                                            onNewProject = { onNewProject(groupId) }.takeIf { v2 },
-                                            activitySheet = { entries, onDismiss -> ActivityFeedSheet(entries, onDismiss) },
-                                        )
+                                        // The Folders tab's own view models: an action goes on after its page has closed.
+                                        val folders = remember { navController.getBackStackEntry<GroupsRoute>() }
+                                        val openList = { id: UUID ->
+                                            viewModel.opened(id)
+                                            navController.openList(id)
+                                        }
+                                        ListRowsHost(hiltViewModel<HomeViewModel>(folders), onOpenList = { openList(it.id) }) { rows ->
+                                            GroupScreen(
+                                                groupId,
+                                                onClose = onBack,
+                                                onNewList = {
+                                                    onNewList()
+                                                    newListFolder = groupId.toString()
+                                                },
+                                                onShare = { shareGroupId = it },
+                                                folders = hiltViewModel<GroupsHomeViewModel>(folders),
+                                                listRows = rows,
+                                                onNewProject = { onNewProject(groupId) }.takeIf { v2 },
+                                                activitySheet = { entries, onDismiss -> ActivityFeedSheet(entries, onDismiss) },
+                                            )
+                                        }
                                     }
                                 },
                                 list = { route, onBack ->
@@ -636,10 +651,23 @@ fun ClearlistAppShell(
                                     }
                                     // Over whatever the Lists tab shows, so it can slide away over the list it opens.
                                     newListPresentation?.let { presentation ->
+                                        val filing = hiltViewModel<HomeViewModel>(entry)
+                                        val scope = rememberCoroutineScope()
                                         NewListSheet(
                                             hiltViewModel<NewListViewModel>(entry),
                                             presentation,
-                                            onOpenList = { openList(it.id) },
+                                            onOpenList = { list ->
+                                                val folder = newListFolder?.let(Ids::parse)
+                                                if (folder == null) {
+                                                    openList(list.id)
+                                                } else {
+                                                    // It opens once it is in the folder.
+                                                    scope.launch {
+                                                        filing.fileNewList(list, folder)
+                                                        openList(list.id)
+                                                    }
+                                                }
+                                            },
                                             onDismiss = { newListPresentation = null },
                                         )
                                     }
@@ -876,8 +904,7 @@ fun NavHostController.openList(id: UUID) {
     val here = currentDestination
     val list = id.toString()
     when {
-        // Over a group, Back returns to the group.
-        here?.hasRoute<DashboardGroupRoute>() == true -> navigate(DashboardListRoute(list))
+        // Over a folder, Back returns to the folder.
         here?.hasRoute<GroupsGroupRoute>() == true -> navigate(GroupsListRoute(list))
         ShellTab.HOME.contains(here) -> navigate(DashboardListRoute(list)) { popUpTo<DashboardRoute>() }
         ShellTab.GROUPS.contains(here) -> navigate(GroupsListRoute(list)) { popUpTo<GroupsRoute>() }
@@ -1077,9 +1104,6 @@ fun MainShell(
                     composable<ListRoute> { entry ->
                         listScreen(entry.toRoute<ListRoute>().listId, navController.closer(entry))
                     }
-                    composable<GroupRoute> { entry ->
-                        groupScreen(entry.toRoute<GroupRoute>().groupId, navController.closer(entry))
-                    }
                 }
                 navigation<DashboardTab>(startDestination = DashboardRoute) {
                     composable<DashboardRoute> {
@@ -1089,9 +1113,6 @@ fun MainShell(
                     }
                     composable<DashboardListRoute> { entry ->
                         listScreen(entry.toRoute<DashboardListRoute>().listId, navController.closer(entry))
-                    }
-                    composable<DashboardGroupRoute> { entry ->
-                        groupScreen(entry.toRoute<DashboardGroupRoute>().groupId, navController.closer(entry))
                     }
                 }
                 navigation<GroupsTab>(startDestination = GroupsRoute) {

@@ -41,7 +41,10 @@ public data class HomeContent(
     val groups: List<GroupSection> = emptyList(),
 ) {
     /** Whether there is any list or template to show (the empty state, and New list in the tab bars). */
-    val hasAnyLists: Boolean get() = sections.hasAnyLists || groups.isNotEmpty()
+    val hasAnyLists: Boolean get() = sections.hasAnyLists
+
+    /** Lists has nothing of its own to show because every list is in a folder (D47). */
+    val allInFolders: Boolean get() = !hasAnyLists && groups.any { it.lists.isNotEmpty() }
 
     public fun stats(list: ClearList): ListStats = stats[list.key] ?: ListStats(emptyList(), list.budget)
 
@@ -91,8 +94,8 @@ public data class HomeContent(
                             GroupLogic.folderOf(it, folders) !in archivedGroups
                     },
                 )
-            // Groups are sections of their own, and a list inside one shows there (§5.3 1); a search lists everything flat, and a
-            // group root (it holds no items, D4) is never a list row.
+            // A list in a folder shows on the Folders tab, not here (D47); a search still finds it, and a folder root (it holds no
+            // items, D4) is never a list row.
             val searching = query.isNotBlank()
             val split = GroupLogic.home(lists)
             val plain = if (searching) lists.filter { !it.isGroup } else split.ungrouped

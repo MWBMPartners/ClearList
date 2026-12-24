@@ -8,10 +8,9 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.featureslogic.GroupLogic
-import com.mwbm.clearlist.core.featureslogic.SameItem
+import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListRules
-import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.RulesPreset
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
@@ -53,7 +52,7 @@ public data class GroupScreenState(
 
 /**
  * The group page's view model: the group and its lists from the store, the people from the engine's members state, and the
- * actions: add and remove lists, a new list in the group, the rules (owner only, D30) and sharing. A refusal from the server shows
+ * actions: add lists, the rules (owner only, D30) and sharing. A refusal from the server shows
  * as its words (`GroupError.text`); a failed call leaves what was shown.
  */
 @HiltViewModel(assistedFactory = GroupViewModel.Factory::class)
@@ -78,13 +77,15 @@ public class GroupViewModel
         public val state: StateFlow<GroupScreenState?> =
             combine(
                 store.observeList(groupId, scope),
-                combine(store.activeLists(scope), store.visibleItems(scope), ::Pair),
+                store.activeLists(scope),
                 engine.membersState,
                 engine.members,
                 transient,
-            ) { group, (all, items), memberStates, members, extra ->
+            ) { group, all, memberStates, members, extra ->
                 if (group == null || !group.isGroup) return@combine null
-                val inGroup = groups.listsIn(group, all)
+                // In Lists' order: pinned first, then last changed.
+                val inGroup = groups.listsIn(group, ListDetail.inHomeOrder(all))
+                val own = if (group.isSharedRemotely) inGroup.filter { it.groupId != group.id } else emptyList()
                 val admin = groups.canManage(group)
                 val people =
                     (members[groupId].orEmpty()).map { row ->
@@ -101,12 +102,8 @@ public class GroupViewModel
                     page =
                         GroupPageState(
                             group = group,
-                            lists =
-                                inGroup.map {
-                                    // Not ticked and not crossed out, one thing once (iOS `countedCount - checkedCount`).
-                                    val open = SameItem.across(items, listOf(it)) { item -> !item.isCrossedOut }.left
-                                    GroupPageList(it.id, it.name, it.emoji, it.listType, it.accentColorHex, open)
-                                },
+                            lists = (inGroup - own.toSet()).map { it.id },
+                            own = own.map { it.id },
                             memberNames = people.map { it.name },
                             isShared = group.isSharedRemotely,
                             canManage = admin,
@@ -169,23 +166,6 @@ public class GroupViewModel
                     val list = visible(id) ?: continue
                     groups.addList(group, list)?.let { text -> say(text) }
                 }
-            }
-        }
-
-        /** Takes a list out of the group (§5.3 4). */
-        public fun removeList(id: UUID) {
-            viewModelScope.launch {
-                val list = visible(id) ?: return@launch
-                groups.removeList(list)?.let { say(it) }
-            }
-        }
-
-        /** "New list in this group": a personal list that starts by following the group's rules. */
-        public fun newListInGroup(name: String) {
-            val group = state.value?.group ?: return
-            viewModelScope.launch {
-                val made = lists.createList(ClearList(name = name.trim().ifEmpty { return@launch }, listType = ListType.GENERAL))
-                groups.addList(group, made)?.let { say(it) }
             }
         }
 

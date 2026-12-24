@@ -76,10 +76,12 @@ public sealed interface GroupPrompt {
         val message: String,
     ) : GroupPrompt
 
-    /** The sole owner's way out: delete the group, keeping its lists. */
+    /** Asked for, or the sole owner's way out: delete the folder, keeping its [count] lists or with them. */
     public data class Delete(
         override val id: UUID,
         val name: String,
+        val count: Int,
+        val message: String,
     ) : GroupPrompt
 
     public data class Failed(
@@ -193,6 +195,7 @@ public class GroupsHomeViewModel
                     GroupActionRules.Action.ARCHIVE ->
                         promptFlow.value = GroupPrompt.Archive(id, group.name, group.isSharedRemotely)
                     GroupActionRules.Action.LEAVE -> askToLeave(group)
+                    GroupActionRules.Action.DELETE -> askToDelete(group)
                     GroupActionRules.Action.PEOPLE -> Unit
                 }
             }
@@ -220,11 +223,22 @@ public class GroupsHomeViewModel
             act { groups.archive(it) }(id)
         }
 
-        /** "Delete Group, Keep Lists", for the owner with nobody to leave it to. */
-        internal fun deleteKeepingLists(id: UUID) {
-            act { group ->
-                groups.deleteGroup(group, groups.listsIn(group, store.activeLists(scope).first()), keepLists = true)
-            }(id)
+        internal fun delete(
+            id: UUID,
+            keepLists: Boolean,
+        ) {
+            act { group -> groups.deleteGroup(group, listsIn(group), keepLists) }(id)
+        }
+
+        private suspend fun listsIn(group: ClearList): List<ClearList> = groups.listsIn(group, store.activeLists(scope).first())
+
+        private suspend fun askToDelete(
+            group: ClearList,
+            message: String? = null,
+        ) {
+            val inside = listsIn(group)
+            val text = message ?: GroupActionRules.deleteMessage(inside.any { it.isSharedRemotely })
+            promptFlow.value = GroupPrompt.Delete(group.id, group.name, inside.size, text)
         }
 
         internal fun leave(id: UUID) {
@@ -236,12 +250,11 @@ public class GroupsHomeViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: MembershipError) {
-                    promptFlow.value =
-                        if (e.reason == MembershipError.Reason.SOLE_MEMBER) {
-                            GroupPrompt.Delete(id, group.name)
-                        } else {
-                            e.text(leaving = true)?.let { GroupPrompt.Failed(id, it) }
-                        }
+                    if (e.reason == MembershipError.Reason.SOLE_MEMBER) {
+                        askToDelete(group, GroupActionRules.SOLE_OWNER_MESSAGE)
+                    } else {
+                        promptFlow.value = e.text(leaving = true)?.let { GroupPrompt.Failed(id, it) }
+                    }
                 } catch (e: Exception) {
                     promptFlow.value = GroupPrompt.Failed(id, SharedListError.describe(e))
                 }
@@ -270,6 +283,7 @@ public class GroupsHomeViewModel
                 } else {
                     MembershipRules.Leave.Hidden
                 }
+            if (leave == MembershipRules.Leave.DeletesList) return askToDelete(group, GroupActionRules.SOLE_OWNER_MESSAGE)
             promptFlow.value =
                 when (leave) {
                     MembershipRules.Leave.Enabled -> {
@@ -280,8 +294,7 @@ public class GroupsHomeViewModel
                                 ?.displayName
                         GroupPrompt.Leave(id, group.name, GroupActionRules.ownerLeaveMessage(successor ?: MembershipText.SOMEONE))
                     }
-                    MembershipRules.Leave.DeletesList -> GroupPrompt.Delete(id, group.name)
-                    MembershipRules.Leave.Hidden, MembershipRules.Leave.ViaGroup ->
+                    else ->
                         GroupPrompt.Failed(id, GroupActionRules.OWNER_CANT_LEAVE)
                 }
         }

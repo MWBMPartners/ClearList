@@ -16,12 +16,7 @@ internal object GroupsSamples {
     val group: ClearList =
         ClearList(id = id(1), name = "Holiday", emoji = "🏖️", accentColorHex = "#FF9500", layout = GroupLayout.GROUP)
 
-    val lists =
-        listOf(
-            GroupPageList(id(2), "Packing", "🧳", ListType.GENERAL, "#007AFF", 7),
-            GroupPageList(id(3), "Food and drink", "🍉", ListType.GROCERY, "#34C759", 12),
-            GroupPageList(id(4), "Things to book", "🎟️", ListType.TODO, "#AF52DE", 0),
-        )
+    val lists = listOf(id(2), id(3), id(4))
 
     val pageOwner =
         GroupPageState(
@@ -32,6 +27,9 @@ internal object GroupsSamples {
             canManage = true,
             rulesPresetName = "Everyday",
         )
+
+    /** A shared folder holding a list the server can't, which only this person sees there. */
+    val pageWithOwnLists = pageOwner.copy(own = listOf(id(5)))
 
     val pageWithOtherItems = pageOwner.copy(otherItems = listOf("Passports", "Travel adapter"))
 

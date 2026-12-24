@@ -77,11 +77,6 @@ internal interface HomeRequests {
 
     fun startFromTemplate(template: ClearList)
 
-    fun deleteGroup(
-        group: ClearList,
-        lists: List<ClearList>,
-    )
-
     fun moveToGroup(list: ClearList)
 
     fun removeFromGroup(list: ClearList)
@@ -129,10 +124,9 @@ internal fun HomeListContent(
                 rows("pinned", sections.pinned, state, actions, appeared, requests, highlighted, positionOffset = 0)
             }
         }
-        if (sections.regular.isNotEmpty() || state.content.groups.isNotEmpty() || style == ClearlistStyle.COMPACT) {
+        if (sections.regular.isNotEmpty() || style == ClearlistStyle.COMPACT) {
             // Native titles Lists only under pinned lists.
             if (sections.pinned.isNotEmpty() || style != ClearlistStyle.NATIVE) sectionTitle("lists", listsTitle, style)
-            if (!searching) groupSections(state, actions, appeared, requests, highlighted, positionOffset = sections.pinned.size)
             rows(
                 "lists",
                 sections.regular,
@@ -141,7 +135,7 @@ internal fun HomeListContent(
                 appeared,
                 requests,
                 highlighted,
-                positionOffset = sections.pinned.size + state.content.groups.size,
+                positionOffset = sections.pinned.size,
             )
             if (style == ClearlistStyle.COMPACT && !searching) {
                 item(key = "compact-new-list", contentType = "new-list") { CompactNewListRow(actions.onNewList) }

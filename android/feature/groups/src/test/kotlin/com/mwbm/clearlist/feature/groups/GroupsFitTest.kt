@@ -38,7 +38,7 @@ class GroupsFitTest(
     private val none = {}
 
     @Test
-    fun groupPage() = shoot("group-page") { GroupPage(GroupsSamples.pageOwner, none, {}, none, none, {}, none, none, none) }
+    fun groupPage() = shoot("group-page") { GroupPage(GroupsSamples.pageWithOwnLists, none, none, none, none, none, none) }
 
     @Test
     fun shareChoice() = shoot("share-choice") { ShareChoice("Holiday", "Packing", none, none, none) }

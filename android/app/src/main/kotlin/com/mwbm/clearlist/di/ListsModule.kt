@@ -6,7 +6,6 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BarcodeLookup
 import com.mwbm.clearlist.core.data.CustomEmojiStore
 import com.mwbm.clearlist.core.data.DateReminderStore
-import com.mwbm.clearlist.core.data.GroupExpansion
 import com.mwbm.clearlist.core.data.GroupRepository
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.LinkedItemImports
@@ -92,11 +91,6 @@ object ListsModule {
         repository: ListRepository,
         engine: SharedListSyncEngine,
     ): GroupRepository = GroupRepository(store, repository, engine)
-
-    /** Which group cards Home shows collapsed, per device. */
-    @Provides
-    @Singleton
-    fun groupExpansion(prefs: PreferenceStore): GroupExpansion = GroupExpansion(prefs)
 
     /** A trip's shape (holiday plan M5, design §8): stops added, moved and deleted, plans moved between stops. */
     @Provides
