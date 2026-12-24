@@ -14,7 +14,7 @@ import SwiftUI
 struct InboxCaptureHelpLink: View {
     var body: some View {
         NavigationLink {
-            InboxCaptureHelpView()
+            Pushed { InboxCaptureHelpView() }
         } label: {
             Label("Capture Shortcuts", systemImage: "bolt.horizontal")
         }

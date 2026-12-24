@@ -123,7 +123,7 @@ struct AnalyticsView: View {
         .styleRail(tabs: railTabs) {
             StyleIconButton(systemName: "square.and.arrow.up", label: "Export Spending") { showExportSheet = true }
             NavigationLink {
-                ReceiptsHistoryView().styleTabBarVisibility()
+                Pushed { ReceiptsHistoryView().styleTabBarVisibility() }
             } label: {
                 StyleIconLabel(systemName: "doc.text")
             }
@@ -165,7 +165,7 @@ struct AnalyticsView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
-                        ReceiptsHistoryView().styleTabBarVisibility()
+                        Pushed { ReceiptsHistoryView().styleTabBarVisibility() }
                     } label: {
                         Label("Receipts", systemImage: "doc.text")
                     }
@@ -188,7 +188,7 @@ struct AnalyticsView: View {
             }
             .accessibilityLabel("Export Spending")
             NavigationLink {
-                ReceiptsHistoryView().styleTabBarVisibility()
+                Pushed { ReceiptsHistoryView().styleTabBarVisibility() }
             } label: {
                 Image(systemName: "doc.text")
             }
@@ -419,7 +419,7 @@ struct AnalyticsView: View {
 
     private var basketTrackerCard: some View {
         NavigationLink {
-            BasketTrackerView().styleTabBarVisibility()
+            Pushed { BasketTrackerView().styleTabBarVisibility() }
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "basket.fill")

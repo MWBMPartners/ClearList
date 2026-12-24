@@ -9,15 +9,6 @@
 
 import SwiftUI
 
-/// Find a Place as a page of a sheet's stack, pushed by value (`navigationDestination(for:)`). SwiftUI can only tell that a page
-/// is unchanged once a background thread of its own has worked out how to compare it, some seconds after the app starts and much
-/// later on a busy phone. By `isPresented` the page counted as new on every layout until then, and each new page asked for
-/// another layout: a sheet laid out during the push (as it opened, or as the keyboard left) froze the app for that long.
-struct PlacePage: Hashable {
-    /// The first search.
-    var query = ""
-}
-
 struct PlaceSearchView: View {
     /// The place's text so far: a legacy typed place is the first query, which is how it gets upgraded.
     let initialQuery: String

@@ -20,7 +20,7 @@ import SwiftUI
 struct InboxRulesLink: View {
     var body: some View {
         NavigationLink {
-            InboxRulesView()
+            Pushed { InboxRulesView() }
         } label: {
             Label("Learned Rules", systemImage: "wand.and.stars")
         }

@@ -208,7 +208,7 @@ struct BillEditorView: View {
                     .accessibilityIdentifier("bill-date")
             }
             NavigationLink {
-                CurrencyPickerView(selection: $form.currency)
+                Pushed { CurrencyPickerView(selection: $form.currency) }
             } label: {
                 LabeledContent("Currency", value: form.currency)
             }

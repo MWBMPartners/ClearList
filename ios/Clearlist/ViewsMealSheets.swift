@@ -401,7 +401,7 @@ struct MealSheet: View {
     }
 
     private func link(_ page: RecipePage) -> some View {
-        NavigationLink { page } label: { Label("Open Recipe", systemImage: "book") }
+        NavigationLink { Pushed { page } } label: { Label("Open Recipe", systemImage: "book") }
             .frame(minHeight: 44)
             .accessibilityIdentifier("meal-open-recipe")
     }

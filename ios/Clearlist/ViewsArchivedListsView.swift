@@ -50,7 +50,7 @@ struct ArchivedListsView: View {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }
                 }
             }
-            .navigationDestination(item: $openedList) { list in
+            .pushes(item: $openedList) { list in
                 ArchivedListDetailView(
                     list: list,
                     // F3 §17: restored from the view of it, the list opens (Archive closes); the row's Restore stays here.

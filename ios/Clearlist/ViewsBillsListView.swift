@@ -164,10 +164,10 @@ struct BillsListView: View {
                 ToolbarItem(placement: .automatic) { moreMenu }
                 #endif
             }
-            .navigationDestination(item: $pushed) { ref in
+            .pushes(item: $pushed) { ref in
                 BillClaimView(ref: ref, embedded: true)
             }
-            .navigationDestination(isPresented: $showRecurring) {
+            .pushes($showRecurring) {
                 if let list { RecurringBillsView(list: list) }
             }
             .modifier(BalanceSheets(scope: balanceScope, expenseList: list, routeListIDs: [], showBalances: $showBalances,

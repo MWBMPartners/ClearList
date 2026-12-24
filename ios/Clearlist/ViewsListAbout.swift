@@ -70,7 +70,7 @@ struct ListAboutSettingsRows: View {
                     .disabled(reader.isReading)
                     .accessibilityIdentifier("lists-about-again")
             }
-            NavigationLink { PrivateListsView(reader: reader) } label: {
+            NavigationLink { Pushed { PrivateListsView(reader: reader) } } label: {
                 Label(ListAboutText.privateTitle, systemImage: "lock")
             }
             .accessibilityIdentifier("lists-private-link")

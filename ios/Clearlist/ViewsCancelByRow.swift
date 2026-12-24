@@ -99,7 +99,7 @@ private struct CancelByEditor: View {
                                 .accessibilityIdentifier("cancel-by-time")
                         }
                         NavigationLink {
-                            CancelByZonePicker(selection: $zoneName)
+                            Pushed { CancelByZonePicker(selection: $zoneName) }
                         } label: {
                             LabeledContent("Time Zone", value: TripHubText.zoneName(zoneName))
                         }

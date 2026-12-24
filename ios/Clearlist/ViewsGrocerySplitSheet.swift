@@ -268,7 +268,7 @@ struct GrocerySplitSheet: View {
                         matching
                     }
                 }
-                .navigationDestination(item: $saved) { ref in
+                .pushes(item: $saved) { ref in
                     BillClaimView(ref: ref, embedded: true)
                         .navigationBarBackButtonHiddenIfAvailable()
                         .barsStayPut()
