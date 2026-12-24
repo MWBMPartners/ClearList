@@ -198,6 +198,28 @@
     <string name="home_empty_message">Make a list for your shopping, a trip or anything else.</string>
     <string name="home_empty_filed_title">All Your Lists Are in Folders</string>
     <string name="home_empty_filed_message">Open the Folders tab to see them, or make a new list here.</string>
+    <string name="home_filter_all">All</string>
+    <string name="home_filter_shared">Shared</string>
+    <string name="home_filter_grocery">Groceries</string>
+    <string name="home_filter_todo">To-Do</string>
+    <string name="home_filter_packing">Packing</string>
+    <string name="home_filter_gift">Gifts</string>
+    <string name="home_filter_trip">Trips</string>
+    <string name="home_filter_project">Projects</string>
+    <string name="home_filter_other">Other</string>
+    <string name="home_quiet">Not Used Lately (%1$d)</string>
+    <string name="home_quiet_hint">Lists you haven\'t opened or changed for 30 days</string>
+    <string name="home_quiet_expanded">Expanded</string>
+    <string name="home_quiet_collapsed">Collapsed</string>
+    <string name="home_suggest_move_one">Move “%1$s” to %2$s?</string>
+    <string name="home_suggest_move_many">Move %1$d lists to %2$s?</string>
+    <string name="home_suggest_new_one">Put “%1$s” in a “%2$s” folder?</string>
+    <string name="home_suggest_new_many">Put %1$d lists in a “%2$s” folder?</string>
+    <string name="home_suggest_move">Move</string>
+    <string name="home_suggest_make">Make Folder</string>
+    <string name="home_suggest_not_now">Not Now</string>
+    <string name="home_filed_one">Moved to %1$s</string>
+    <string name="home_filed_many">%1$d lists are now in %2$s</string>
     <string name="home_create_list">New List</string>
 
     <!-- V2's Home (UtilitiesHomeCardText.swift, ViewsDashboardView.swift). -->

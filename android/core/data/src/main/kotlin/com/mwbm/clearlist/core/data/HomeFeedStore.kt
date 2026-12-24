@@ -30,7 +30,7 @@ public class HomeFeedStore(
         }
     }
 
-    /** Counts a list being opened, only while V2 is on: V1 has no use for it. */
+    /** Counts a list being opened: Home ranks by it, and "Not Used Lately" goes by it. */
     public suspend fun recordOpen(id: UUID) {
         change { it.recordOpen(id.toString(), clock.instant()) }
     }

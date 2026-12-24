@@ -19,7 +19,7 @@ class HomeFeedStoreTest {
     private fun store() = HomeFeedStore(settings, clock)
 
     @Test
-    fun `an opened list is counted`() =
+    fun `opens are kept with the switch off`() =
         runTest {
             val id = UUID.randomUUID()
             val store = store()

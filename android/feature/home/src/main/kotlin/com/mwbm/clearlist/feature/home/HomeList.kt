@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
@@ -100,6 +101,11 @@ internal fun HomeListContent(
 ) {
     val style = ClearlistTheme.style
     val sections = state.content.sections
+    val tidied = state.tidied
+    val pinned = tidied?.pinned ?: sections.pinned
+    val regular = tidied?.regular ?: sections.regular
+    val quiet = tidied?.quiet.orEmpty()
+    var showsQuiet by rememberSaveable { mutableStateOf(false) }
     val searching = state.query.isNotEmpty()
     val pinnedTitle = stringResource(R.string.home_section_pinned)
     val listsTitle = stringResource(if (style == ClearlistStyle.SOFT) R.string.home_section_all_lists else R.string.home_section_lists)
@@ -112,34 +118,45 @@ internal fun HomeListContent(
         if (!searching && topCards != null) item(key = "top-cards", contentType = "top-cards") { Column { topCards() } }
         if (!searching) item(key = "header", contentType = "header") { HomeHeader(state.content.openTotals, state.now, quickAdd) }
 
+        state.suggestion?.let { suggestion ->
+            item(key = "folder-suggestion", contentType = "suggestion") { FolderSuggestionCard(suggestion, tidied!!.entries, actions) }
+        }
+        if (tidied != null && tidied.filters.isNotEmpty()) {
+            item(key = "filters", contentType = "filters") { ListFilterRow(tidied.filters, tidied.filter, actions.onChooseFilter) }
+        }
+
         if (findsInsights(state.query, actions)) {
             item(key = "search-insights", contentType = "insights") { InsightsSearchRow(sideInset(style), actions.onShowInsights!!) }
         }
 
-        if (sections.pinned.isNotEmpty()) {
+        if (pinned.isNotEmpty()) {
             sectionTitle("pinned", pinnedTitle, style, detail = openDetail.takeIf { style == ClearlistStyle.COMPACT && !searching })
             if (style == ClearlistStyle.SOFT) {
-                item(key = "pinned-grid", contentType = "grid") { SoftPinnedGrid(sections.pinned, state, actions, requests) }
+                item(key = "pinned-grid", contentType = "grid") { SoftPinnedGrid(pinned, state, actions, requests) }
             } else {
-                rows("pinned", sections.pinned, state, actions, appeared, requests, highlighted, positionOffset = 0)
+                rows("pinned", pinned, state, actions, appeared, requests, highlighted, positionOffset = 0)
             }
         }
-        if (sections.regular.isNotEmpty() || style == ClearlistStyle.COMPACT) {
+        if (regular.isNotEmpty() || style == ClearlistStyle.COMPACT) {
             // Native titles Lists only under pinned lists.
-            if (sections.pinned.isNotEmpty() || style != ClearlistStyle.NATIVE) sectionTitle("lists", listsTitle, style)
+            if (pinned.isNotEmpty() || style != ClearlistStyle.NATIVE) sectionTitle("lists", listsTitle, style)
             rows(
                 "lists",
-                sections.regular,
+                regular,
                 state,
                 actions,
                 appeared,
                 requests,
                 highlighted,
-                positionOffset = sections.pinned.size,
+                positionOffset = pinned.size,
             )
             if (style == ClearlistStyle.COMPACT && !searching) {
                 item(key = "compact-new-list", contentType = "new-list") { CompactNewListRow(actions.onNewList) }
             }
+        }
+        if (quiet.isNotEmpty()) {
+            item(key = "quiet", contentType = "quiet") { QuietListsButton(quiet.size, showsQuiet) { showsQuiet = !showsQuiet } }
+            if (showsQuiet) rows("quiet", quiet, state, actions, appeared, requests, highlighted, positionOffset = 0)
         }
         if (sections.templates.isNotEmpty()) {
             sectionTitle("templates", templatesTitle, style)

@@ -9,6 +9,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.GroupRepository
 import com.mwbm.clearlist.core.data.HomeCardsStore
+import com.mwbm.clearlist.core.data.HomeFeedStore
 import com.mwbm.clearlist.core.data.ListDeleter
 import com.mwbm.clearlist.core.data.ListDeleterFactory
 import com.mwbm.clearlist.core.data.ListRepository
@@ -19,27 +20,34 @@ import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.ArchiveContent
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
 import com.mwbm.clearlist.core.featureslogic.HomeContent
+import com.mwbm.clearlist.core.featureslogic.HomeFeedPrefs
 import com.mwbm.clearlist.core.featureslogic.HomeListSections
 import com.mwbm.clearlist.core.featureslogic.HomeRowSummary
 import com.mwbm.clearlist.core.featureslogic.HomeTopCards
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.ListAdd
+import com.mwbm.clearlist.core.featureslogic.ListFilter
 import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
+import com.mwbm.clearlist.core.featureslogic.ListTidy
 import com.mwbm.clearlist.core.featureslogic.OpenListRequest
 import com.mwbm.clearlist.core.featureslogic.PackingListGenerator
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
+import com.mwbm.clearlist.core.featureslogic.TidiedLists
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.feature.groups.NEW_FOLDER_ACCENT
+import com.mwbm.clearlist.feature.groups.NEW_FOLDER_EMOJI
 import com.mwbm.clearlist.feature.groups.NewGroupState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -92,6 +100,13 @@ public data class HomeCards(
     val nudges: List<ClearList> = emptyList(),
 )
 
+/** Lists just put in [folder], which [isNew] made for them. */
+public data class FiledLists(
+    val folder: ClearList,
+    val isNew: Boolean,
+    val lists: List<UUID>,
+)
+
 /** What the Lists screen draws (iOS `HomeView`). */
 public data class HomeState(
     /** False until the stored lists have been read once: nothing to show yet, rather than "No Lists Yet". */
@@ -116,9 +131,49 @@ public data class HomeState(
     val currencyCode: String = CurrencyFormat.DEFAULT_CODE,
     /** Why a move into or out of a group was refused (docs/groups/DESIGN.md D13, D14), until it is dismissed. */
     val groupMessage: String? = null,
+    /** Every active and archived list: a trip's stops are among them. */
+    val allLists: List<ClearList> = emptyList(),
+    val filter: ListFilter = ListFilter.ALL,
+    val feed: HomeFeedPrefs = HomeFeedPrefs(),
+    val showsProjects: Boolean = false,
+    val suggestsFolders: Boolean = true,
+    /** Lists just put in a folder from the suggestion, while Undo is offered. */
+    val filed: FiledLists? = null,
 ) {
     /** "No results for …" replaces the lists while the search box isn't empty and nothing matched. */
     val showsNoResults: Boolean get() = HomeListSections.showsNoResults(query, content.sections)
+
+    /** Lists' own lists, filtered and folded (D49); null while searching, which lists everything. */
+    val tidied: TidiedLists? by lazy {
+        if (query.isNotBlank()) {
+            null
+        } else {
+            TidiedLists.of(
+                content.sections.pinned,
+                content.sections.regular,
+                filter,
+                showsProjects,
+                feed.opens,
+                { content.stats(it).items },
+                allLists,
+                now,
+            )
+        }
+    }
+
+    /** The folder worth suggesting now, if any. */
+    val suggestion: ListTidy.Suggestion? by lazy {
+        val entries = tidied?.entries
+        if (!suggestsFolders || entries == null) {
+            null
+        } else {
+            ListTidy.suggestion(
+                entries,
+                content.groups.map { ListTidy.Folder(it.group.id.toString(), it.group.name, it.group.isSharedRemotely) },
+                feed.dismissedFolders.toSet(),
+            )
+        }
+    }
 
     /** The lists Compact's quick add can add to: every one that isn't view-only (ViewsHomeView.swift:904). */
     val quickAddLists: List<ClearList> get() = content.lists.filter { !it.isSharedViewer && !it.isGroup }
@@ -158,6 +213,9 @@ public class HomeViewModel
         private val purchases: PurchaseHistoryStore,
         /** And learns the typed name for "Your Items" (iOS `UserCustomItem.learn`). */
         private val customItems: UserCustomItemStore,
+        /** Which lists were opened and which folder suggestions were turned down (D49). */
+        private val homeFeed: HomeFeedStore,
+        v2: V2Switch,
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
         private val myUserId: String? = auth.currentUserId
@@ -233,12 +291,28 @@ public class HomeViewModel
             val quickAddTarget: UUID?,
             val currency: String,
             val groupMessage: String?,
+            val tidy: TidyChoices,
         )
+
+        private class TidyChoices(
+            val filter: ListFilter,
+            val feed: HomeFeedPrefs,
+            val showsProjects: Boolean,
+            val suggestsFolders: Boolean,
+            val filed: FiledLists?,
+        )
+
+        /** The filter chosen on Lists, and whether folders are still suggested: both until the app is next opened. */
+        private val filter = MutableStateFlow(ListFilter.ALL)
+        private val suggestsFolders = MutableStateFlow(true)
+        private val filed = MutableStateFlow<FiledLists?>(null)
+        private val tidyChoices: Flow<TidyChoices> =
+            combine(filter, homeFeed.prefs, v2.on, suggestsFolders, filed, ::TidyChoices)
 
         private val groupMessage = MutableStateFlow<String?>(null)
 
         private val screenChoices: Flow<ScreenChoices> =
-            combine(quickAddListId, settings.flow(AppSetting.CURRENCY_CODE), groupMessage, ::ScreenChoices)
+            combine(quickAddListId, settings.flow(AppSetting.CURRENCY_CODE), groupMessage, tidyChoices, ::ScreenChoices)
 
         public val state: StateFlow<HomeState> =
             combine(shown, deleter.state, cardInputs, members, screenChoices) { home, deletion, cards, others, choices ->
@@ -257,6 +331,12 @@ public class HomeViewModel
                     archive = home.archive,
                     currencyCode = choices.currency,
                     groupMessage = choices.groupMessage,
+                    allLists = home.lists?.all.orEmpty(),
+                    filter = choices.tidy.filter,
+                    feed = choices.tidy.feed,
+                    showsProjects = choices.tidy.showsProjects,
+                    suggestsFolders = choices.tidy.suggestsFolders,
+                    filed = choices.tidy.filed,
                 )
             }.stateIn(
                 viewModelScope,
@@ -364,6 +444,47 @@ public class HomeViewModel
         ) {
             val folder = store.activeLists(scope).first().firstOrNull { it.id == folderId && it.isGroup } ?: return
             groupMessage.value = groups.addList(folder, list)
+        }
+
+        public fun chooseFilter(chosen: ListFilter) {
+            filter.value = chosen
+        }
+
+        /** Puts the suggested lists in their folder, making it first when it is a new one; Undo takes it all back. */
+        public fun acceptSuggestion(suggestion: ListTidy.Suggestion) {
+            viewModelScope.launch {
+                val all = store.activeLists(scope).first()
+                val lists = suggestion.lists.mapNotNull { id -> all.firstOrNull { it.id.toString() == id } }
+                if (lists.isEmpty()) return@launch
+                val isNew = suggestion.folder == null
+                val folder =
+                    if (isNew) {
+                        groups.createGroup(suggestion.name, NEW_FOLDER_EMOJI, NEW_FOLDER_ACCENT)
+                    } else {
+                        all.firstOrNull { it.id.toString() == suggestion.folder && it.isGroup }
+                    } ?: return@launch
+                for (list in lists) groups.addList(folder, list)?.let { groupMessage.value = it }
+                val done = FiledLists(folder, isNew, lists.map { it.id })
+                filed.value = done
+                delay(ListDeleter.UNDO_WINDOW)
+                filed.compareAndSet(done, null)
+            }
+        }
+
+        public fun undoSuggestion() {
+            val done = filed.value ?: return
+            filed.value = null
+            viewModelScope.launch {
+                val all = store.activeLists(scope).first()
+                for (list in all.filter { it.id in done.lists }) groups.removeList(list)?.let { groupMessage.value = it }
+                if (done.isNew) all.firstOrNull { it.id == done.folder.id }?.let { repository.deleteList(it) }
+            }
+        }
+
+        /** "Not Now": these aren't suggested again, and nothing else is until the app is next opened. */
+        public fun dismissSuggestion(suggestion: ListTidy.Suggestion) {
+            suggestsFolders.value = false
+            viewModelScope.launch { homeFeed.change { it.dismissFolder(suggestion.keys) } }
         }
 
         public fun dismissGroupMessage() {

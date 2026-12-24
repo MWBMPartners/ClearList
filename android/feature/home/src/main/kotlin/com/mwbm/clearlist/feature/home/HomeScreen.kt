@@ -27,6 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.ListDeleter
@@ -39,6 +41,8 @@ import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
+import com.mwbm.clearlist.core.featureslogic.ListFilter
+import com.mwbm.clearlist.core.featureslogic.ListTidy
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.feature.groups.MoveConfirmKind
@@ -98,6 +102,11 @@ internal data class HomeActions(
     val onDismissGroupMessage: () -> Unit = {},
     /** "New Folder…" on the Move to Folder sheet: makes the folder, then moves the list in. */
     val onMoveToNewFolder: (ClearList, NewGroupState) -> Unit = { _, _ -> },
+    // Keeping Lists tidy (D49).
+    val onChooseFilter: (ListFilter) -> Unit = {},
+    val onAcceptSuggestion: (ListTidy.Suggestion) -> Unit = {},
+    val onDismissSuggestion: (ListTidy.Suggestion) -> Unit = {},
+    val onUndoSuggestion: () -> Unit = {},
     /** V2 has no Analytics tab: Lists' search finds Insights. Null in V1. */
     val onShowInsights: (() -> Unit)? = null,
 )
@@ -202,6 +211,10 @@ private fun homeActions(
         canManage = viewModel::canManage,
         onRemoveFromGroup = viewModel::removeFromGroup,
         onDismissGroupMessage = viewModel::dismissGroupMessage,
+        onChooseFilter = viewModel::chooseFilter,
+        onAcceptSuggestion = viewModel::acceptSuggestion,
+        onDismissSuggestion = viewModel::dismissSuggestion,
+        onUndoSuggestion = viewModel::undoSuggestion,
     )
 
 /**
@@ -240,6 +253,29 @@ internal fun ListRowsHost(
             }
         }
         UndoBarHost(state.pendingDelete, actions.onUndoDelete, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** "Moved to Japan" with Undo, after a suggestion is accepted. */
+@Composable
+private fun FiledToastHost(
+    filed: FiledLists?,
+    onUndo: () -> Unit,
+    modifier: Modifier,
+) {
+    // Keeps the message while the bar leaves.
+    var shown by remember { mutableStateOf(filed) }
+    if (filed != null) shown = filed
+    ToastVisibility(filed != null, modifier.padding(horizontal = 16.dp).padding(bottom = UNDO_BAR_PADDING), listDeletion = true) {
+        shown?.let {
+            val message =
+                if (it.lists.size == 1) {
+                    stringResource(R.string.home_filed_one, it.folder.name)
+                } else {
+                    stringResource(R.string.home_filed_many, it.lists.size, it.folder.name)
+                }
+            UndoBar(message, onUndo, Modifier.testTag("folder-undo"), symbol = "folder")
+        }
     }
 }
 
@@ -381,6 +417,12 @@ internal fun HomeScreen(
                     }
                 }
                 UndoBarHost(state.pendingDelete.takeIf { !archiveShown }, actions.onUndoDelete, Modifier.align(Alignment.BottomCenter))
+                // A delete's bar takes its place.
+                FiledToastHost(
+                    state.filed.takeIf { state.pendingDelete == null },
+                    actions.onUndoSuggestion,
+                    Modifier.align(Alignment.BottomCenter),
+                )
             }
             if (tokens.metrics.usesSystemTabBar) {
                 if (content.hasAnyLists) NativeNewListButton(actions.onNewList)

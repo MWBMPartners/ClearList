@@ -57,7 +57,7 @@ class HomeFeedTest {
         var prefs = HomeFeedPrefs()
         repeat(30) { prefs = prefs.recordOpen("A", now.plusSeconds(it * 60L)) }
         assertEquals(HomeFeedPrefs.MAX_OPENS, prefs.opens["a"]?.size)
-        prefs = prefs.recordOpen("B", now.plus(HomeFeedPrefs.USE_WINDOW).plusSeconds(3_600))
+        prefs = prefs.recordOpen("B", now.plus(ListTidy.QUIET_AFTER).plusSeconds(3_600))
         assertNull(prefs.opens["a"])
         assertEquals(1, prefs.opens["b"]?.size)
     }
