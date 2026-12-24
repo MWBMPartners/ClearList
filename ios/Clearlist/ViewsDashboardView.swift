@@ -2,10 +2,10 @@
 //  ViewsDashboardView.swift
 //  Clearlist
 //
-//  V2's Home (docs/clearlist-v2/ARCHITECTURE.md A2, A3; BRIEF §2.2): quick add, then what `HomeFeed` works out from this
+//  Home (docs/clearlist-v2/ARCHITECTURE.md A2, A3; BRIEF §2.2): quick add, then what `HomeFeed` works out from this
 //  device's lists. It never calls a model. Lists open here, so Back returns to Home.
 //
-//  The quick add box also takes a command or a question (Ask ClearList, P5-1): `ViewsHomeAsk.swift`.
+//  With V2 on, the quick add box also takes a command or a question (Ask ClearList, P5-1): `ViewsHomeAsk.swift`.
 //
 //  Identifiers: `dashboard`, `home-card-<card id>`, `home-menu-<card id>`, `home-more-<section>`, `home-add-<card id>`,
 //  `home-customise`, `home-settings`, `inbox-button`. Words are OWNER REVIEW.
@@ -23,7 +23,6 @@ enum ShellRoute: Hashable {
 
 struct DashboardView: View, Equatable {
     @Binding var selectedTab: ShellTab
-    let tabs: [ShellTab]
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
@@ -31,6 +30,8 @@ struct DashboardView: View, Equatable {
     @AppStorage("clearlist.nativeGroceryListID") private var nativeGroceryListID = ""
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
     private var smartFilingOn: Bool { SmartFilingSwitch.shared.isOn }
+    @AppStorage(V2Flags.shellKey) private var v2Stored = false
+    private var isV2: Bool { V2Flags.isShellOn(stored: v2Stored) }
 
     @State private var path: [ShellRoute] = []
     @State private var facts = HomeFeedFacts()
@@ -57,7 +58,7 @@ struct DashboardView: View, Equatable {
     @State private var news = HomeNews()
 
     /// Drawn again for its own lists and state, not whenever the app around the tabs is (see `HomeView`).
-    nonisolated static func == (one: Self, other: Self) -> Bool { one.tabs == other.tabs && one.shownFor == other.shownFor }
+    nonisolated static func == (one: Self, other: Self) -> Bool { one.shownFor == other.shownFor }
     private let shownFor = ShownFor.now
 
     private var accountScope: String { SupabaseManager.shared.accountLease.scope }
@@ -74,9 +75,9 @@ struct DashboardView: View, Equatable {
                 .toolbar { headerButtons(theme) }
                 .styleTabBarVisibility()
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !theme.usesSystemTabBar { StyleTabBar(selection: $selectedTab, tabs: tabs) }
+                    if !theme.usesSystemTabBar { StyleTabBar(selection: $selectedTab) }
                 }
-                .styleRail(tabs: StyleRailTabs(selection: $selectedTab, tabs: tabs)) {
+                .styleRail(tabs: StyleRailTabs(selection: $selectedTab)) {
                     if inboxShown { inboxButton(theme) }
                     settingsButton(theme)
                 }
@@ -113,7 +114,7 @@ struct DashboardView: View, Equatable {
                 }
                 .appStyled()
             }
-            .task(id: supabase.accountScope) {
+            .task(id: [supabase.accountScope, "\(isV2)"]) {
                 ask.accountChanged(to: supabase.accountScope)
                 await ask.refresh()
             }
@@ -185,7 +186,7 @@ struct DashboardView: View, Equatable {
         let writable = writableLists
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
-                if writable.isEmpty { SmartCaptureButton(model: capture, titled: true) } else { quickAdd(theme, writable) }
+                if !writable.isEmpty { quickAdd(theme, writable) } else if isV2 { SmartCaptureButton(model: capture, titled: true) }
                 ForEach(feed.blocks) { block in section(block, theme) }
                 if feed.blocks.isEmpty && hasLoaded { emptyState(theme) }
                 if let kept = keptList { keptRow(kept, theme) }
@@ -249,10 +250,10 @@ struct DashboardView: View, Equatable {
         let fallback = CompanionInboxApplier.primaryWritableList(in: writable, preferredID: nativeGroceryListID)
         return VStack(alignment: .leading, spacing: 8) {
             // OWNER REVIEW.
-            CompactQuickAdd(lists: writable, targetID: $quickAddListID, fallback: fallback, prompt: "Add or ask anything…",
-                            fieldLabel: "Add or ask anything",
+            CompactQuickAdd(lists: writable, targetID: $quickAddListID, fallback: fallback, prompt: isV2 ? "Add or ask anything…" : "Quick add…",
+                            fieldLabel: isV2 ? "Add or ask anything" : nil,
                             onAsk: ask.available ? { ask.ask($0, actions: actions) } : nil, dictates: true,
-                            onAddSpoken: { submit($0, to: $1, spoken: true) }, capture: capture) { submit($0, to: $1) }
+                            onAddSpoken: { submit($0, to: $1, spoken: true) }, capture: isV2 ? capture : nil) { submit($0, to: $1) }
             if let card = ask.card {
                 AskCommandCardView(card: card) { press($0, writable: writable, fallback: fallback) }
             }
@@ -260,7 +261,8 @@ struct DashboardView: View, Equatable {
     }
 
     private func submit(_ text: String, to list: ClearList, spoken: Bool = false) -> Bool {
-        let taken = ask.submit(text, to: list, spoken: spoken, actions: actions)
+        let taken = isV2 ? ask.submit(text, to: list, spoken: spoken, actions: actions)
+            : ask.addPlain(spoken ? ItemNameSplitting.names(in: text) : [text], to: list, actions: actions)
         if let id = ask.takeOpenRequest() { open(id) }
         return taken
     }

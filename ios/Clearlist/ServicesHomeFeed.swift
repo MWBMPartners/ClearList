@@ -36,17 +36,16 @@ final class HomeFeedStore {
         if let data = try? JSONEncoder().encode(stored) { defaults.set(data, forKey: HomeFeedPrefs.key) }
     }
 
-    /// Counts a list being opened, only while V2 is on: V1 has no use for it. Nothing is drawn again for it, as the list is
-    /// just then sliding in: Home reads it the next time it is on screen.
+    /// Counts a list being opened. Nothing is drawn again for it, as the list is just then sliding in: Home and Lists read it
+    /// the next time they are on screen.
     func recordOpen(_ id: UUID, now: Date = .now) {
-        guard V2Flags.shell(in: defaults) else { return }
         stored.recordOpen(id.uuidString, now: now)
         save()
     }
 
-    /// Puts Home back as it came. Which lists are used most is kept, as it isn't a choice.
+    /// Puts Home back as it came. Which lists are used most is kept, as it isn't a choice, and so is what Lists was told.
     func reset() {
-        change { $0 = HomeFeedPrefs(opens: $0.opens, cooked: $0.cooked) }
+        change { $0 = HomeFeedPrefs(opens: $0.opens, cooked: $0.cooked, dismissedFolders: $0.dismissedFolders) }
     }
 
     /// An account change or deletion: the ids and names belong to the account that left.

@@ -332,17 +332,10 @@ final class BillUITests: XCTestCase {
         return app
     }
 
-    /// Analytics ▸ Receipts ▸ Split a Bill ▸ Enter Bill Manually.
+    /// Insights ▸ Receipts ▸ Split a Bill ▸ Enter Bill Manually.
     @MainActor
     private func newBillFromReceipts(in app: XCUIApplication) {
-        let analytics = app.analyticsTab
-        // The first launch after an install can sit on the welcome screen; go past it, then wait as long as it takes.
-        if !analytics.waitForExistence(timeout: 15) {
-            let skip = app.buttons["Continue Without Signing In"]
-            if skip.exists { skip.tap() }
-        }
-        XCTAssertTrue(analytics.waitForExistence(timeout: 60))
-        analytics.tap()
+        app.openInsights()
         let receipts = app.buttons["Receipts"].firstMatch
         XCTAssertTrue(receipts.waitForExistence(timeout: 10))
         receipts.tap()

@@ -33,7 +33,7 @@ final class DinnerReviewUITests: XCTestCase {
     func testADinnerPartyIsReviewedByHandAndAskOpensWithItChosen() {
         let app = launch()
         let name = "Supper \(UUID().uuidString.prefix(4))"
-        let groups = app.buttons["Groups"].firstMatch
+        let groups = app.buttons["Folders"].firstMatch
         XCTAssertTrue(groups.waitForExistence(timeout: 20))
         groups.tap()
         let new = app.buttons.matching(NSPredicate(format: "label == %@", "New Project")).firstMatch

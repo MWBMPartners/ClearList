@@ -4,8 +4,8 @@
 //
 //  List Rules (docs/groups/DESIGN.md §5.3 7; scope 18-23): Everyday and Chores presets, a Custom state when the five
 //  switches match neither, and the switches. Only the owner changes them; everyone else reads them with "Set by {owner}".
-//  In a group the owner sets the rules once and every list follows ("Following group rules"); a single list can be
-//  customised and later reset ("Reset to group"). Every word is OWNER REVIEW; none promises an outcome.
+//  In a folder the owner sets the rules once and every list follows ("Following folder rules"); a single list can be
+//  customised and later reset ("Reset to Folder"). Every word is OWNER REVIEW; none promises an outcome.
 //
 //  `ListRulesForm` is the pure view (the gallery draws it from values); `ListRulesView` binds it to a list.
 //  Identifiers: `list-rules-form`, `list-rules-preset-<everyday|chores|custom>`, `list-rules-toggle-<name>`,
@@ -47,7 +47,7 @@ struct ListRulesForm: View {
                             .frame(minHeight: 44)
                             .accessibilityIdentifier("list-rules-customise")
                     case .customised where canEdit:
-                        Button("Reset to group", action: onReset)
+                        Button("Reset to Folder", action: onReset)
                             .frame(minHeight: 44)
                             .accessibilityIdentifier("list-rules-reset")
                     default: EmptyView()
@@ -99,7 +99,7 @@ struct ListRulesForm: View {
     private var headerText: String? {
         switch groupState {
         case .notInGroup: return nil
-        case .following(let name): return "Following group rules (\(name))"   // OWNER REVIEW
+        case .following(let name): return "Following folder rules (\(name))"   // OWNER REVIEW
         case .customised(let name): return "Customised for this list. \(name) has its own rules."   // OWNER REVIEW
         }
     }

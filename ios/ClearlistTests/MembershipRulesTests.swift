@@ -131,8 +131,8 @@ import Testing
         let body = Data(#"{"code":"23514","hint":"in_group","message":"clearlist_members: transfer the group instead"}"#.utf8)
         let refusal = MembershipWire.refusal(status: 400, data: body)
         #expect(refusal == .inGroup)
-        #expect(MembershipWire.message(for: refusal, name: nil, isTrip: false, op: .transfer) == "This list is in a group. Transfer the group instead.")
-        #expect(MembershipWire.message(for: refusal, name: nil, isTrip: false, op: .leave) == "This list is in a group. Leave the group instead.")
+        #expect(MembershipWire.message(for: refusal, name: nil, isTrip: false, op: .transfer) == "This list is in a folder. Transfer the folder instead.")
+        #expect(MembershipWire.message(for: refusal, name: nil, isTrip: false, op: .leave) == "This list is in a folder. Leave the folder instead.")
         #expect(!refusal.isSilent)
     }
 

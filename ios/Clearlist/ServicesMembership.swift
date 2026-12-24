@@ -235,7 +235,7 @@ nonisolated enum MembershipWire {
         case .notMember: return name.map { "\($0) isn't on this \(noun) any more." } ?? "They aren't on this \(noun) any more."
         case .soleMember: return "You're the only one on this \(noun). Stop sharing or delete it instead."
         // OWNER REVIEW. The server's own words are "transfer the group instead" / "leave the group instead".
-        case .inGroup: return op == .leave ? "This list is in a group. Leave the group instead." : "This list is in a group. Transfer the group instead."
+        case .inGroup: return op == .leave ? "This list is in a folder. Leave the folder instead." : "This list is in a folder. Transfer the folder instead."
         case .forbidden, .deleted, .accountUnavailable: return nil
         case .other: return nil
         }
@@ -407,7 +407,7 @@ nonisolated enum GroupText {
     static let stepDownTitle = "Step Down as Admin?"
     static let stepDownNote = "You'll still be able to add and edit items."
     /// On a list in a group (OWNER REVIEW).
-    static let leaveViaGroup = "This list is in a group. To leave, or to hand over ownership or admins, use the group."
+    static let leaveViaGroup = "This list is in a folder. To leave, or to hand over ownership or admins, use the folder."
     static func openGroupPeople(_ name: String) -> String { "Open \(name)" }
 
     static func confirmation(_ action: TripAIAdminRules.Action, name: String, role: String) -> (title: String, message: String) {

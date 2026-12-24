@@ -28,9 +28,10 @@ extension XCUIApplication {
             }
             let y = target.frame.midY
             let atContentEnd = lastY.map { abs($0 - y) < 2 } ?? false
-            // A row that is hittable and wholly between the navigation bar and the suggestion bar is as good as one in the band; so, with the
-            // keyboard up, is a tall one whose middle (the point a tap lands on) is. A drag over-scrolls short rows past a narrow band for ever.
-            if band.contains(y) || atContentEnd || (target.frame.minY >= navBottom && target.frame.maxY <= clearBottom)
+            // A row that is hittable and wholly between the navigation bar and the foot of the band is as good as one in the band; so, with
+            // the keyboard up, is one whose middle (the point a tap lands on) is above the suggestion bar. A drag over-scrolls short rows past
+            // a narrow band for ever. Lower than the band is the app's own bottom bar, which a row under it counts as hittable through.
+            if band.contains(y) || atContentEnd || (target.frame.minY >= navBottom && target.frame.maxY <= bottom)
                 || (clearBottom < height && y >= navBottom + 8 && y <= clearBottom - 4), target.isHittable { return }
             lastY = y
             drag(by: min(step, max(-step, (middle - y) / 1.4)))
@@ -238,10 +239,12 @@ extension XCUIElement {
     /// lost first tap `flip` describes, on a row. The row never darkens, and the page it opens takes the row away.
     @MainActor
     func tapToOpen() {
+        let left = frame.minX
         tap()
         let deadline = Date().addingTimeInterval(5)
         while Date() < deadline {
-            if !exists || !isHittable { return }
+            // Sliding out comes first: XCTest fails the test when asked whether a row half off the screen is hittable.
+            if !exists || frame.minX != left || !isHittable { return }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
         print("The first tap on \(identifier) did nothing: tapped again")

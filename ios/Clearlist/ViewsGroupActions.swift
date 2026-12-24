@@ -2,11 +2,11 @@
 //  ViewsGroupActions.swift
 //  Clearlist
 //
-//  The Groups tab's actions on a group (ClearList V2 G7): colour, rename, people (which is where ownership is handed
-//  over), archive and leave. The edits are V1's (`GroupEdits`, the sync engine); archive and leave ask first.
+//  The Folders tab's actions on a folder (ClearList V2 G7): colour, rename, people (which is where ownership is handed
+//  over), archive, leave and delete. The edits are V1's (`GroupEdits`, the sync engine); the last three ask first.
 //
-//  Identifiers: `group-action-<colour|rename|people|archive|leave>`, `group-colour-done`, `group-leave-confirm`,
-//  `group-archive-confirm`. Words are OWNER REVIEW.
+//  Identifiers: `group-action-<colour|rename|people|archive|leave|delete>`, `group-colour-done`, `group-leave-confirm`,
+//  `group-archive-confirm`, `group-delete-keep`, `group-delete-all`. Words are OWNER REVIEW.
 //
 
 import SwiftData
@@ -23,7 +23,7 @@ struct GroupActionButtons: View {
         let actions = GroupActionRules.actions(isShared: group.isSharedRemotely, role: group.shareRole, isAdmin: actor.isAdmin,
                                                membershipAvailable: engine.membershipAvailable)
         ForEach(actions, id: \.self) { action in
-            Button(role: action == .leave ? .destructive : nil) { perform(action) } label: {
+            Button(role: action == .leave || action == .delete ? .destructive : nil) { perform(action) } label: {
                 Label(title(action), systemImage: symbol(action))
             }
             .accessibilityIdentifier("group-action-\(action.rawValue)")
@@ -34,9 +34,10 @@ struct GroupActionButtons: View {
         switch action {
         case .colour: "Change Colour…"
         case .rename: "Rename…"
-        case .people: group.isSharedRemotely ? "People and Sharing" : "Share Group"
+        case .people: group.isSharedRemotely ? "People and Sharing" : "Share Folder"
         case .archive: "Archive…"
-        case .leave: "Leave Group…"
+        case .leave: "Leave Folder…"
+        case .delete: "Delete…"
         }
     }
 
@@ -47,6 +48,7 @@ struct GroupActionButtons: View {
         case .people: "person.2"
         case .archive: "archivebox"
         case .leave: "rectangle.portrait.and.arrow.right"
+        case .delete: "trash"
         }
     }
 }
@@ -69,8 +71,9 @@ struct GroupActionPrompts: ViewModifier {
     @State private var sharing: ClearList?
     @State private var archiving: ClearList?
     @State private var leaving: ClearList?
-    /// The sole owner's way out: delete the group, keeping its lists.
+    /// Asked for, or the sole owner's way out.
     @State private var deleting: ClearList?
+    @State private var deleteMessage = ""
     @State private var leaveMessage = ""
     @State private var errorText: String?
 
@@ -81,8 +84,8 @@ struct GroupActionPrompts: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: request?.group.id) { start() }
-            .alert("Rename Group", isPresented: presented($renaming)) {
-                TextField("Group name", text: $name)
+            .alert("Rename Folder", isPresented: presented($renaming)) {
+                TextField("Folder name", text: $name)
                 Button("Save") {
                     let trimmed = name.trimmingCharacters(in: .whitespaces)
                     if let group = renaming, isAvailable(group), !trimmed.isEmpty {
@@ -113,7 +116,7 @@ struct GroupActionPrompts: ViewModifier {
                 Text(GroupActionRules.archiveMessage(isShared: archiving?.isSharedRemotely == true))
             }
             .confirmationDialog("Leave “\(leaving?.name ?? "")”?", isPresented: presented($leaving), titleVisibility: .visible) {
-                Button("Leave Group", role: .destructive) {
+                Button("Leave Folder", role: .destructive) {
                     if let group = leaving { leave(group) }
                 }
                 .accessibilityIdentifier("group-leave-confirm")
@@ -122,15 +125,16 @@ struct GroupActionPrompts: ViewModifier {
                 Text(leaveMessage)
             }
             .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: presented($deleting), titleVisibility: .visible) {
-                Button("Delete Group, Keep Lists", role: .destructive) {
-                    if let group = deleting, isAvailable(group) {
-                        GroupEdits.delete(group, deletingLists: false, among: everyList, in: modelContext) { errorText = $0 }
-                        try? modelContext.save()
-                    }
+                let count = deleting.map { GroupTree.lists(in: $0.id, from: everyList).count } ?? 0
+                Button(count == 0 ? "Delete Folder" : "Delete Folder, Keep Lists", role: count == 0 ? .destructive : nil) { delete(withLists: false) }
+                    .accessibilityIdentifier("group-delete-keep")
+                if count > 0 {
+                    Button("Delete Folder and Its \(count) \(count == 1 ? "List" : "Lists")", role: .destructive) { delete(withLists: true) }
+                        .accessibilityIdentifier("group-delete-all")
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(GroupActionRules.soleOwnerMessage)
+                Text(deleteMessage)
             }
             .alert("Couldn't Do That", isPresented: presented($errorText)) {
                 Button("OK", role: .cancel) {}
@@ -156,7 +160,19 @@ struct GroupActionPrompts: ViewModifier {
         case .people: sharing = group
         case .archive: archiving = group
         case .leave: askToLeave(group)
+        case .delete: askToDelete(group, GroupActionRules.deleteMessage(isShared: GroupTree.lists(in: group.id, from: everyList).contains(where: \.isSharedRemotely)))
         }
+    }
+
+    private func askToDelete(_ group: ClearList, _ message: String) {
+        deleteMessage = message
+        deleting = group
+    }
+
+    private func delete(withLists: Bool) {
+        guard let group = deleting, isAvailable(group) else { return }
+        GroupEdits.delete(group, deletingLists: withLists, among: everyList, in: modelContext) { errorText = $0 }
+        try? modelContext.save()
     }
 
     private func save(_ group: ClearList) {
@@ -182,9 +198,9 @@ struct GroupActionPrompts: ViewModifier {
             case .available:
                 leaveMessage = GroupActionRules.ownerLeaveMessage(successor: state?.successor?.displayName ?? "Someone")
                 leaving = group
-            case .deletes: deleting = group
+            case .deletes: askToDelete(group, GroupActionRules.soleOwnerMessage)
             case .hidden, .viaGroup:
-                errorText = "You own this group. To stop sharing it, open People and Sharing."
+                errorText = "You own this folder. To stop sharing it, open People and Sharing."
             }
         }
     }
@@ -196,7 +212,7 @@ struct GroupActionPrompts: ViewModifier {
                 try await engine.leaveList(group)
                 try? modelContext.save()
             } catch let error as MembershipError where error.refusal == .soleMember {
-                deleting = group
+                askToDelete(group, GroupActionRules.soleOwnerMessage)
             } catch {
                 errorText = error.localizedDescription
             }

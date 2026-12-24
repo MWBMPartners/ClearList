@@ -132,7 +132,7 @@ final class BackFromInsideUITests: XCTestCase {
     @MainActor
     func testBackFromAProjectsListReturnsToTheProject() {
         let app = launch(start: "home")
-        app.buttons["Groups"].firstMatch.tap()
+        app.buttons["Folders"].firstMatch.tap()
         let new = app.buttons.matching(NSPredicate(format: "label == %@", "New Project")).firstMatch
         XCTAssertTrue(new.waitForExistence(timeout: 10))
         new.tap()
@@ -161,9 +161,9 @@ final class BackFromInsideUITests: XCTestCase {
     }
 
     @MainActor
-    func testBackFromAGroupsRulesReturnsToTheGroup() {
+    func testBackFromAFoldersRulesReturnsToTheFolder() {
         let app = launch(start: "home")
-        app.buttons["Groups"].firstMatch.tap()
+        app.buttons["Folders"].firstMatch.tap()
         app.buttons["groups-new"].firstMatch.tap()
         let name = "Flat \(UUID().uuidString.prefix(4))"
         let field = app.textFields.firstMatch
@@ -174,20 +174,20 @@ final class BackFromInsideUITests: XCTestCase {
         XCTAssertTrue(element(app, "group-rules").waitForExistence(timeout: 10))
         app.terminate()
 
-        // Lists opens a group from the title of its card.
         let lists = launch()
         XCTAssertTrue(lists.navigationBars["Lists"].waitForExistence(timeout: 20))
-        let card = lists.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(name), ")).firstMatch
-        lists.reveal(card)
-        card.tap()
+        lists.buttons["Folders"].firstMatch.tap()
+        let row = lists.buttons["groups-row-\(name)"].firstMatch
+        lists.reveal(row)
+        row.tap()
         let rules = element(lists, "group-rules")
-        XCTAssertTrue(rules.waitForExistence(timeout: 10), "The group opens")
+        XCTAssertTrue(rules.waitForExistence(timeout: 10), "The folder opens")
         lists.reveal(rules)
         rules.tap()
         XCTAssertTrue(rules.waitForNonExistence(timeout: 10), "Its rules open")
         back(lists)
-        XCTAssertTrue(rules.waitForExistence(timeout: 10), "Back to the group, not to Lists")
+        XCTAssertTrue(rules.waitForExistence(timeout: 10), "Back to the folder, not to the Folders tab")
         back(lists)
-        XCTAssertTrue(rules.waitForNonExistence(timeout: 10), "The group was open once")
+        XCTAssertTrue(rules.waitForNonExistence(timeout: 10), "The folder was open once")
     }
 }

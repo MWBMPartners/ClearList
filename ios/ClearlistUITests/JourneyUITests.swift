@@ -208,7 +208,7 @@ final class JourneyUITests: XCTestCase {
 
         app = launch(start: "home")
         let project = "Supper \(UUID().uuidString.prefix(4))"
-        app.buttons["Groups"].firstMatch.tap()
+        app.buttons["Folders"].firstMatch.tap()
         let new = app.buttons.matching(NSPredicate(format: "label == %@", "New Project")).firstMatch
         XCTAssertTrue(new.waitForExistence(timeout: 20))
         new.tap()

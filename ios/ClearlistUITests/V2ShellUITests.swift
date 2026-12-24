@@ -28,9 +28,9 @@ final class V2ShellUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 20), "\(style): opens on Home")
             XCTAssertFalse(app.buttons["Analytics"].exists, "\(style): Analytics is not a tab")
             capture("V2 Home in \(style)", app)
-            app.buttons["Groups"].firstMatch.tap()
-            XCTAssertTrue(app.navigationBars["Groups"].waitForExistence(timeout: 5), "\(style): Groups")
-            capture("V2 Groups in \(style)", app)
+            app.buttons["Folders"].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["Folders"].waitForExistence(timeout: 5), "\(style): Folders")
+            capture("V2 Folders in \(style)", app)
             app.buttons["Lists"].firstMatch.tap()
             XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 5), "\(style): Lists")
             capture("V2 Lists in \(style)", app)
@@ -122,12 +122,12 @@ final class V2ShellUITests: XCTestCase {
             let app = launch(start: "home", ["-ClearlistStyle", style] + extra)
             XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 20), "\(style), \(name)")
             capture("V2 Home \(name) in \(style)", app)
-            for tab in ["Groups", "Lists", "Home"] {
+            for tab in ["Folders", "Lists", "Home"] {
                 let button = app.buttons[tab].firstMatch
                 XCTAssertTrue(button.isHittable, "\(style), \(name): the \(tab) tab can be tapped")
                 button.tap()
                 XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5), "\(style), \(name): \(tab)")
-                if tab == "Groups" { capture("V2 Groups \(name) in \(style)", app) }
+                if tab == "Folders" { capture("V2 Folders \(name) in \(style)", app) }
             }
             app.terminate()
         }
@@ -137,7 +137,7 @@ final class V2ShellUITests: XCTestCase {
     func testAccessibilityAudit() throws {
         let app = launch(start: "home")
         XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 20))
-        for tab in ["Home", "Groups"] {
+        for tab in ["Home", "Folders"] {
             app.buttons[tab].firstMatch.tap()
             try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait, .elementDetection])
         }

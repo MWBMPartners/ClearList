@@ -199,7 +199,7 @@ struct AskCommands {
                 if let list, !InboxKeptList.isKeptPrivate(list) {
                     buttons.append(.init(title: "Share \(list.name)", press: .share(list.id)))
                 } else {
-                    buttons.append(place == .members ? .init(title: "Go to Groups", press: .groups) : .init(title: "Go to Lists", press: .lists))
+                    buttons.append(place == .members ? .init(title: "Go to Folders", press: .groups) : .init(title: "Go to Lists", press: .lists))
                 }
             case .balances:
                 buttons.append(list.map { .init(title: "Balances for \($0.name)", press: .balances($0.id)) } ?? .init(title: "Go to Lists", press: .lists))

@@ -2,10 +2,10 @@
 //  ViewsGroupsHomeView.swift
 //  Clearlist
 //
-//  V2's Groups tab (BRIEF §2.4): the account's groups, each with its people, lists and what is left. A group opens its
-//  existing page (docs/groups/DESIGN.md §5.3 3). Projects that are in no group are listed below them (ClearList V2 A5).
+//  The Folders tab (docs/groups/DESIGN.md §10 D47; BRIEF §2.4): the account's folders, each with its people, lists and what
+//  is left. A folder opens its page (`GroupPage`). With V2 on, projects that are in no folder are listed below them (A5).
 //
-//  A row's "more" button and long press change the group (`ViewsGroupActions.swift`).
+//  A row's "more" button and long press change the folder (`ViewsGroupActions.swift`).
 //
 //  Identifiers: `groups-home`, `groups-row-<name>`, `groups-menu-<name>`, `groups-new`, `groups-new-project`,
 //  `groups-project-<name>`. Words are OWNER REVIEW.
@@ -16,7 +16,6 @@ import SwiftUI
 
 struct GroupsHomeView: View, Equatable {
     @Binding var selectedTab: ShellTab
-    let tabs: [ShellTab]
     /// An invite link this phone opened and hasn't joined, and what to do about it (`ContentView` holds it).
     var invitationWaiting = false
     var onOpenInvitation: () -> Void = {}
@@ -30,19 +29,24 @@ struct GroupsHomeView: View, Equatable {
     @State private var showNewGroup = false
     @State private var showNewProject = false
     @State private var groupAction: GroupActionRequest?
+    @AppStorage(V2Flags.shellKey) private var v2Stored = false
+    private var isV2: Bool { V2Flags.isShellOn(stored: v2Stored) }
+    /// A widget, a link or an invite asks for a folder with it (`HomeView` takes the lists).
+    @AppStorage("clearlist.openListID") private var openListID = ""
 
     /// Drawn again for its own lists and state, not whenever the app around the tabs is (see `HomeView`).
     nonisolated static func == (one: Self, other: Self) -> Bool {
-        one.tabs == other.tabs && one.invitationWaiting == other.invitationWaiting && one.shownFor == other.shownFor
+        one.invitationWaiting == other.invitationWaiting && one.shownFor == other.shownFor
     }
     private let shownFor = ShownFor.now
 
-    /// Projects on their own: one in a group shows on that group's page.
+    /// Projects on their own: one in a folder shows on that folder's page.
     private func projects(besides groups: [ClearList]) -> [ClearList] {
-        let grouped = Set(groups.map(\.id))
+        guard isV2 else { return [] }
+        let folders = Set(groups.map(\.id))
         return ClearList.inHomeOrder(everyList.filter {
             ListViewSafety.isAvailable($0, in: modelContext) && $0.isProject && !$0.isArchived && !$0.isTemplate
-                && $0.isVisibleToCurrentAccount && !($0.groupID.map(grouped.contains) ?? false)
+                && $0.isVisibleToCurrentAccount && GroupTree.folder(of: $0, among: folders) == nil
         })
     }
 
@@ -89,18 +93,18 @@ struct GroupsHomeView: View, Equatable {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .styledCanvas()
             .accessibilityIdentifier("groups-home")
-            .navigationTitle("Groups")
+            .navigationTitle("Folders")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(theme.style == .native ? .large : .inline)
             #endif
             .toolbar { newButton(theme) }
             .styleTabBarVisibility()
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !theme.usesSystemTabBar { StyleTabBar(selection: $selectedTab, tabs: tabs) }
+                if !theme.usesSystemTabBar { StyleTabBar(selection: $selectedTab) }
             }
-            .styleRail(tabs: StyleRailTabs(selection: $selectedTab, tabs: tabs)) {
-                StyleIconButton(systemName: "plus", label: "New Group") { showNewGroup = true }
-                StyleIconButton(systemName: "checklist", label: "New Project") { showNewProject = true }
+            .styleRail(tabs: StyleRailTabs(selection: $selectedTab)) {
+                StyleIconButton(systemName: "plus", label: "New Folder") { showNewGroup = true }
+                if isV2 { StyleIconButton(systemName: "checklist", label: "New Project") { showNewProject = true } }
             }
             .pushes(for: ShellRoute.self) { route in
                 if case .list(let id) = route, let list = everyList.first(where: { $0.id == id && ListViewSafety.isAvailable($0, in: modelContext) }) {
@@ -114,6 +118,13 @@ struct GroupsHomeView: View, Equatable {
         .modifier(GroupActionPrompts(request: $groupAction))
         .sheet(isPresented: $showNewGroup) { NewGroupSheet { open($0) } }
         .sheet(isPresented: $showNewProject) { ProjectSheet { project, _ in open(project) } }
+        .onChange(of: openListID, initial: true) { _, id in
+            guard let folder = HomeView.requestedList(id, in: modelContext), folder.isGroup else { return }
+            openListID = ""
+            selectedTab = .groups
+            path = []
+            open(folder)
+        }
     }
 
     private func open(_ list: ClearList) {
@@ -125,33 +136,39 @@ struct GroupsHomeView: View, Equatable {
     private func newButton(_ theme: Theme) -> some ToolbarContent {
         #if canImport(UIKit)
         if theme.style == .native {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showNewProject = true } label: { BarIcon("New Project", systemImage: "checklist") }
-                    .tint(theme.accent)
-                    .accessibilityLabel("New Project")
-                    .accessibilityIdentifier("groups-new-project")
+            if isV2 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showNewProject = true } label: { BarIcon("New Project", systemImage: "checklist") }
+                        .tint(theme.accent)
+                        .accessibilityLabel("New Project")
+                        .accessibilityIdentifier("groups-new-project")
+                }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showNewGroup = true } label: { BarIcon("New Group", systemImage: "plus") }
+                Button { showNewGroup = true } label: { BarIcon("New Folder", systemImage: "plus") }
                     .tint(theme.accent)
-                    .accessibilityLabel("New Group")
+                    .accessibilityLabel("New Folder")
                     .accessibilityIdentifier("groups-new")
             }
         } else if StyleBarPlacement.resolve(style: theme.style, verticalEdge: verticalBarEdge) == .bottom {
-            ToolbarItem(placement: .topBarTrailing) {
-                StyleIconButton(systemName: "checklist", label: "New Project") { showNewProject = true }
-                    .accessibilityIdentifier("groups-new-project")
+            if isV2 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    StyleIconButton(systemName: "checklist", label: "New Project") { showNewProject = true }
+                        .accessibilityIdentifier("groups-new-project")
+                }
+                .sharedBackgroundVisibility(.hidden)
             }
-            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .topBarTrailing) {
-                StyleIconButton(systemName: "plus", label: "New Group") { showNewGroup = true }
+                StyleIconButton(systemName: "plus", label: "New Folder") { showNewGroup = true }
                     .accessibilityIdentifier("groups-new")
             }
             .sharedBackgroundVisibility(.hidden)
         }
         #else
-        ToolbarItem(placement: .automatic) { Button("New Group") { showNewGroup = true } }
-        ToolbarItem(placement: .automatic) { Button("New Project") { showNewProject = true } }
+        ToolbarItem(placement: .automatic) { Button("New Folder") { showNewGroup = true } }
+        if isV2 {
+            ToolbarItem(placement: .automatic) { Button("New Project") { showNewProject = true } }
+        }
         #endif
     }
 
@@ -231,13 +248,13 @@ struct GroupsHomeView: View, Equatable {
 
     private func emptyState(_ theme: Theme) -> some View {
         VStack(spacing: 10) {
-            Image(systemName: "person.2").appFont(size: 36).foregroundStyle(theme.textTertiary).accessibilityHidden(true)
-            Text("No Groups Yet").appFont(size: 22, weight: .bold).foregroundStyle(theme.text).multilineTextAlignment(.center)
+            Image(systemName: "folder").appFont(size: 36).foregroundStyle(theme.textTertiary).accessibilityHidden(true)
+            Text("No Folders Yet").appFont(size: 22, weight: .bold).foregroundStyle(theme.text).multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
-            Text("Keep a household's or a friend group's lists together, and share them all at once.")
+            Text("Keep lists that belong together in one place. A folder is only yours until you share it.")
                 .appFont(size: 15).foregroundStyle(theme.textSecondary).multilineTextAlignment(.center)
             Button { showNewGroup = true } label: {
-                Label("New Group", systemImage: "plus")
+                Label("New Folder", systemImage: "plus")
                     .appFont(size: 16, weight: .semibold)
                     .foregroundStyle(theme.onCTA)
                     .padding(.horizontal, 28)
@@ -246,14 +263,16 @@ struct GroupsHomeView: View, Equatable {
             }
             .buttonStyle(.tactile)
             .padding(.top, 12)
-            Button { showNewProject = true } label: {
-                Text("New Project")
-                    .appFont(size: 15, weight: .medium)
-                    .foregroundStyle(theme.accent)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
+            if isV2 {
+                Button { showNewProject = true } label: {
+                    Text("New Project")
+                        .appFont(size: 15, weight: .medium)
+                        .foregroundStyle(theme.accent)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
                 .accessibilityIdentifier("groups-empty-new-project")
+            }
         }
         .padding(.horizontal, 40)
     }

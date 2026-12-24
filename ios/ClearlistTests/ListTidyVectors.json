@@ -1266,6 +1266,70 @@
    "expected": null
   },
   {
+   "name": "a word that says how old or how big doesn't make a folder",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Old paint colours",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Old party food",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "c",
+     "name": "Old camping kit",
+     "kind": "packing",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p5",
+     "name": "Garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": null
+  },
+  {
    "name": "a number doesn't make a folder",
    "lists": [
     {
@@ -1966,6 +2030,80 @@
     "kind:trip"
    ],
    "expected": null
+  },
+  {
+   "name": "punctuation around a word isn't part of the folder's name",
+   "lists": [
+    {
+     "id": "a",
+     "name": "(mum) phone",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Mum: birthday",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "c",
+     "name": "For mum",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p5",
+     "name": "Garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": {
+    "new": "Mum",
+    "lists": [
+     "a",
+     "b",
+     "c"
+    ],
+    "keys": [
+     "word:mum"
+    ]
+   }
   }
  ]
 }

@@ -154,7 +154,7 @@ struct ProjectSheet: View {
             var problem: String?
             if let group {
                 do { try await SharedListSyncEngine.shared.moveList(made, into: group) } catch {
-                    problem = "\(made.name) is saved outside the group. \(error.localizedDescription)"
+                    problem = "\(made.name) is saved outside the folder. \(error.localizedDescription)"
                 }
                 try? modelContext.save()
             }

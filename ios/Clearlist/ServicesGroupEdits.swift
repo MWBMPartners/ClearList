@@ -31,12 +31,7 @@ enum GroupEdits {
 
     /// Puts personal `lists` into `group` (a personal group: a local change that goes up with the next backup).
     static func addPersonal(_ lists: [ClearList], to group: ClearList) {
-        for list in lists where GroupTree.canMoveIn(list) {
-            list.groupID = group.id
-            list.rulesFollowGroup = true
-            list.rules = group.rules
-            list.markAsUpdated()
-        }
+        for list in lists where GroupTree.canMoveIn(list) { GroupTree.file(list, in: group) }
     }
 
     /// Archiving a group archives its root only (D16).
@@ -56,8 +51,7 @@ enum GroupEdits {
             if deletingLists {
                 if let task = ListDeletion.delete(list, in: context, failed: failed) { tasks.append(task) }
             } else {
-                list.groupID = nil
-                list.rulesFollowGroup = nil
+                list.leaveFolder()
             }
         }
         if let task = ListDeletion.delete(group, in: context, failed: failed) { tasks.append(task) }

@@ -131,6 +131,7 @@ struct SettingsView: View {
             Form {
                 Group {
                     accountSection
+                    featuresSection   // Insights has no tab: Settings is the way to it
                     if supabase.isAuthenticated { ListAlertsSection() }
                     if supabase.isAuthenticated { PaymentLinksSection() }
                     if supabase.isAuthenticated { InboxSettingsSection() }
@@ -141,7 +142,6 @@ struct SettingsView: View {
                     shoppingSection
                     learnedLayoutsSection
                     travelSection
-                    featuresSection
                     receiptAISection
                     aiAutomationSection
                     dataSection
@@ -438,22 +438,15 @@ struct SettingsView: View {
 
     // MARK: – ClearList V2
 
-    /// The V2 switch and its start screen. Not in release builds until the owner approves it (`V2Flags.isOffered`).
+    /// The V2 switch. Not in release builds until the owner approves it (`V2Flags.isOffered`).
     private var v2Section: some View {
         Section {
-            Toggle("New Home and Groups", isOn: $v2Shell)
+            Toggle("Smart Features", isOn: $v2Shell)
                 .accessibilityIdentifier("v2-shell")
-            if v2Shell {
-                Picker("Open ClearList on", selection: $startScreen) {
-                    ForEach(StartScreen.allCases) { Text($0.title).tag($0.rawValue) }
-                }
-                .accessibilityIdentifier("v2-start")
-                .redrawnWithStyle()
-            }
         } header: {
             Text("ClearList V2 Preview")
         } footer: {
-            Text("Adds Home and Groups tabs. Analytics moves to Insights, in Settings and on grocery lists. Your lists don't change, and you can turn this off at any time.").sectionNote()
+            Text("Adds Ask ClearList, projects, recipes and cooking, more item details, trip suggestions and smarter filing for the Smart Inbox. Your lists don't change, and you can turn this off at any time.").sectionNote()
         }
     }
 
@@ -461,6 +454,12 @@ struct SettingsView: View {
 
     private var appearanceSection: some View {
         Section("Appearance") {
+            Picker("Open ClearList on", selection: $startScreen) {
+                ForEach(StartScreen.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            .accessibilityIdentifier("v2-start")
+            .redrawnWithStyle()
+
             // Style: the five looks
             VStack(alignment: .leading, spacing: 10) {
                 Text("Style")
@@ -644,14 +643,12 @@ struct SettingsView: View {
 
     private var featuresSection: some View {
         Section("Features") {
-            if V2Flags.isShellOn(stored: v2Shell) {
-                NavigationLink {
-                    Pushed { AnalyticsView(title: "Insights") }
-                } label: {
-                    Label("Insights", systemImage: "chart.bar.fill")
-                }
-                .accessibilityIdentifier("settings-insights")
+            NavigationLink {
+                Pushed { AnalyticsView() }
+            } label: {
+                Label("Insights", systemImage: "chart.bar.fill")
             }
+            .accessibilityIdentifier("settings-insights")
 
             NavigationLink {
                 Pushed { LoyaltyCardsView() }

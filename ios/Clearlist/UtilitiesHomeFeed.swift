@@ -634,6 +634,8 @@ nonisolated struct HomeFeedPrefs: Codable, Equatable {
     var opens: [String: [Date]] = [:]
     /// When each recipe was last cooked here, by its title lowercased and trimmed (`StockEstimate.key`).
     var cooked: [String: Date]?
+    /// The folder suggestions on Lists answered "Not Now" (`ListTidy.Suggestion.keys`).
+    var dismissedFolders: [String]?
 
     func hides(_ card: HomeCard, now: Date) -> Bool {
         if mutedKinds.contains(card.kind) { return true }
@@ -677,8 +679,13 @@ nonisolated struct HomeFeedPrefs: Codable, Equatable {
         cooked = held
     }
 
+    mutating func dismissFolder(_ keys: [String]) {
+        dismissedFolders = Array(((dismissedFolders ?? []) + keys).suffix(Self.maxDismissed))
+    }
+
+    /// Kept for as long as Lists asks which lists are still used (`ListTidy.quiet`).
     mutating func recordOpen(_ listID: String, now: Date) {
-        let cutoff = now.addingTimeInterval(-Self.useWindow)
+        let cutoff = now.addingTimeInterval(-ListTidy.quietAfter)
         opens = opens.mapValues { $0.filter { $0 > cutoff } }.filter { !$0.value.isEmpty }
         opens[listID.lowercased()] = Array(((opens[listID.lowercased()] ?? []) + [now]).suffix(Self.maxOpens))
     }

@@ -208,6 +208,7 @@ enum TripTreeEdits {
     @discardableResult
     static func makeTrip(_ list: ClearList) -> Bool {
         guard list.canShapeTree, !list.isTemplate else { return false }
+        if !list.isSharedRemotely { list.keepsOwnFolder() }
         if list.layout != TripLayout.itinerary { list.layout = TripLayout.itinerary }
         let zone = TripTree.zone(of: list, in: [list])
         func noon(_ date: Date?) -> Date? {
@@ -432,6 +433,7 @@ enum TripTreeEdits {
         let orders = TripTree.children(of: parent.id, in: lists).filter { $0.id != list.id }.map { $0.sortOrderInParent ?? 0 }
         list.sortOrderInParent = ServerBounds.sortOrderInParent((orders.max() ?? -1) + 1)
         list.fileUnderTrip()
+        list.leaveFolder()
         inheritSharing(list, from: root)
     }
 

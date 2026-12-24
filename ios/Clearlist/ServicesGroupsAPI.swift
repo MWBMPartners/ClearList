@@ -185,18 +185,18 @@ nonisolated enum GroupWire {
         case .ownerOnly: return "Only the owner can do this."
         case .forbidden: return "You can't do this on this list."
         case .rules: return "The list rules don't allow this."
-        case .invalidRequest: return "Admins of a list in a group are the group's. Change them on the group."
+        case .invalidRequest: return "Admins of a list in a folder are the folder's. Change them on the folder."
         case .other: return "That didn't go through. Try again."
         case .structure(let hint):
             switch hint {
-            case "has_bills": return "A list with bills can't move in or out of a group."
-            case "too_many": return "A group holds up to \(GroupLayout.maxLists) lists."
-            case "in_other_group": return "Remove the list from its group first."
-            case "has_children", "in_group": return "A trip can't go in a group."
-            case "group_top_level": return "A group can't go in a group."
+            case "has_bills": return "A list with bills can't move in or out of a shared folder."
+            case "too_many": return "A folder holds up to \(GroupLayout.maxLists) lists."
+            case "in_other_group": return "Remove the list from its folder first."
+            case "has_children", "in_group": return "That can't go in this folder."
+            case "group_top_level": return "A folder can't go in a folder."
             case "deleted": return "That list was deleted."
-            case "other_owner": return "Only the group's owner can add a list owned by someone else."
-            case "group_missing", "not_a_group": return "That group isn't there any more."
+            case "other_owner": return "Only the folder's owner can add a list owned by someone else."
+            case "group_missing", "not_a_group": return "That folder isn't there any more."
             default: return "That didn't go through. Try again."
             }
         }

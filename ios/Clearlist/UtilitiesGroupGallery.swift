@@ -3,7 +3,7 @@
 //  Clearlist
 //
 //  Debug builds only: the group, item-rule and List Rules screens, each openable in every style
-//  (`-ClearlistGallery groupcard | grouppage | newgroup | movetogroup | sharegroup | grouppeople | listrules |
+//  (`-ClearlistGallery grouppage | newgroup | movetogroup | sharegroup | grouppeople | listrules |
 //  pendingticks | pendingreview | history | cleartoast | archivegroup | grouppeoplelist`; docs/STYLE_COVERAGE.md rows 17-29). Like the other gallery
 //  screens they draw from sample values with no server.
 //
@@ -14,23 +14,22 @@ import SwiftData
 import SwiftUI
 
 enum GroupGallery {
-    static let keys: Set<String> = ["groupcard", "grouppage", "newgroup", "movetogroup", "sharegroup", "grouppeople",
+    static let keys: Set<String> = ["grouppage", "newgroup", "movetogroup", "sharegroup", "grouppeople",
                                     "listrules", "pendingticks", "pendingreview", "history", "cleartoast", "archivegroup",
                                     "grouppeoplelist"]
     static let groupName = "Birthday weekend"
-    static let collapsedName = "Home"
+    static let emptyName = "Home"
     static let me = "00000000-0000-4000-a000-000000000001"
     static let sam = "00000000-0000-4000-a000-000000000002"
     static let jo = "00000000-0000-4000-a000-000000000003"
 
-    /// The gallery's group (made once), with the seeded "Example" and "Groceries" lists in it, and a second, collapsed one.
+    /// The gallery's group (made once), with the seeded "Example" and "Groceries" lists in it, and an empty one.
     @MainActor static func group(in context: ModelContext) -> ClearList {
         let all = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
         if let found = all.first(where: { $0.isGroup && $0.name == groupName }) { return found }
         let group = GroupEdits.create(name: groupName, emoji: "🎉", accentHex: "#FF2D55", in: context)
         GroupEdits.addPersonal(all.filter { ["Example", StyleGallery.groceriesName].contains($0.name) }, to: group)
-        let home = GroupEdits.create(name: collapsedName, emoji: "🏠", accentHex: "#34C759", in: context)
-        UserDefaults.standard.set(false, forKey: "clearlist.groupExpanded.\(home.id.uuidString.lowercased())")
+        GroupEdits.create(name: emptyName, emoji: "🏠", accentHex: "#34C759", in: context)
         try? context.save()
         return group
     }
@@ -125,20 +124,6 @@ struct GroupGalleryScreen: View {
     private func screen(_ group: ClearList) -> some View {
         let theme = Theme.current
         switch key {
-        case "groupcard":
-            ScrollView {
-                VStack(spacing: 12) {
-                    GroupCard(group: group, lists: GroupTree.lists(in: group.id, from: all),
-                              people: ["Alex", "Sam", "Jo"]) { list in
-                        HomeListRow(list: list)
-                    }
-                    ForEach(all.filter { $0.isGroup && $0.name == GroupGallery.collapsedName }, id: \.persistentModelID) { collapsed in
-                        GroupCard(group: collapsed, lists: [], people: []) { _ in EmptyView() }
-                    }
-                }
-                .padding(16)
-            }
-            .styledCanvas()
         case "grouppage":
             GroupPage(group: group)
         case "newgroup":
