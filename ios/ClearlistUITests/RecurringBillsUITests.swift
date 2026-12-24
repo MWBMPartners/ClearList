@@ -138,7 +138,7 @@ final class RecurringBillsUITests: PortraitUITestCase {
         let toggle = app.switches[id]
         reveal(toggle, in: app)
         let want = on ? "1" : "0"
-        if toggle.value as? String != want { toggle.switches.firstMatch.tap() }
+        if toggle.value as? String != want { toggle.flip() }
         XCTAssertTrue(waitUntil { toggle.value as? String == want }, "\(id) is \(want)")
     }
 

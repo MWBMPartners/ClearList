@@ -489,7 +489,7 @@ final class JourneyUITests: PortraitUITestCase {
         row.tap()
         let calendar = app.switches["inbox-picker-calendar"].firstMatch
         for _ in 0..<4 where !calendar.isHittable { app.swipeDown() }
-        calendar.switches.firstMatch.tap()
+        calendar.flip()
         element(app, "inbox-picker-save").tap()
         XCTAssertTrue(element(app, "inbox-filed").waitForExistence(timeout: 30), "Where it went, with Undo")
         element(app, "inbox-filed-close").tap()

@@ -36,7 +36,7 @@ struct NewListSheet: View {
     /// The place row Find a Place changes; nil adds a place.
     @State private var tripPlaceIndex: Int?
     @State private var tripRange = DateRangePick()
-    @State private var showTripPlaceSearch = false
+    @State private var path: [PlacePage] = []
     @State private var showTripCalendar = false
     /// F7 §1 (docs/plans/designs/F7-suggest-dont-decide.md): the places' days the user set, by row. The others' are a
     /// suggestion, shared around them, until tapped.
@@ -95,7 +95,7 @@ struct NewListSheet: View {
     // MARK: Body
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 // ── Scrollable form area ─────────────────────────────────
                 ScrollView {
@@ -154,17 +154,17 @@ struct NewListSheet: View {
                 nameFieldFocused = true
                 suggestedBudget = AnalyticsService.suggestedBudget(in: modelContext)
             }
-            .onChange(of: showTripPlaceSearch) { _, showing in
+            .onChange(of: path) { _, pushed in
                 // Back from Find a Place the name field takes the keyboard again, and Find a Place's search bar hangs
                 // over Create List, which then takes no tap: the keyboard stays down once the pop has settled.
-                guard !showing else { return }
+                guard pushed.isEmpty else { return }
                 Task {
                     try? await Task.sleep(for: .milliseconds(400))
                     nameFieldFocused = false
                 }
             }
-            .navigationDestination(isPresented: $showTripPlaceSearch) {
-                PlaceSearchView(initialQuery: tripPlaceQuery) { picked in pickTripPlace(picked) }
+            .navigationDestination(for: PlacePage.self) { page in
+                PlaceSearchView(initialQuery: page.query) { picked in pickTripPlace(picked) }
             }
             // A chosen template that sync deletes must not be read again.
             .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
@@ -411,14 +411,10 @@ struct NewListSheet: View {
     }
 
     /// Find a Place starts on the place being changed, else (the first place) the typed name, else empty.
-    private var tripPlaceQuery: String {
-        if let index = tripPlaceIndex, tripPlaces.indices.contains(index) { return tripPlaces[index].name }
-        return tripPlaces.isEmpty ? name.trimmingCharacters(in: .whitespacesAndNewlines) : ""
-    }
-
     private func findTripPlace(at index: Int?) {
         tripPlaceIndex = index
-        showTripPlaceSearch = true
+        let changed = index.flatMap { tripPlaces.indices.contains($0) ? tripPlaces[$0].name : nil }
+        path = [PlacePage(query: changed ?? (tripPlaces.isEmpty ? name.trimmingCharacters(in: .whitespacesAndNewlines) : ""))]
     }
 
     /// Changes the row Find a Place was opened from, else adds a place. The calendar then opens if no days are set
@@ -434,7 +430,7 @@ struct NewListSheet: View {
         nameFieldFocused = false
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { name = picked.name }
         if tripRange.saved == nil { showTripCalendar = true }
-        showTripPlaceSearch = false
+        path = []
     }
 
     private func tripRow(symbol: String, text: String, isSet: Bool, chevron: String? = nil) -> some View {

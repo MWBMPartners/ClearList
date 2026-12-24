@@ -283,7 +283,7 @@ struct ListEventSheet: View {
     @State private var endDate = Date()
     /// The structured place; the text field is for a place typed by hand, which stays readable as it was.
     @State private var pickedPlace: Place?
-    @State private var showPlaceSearch = false
+    @State private var path: [PlacePage] = []
     @State private var loadedFields = false
     @State private var replyFailed = false
 
@@ -293,7 +293,7 @@ struct ListEventSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 Group {
                     Section("When") {
@@ -351,11 +351,11 @@ struct ListEventSheet: View {
                     .fontWeight(.semibold)
                 }
             }
-            .navigationDestination(isPresented: $showPlaceSearch) {
-                PlaceSearchView(initialQuery: pickedPlace?.name ?? place) { picked in
+            .navigationDestination(for: PlacePage.self) { page in
+                PlaceSearchView(initialQuery: page.query) { picked in
                     pickedPlace = picked
                     place = picked.name
-                    showPlaceSearch = false
+                    path = []
                 }
             }
             .onAppear {
@@ -379,7 +379,7 @@ struct ListEventSheet: View {
     private var whereSection: some View {
         Section("Where") {
             if let picked = pickedPlace {
-                Button { showPlaceSearch = true } label: {
+                Button { path = [PlacePage(query: picked.name)] } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "mappin.and.ellipse")
                             .foregroundStyle(.secondary)
@@ -420,7 +420,7 @@ struct ListEventSheet: View {
                     .disabled(!canEdit)
                     .accessibilityIdentifier("event-place-field")
                 if canEdit {
-                    Button { showPlaceSearch = true } label: {
+                    Button { path = [PlacePage(query: place)] } label: {
                         Label("Find on Map", systemImage: "magnifyingglass")
                     }
                     .accessibilityIdentifier("event-place-search")

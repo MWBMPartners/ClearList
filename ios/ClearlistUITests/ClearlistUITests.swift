@@ -441,7 +441,7 @@ final class ClearlistUITests: PortraitUITestCase {
         addEvent.tap()
         let dateToggle = app.switches["Date & Time"]
         XCTAssertTrue(dateToggle.waitForExistence(timeout: 5))
-        dateToggle.switches.firstMatch.tap()
+        dateToggle.flip()
         let place = app.textFields["event-place-field"]
         place.tap()
         place.typeText("Victoria Park")
@@ -460,7 +460,7 @@ final class ClearlistUITests: PortraitUITestCase {
         // sheet is still rising that scroll reads as a swipe down and dismisses it. Wait for the bar to stop moving.
         XCTAssertTrue(app.waitUntilSettledInView(app.navigationBars["Item Details"]),
                       "The item sheet has settled before its Due switch is tapped")
-        due.switches.firstMatch.tap()
+        due.flip()
         capture("Item due date", app: app)
         app.navigationBars["Item Details"].swipeDown(velocity: .fast)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Due ")).firstMatch.waitForExistence(timeout: 5))
@@ -487,7 +487,7 @@ final class ClearlistUITests: PortraitUITestCase {
         XCTAssertTrue(dateToggle.waitForExistence(timeout: 5))
         // The sheet slides up (slowly under load): a tap on the toggle while it still moves lands on empty space.
         XCTAssertTrue(app.waitUntilSettledInView(dateToggle), "The event sheet has settled before its toggle is tapped")
-        dateToggle.switches.firstMatch.tap()
+        dateToggle.flip()
     }
 
     /// An event can span several days: the End Date toggle shows an Ends picker, and the card reads the range.
@@ -500,7 +500,7 @@ final class ClearlistUITests: PortraitUITestCase {
         let endToggle = app.switches["event-end-toggle"]
         XCTAssertTrue(endToggle.waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any)["event-ends"].exists, "Ends shows only with End Date on")
-        endToggle.switches.firstMatch.tap()
+        endToggle.flip()
         XCTAssertTrue(app.descendants(matching: .any)["event-ends"].waitForExistence(timeout: 5))
         capture("Event sheet with a date range", app: app)
         app.barButton("Done", in: app.navigationBars["Event"]).tap()

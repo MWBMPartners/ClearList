@@ -36,6 +36,21 @@ private func remoteList(_ extra: String = "") throws -> RemoteList {
 @MainActor
 @Suite struct PlaceTests {
 
+    /// Pushed by `isPresented` or `item`, Find a Place could freeze the sheet it opens in (`PlacePage` says how).
+    @Test func findAPlaceIsPushedByValue() throws {
+        let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Clearlist")
+        var pushes = 0
+        for file in try FileManager.default.contentsOfDirectory(at: app, includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
+            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            for (index, line) in lines.enumerated() where line.contains(".navigationDestination(") {
+                guard lines[index...min(index + 3, lines.count - 1)].contains(where: { $0.contains("PlaceSearchView(") }) else { continue }
+                pushes += 1
+                #expect(line.contains("(for: PlacePage.self)"), "\(file.lastPathComponent):\(index + 1)")
+            }
+        }
+        #expect(pushes == 5, "Every sheet that opens it was read")
+    }
+
     // MARK: Bounds
 
     @Test func placeBoundsKeepValidPlacesAndDropOthers() {

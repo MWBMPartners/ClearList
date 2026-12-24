@@ -18,7 +18,7 @@ final class ListAboutUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["lists-about-note"].label.hasPrefix("Off by default"))
         XCTAssertFalse(app.buttons["lists-private-link"].exists)
-        toggle.switches.firstMatch.tap()
+        toggle.flip { app.buttons["Continue"].exists }
         XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
         app.buttons["Continue"].tap()
 
@@ -29,7 +29,7 @@ final class ListAboutUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["lists-private-link"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["lists-about-note"].label.hasPrefix("On."))
-        toggle.switches.firstMatch.tap()
+        toggle.flip()
         XCTAssertTrue(app.buttons["lists-private-link"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["lists-about-note"].label.hasPrefix("Off by default"))
     }
@@ -42,7 +42,7 @@ final class ListAboutUITests: XCTestCase {
         XCTAssertEqual(shared.value as? String, "1")
         let onlyHere = app.switches.matching(NSPredicate(format: "label == %@", "Scribbles")).firstMatch
         XCTAssertFalse(onlyHere.isEnabled)
-        shared.switches.firstMatch.tap()
+        shared.flip { app.buttons["Unlock"].exists }
         XCTAssertTrue(app.buttons["Unlock"].waitForExistence(timeout: 10))
         app.buttons["Unlock"].tap()
         XCTAssertTrue(app.staticTexts["You let the AI see this one."].waitForExistence(timeout: 10))
@@ -54,7 +54,7 @@ final class ListAboutUITests: XCTestCase {
         let lock = app.switches["list-private"].firstMatch
         XCTAssertTrue(lock.waitForExistence(timeout: 20))
         XCTAssertEqual(lock.value as? String, "0")
-        lock.switches.firstMatch.tap()
+        lock.flip()
         XCTAssertTrue(app.staticTexts["You made this private."].waitForExistence(timeout: 10))
     }
 
@@ -68,7 +68,7 @@ final class ListAboutUITests: XCTestCase {
         XCTAssertEqual(app.switches["lists-about"].firstMatch.value as? String, "0")
         let all = app.buttons["lists-about-remove-all"]
         XCTAssertTrue(all.waitForExistence(timeout: 10))
-        toggle.switches.firstMatch.tap()
+        toggle.flip()
         XCTAssertTrue(all.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["lists-about-phone-note"].label.hasPrefix("Off."))
         XCTAssertFalse(app.buttons["Continue"].exists)
