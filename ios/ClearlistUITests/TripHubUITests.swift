@@ -125,7 +125,7 @@ final class TripHubUITests: XCTestCase {
         XCTAssertTrue(travellers.waitForExistence(timeout: 5))
         travellers.tap()
         travellers.typeText(XCUIKeyboardKey.delete.rawValue + "3")
-        element(app, "trip-facts-save").tap()
+        element(app, "trip-facts-save").tapWhenStill()
         let three = expectation(for: NSPredicate(format: "label CONTAINS %@", "3 travellers"), evaluatedWith: facts)
         wait(for: [three], timeout: 5)
 
@@ -222,7 +222,7 @@ final class TripHubUITests: XCTestCase {
         search.typeText("Plaza")
         let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Plaza")).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 5))
-        result.tap()
+        result.tapWhenStill()
         XCTAssertTrue(element(app, "stay-remove-Hôtel Plaza Athénée").waitForExistence(timeout: 5))
         capture("Where to stay", app)
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .trait, .elementDetection])

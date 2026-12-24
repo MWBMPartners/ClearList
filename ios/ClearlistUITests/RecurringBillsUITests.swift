@@ -28,7 +28,7 @@ final class RecurringBillsUITests: XCTestCase {
         amount.tap()
         amount.typeText("900.00")
         let name = app.textFields["recurring-name"]
-        name.tap()
+        name.tapWhenStill()
         name.typeText("Rent\n")
         _ = waitUntil { !app.keyboards.firstMatch.exists }   // Return usually closes it; `reveal` scrolls clear if not
         // This seed's account (Alex) is listed beside You, who is the same person (signed out, the editor can't tell):
@@ -106,11 +106,11 @@ final class RecurringBillsUITests: XCTestCase {
         what.tap()
         what.typeText("Supper")
         let money = app.textFields["expense-amount"]
-        money.tap()
+        money.tapWhenStill()
         money.typeText("9.00")
         let saveExpense = element(app, "expense-save")
         XCTAssertTrue(waitUntil { saveExpense.isEnabled })
-        saveExpense.tap()
+        saveExpense.tapWhenStill()
         XCTAssertTrue(waitUntil(timeout: 10) { !what.exists }, "The expense sheet closes")
 
         app.buttons["More options"].firstMatch.tap()

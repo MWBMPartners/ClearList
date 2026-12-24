@@ -30,8 +30,8 @@ extension XCUIApplication {
             let atContentEnd = lastY.map { abs($0 - y) < 2 } ?? false
             // A row that is hittable and wholly between the navigation bar and the suggestion bar is as good as one in the band; so, with the
             // keyboard up, is a tall one whose middle (the point a tap lands on) is. A drag over-scrolls short rows past a narrow band for ever.
-            if target.isHittable, band.contains(y) || atContentEnd || (target.frame.minY >= navBottom && target.frame.maxY <= clearBottom)
-                || (clearBottom < height && y >= navBottom + 8 && y <= clearBottom - 4) { return }
+            if band.contains(y) || atContentEnd || (target.frame.minY >= navBottom && target.frame.maxY <= clearBottom)
+                || (clearBottom < height && y >= navBottom + 8 && y <= clearBottom - 4), target.isHittable { return }
             lastY = y
             drag(by: min(step, max(-step, (middle - y) / 1.4)))
         }
@@ -83,7 +83,8 @@ extension XCUIApplication {
     /// half-height sheet counts as hittable, and on iOS 26 a tap there falls outside the sheet and closes it.
     @MainActor
     func canTap(_ target: XCUIElement) -> Bool {
-        target.exists && target.isHittable && target.frame.midY <= frame.maxY - 50
+        // Where it is comes first: XCTest fails the test when asked whether a row clipped by the sheet's edge is hittable.
+        target.exists && target.frame.midY > 0 && target.frame.midY <= frame.maxY - 50 && target.isHittable
     }
 
     /// A menu's button, by identifier or by title. On iOS 27 a menu item inside a `Section` loses its accessibility identifier
@@ -112,10 +113,11 @@ extension XCUIApplication {
     /// lazily), so call this before waiting for it, and give its list's name (a row that doesn't exist has no identifier to read); `timeout` is how long a seeded row may take to show up.
     @MainActor
     func revealOnLists(_ row: XCUIElement, named: String? = nil, timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line) {
-        // Below the navigation bar (which shrinks while searching) and above the bottom bar.
+        // Below the navigation bar (which shrinks while searching) and above the bottom bar, which rides up on the keyboard.
         let clear = {
             let top = self.navigationBars.firstMatch.exists ? self.navigationBars.firstMatch.frame.maxY : 100
-            return row.exists && row.isHittable && row.frame.minY >= top - 1 && row.frame.maxY <= self.windows.firstMatch.frame.height * 0.8
+            let bottom = min(self.windows.firstMatch.frame.height * 0.8, self.visibleBottomAboveKeyboard() - (self.keyboards.firstMatch.exists ? 70 : 0))
+            return row.exists && row.frame.minY >= top - 1 && row.frame.maxY <= bottom && row.isHittable
         }
         if clear() { return }
         let name = named ?? String(row.identifier.dropFirst("list-".count))

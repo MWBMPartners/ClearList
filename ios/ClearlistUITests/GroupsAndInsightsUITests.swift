@@ -24,7 +24,7 @@ final class GroupsAndInsightsUITests: XCTestCase {
             XCTAssertTrue(field.waitForExistence(timeout: 5), style)
             field.tap()
             field.typeText(name)
-            app.buttons["Create"].firstMatch.tap()
+            app.buttons["Create"].firstMatch.tapWhenStill()
             app.buttons["BackButton"].firstMatch.tap()
             let menu = app.buttons["groups-menu-\(name)"].firstMatch
             XCTAssertTrue(menu.waitForExistence(timeout: 10), style)
@@ -49,7 +49,7 @@ final class GroupsAndInsightsUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("insights")
-        app.buttons["search-insights"].firstMatch.tap()
+        app.buttons["search-insights"].firstMatch.tapWhenStill()
         XCTAssertTrue(app.navigationBars["Insights"].waitForExistence(timeout: 5))
     }
 }

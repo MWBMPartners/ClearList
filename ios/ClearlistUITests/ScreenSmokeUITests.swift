@@ -23,12 +23,14 @@ final class ScreenSmokeUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText(name)
-        app.buttons["Add"].tap()
+        app.buttons["Add"].tapWhenStill()
         let member = app.staticTexts[name]
         XCTAssertTrue(member.waitForExistence(timeout: 5), "The new member is listed")
         XCTAssertTrue(app.staticTexts["You"].exists, "The current user is listed too")
 
         revealSwipeAction(on: member, in: app)
+        // The app saves by itself a few seconds after a change; that used to rebuild the new row and close it.
+        XCTAssertFalse(app.buttons["Delete"].firstMatch.waitForNonExistence(timeout: 4), "The row stays open")
         app.buttons["Delete"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["They'll be removed from your household. This can't be undone."].waitForExistence(timeout: 5),
                       "Deleting asks first")
@@ -63,7 +65,7 @@ final class ScreenSmokeUITests: XCTestCase {
         nameField.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         nameField.typeText(suffix)
         XCTAssertEqual(nameField.value as? String, cardName + suffix)
-        save.tap()
+        save.tapWhenStill()
 
         let card = app.staticTexts[cardName + suffix]
         XCTAssertTrue(card.waitForExistence(timeout: 5), "The card is listed")
@@ -219,12 +221,12 @@ final class ScreenSmokeUITests: XCTestCase {
         search.tap()
         search.typeText("zzzz")
         XCTAssertTrue(app.staticTexts["No Results for “zzzz”"].waitForExistence(timeout: 5) || app.staticTexts["No Results"].exists)
-        app.buttons["Clear text"].tap()
+        app.buttons["Clear text"].tapWhenStill()
         search.typeText("Swiss")
         let franc = app.buttons["Swiss Franc, CHF"]
         XCTAssertTrue(franc.waitForExistence(timeout: 5), "Search finds a currency by name")
         XCTAssertFalse(app.buttons["Euro, EUR"].exists)
-        franc.tap()
+        franc.tapWhenStill()
 
         // Choosing pops back and shows the choice.
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))

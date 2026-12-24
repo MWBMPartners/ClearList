@@ -67,8 +67,9 @@ final class V2ShellUITests: XCTestCase {
         let settings = app.buttons["home-settings"].firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: 20))
         settings.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "One tap opens Settings")
         let insights = app.buttons["settings-insights"].firstMatch
-        for _ in 0..<8 where !insights.isHittable { app.swipeUp() }
+        app.reveal(insights)
         insights.tap()
         XCTAssertTrue(app.navigationBars["Insights"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Receipts"].firstMatch.waitForExistence(timeout: 5), "Receipts are still reachable")

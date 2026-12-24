@@ -79,7 +79,7 @@ final class TripSetupUITests: XCTestCase {
         search.typeText(fragment)
         let first = app.buttons["place-result-0"]
         XCTAssertTrue(first.waitForExistence(timeout: 5), "The canned search finds \(fragment)")
-        first.tap()
+        first.tapWhenStill()
     }
 
     /// Taps a day on the range calendar, moving on a month (at most two) when the day is in a later one.
@@ -129,7 +129,7 @@ final class TripSetupUITests: XCTestCase {
         let name = "UI Tour \(UUID().uuidString.prefix(4))"
         field.typeText(name)
 
-        app.buttons["new-trip-place"].tap()
+        app.buttons["new-trip-place"].tapWhenStill()
         pickPlace("Sagr", in: app)
         XCTAssertTrue(app.buttons["new-trip-place"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["new-trip-place"].label.contains("Sagrada Família"), app.buttons["new-trip-place"].label)

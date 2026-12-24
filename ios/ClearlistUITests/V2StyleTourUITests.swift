@@ -82,7 +82,7 @@ final class V2StyleTourUITests: XCTestCase {
     func testHome() {
         tour([
             Page(name: "home-section", key: "app-more", marker: "BackButton", steps: [.tap("home-more-pinned")], arguments: Self.home),
-            Page(name: "home-customise", key: "customise", marker: "home-reset"),
+            Page(name: "home-customise", key: "customise", marker: "customise-attention"),
             Page(name: "insights", key: "insights", marker: "insights"),
         ])
     }
@@ -121,7 +121,7 @@ final class V2StyleTourUITests: XCTestCase {
     func testRecipeImport() {
         tour([
             Page(name: "recipe-import", key: "recipe-import", marker: "recipe-import-text"),
-            Page(name: "recipe-import-list", key: "recipe-import-list", marker: "recipe-source"),
+            Page(name: "recipe-import-list", key: "recipe-import-list", marker: "Test Tomato Pasta"),
         ])
     }
 

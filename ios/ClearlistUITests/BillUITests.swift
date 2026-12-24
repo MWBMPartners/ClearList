@@ -364,7 +364,7 @@ final class BillUITests: XCTestCase {
         for (index, entry) in lines.enumerated() {
             let add = element(app, "bill-add-line")
             reveal(add, in: app)
-            add.tap()
+            add.tapWhenStill()
             let name = app.textFields["bill-line-name-\(index)"]
             reveal(name, in: app)
             name.tap()
@@ -377,13 +377,13 @@ final class BillUITests: XCTestCase {
             }
             let price = app.textFields["bill-line-total-\(index)"]
             reveal(price, in: app)
-            price.tap()
+            price.tapWhenStill()
             price.typeText(entry.2)
         }
         if let guest {
             let add = element(app, "bill-add-guest")
             reveal(add, in: app)
-            add.tap()
+            add.tapWhenStill()
             let field = app.alerts.textFields.firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.typeText(guest)
