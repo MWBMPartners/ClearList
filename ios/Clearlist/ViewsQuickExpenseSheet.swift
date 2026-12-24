@@ -86,7 +86,7 @@ struct QuickExpenseSheet: View {
                     FieldHint(text: ExpenseForm.amountHint(currency: form.currency), id: "expense-amount-hint")
                 }
                 NavigationLink {
-                    CurrencyPickerView(selection: $form.currency)
+                    Pushed { CurrencyPickerView(selection: $form.currency) }
                 } label: {
                     LabeledContent("Currency", value: form.currency)
                 }

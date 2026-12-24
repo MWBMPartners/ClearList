@@ -307,7 +307,7 @@ private struct TripAIConsentStep: View {
                 if model.state?.mode == .shared { Text(TripAIText.consentSharedNote).appFont(size: 15) }
                 Text(TripAIText.consentRetention).appFont(size: 14).foregroundStyle(Theme.current.textSecondary)
                 NavigationLink {
-                    TripAIDataPreview(rows: TripAISnapshot.preview(model.snapshot, trip: model.trip))
+                    Pushed { TripAIDataPreview(rows: TripAISnapshot.preview(model.snapshot, trip: model.trip)) }
                 } label: {
                     Label(TripAIText.viewDataShared, systemImage: "list.bullet.rectangle")
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

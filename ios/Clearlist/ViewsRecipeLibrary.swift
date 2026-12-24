@@ -68,7 +68,7 @@ struct RecipeLibraryView: View {
                 }
                 ToolbarItem(placement: .primaryAction) { addMenu(theme) }
             }
-            .navigationDestination(for: Route.self) { route in
+            .pushes(for: Route.self) { route in
                 switch route {
                 case .recipe(let id):
                     if let recipe = recipes.first(where: { $0.id == id && !$0.isDeleted }) {

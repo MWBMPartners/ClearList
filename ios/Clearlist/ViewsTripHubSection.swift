@@ -307,7 +307,7 @@ private struct TripHubCards: View {
                 }
                 ForEach(checklists, id: \.id) { list in
                     NavigationLink {
-                        ListDetailView(list: list).countsAsPushedInDetail()
+                        Pushed { ListDetailView(list: list).countsAsPushedInDetail() }
                     } label: {
                         actionLabel("\(list.emoji) \(list.name)", symbol: "list.bullet")
                     }
@@ -432,7 +432,7 @@ private struct TripFactsSheet: View {
                             .accessibilityLabel("Budget amount")
                             .accessibilityIdentifier("trip-budget")
                         NavigationLink {
-                            CurrencyPickerView(selection: $currency)
+                            Pushed { CurrencyPickerView(selection: $currency) }
                         } label: {
                             LabeledContent("Currency", value: CurrencyCatalog.summary(for: currency))
                         }

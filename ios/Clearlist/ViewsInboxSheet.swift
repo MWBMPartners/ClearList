@@ -113,8 +113,8 @@ struct InboxSheet: View {
                         .accessibilityIdentifier("inbox-done")
                 }
             }
-            .navigationDestination(item: $receipt) { ReceiptDetailView(receipt: $0) }
-            .navigationDestination(item: $recipe) { RecipePage(subject: .mine($0)) }
+            .pushes(item: $receipt) { ReceiptDetailView(receipt: $0) }
+            .pushes(item: $recipe) { RecipePage(subject: .mine($0)) }
         }
         .stage { $0
             .accessibilityIdentifier("inbox-sheet")

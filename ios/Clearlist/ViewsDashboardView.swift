@@ -80,7 +80,7 @@ struct DashboardView: View, Equatable {
                     if inboxShown { inboxButton(theme) }
                     settingsButton(theme)
                 }
-                .navigationDestination(for: ShellRoute.self) { route in
+                .pushes(for: ShellRoute.self) { route in
                     destination(route).styleTabBarVisibility()
                 }
         }

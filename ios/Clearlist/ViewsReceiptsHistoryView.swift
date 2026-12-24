@@ -62,7 +62,7 @@ struct ReceiptsHistoryView: View {
         .navigationTitle("Receipts")
         // Item-based: this screen is pushed by a view-destination link, and a value pushed
         // onto the path (`navigationDestination(for:)`) replaced it, so receipts wouldn't open.
-        .navigationDestination(item: $openedReceipt) { receipt in
+        .pushes(item: $openedReceipt) { receipt in
             ReceiptDetailView(receipt: receipt).styleTabBarVisibility()
         }
         .searchable(text: $searchText, prompt: "Search stores or items")
@@ -167,7 +167,7 @@ struct ReceiptsHistoryView: View {
     @ViewBuilder private var billsRow: some View {
         if !personalBills.isEmpty {
             NavigationLink {
-                BillsListView(scope: .personal).styleTabBarVisibility()
+                Pushed { BillsListView(scope: .personal).styleTabBarVisibility() }
             } label: {
                 HStack(spacing: 12) {
                     Label("Bills", systemImage: "person.2")

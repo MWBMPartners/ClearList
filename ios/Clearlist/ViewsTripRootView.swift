@@ -45,7 +45,7 @@ struct TripRootView: View {
     var body: some View {
         TripTreeReader(rootID: rootID) { lists in
             TripNodeView(nodeID: rootID, rootID: rootID, readOnly: readOnly)
-                .navigationDestination(for: TripRoute.self) { route in
+                .pushes(for: TripRoute.self) { route in
                     switch route {
                     case .node(let id): TripNodeView(nodeID: id, rootID: rootID, readOnly: readOnly)
                     case .day(let stop, let day): TripDayView(stopID: stop, rootID: rootID, initialDay: day, readOnly: readOnly)
@@ -86,7 +86,7 @@ struct TripTodayOpener: ViewModifier {
                 do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
                 todayStop = target
             }
-            .navigationDestination(item: $todayStop) { id in
+            .pushes(item: $todayStop) { id in
                 TripNodeView(nodeID: id, rootID: rootID, readOnly: readOnly)
             }
     }
@@ -113,7 +113,7 @@ struct TripDayLinkOpener: ViewModifier {
                 }
                 open()
             }
-            .navigationDestination(item: $requestedDay) { request in
+            .pushes(item: $requestedDay) { request in
                 TripDayView(stopID: request.stop, rootID: rootID, initialDay: request.day, readOnly: readOnly)
             }
     }
@@ -865,7 +865,7 @@ private struct TripNodeBills: ViewModifier {
             .safeAreaInset(edge: .top, spacing: 0) { banner(scope) }
             .modifier(BillSheets(list: node, billsScope: .trip(node: node, scope: scope), showScanner: $showScanner,
                                  showBills: $showBills, openBill: $openBill, pendingBill: $pendingBill, onDismiss: {}))
-            .navigationDestination(item: $pushedNode) { id in
+            .pushes(item: $pushedNode) { id in
                 TripNodeView(nodeID: id, rootID: node.treeRootID, readOnly: readOnly)
             }
             .onAppear { isShowing = true }

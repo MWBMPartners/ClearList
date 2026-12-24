@@ -477,7 +477,7 @@ struct PlaceSuggestSheet: View {
                     }
                     Section {
                         NavigationLink("Search for Another Name") {
-                            PlaceSearchView(initialQuery: name, near: point) { pick($0) }
+                            Pushed { PlaceSearchView(initialQuery: name, near: point) { pick($0) } }
                         }
                         .accessibilityIdentifier("place-search-self")
                     }

@@ -102,7 +102,7 @@ struct GroupsHomeView: View, Equatable {
                 StyleIconButton(systemName: "plus", label: "New Group") { showNewGroup = true }
                 StyleIconButton(systemName: "checklist", label: "New Project") { showNewProject = true }
             }
-            .navigationDestination(for: ShellRoute.self) { route in
+            .pushes(for: ShellRoute.self) { route in
                 if case .list(let id) = route, let list = everyList.first(where: { $0.id == id && ListViewSafety.isAvailable($0, in: modelContext) }) {
                     ListDestination(list: list) { open($0) }.equatable().styleTabBarVisibility()
                 } else {
