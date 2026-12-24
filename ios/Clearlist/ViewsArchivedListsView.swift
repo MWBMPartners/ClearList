@@ -92,7 +92,7 @@ struct ArchivedListsView: View {
                 } header: {
                     if let group = section.group {
                         StyleSectionTitle(title: "\(group.emoji) \(group.name)",
-                                          detail: section.groupIsArchived ? "Archived group" : nil)   // OWNER REVIEW
+                                          detail: section.groupIsArchived ? "Archived folder" : nil)   // OWNER REVIEW
                             .accessibilityIdentifier("archive-group-\(group.name)")
                     } else {
                         Text("^[\(section.lists.count) archived list](inflect: true)")
@@ -152,7 +152,7 @@ struct ArchivedListsView: View {
                             }
                         }
 
-                        Text(restorable ? "Archived \(list.updatedAt.relativeFormatted)" : "Comes back with its group")   // OWNER REVIEW
+                        Text(restorable ? "Archived \(list.updatedAt.relativeFormatted)" : "Comes back with its folder")   // OWNER REVIEW
                             .appFont(size: 11)
                             .foregroundStyle(.secondary)
                     }

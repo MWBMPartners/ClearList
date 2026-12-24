@@ -237,7 +237,7 @@ final class BookingUITests: XCTestCase {
     @MainActor
     private func openImport(in app: XCUIApplication) {
         if !element(app, "trip-overview").exists {
-            app.listRow("Spring tour", timeout: 45).tap()
+            app.listRow("Spring tour", timeout: 45).tapToOpen()
             XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         }
         element(app, "trip-more").tap()

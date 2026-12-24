@@ -362,7 +362,7 @@ final class TripAIUITests: XCTestCase {
 
     @MainActor
     private func openTrip(in app: XCUIApplication) {
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 30))
     }
 

@@ -39,8 +39,8 @@ nonisolated enum HomeFeedVectorRunner {
         struct Expect: Decodable, Equatable { var typicalDays: Int, elapsedDays: Int, lastDay: String, isSteady: Bool, isLikelyLow: Bool }
         var name: String, now: Date, tz: String, purchases: [Date], expect: Expect?
     }
-    private struct Routing: Decodable { var wanted: String, current: String, v2: Bool, tab: String, opensInsights: Bool }
-    private struct Initial: Decodable { var v2: Bool, start: StartScreen, hasOpenRequest: Bool, tab: String }
+    private struct Routing: Decodable { var wanted: String, current: String, tab: String, opensInsights: Bool }
+    private struct Initial: Decodable { var start: StartScreen, hasOpenRequest: Bool, tab: String }
 
     static func run(_ data: Data) -> (checked: Int, failures: [String]) {
         let decoder = JSONDecoder()
@@ -73,13 +73,13 @@ nonisolated enum HomeFeedVectorRunner {
             check("stock: \(stock.name)", made, stock.expect)
         }
         for routing in vectors.routing {
-            let landing = ShellRouting.landing(for: tab(routing.wanted), current: tab(routing.current), v2: routing.v2)
-            check("routing: \(routing.wanted) from \(routing.current), v2 \(routing.v2)", landing,
+            let landing = ShellRouting.landing(for: tab(routing.wanted), current: tab(routing.current))
+            check("routing: \(routing.wanted) from \(routing.current)", landing,
                   ShellRouting.Landing(tab: tab(routing.tab), opensInsights: routing.opensInsights))
         }
         for start in vectors.initial {
-            check("initial: v2 \(start.v2), \(start.start), request \(start.hasOpenRequest)",
-                  ShellRouting.initial(v2: start.v2, start: start.start, hasOpenRequest: start.hasOpenRequest), tab(start.tab))
+            check("initial: \(start.start), request \(start.hasOpenRequest)",
+                  ShellRouting.initial(start: start.start, hasOpenRequest: start.hasOpenRequest), tab(start.tab))
         }
         return (checked, failures)
     }

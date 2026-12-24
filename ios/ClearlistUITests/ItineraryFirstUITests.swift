@@ -32,7 +32,7 @@ final class ItineraryFirstUITests: XCTestCase {
 
     @MainActor
     private func openTrip(in app: XCUIApplication) {
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
     }
 
     @MainActor

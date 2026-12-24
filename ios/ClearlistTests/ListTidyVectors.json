@@ -1,0 +1,2109 @@
+{
+ "filters": [
+  {
+   "name": "every kind there is, in order, with Shared",
+   "lists": [
+    {
+     "id": "l1",
+     "name": "Weekly shop",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l2",
+     "name": "Costco",
+     "kind": "grocery",
+     "shared": true,
+     "pinned": false
+    },
+    {
+     "id": "l3",
+     "name": "Jobs",
+     "kind": "todo",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l4",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l5",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l6",
+     "name": "Rome",
+     "kind": "trip",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l7",
+     "name": "Dad",
+     "kind": "gift",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l8",
+     "name": "Bag",
+     "kind": "packing",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "expected": [
+    "all",
+    "shared",
+    "grocery",
+    "todo",
+    "packing",
+    "gift",
+    "trip",
+    "other"
+   ]
+  },
+  {
+   "name": "seven lists: no row",
+   "lists": [
+    {
+     "id": "l1",
+     "name": "Weekly shop",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l2",
+     "name": "Costco",
+     "kind": "grocery",
+     "shared": true,
+     "pinned": false
+    },
+    {
+     "id": "l3",
+     "name": "Jobs",
+     "kind": "todo",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l4",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l5",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l6",
+     "name": "Rome",
+     "kind": "trip",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l7",
+     "name": "Dad",
+     "kind": "gift",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "expected": []
+  },
+  {
+   "name": "one kind, none shared: no row",
+   "lists": [
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p5",
+     "name": "Garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p6",
+     "name": "Paint",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p7",
+     "name": "Bikes",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p8",
+     "name": "Recipes",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "expected": []
+  },
+  {
+   "name": "one kind, some shared: only Shared",
+   "lists": [
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": true,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p5",
+     "name": "Garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p6",
+     "name": "Paint",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p7",
+     "name": "Bikes",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p8",
+     "name": "Recipes",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "expected": [
+    "all",
+    "shared"
+   ]
+  },
+  {
+   "name": "everything shared: Shared would be the same as All",
+   "lists": [
+    {
+     "id": "l1",
+     "name": "Weekly shop",
+     "kind": "grocery",
+     "shared": true,
+     "pinned": false
+    },
+    {
+     "id": "l2",
+     "name": "Costco",
+     "kind": "grocery",
+     "shared": true,
+     "pinned": false
+    },
+    {
+     "id": "l3",
+     "name": "Jobs",
+     "kind": "todo",
+     "shared": true,
+     "pinned": false
+    },
+    {
+     "id": "l4",
+     "name": "Books",
+     "kind": "other",
+     "shared": true,
+     "pinned": false
+    },
+    {
+     "id": "l5",
+     "name": "Films",
+     "kind": "other",
+     "shared": true,
+     "pinned": false
+    },
+    {
+     "id": "l6",
+     "name": "Rome",
+     "kind": "trip",
+     "shared": true,
+     "pinned": false
+    },
+    {
+     "id": "l7",
+     "name": "Dad",
+     "kind": "gift",
+     "shared": true,
+     "pinned": false
+    },
+    {
+     "id": "l8",
+     "name": "Bag",
+     "kind": "packing",
+     "shared": true,
+     "pinned": false
+    }
+   ],
+   "expected": [
+    "all",
+    "grocery",
+    "todo",
+    "packing",
+    "gift",
+    "trip",
+    "other"
+   ]
+  },
+  {
+   "name": "projects come after trips",
+   "lists": [
+    {
+     "id": "l1",
+     "name": "Weekly shop",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l2",
+     "name": "Costco",
+     "kind": "grocery",
+     "shared": true,
+     "pinned": false
+    },
+    {
+     "id": "l3",
+     "name": "Jobs",
+     "kind": "todo",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l4",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l5",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l6",
+     "name": "Rome",
+     "kind": "trip",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l7",
+     "name": "Dad",
+     "kind": "gift",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "l8",
+     "name": "Kitchen",
+     "kind": "project",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "expected": [
+    "all",
+    "shared",
+    "grocery",
+    "todo",
+    "gift",
+    "trip",
+    "project",
+    "other"
+   ]
+  }
+ ],
+ "quiet": [
+  {
+   "name": "three old lists out of eight fold, in the order given",
+   "now": 1798113600,
+   "lists": [
+    {
+     "id": "f1",
+     "lastUsed": 1798027200,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f2",
+     "lastUsed": 1797940800,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f3",
+     "lastUsed": 1797854400,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f4",
+     "lastUsed": 1797768000,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f5",
+     "lastUsed": 1797681600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "a",
+     "lastUsed": 1795435200,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "b",
+     "lastUsed": 1790337600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "c",
+     "lastUsed": 1763553600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    }
+   ],
+   "expected": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "name": "two old lists stay where they are",
+   "now": 1798113600,
+   "lists": [
+    {
+     "id": "f1",
+     "lastUsed": 1798027200,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f2",
+     "lastUsed": 1797940800,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f3",
+     "lastUsed": 1797854400,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f4",
+     "lastUsed": 1797768000,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f5",
+     "lastUsed": 1797681600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f6",
+     "lastUsed": 1797595200,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "a",
+     "lastUsed": 1795435200,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "b",
+     "lastUsed": 1790337600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    }
+   ],
+   "expected": []
+  },
+  {
+   "name": "seven lists: nothing folds",
+   "now": 1798113600,
+   "lists": [
+    {
+     "id": "f1",
+     "lastUsed": 1798027200,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f2",
+     "lastUsed": 1797940800,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f3",
+     "lastUsed": 1797854400,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f4",
+     "lastUsed": 1797768000,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "a",
+     "lastUsed": 1795435200,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "b",
+     "lastUsed": 1790337600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "c",
+     "lastUsed": 1763553600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    }
+   ],
+   "expected": []
+  },
+  {
+   "name": "thirty days to the second folds, a second less doesn't",
+   "now": 1798113600,
+   "lists": [
+    {
+     "id": "f1",
+     "lastUsed": 1798027200,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f2",
+     "lastUsed": 1797940800,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f3",
+     "lastUsed": 1797854400,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f4",
+     "lastUsed": 1797768000,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f5",
+     "lastUsed": 1797681600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "a",
+     "lastUsed": 1795521600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "b",
+     "lastUsed": 1792929600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "c",
+     "lastUsed": 1792929600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "d",
+     "lastUsed": 1795521601,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    }
+   ],
+   "expected": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "name": "pinned, permanent and with a day ahead stay, and don't count towards three",
+   "now": 1798113600,
+   "lists": [
+    {
+     "id": "f1",
+     "lastUsed": 1798027200,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f2",
+     "lastUsed": 1797940800,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f3",
+     "lastUsed": 1797854400,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f4",
+     "lastUsed": 1797768000,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "f5",
+     "lastUsed": 1797681600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "a",
+     "lastUsed": 1795435200,
+     "pinned": true,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "b",
+     "lastUsed": 1790337600,
+     "pinned": false,
+     "permanent": true,
+     "dayAhead": false
+    },
+    {
+     "id": "c",
+     "lastUsed": 1763553600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": true
+    },
+    {
+     "id": "d",
+     "lastUsed": 1794657600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    },
+    {
+     "id": "e",
+     "lastUsed": 1794657600,
+     "pinned": false,
+     "permanent": false,
+     "dayAhead": false
+    }
+   ],
+   "expected": []
+  }
+ ],
+ "suggestions": [
+  {
+   "name": "a list named after a private folder goes into it, however few lists there are",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Japan packing",
+     "kind": "packing",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [
+    {
+     "id": "f1",
+     "name": "Japan",
+     "shared": false
+    }
+   ],
+   "dismissed": [],
+   "expected": {
+    "into": "f1",
+    "lists": [
+     "a"
+    ],
+    "keys": [
+     "into:f1:a"
+    ]
+   }
+  },
+  {
+   "name": "every word of the folder's name has to be there",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Kitchen paint",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [
+    {
+     "id": "f1",
+     "name": "Kitchen Extension",
+     "shared": false
+    }
+   ],
+   "dismissed": [],
+   "expected": null
+  },
+  {
+   "name": "never into a shared folder",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Japan packing",
+     "kind": "packing",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [
+    {
+     "id": "f1",
+     "name": "Japan",
+     "shared": true
+    }
+   ],
+   "dismissed": [],
+   "expected": null
+  },
+  {
+   "name": "the folder with the longer matching name wins",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Japan 2027 packing",
+     "kind": "packing",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [
+    {
+     "id": "f1",
+     "name": "Japan",
+     "shared": false
+    },
+    {
+     "id": "f2",
+     "name": "Japan 2027",
+     "shared": false
+    }
+   ],
+   "dismissed": [],
+   "expected": {
+    "into": "f2",
+    "lists": [
+     "a"
+    ],
+    "keys": [
+     "into:f2:a"
+    ]
+   }
+  },
+  {
+   "name": "the folder that takes most lists is suggested first",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Rome hotels",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Garden tools",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "c",
+     "name": "Garden plants",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [
+    {
+     "id": "f1",
+     "name": "Rome",
+     "shared": false
+    },
+    {
+     "id": "f2",
+     "name": "Garden",
+     "shared": false
+    }
+   ],
+   "dismissed": [],
+   "expected": {
+    "into": "f2",
+    "lists": [
+     "b",
+     "c"
+    ],
+    "keys": [
+     "into:f2:b",
+     "into:f2:c"
+    ]
+   }
+  },
+  {
+   "name": "a list turned down for a folder isn't offered for it again",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Rome hotels",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Garden tools",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "c",
+     "name": "Garden plants",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [
+    {
+     "id": "f2",
+     "name": "Garden",
+     "shared": false
+    }
+   ],
+   "dismissed": [
+    "into:f2:b"
+   ],
+   "expected": {
+    "into": "f2",
+    "lists": [
+     "c"
+    ],
+    "keys": [
+     "into:f2:c"
+    ]
+   }
+  },
+  {
+   "name": "plurals and capitals match",
+   "lists": [
+    {
+     "id": "a",
+     "name": "weekly GROCERIES",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [
+    {
+     "id": "f1",
+     "name": "Grocery",
+     "shared": false
+    }
+   ],
+   "dismissed": [],
+   "expected": {
+    "into": "f1",
+    "lists": [
+     "a"
+    ],
+    "keys": [
+     "into:f1:a"
+    ]
+   }
+  },
+  {
+   "name": "a pinned list is never offered",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Japan packing",
+     "kind": "packing",
+     "shared": false,
+     "pinned": true
+    }
+   ],
+   "folders": [
+    {
+     "id": "f1",
+     "name": "Japan",
+     "shared": false
+    }
+   ],
+   "dismissed": [],
+   "expected": null
+  },
+  {
+   "name": "three lists sharing a word, from eight lists: a new folder with that word as it was typed",
+   "lists": [
+    {
+     "id": "j1",
+     "name": "Japan packing",
+     "kind": "packing",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "j2",
+     "name": "Food in Japan",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "j3",
+     "name": "Japan gifts",
+     "kind": "gift",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p5",
+     "name": "Garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": {
+    "new": "Japan",
+    "lists": [
+     "j1",
+     "j2",
+     "j3"
+    ],
+    "keys": [
+     "word:japan"
+    ]
+   }
+  },
+  {
+   "name": "seven lists: no new folder",
+   "lists": [
+    {
+     "id": "j1",
+     "name": "Japan packing",
+     "kind": "packing",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "j2",
+     "name": "Food in Japan",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "j3",
+     "name": "Japan gifts",
+     "kind": "gift",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": null
+  },
+  {
+   "name": "two lists sharing a word aren't enough",
+   "lists": [
+    {
+     "id": "j1",
+     "name": "Japan packing",
+     "kind": "packing",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "j2",
+     "name": "Food in Japan",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p5",
+     "name": "Garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p6",
+     "name": "Paint",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": null
+  },
+  {
+   "name": "a word for a kind of list doesn't make a folder",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Tesco shopping",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Boots shopping",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "c",
+     "name": "Aldi shopping",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p5",
+     "name": "Garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": null
+  },
+  {
+   "name": "a word that says how old or how big doesn't make a folder",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Old paint colours",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Old party food",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "c",
+     "name": "Old camping kit",
+     "kind": "packing",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p5",
+     "name": "Garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": null
+  },
+  {
+   "name": "a number doesn't make a folder",
+   "lists": [
+    {
+     "id": "a",
+     "name": "2027 goals",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "2027 films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "c",
+     "name": "2027 budget",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p5",
+     "name": "Garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p6",
+     "name": "Paint",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p7",
+     "name": "Bikes",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": null
+  },
+  {
+   "name": "a pinned list counts to eight but doesn't join",
+   "lists": [
+    {
+     "id": "j1",
+     "name": "Japan packing",
+     "kind": "packing",
+     "shared": false,
+     "pinned": true
+    },
+    {
+     "id": "j2",
+     "name": "Food in Japan",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "j3",
+     "name": "Japan gifts",
+     "kind": "gift",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "j4",
+     "name": "Japan budget",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": {
+    "new": "Japan",
+    "lists": [
+     "j2",
+     "j3",
+     "j4"
+    ],
+    "keys": [
+     "word:japan"
+    ]
+   }
+  },
+  {
+   "name": "no new folder with the name of one there is",
+   "lists": [
+    {
+     "id": "j1",
+     "name": "Japan packing",
+     "kind": "packing",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "j2",
+     "name": "Food in Japan",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "j3",
+     "name": "Japan gifts",
+     "kind": "gift",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p5",
+     "name": "Garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [
+    {
+     "id": "f1",
+     "name": "Japan",
+     "shared": true
+    }
+   ],
+   "dismissed": [],
+   "expected": null
+  },
+  {
+   "name": "the word the most lists share comes first, then the alphabet",
+   "lists": [
+    {
+     "id": "j1",
+     "name": "Japan packing",
+     "kind": "packing",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "j2",
+     "name": "Food in Japan",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "j3",
+     "name": "Japan gifts",
+     "kind": "gift",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "m1",
+     "name": "Mum birthday",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "m2",
+     "name": "Mum garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "m3",
+     "name": "Mum phone",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": {
+    "new": "Japan",
+    "lists": [
+     "j1",
+     "j2",
+     "j3"
+    ],
+    "keys": [
+     "word:japan"
+    ]
+   }
+  },
+  {
+   "name": "turned down, the next word is offered",
+   "lists": [
+    {
+     "id": "j1",
+     "name": "Japan packing",
+     "kind": "packing",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "j2",
+     "name": "Food in Japan",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "j3",
+     "name": "Japan gifts",
+     "kind": "gift",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "m1",
+     "name": "Mum birthday",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "m2",
+     "name": "Mum garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "m3",
+     "name": "Mum phone",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [
+    "word:japan"
+   ],
+   "expected": {
+    "new": "Mum",
+    "lists": [
+     "m1",
+     "m2",
+     "m3"
+    ],
+    "keys": [
+     "word:mum"
+    ]
+   }
+  },
+  {
+   "name": "four of one kind: a folder for the kind",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Tesco",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Boots",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "c",
+     "name": "Aldi",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "d",
+     "name": "Costco",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": {
+    "new": "Groceries",
+    "lists": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "keys": [
+     "kind:grocery"
+    ]
+   }
+  },
+  {
+   "name": "three of one kind aren't enough",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Tesco",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Boots",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "c",
+     "name": "Aldi",
+     "kind": "grocery",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p5",
+     "name": "Garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": null
+  },
+  {
+   "name": "plain lists and to-do lists don't make a folder for their kind",
+   "lists": [
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "a",
+     "name": "Jobs",
+     "kind": "todo",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Bank",
+     "kind": "todo",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "c",
+     "name": "Car",
+     "kind": "todo",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "d",
+     "name": "House",
+     "kind": "todo",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": null
+  },
+  {
+   "name": "four trips",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Rome",
+     "kind": "trip",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Oslo",
+     "kind": "trip",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "c",
+     "name": "Paris",
+     "kind": "trip",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "d",
+     "name": "Tokyo",
+     "kind": "trip",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": {
+    "new": "Trips",
+    "lists": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "keys": [
+     "kind:trip"
+    ]
+   }
+  },
+  {
+   "name": "a kind turned down isn't offered again",
+   "lists": [
+    {
+     "id": "a",
+     "name": "Rome",
+     "kind": "trip",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Oslo",
+     "kind": "trip",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "c",
+     "name": "Paris",
+     "kind": "trip",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "d",
+     "name": "Tokyo",
+     "kind": "trip",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [
+    "kind:trip"
+   ],
+   "expected": null
+  },
+  {
+   "name": "punctuation around a word isn't part of the folder's name",
+   "lists": [
+    {
+     "id": "a",
+     "name": "(mum) phone",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "b",
+     "name": "Mum: birthday",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "c",
+     "name": "For mum",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p1",
+     "name": "Books",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p2",
+     "name": "Films",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p3",
+     "name": "Wine",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p4",
+     "name": "Songs",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    },
+    {
+     "id": "p5",
+     "name": "Garden",
+     "kind": "other",
+     "shared": false,
+     "pinned": false
+    }
+   ],
+   "folders": [],
+   "dismissed": [],
+   "expected": {
+    "new": "Mum",
+    "lists": [
+     "a",
+     "b",
+     "c"
+    ],
+    "keys": [
+     "word:mum"
+    ]
+   }
+  }
+ ]
+}

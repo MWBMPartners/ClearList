@@ -49,10 +49,23 @@ extension XCUIApplication {
             .containing(.image, identifier: symbol).firstMatch
     }
 
-    /// The Analytics tab, wherever this style and layout put it: the system's
-    /// tab bar, Apple's strip down the side, or the style's own bar or rail.
+    /// Opens Insights the way a person does: Settings ▸ Insights (no tab leads there).
     @MainActor
-    var analyticsTab: XCUIElement { buttons["Analytics"].firstMatch }
+    func openInsights(file: StaticString = #filePath, line: UInt = #line) {
+        let settings = buttons["Settings"].firstMatch
+        // The first launch after an install can sit on the welcome screen; go past it, then wait as long as it takes.
+        if !settings.waitForExistence(timeout: 15) {
+            let skip = buttons["Continue Without Signing In"]
+            if skip.exists { skip.tap() }
+        }
+        XCTAssertTrue(settings.waitForExistence(timeout: 60), "Settings can be opened", file: file, line: line)
+        settings.tap()
+        XCTAssertTrue(navigationBars["Settings"].waitForExistence(timeout: 10), "Settings opens", file: file, line: line)
+        let insights = buttons["settings-insights"].firstMatch
+        reveal(insights, file: file, line: line)
+        insights.tap()
+        XCTAssertTrue(navigationBars["Insights"].waitForExistence(timeout: 10), "Insights opens", file: file, line: line)
+    }
 
     /// Sends the app to the background, as leaving it would, so it saves on
     /// the way out. Home does that on a phone; on the iPhone Duo simulator it

@@ -39,11 +39,7 @@ struct AccountDownloadRows: View {
 
     private func download() {
         let context = modelContext
-        if V2Flags.shell() {
-            data.deviceData = { () throws -> Data in try DeviceExport.json(in: context) }
-        } else {
-            data.deviceData = nil
-        }
+        data.deviceData = { () throws -> Data in try DeviceExport.json(in: context) }
         Task { await data.export() }
     }
 }

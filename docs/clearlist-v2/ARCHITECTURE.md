@@ -6,13 +6,13 @@ Each decision says what was chosen, why, and what would change it.
 V2 is a set of flags in the same app (`clearlist.v2.*`, off by default). A build offers the switch only where `V2Flags.isOffered` is true: debug builds now, others when the owner says so. Metered or privileged V2 features also need a server gate that refuses by default; hiding a button is never the gate.
 
 ## A2. The shell
-`ShellTab` replaces the integer tab index: `lists`, `analytics`, `home`, `groups`. V1 shows Lists and Analytics. V2 shows Home, Lists and Groups. The tab bar and side rail take the tabs as a parameter whose default is V1's two, so V1's screens and screenshots don't move.
+`ShellTab` replaces the integer tab index. The tabs are Home, Lists and Folders, with the V2 switch on or off (the owner, 24 December 2026; `docs/groups/DESIGN.md` D47, D48). `analytics` stays a case for links and widgets that name it.
 
-- The Lists tab is V1's `HomeView`, unchanged. Its name in code is historical; V2's Home is `DashboardView` (Android `DashboardScreen`).
-- Links, widgets, notifications and intents still write the keys they write today, and the Lists tab still consumes them. In V2 the shell selects Lists first, because that tab may not exist yet when the app starts on Home.
-- Selecting `analytics` in V2 opens Insights. No route is dropped.
+- The Lists tab is `HomeView`. Its name in code is historical; Home is `DashboardView` (Android `DashboardScreen`). It shows the lists in no folder and keeps itself tidy (D49).
+- Links, widgets, notifications and intents still write the keys they write today, and the Lists tab still consumes them. The shell selects Lists first (Folders for a folder), because that tab may not exist yet when the app starts on Home.
+- Selecting `analytics` opens Insights. No route is dropped.
 - The start screen is used only at launch and only when nothing has asked for another screen.
-- Each tab has its own navigation. A list opened from Home or Groups is pushed there, so Back returns to where the person was.
+- Each tab has its own navigation. A list opened from Home or Folders is pushed there, so Back returns to where the person was.
 
 ## A3. Home is computed, not generated
 `HomeFeed.make(facts, prefs, now, calendar)` is a pure function on both platforms, tested by `HomeFeedVectors.json`. It never calls a model. Its facts come from the widget snapshot the apps already build, trips, approvals, the inbox count and purchase history.

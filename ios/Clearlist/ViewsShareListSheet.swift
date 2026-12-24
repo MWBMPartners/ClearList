@@ -148,7 +148,7 @@ struct ShareListSheet: View {
                 AuthView(returnToListID: list.id)
             }
             .displayNamePrompt(before: $shareAfterNamePrompt)
-            .alert("Do it on the group", isPresented: .init(get: { inGroupMessage != nil }, set: { if !$0 { inGroupMessage = nil } })) {
+            .alert("Do It on the Folder", isPresented: .init(get: { inGroupMessage != nil }, set: { if !$0 { inGroupMessage = nil } })) {
                 if let group = groupOfList { Button("Open \(group.name)") { groupSheet = group } }
                 Button("OK", role: .cancel) {}
             } message: {

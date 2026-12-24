@@ -140,7 +140,6 @@ struct BarIcon: View {
 struct StyleRailTabs {
     let selection: Binding<ShellTab>
     /// V1's two unless the V2 shell passes its own.
-    var tabs: [ShellTab] = ShellTab.v1
     /// Nil where the screen offers no New list there (Analytics; Compact keeps
     /// it among its header buttons).
     var onNewList: (() -> Void)?
@@ -210,8 +209,6 @@ struct StyleRail<Header: View>: View {
 
     static var width: CGFloat { 60 }
 
-    /// The same tabs, words and icons as `StyleTabBar`.
-    private var tabItems: [ShellTab] { tabs?.tabs ?? ShellTab.v1 }
 
     /// How far down the header buttons start: level with the first item in
     /// Apple's strip beside the rail (see `RailLayout.headerTop`).
@@ -271,7 +268,7 @@ struct StyleRail<Header: View>: View {
     /// Ledger's underlined words, set along the rail like a spine.
     private func ledgerTabs(_ selection: Binding<ShellTab>, _ theme: Theme) -> some View {
         VStack(spacing: 22) {
-            ForEach(tabItems) { item in
+            ForEach(ShellTab.bar) { item in
                 let selected = selection.wrappedValue == item
                 tab(item, selection) {
                     SpineText(clockwise: edge == .trailing) {
@@ -294,7 +291,7 @@ struct StyleRail<Header: View>: View {
     /// Tint's small icon-and-word tabs, one above the other.
     private func tintTabs(_ selection: Binding<ShellTab>, _ theme: Theme) -> some View {
         VStack(spacing: 6) {
-            ForEach(tabItems) { item in
+            ForEach(ShellTab.bar) { item in
                 let selected = selection.wrappedValue == item
                 tab(item, selection) {
                     iconTab(item, color: selected ? theme.text : theme.textSecondary,
@@ -308,7 +305,7 @@ struct StyleRail<Header: View>: View {
     /// Soft's white pill, stood on end, the chosen word on its selection colour.
     private func softTabs(_ selection: Binding<ShellTab>, _ theme: Theme) -> some View {
         VStack(spacing: 0) {
-            ForEach(tabItems) { item in
+            ForEach(ShellTab.bar) { item in
                 let selected = selection.wrappedValue == item
                 tab(item, selection) {
                     SpineText(clockwise: edge == .trailing) {
@@ -330,7 +327,7 @@ struct StyleRail<Header: View>: View {
     /// Compact's segmented track, stood on end.
     private func compactTabs(_ selection: Binding<ShellTab>, _ theme: Theme) -> some View {
         VStack(spacing: 0) {
-            ForEach(tabItems) { item in
+            ForEach(ShellTab.bar) { item in
                 let selected = selection.wrappedValue == item
                 tab(item, selection) {
                     iconTab(item, color: selected ? theme.onSelection : theme.textTertiary, weight: .semibold)

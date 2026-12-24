@@ -867,9 +867,7 @@ final class ClearlistUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.uiTestSeedReceipts", "YES"]
         app.launch()
-        let analytics = app.analyticsTab
-        XCTAssertTrue(analytics.waitForExistence(timeout: 10))
-        analytics.tap()
+        app.openInsights()
         for section in ["Overview", "Spending", "Categories", "Stores", "Items", "Nutrition", "Points", "Household"] {
             let tab = app.buttons[section].firstMatch
             if tab.waitForExistence(timeout: 3), tab.isHittable { tab.tap() }
@@ -937,8 +935,7 @@ final class ClearlistUITests: XCTestCase {
             app.sendToBackground()
             app.terminate()
             app.launch()
-            XCTAssertTrue(analytics.waitForExistence(timeout: 10))
-            analytics.tap()
+            app.openInsights()
         }
     }
 
@@ -948,9 +945,7 @@ final class ClearlistUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.uiTestSeedReceipts", "YES"]
         app.launch()
-        let analytics = app.analyticsTab
-        XCTAssertTrue(analytics.waitForExistence(timeout: 10))
-        analytics.tap()
+        app.openInsights()
         openReceipts(in: app)
         let superstore = receiptCard("UI Test Superstore", in: app)
         XCTAssertTrue(superstore.waitForExistence(timeout: 10))

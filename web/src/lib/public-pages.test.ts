@@ -81,13 +81,13 @@ describe("actual public-page controller", () => {
     const group = page("invite");
     renderPublicPage(group, { href: "https://clearl1st.mwbm.io/join?token=abc123&layout=group&lists=4" });
     expect(group.getElementById("open-app").attributes.href).toBe("clearlist://joinList?token=abc123");
-    expect(group.getElementById("title").textContent).toBe("You’re invited to join a group.");
-    expect(group.getElementById("description").textContent).toBe("Open this invitation in ClearList to join the group (4 lists).");
+    expect(group.getElementById("title").textContent).toBe("You’re invited to join a folder.");
+    expect(group.getElementById("description").textContent).toBe("Open this invitation in ClearList to join the folder (4 lists).");
     const one = new URL("https://x.test/join?token=a&layout=group&lists=1").searchParams;
     expect(groupInvitation(one)?.description).toContain("(1 list)");
     // Anything that isn't a small whole number is left out, never printed; other layouts are the plain invite.
     for (const lists of ["", "-1", "51", "4.5", "<b>", "1".repeat(4)]) {
-      expect(groupInvitation(new URLSearchParams({ layout: "group", lists }))?.description).toBe("Open this invitation in ClearList to join the group.");
+      expect(groupInvitation(new URLSearchParams({ layout: "group", lists }))?.description).toBe("Open this invitation in ClearList to join the folder.");
     }
     expect(groupInvitation(new URLSearchParams({ lists: "4" }))).toBeNull();
     expect(groupInvitation(new URLSearchParams({ layout: "itinerary", lists: "4" }))).toBeNull();

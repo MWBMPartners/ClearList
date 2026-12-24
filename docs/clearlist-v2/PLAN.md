@@ -6,7 +6,7 @@ Baseline: `origin/main` at `83d935562`. Branch: `claude/clearlist-v2`. V1 stays 
 
 ## Rules for this work
 
-1. Every V2 surface is behind a flag that is off by default. With the flags off, V1 looks and behaves as it does on `main`, and V1's tests run unchanged.
+1. Every V2 feature is behind a flag that is off by default. The layout isn't: Home, Lists and Folders are everyone's (the owner, 24 December; `docs/groups/DESIGN.md` D48).
 2. Nothing is deployed, no live model is called and no price or entitlement changes without the owner's approval.
 3. iOS is built first; Android ports it in the same phase. The repository contains a full Android app, so the brief's "Android is future scope" doesn't apply (BRIEF §9 allows for this).
 4. Logic that both apps need is pure and tested by one shared vector file in `ios/ClearlistTests/`.
@@ -17,7 +17,7 @@ Baseline: `origin/main` at `83d935562`. Branch: `claude/clearlist-v2`. V1 stays 
 
 | The brief assumes | The code has | What V2 does |
 | --- | --- | --- |
-| Folders on Lists | No folders. Groups show as expandable cards | Keep the group cards |
+| Folders on Lists | No folders. Groups show as expandable cards | Groups are called folders and have a tab of their own; Lists has the lists in none (the owner, 24 December; `docs/groups/DESIGN.md` D45 to D49) |
 | A quick-add destination picker | In the Compact style only | Home gets one in every style; Lists is unchanged |
 | A monthly grocery budget | A budget per list, against the list's estimated total | Show the list's own budget. No monthly figure is invented |
 | Insights scoped to a list | Receipts carry no list or group id | Scope by section and period. Per-list spend is not claimed |

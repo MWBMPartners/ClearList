@@ -2,29 +2,27 @@
 //  UtilitiesShellTab.swift
 //  Clearlist
 //
-//  The app's tabs and the ClearList V2 switch (docs/clearlist-v2/ARCHITECTURE.md A1, A2). V1 shows Lists and Analytics;
-//  V2 shows Home, Lists and Groups, and opens Analytics as Insights. Android: `ShellTab` in `ShellRoutes.kt`.
+//  The app's tabs and the ClearList V2 switch (docs/clearlist-v2/ARCHITECTURE.md A1, A2; docs/groups/DESIGN.md D48).
+//  Android: `ShellTab` in `ShellRoutes.kt`.
 //
 
 import Foundation
 
-/// A primary tab. `lists` is `HomeView`, whose name is older than V2's Home (`DashboardView`).
+/// A primary tab. `lists` is `HomeView`, whose name is older than Home's (`DashboardView`); `groups` is Folders.
 nonisolated enum ShellTab: Int, CaseIterable, Identifiable, Sendable {
     case lists = 0, analytics = 1, home = 2, groups = 3
 
     var id: Int { rawValue }
 
-    static let v1: [ShellTab] = [.lists, .analytics]
-    static let v2: [ShellTab] = [.home, .lists, .groups]
-
-    static func shown(v2 isV2: Bool) -> [ShellTab] { isV2 ? v2 : v1 }
+    /// The tabs in the bar. Analytics isn't one: a request for it opens Insights.
+    static let bar: [ShellTab] = [.home, .lists, .groups]
 
     var title: String {
         switch self {
         case .lists: "Lists"
         case .analytics: "Analytics"
         case .home: "Home"
-        case .groups: "Groups"
+        case .groups: "Folders"
         }
     }
 
@@ -34,7 +32,7 @@ nonisolated enum ShellTab: Int, CaseIterable, Identifiable, Sendable {
         case .lists: "list.bullet"
         case .analytics: "chart.bar"
         case .home: "house"
-        case .groups: "person.2"
+        case .groups: "folder"
         }
     }
 
@@ -44,12 +42,12 @@ nonisolated enum ShellTab: Int, CaseIterable, Identifiable, Sendable {
         case .lists: "list.bullet"
         case .analytics: "chart.bar.fill"
         case .home: "house.fill"
-        case .groups: "person.2.fill"
+        case .groups: "folder.fill"
         }
     }
 }
 
-/// The screen V2 opens on (BRIEF §2.1). Lists until the person chooses Home.
+/// The screen the app opens on (BRIEF §2.1). Lists until the person chooses Home.
 nonisolated enum StartScreen: String, Codable, CaseIterable, Identifiable, Sendable {
     case lists, home
 
@@ -63,7 +61,8 @@ nonisolated enum StartScreen: String, Codable, CaseIterable, Identifiable, Senda
     }
 }
 
-/// The V2 switches: on this device, off by default. Anything that costs money or needs permission also has a server gate.
+/// The V2 switch, for what V2 adds (the tabs are everyone's, D48): on this device, off by default. Anything that costs money
+/// or needs permission also has a server gate.
 nonisolated enum V2Flags {
     static let shellKey = "clearlist.v2.shell"
 
@@ -83,7 +82,7 @@ nonisolated enum V2Flags {
     static func isShellOn(stored: Bool, offered: Bool = isOffered) -> Bool { offered && stored }
 }
 
-/// Whether a search of Lists is looking for Insights (V2, where it isn't a tab).
+/// Whether a search of Lists is looking for Insights, which isn't a tab.
 nonisolated enum InsightsSearch {
     private static let words = ["insights", "analytics", "spending", "budget", "receipts", "prices"]
 
@@ -97,20 +96,17 @@ nonisolated enum InsightsSearch {
 nonisolated enum ShellRouting {
     struct Landing: Equatable {
         var tab: ShellTab
-        /// V2 has no Analytics tab: the request opens Insights over the current tab.
+        /// There is no Analytics tab: the request opens Insights over the current one.
         var opensInsights = false
     }
 
-    static func landing(for wanted: ShellTab, current: ShellTab, v2: Bool) -> Landing {
-        if ShellTab.shown(v2: v2).contains(wanted) { return Landing(tab: wanted) }
-        if wanted == .analytics { return Landing(tab: current, opensInsights: true) }
-        // V1 asked for a V2 tab (the switch was just turned off).
-        return Landing(tab: .lists)
+    static func landing(for wanted: ShellTab, current: ShellTab) -> Landing {
+        ShellTab.bar.contains(wanted) ? Landing(tab: wanted) : Landing(tab: current, opensInsights: true)
     }
 
     /// The tab at launch. A waiting request (a widget, a notification, a link) is handled by the Lists tab, so it wins
     /// over the start screen.
-    static func initial(v2: Bool, start: StartScreen, hasOpenRequest: Bool) -> ShellTab {
-        v2 && !hasOpenRequest ? start.tab : .lists
+    static func initial(start: StartScreen, hasOpenRequest: Bool) -> ShellTab {
+        hasOpenRequest ? .lists : start.tab
     }
 }

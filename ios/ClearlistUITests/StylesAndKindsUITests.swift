@@ -66,7 +66,6 @@ final class StylesAndKindsUITests: XCTestCase {
             ("tripai", ["-clearlist.uiTestSeedTripAI", "YES"], "trip-ai-cancel"),
             ("tripaiedit", [], "trip-ai-edit-name"),
             // List groups, item rules and List Rules (docs/groups/DESIGN.md §5.5; STYLE_COVERAGE rows 17-27).
-            ("groupcard", [], "group-card-Birthday weekend"),
             ("grouppage", [], "group-page"),
             ("newgroup", [], "new-group-name"),
             ("movetogroup", [], "move-confirm"),
@@ -93,15 +92,15 @@ final class StylesAndKindsUITests: XCTestCase {
     // MARK: Styles
 
     /// Settings ▸ Appearance ▸ Style restyles the app at once; every style keeps
-    /// its own Lists/Analytics bar working. Restores Native for the other tests.
+    /// its own tab bar working. Restores Native for the other tests.
     @MainActor
     func testStylePickerRestylesTheWholeApp() {
         let app = launch(["-clearlist.appStyle", "native"])
         addTeardownBlock { @MainActor in self.restoreNativeStyle() }
 
         // Along the bottom, or standing down the side in Apple's strip (iPhone Duo).
-        let systemAnalytics = app.systemTab("Analytics", symbol: "chart.bar.fill")
-        XCTAssertTrue(systemAnalytics.waitForExistence(timeout: 10), "Native uses the system tab bar")
+        let systemFolders = app.systemTab("Folders", symbol: "folder.fill")
+        XCTAssertTrue(systemFolders.waitForExistence(timeout: 10), "Native uses the system tab bar")
         for style in ["ledger", "tint", "soft", "compact"] {
             openSettings(in: app)
             let swatch = app.buttons["style-\(style)"]
@@ -113,13 +112,13 @@ final class StylesAndKindsUITests: XCTestCase {
             app.buttons["Done"].firstMatch.tap()
 
             // The style's own bar replaces the system one, and switches tabs.
-            XCTAssertTrue(waitUntil { !app.tabBars.firstMatch.isHittable && !systemAnalytics.exists },
+            XCTAssertTrue(waitUntil { !app.tabBars.firstMatch.isHittable && !systemFolders.exists },
                           "\(style) hides the system tab bar")
-            let analytics = app.analyticsTab
-            XCTAssertTrue(analytics.waitForExistence(timeout: 5), "\(style) has its own Analytics tab")
-            analytics.tap()
-            XCTAssertTrue(app.navigationBars["Analytics"].waitForExistence(timeout: 5))
-            capture("Analytics in \(style)", app: app)
+            let folders = app.buttons["Folders"].firstMatch
+            XCTAssertTrue(folders.waitForExistence(timeout: 5), "\(style) has its own Folders tab")
+            folders.tap()
+            XCTAssertTrue(app.navigationBars["Folders"].waitForExistence(timeout: 5))
+            capture("Folders in \(style)", app: app)
             app.buttons["Lists"].tap()
             XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
             capture("Lists in \(style)", app: app)
@@ -175,7 +174,7 @@ final class StylesAndKindsUITests: XCTestCase {
         field.tap()
         field.typeText("Bananas\n")
         capture("Compact quick add", app: app)
-        app.listRow(name).tap()
+        app.listRow(name).tapToOpen()
         XCTAssertTrue(checkbox(for: "Bananas", in: app).waitForExistence(timeout: 5), "Quick add put Bananas on \(name)")
     }
 

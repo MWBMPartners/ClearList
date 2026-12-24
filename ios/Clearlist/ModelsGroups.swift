@@ -64,6 +64,23 @@ extension ClearList {
     var isGroup: Bool { layout == GroupLayout.group && parentListID == nil }
     /// In a group (never a trip, a stop or a group itself).
     var isGrouped: Bool { groupID != nil && !isGroup && !isTripNode }
+    /// The folders the list may show in, its row's first (`GroupTree.folder`).
+    var folderIDs: [UUID] { isGroup || isStop ? [] : [groupID, folderID].compactMap(\.self) }
+
+    /// Out of its folder, on this device. A list someone else owns stays in any folder of theirs.
+    func leaveFolder() {
+        if folderID != nil { folderID = nil }
+        if groupID != nil && canShapeTree { groupID = nil; rulesFollowGroup = nil }
+    }
+
+    /// The server can't hold the list in its private folder any more (it is shared on its own, or a trip): it stays there
+    /// for this person (D46).
+    func keepsOwnFolder() {
+        guard let id = groupID else { return }
+        leaveFolder()
+        folderID = id
+    }
+
     /// Follows its group's rules (the default).
     var followsGroupRules: Bool { isGrouped && (rulesFollowGroup ?? true) }
 
@@ -121,8 +138,9 @@ extension GroupTree {
         let archivedGroupIDs = Set(archivedGroups.map(\.id))
         var loose: [ClearList] = []
         var byGroup: [UUID: [ClearList]] = [:]
+        let here = archivedGroupIDs.union(folderIDs(in: all))
         for list in archived where !list.isGroup {
-            if let id = list.groupID, archivedGroupIDs.contains(id) || all.contains(where: { $0.id == id && $0.isGroup && !$0.isDeleted }) {
+            if let id = folder(of: list, among: here) {
                 byGroup[id, default: []].append(list)
             } else {
                 loose.append(list)
@@ -184,13 +202,44 @@ enum GroupTree {
         }
     }
 
-    /// The live lists in `groupID`, by name then id.
-    static func lists(in groupID: UUID, from lists: [ClearList]) -> [ClearList] {
-        lists.filter { !$0.isDeleted && $0.groupID == groupID && !$0.isGroup && $0.id != groupID }
+    /// The live lists that show in `folder`, by name then id.
+    static func lists(in folder: UUID, from lists: [ClearList]) -> [ClearList] {
+        let here = folderIDs(in: lists).union([folder])
+        return lists.filter { !$0.isDeleted && $0.id != folder && Self.folder(of: $0, among: here) == folder }
             .sorted {
                 let order = $0.name.localizedCaseInsensitiveCompare($1.name)
                 return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
             }
+    }
+
+    /// The live lists whose row names `group`: what sync and the folder's rules go by (D46).
+    static func held(in group: UUID, from lists: [ClearList]) -> [ClearList] {
+        lists.filter { !$0.isDeleted && $0.groupID == group && !$0.isGroup && $0.id != group }
+    }
+
+    /// The folders on this device, archived ones too.
+    static func folderIDs(in lists: [ClearList]) -> Set<UUID> {
+        Set(lists.lazy.filter { !$0.isDeleted && $0.isGroup }.map(\.id))
+    }
+
+    /// The folder `list` shows in: the one its row names, else the one this person keeps it in, whichever is on this
+    /// device (D46). Nil: it is a standalone list.
+    static func folder(of list: ClearList, among folders: Set<UUID>) -> UUID? {
+        list.folderIDs.first(where: folders.contains)
+    }
+
+    /// Whether the server can hold `list` in `folder`; otherwise `folderID` keeps it there for this person (D46).
+    static func serverHolds(_ list: ClearList, in folder: ClearList) -> Bool {
+        !list.isTripNode && (!list.isSharedRemotely || (folder.isSharedRemotely && list.shareRole == "owner"))
+    }
+
+    /// Puts `list` in `folder` on this device: all of it for a private folder, and this person's own filing in a shared one.
+    static func file(_ list: ClearList, in folder: ClearList) {
+        list.leaveFolder()
+        guard serverHolds(list, in: folder) else { return list.folderID = folder.id }
+        list.groupID = folder.id
+        list.rulesFollowGroup = true
+        list.rules = folder.rules
     }
 
     /// The live groups.
@@ -198,12 +247,17 @@ enum GroupTree {
         lists.filter { !$0.isDeleted && $0.isGroup && !$0.isArchived }
     }
 
-    /// A list that can go into a group (D13, D2): top level, not a trip, group or stop, not already in a group, and not
-    /// archived. `sharedGroup`: a shared group refuses a list with bills (the caller says which lists have some).
-    static func canMoveIn(_ list: ClearList, intoSharedGroup sharedGroup: Bool = false, hasBills: Bool = false) -> Bool {
-        guard !list.isDeleted, !list.isGroup, !list.isTripNode, list.groupID == nil, !list.isArchived,
-              !list.isTemplate, !InboxKeptList.isKeptPrivate(list) else { return false }
-        return !(sharedGroup && hasBills)
+    /// A list that can go into a folder (D46): any top-level list in use.
+    static func canMoveIn(_ list: ClearList) -> Bool {
+        !list.isDeleted && !list.isGroup && !list.isStop && !list.isArchived && !list.isTemplate
+            && list.shareRole != "revoked" && !InboxKeptList.isKeptPrivate(list)
+    }
+
+    /// The lists a person can add to a folder: theirs to see, in no folder yet, by name.
+    static func standalone(_ lists: [ClearList]) -> [ClearList] {
+        let here = folderIDs(in: lists)
+        return lists.filter { canMoveIn($0) && $0.isVisibleToCurrentAccount && folder(of: $0, among: here) == nil }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     /// What moving into `group` asks of the person (§5.3 4): nil when nothing needs saying.
@@ -215,6 +269,14 @@ enum GroupTree {
             text += " \(ownerName) will own this list. You'll still be able to edit it."
         }
         return text
+    }
+
+    /// The same for `list` as it is: one the server can't hold there stays out of the others' sight (D46).
+    static func moveInNotice(into folder: ClearList, of list: ClearList, ownerName: String?) -> String? {
+        guard !folder.isSharedRemotely || serverHolds(list, in: folder) else {
+            return "People in \(folder.name) won't see this list. Share the list itself to let them in."   // OWNER REVIEW
+        }
+        return moveInNotice(groupName: folder.name, isShared: folder.isSharedRemotely, ownerName: ownerName, mineToGive: folder.shareRole != "owner")
     }
 
     // OWNER REVIEW.

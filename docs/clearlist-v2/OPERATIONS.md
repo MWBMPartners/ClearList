@@ -6,7 +6,7 @@
 
 | Flag | Where | Default | Effect |
 | --- | --- | --- | --- |
-| `clearlist.v2.shell` | On the device | Off | Home, Lists and Groups tabs, and Insights |
+| `clearlist.v2.shell` | On the device | Off | What V2 adds: asking, capture, projects, trip extras (the tabs, Home and Folders are everyone's: docs/groups/DESIGN.md D48) |
 | `clearlist.v2.startScreen` | On the device | `lists` | Which tab opens at launch in V2 |
 | `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the assistant reserve AI spending |
 | `purpose:lists` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the setting "Learn what my lists are for" be offered and reserve AI spending |
@@ -124,7 +124,7 @@ Before V2 is turned on for anyone, deploy these from Development to Production i
 
 | Record type | Fields |
 | --- | --- |
-| `CD_ClearList` | `CD_projectType`, `CD_projectBudgetMinor`, `CD_projectBudgetCurrency`, `CD_projectLinksData` (with its `_ckAsset` field if the console shows one), `CD_travellers`, `CD_stayDraftJSON`, `CD_purpose` |
+| `CD_ClearList` | `CD_projectType`, `CD_projectBudgetMinor`, `CD_projectBudgetCurrency`, `CD_projectLinksData` (with its `_ckAsset` field if the console shows one), `CD_travellers`, `CD_stayDraftJSON`, `CD_purpose`, `CD_folderID` |
 | `CD_ListItem` | `CD_mealJSON`, `CD_mealShoppingJSON`, `CD_cancelByText`, `CD_bookingSaidJSON`, `CD_factsJSON`, `CD_sameItemID` |
 | `CD_Recipe` | `CD_documentJSON`, `CD_sharedRevision`, `CD_isFavourite`, `CD_tagsJSON`, `CD_notes` |
 

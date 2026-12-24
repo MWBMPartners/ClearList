@@ -47,7 +47,6 @@ struct NewListSheet: View {
     /// The sheet's first appearance: coming back from Find a Place (F2 §1.1) appears again, and mustn't bring the
     /// keyboard back over the When row's calendar.
     @State private var appeared = false
-    @State private var showNewGroup = false
 
     @Query(
         filter: #Predicate<ClearList> { $0.isArchived == false && $0.isTemplate == true },
@@ -135,17 +134,6 @@ struct NewListSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") { dismiss() }
                         .foregroundStyle(.secondary)
-                }
-                // A group holds several lists (docs/groups/DESIGN.md §5.3 2). OWNER REVIEW.
-                ToolbarItem(placement: .primaryAction) {
-                    Button { showNewGroup = true } label: { Label("New Group", systemImage: "folder.badge.plus") }
-                        .accessibilityIdentifier("new-group")
-                }
-            }
-            .sheet(isPresented: $showNewGroup) {
-                NewGroupSheet { group in
-                    onCreate(group)
-                    dismiss()
                 }
             }
             .onAppear {

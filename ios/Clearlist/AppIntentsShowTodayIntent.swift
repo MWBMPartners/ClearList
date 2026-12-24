@@ -16,11 +16,9 @@ struct ShowTodayIntent: AppIntent {
     static let title: LocalizedStringResource = "Show Today"
     static let description = IntentDescription("Open ClearList on what's on today.", categoryName: "Lists")
     static let openAppWhenRun = true
-    static var isDiscoverable: Bool { V2Flags.isOffered }
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard V2Flags.shell() else { return .result(dialog: "Today isn't turned on in ClearList.") }
         UserDefaults.standard.set(true, forKey: Self.openKey)
         return .result(dialog: "Opening today.")
     }

@@ -35,7 +35,7 @@ final class NowNextUITests: XCTestCase {
     /// the overview's London card is tapped.
     @MainActor
     private func openLondonDay(_ day: String, in app: XCUIApplication, duringTrip: Bool) {
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
         if duringTrip {
             XCTAssertTrue(element(app, "stop-agenda").waitForExistence(timeout: 10), "A trip under way opens on today's stop")
         } else {

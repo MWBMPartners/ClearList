@@ -50,7 +50,7 @@ final class BackFromInsideUITests: XCTestCase {
     func testAStopAndBackManyTimesLeavesOneTrip() {
         let app = launch(trip: true)
         for round in 1...6 {
-            app.listRow("Spring tour").tap()
+            app.listRow("Spring tour").tapToOpen()
             XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10), "Round \(round)")
             for _ in 1...2 {
                 openLondon(app)
@@ -67,7 +67,7 @@ final class BackFromInsideUITests: XCTestCase {
     @MainActor
     func testTheBackMenuGoesFromAStopToLists() {
         let app = launch(trip: true)
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         openLondon(app)
         // Let go as soon as the menu is up: held longer, the finger is on its first row and picks it.
@@ -77,7 +77,7 @@ final class BackFromInsideUITests: XCTestCase {
         XCTAssertTrue(lists.waitForExistence(timeout: 5), "Back's menu names Lists")
         lists.tap()
         assertOnLists(app, "Back's menu reaches Lists")
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10), "The trip opens again")
         back(app)
         assertOnLists(app, "and closes")
@@ -87,7 +87,7 @@ final class BackFromInsideUITests: XCTestCase {
     @MainActor
     func testABackSwipeLetGoKeepsTheScreen() {
         let app = launch(trip: true)
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         let nudge = {
             let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5))
@@ -112,7 +112,7 @@ final class BackFromInsideUITests: XCTestCase {
     @MainActor
     func testBackFromATripsPackingListReturnsToTheTrip() {
         let app = launch(trip: true)
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         let add = element(app, "trip-hub-add-packing")
         app.reveal(add)
@@ -132,7 +132,7 @@ final class BackFromInsideUITests: XCTestCase {
     @MainActor
     func testBackFromAProjectsListReturnsToTheProject() {
         let app = launch(start: "home")
-        app.buttons["Groups"].firstMatch.tap()
+        app.buttons["Folders"].firstMatch.tap()
         let new = app.buttons.matching(NSPredicate(format: "label == %@", "New Project")).firstMatch
         XCTAssertTrue(new.waitForExistence(timeout: 10))
         new.tap()
@@ -146,7 +146,7 @@ final class BackFromInsideUITests: XCTestCase {
         app.terminate()
 
         let lists = launch()
-        lists.listRow(name).tap()
+        lists.listRow(name).tapToOpen()
         XCTAssertTrue(element(lists, "project-progress").waitForExistence(timeout: 10))
         lists.buttons["project-more"].firstMatch.tap()
         let asList = lists.menuButton("project-open-list", title: "Open as List")
@@ -161,9 +161,9 @@ final class BackFromInsideUITests: XCTestCase {
     }
 
     @MainActor
-    func testBackFromAGroupsRulesReturnsToTheGroup() {
+    func testBackFromAFoldersRulesReturnsToTheFolder() {
         let app = launch(start: "home")
-        app.buttons["Groups"].firstMatch.tap()
+        app.buttons["Folders"].firstMatch.tap()
         app.buttons["groups-new"].firstMatch.tap()
         let name = "Flat \(UUID().uuidString.prefix(4))"
         let field = app.textFields.firstMatch
@@ -174,20 +174,20 @@ final class BackFromInsideUITests: XCTestCase {
         XCTAssertTrue(element(app, "group-rules").waitForExistence(timeout: 10))
         app.terminate()
 
-        // Lists opens a group from the title of its card.
         let lists = launch()
         XCTAssertTrue(lists.navigationBars["Lists"].waitForExistence(timeout: 20))
-        let card = lists.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(name), ")).firstMatch
-        lists.reveal(card)
-        card.tap()
+        lists.buttons["Folders"].firstMatch.tap()
+        let row = lists.buttons["groups-row-\(name)"].firstMatch
+        lists.reveal(row)
+        row.tap()
         let rules = element(lists, "group-rules")
-        XCTAssertTrue(rules.waitForExistence(timeout: 10), "The group opens")
+        XCTAssertTrue(rules.waitForExistence(timeout: 10), "The folder opens")
         lists.reveal(rules)
         rules.tap()
         XCTAssertTrue(rules.waitForNonExistence(timeout: 10), "Its rules open")
         back(lists)
-        XCTAssertTrue(rules.waitForExistence(timeout: 10), "Back to the group, not to Lists")
+        XCTAssertTrue(rules.waitForExistence(timeout: 10), "Back to the folder, not to the Folders tab")
         back(lists)
-        XCTAssertTrue(rules.waitForNonExistence(timeout: 10), "The group was open once")
+        XCTAssertTrue(rules.waitForNonExistence(timeout: 10), "The folder was open once")
     }
 }

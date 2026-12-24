@@ -256,7 +256,7 @@ nonisolated enum InboxDestinationText {
         case "nameMatch":
             return suggestion.field == "sender" ? "Its name matches who it is from."
                 : suggestion.field == "place" ? "Its name matches the place." : "Its name matches the title."
-        case "groupMatch": return "Its group's name matches."
+        case "groupMatch": return "Its folder's name matches."
         case "typeMatch": return "Its name fits this kind of item."
         case "tripNearby": return "This trip is close to these dates."
         case "recent": return "You used it recently."
