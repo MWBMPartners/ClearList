@@ -59,7 +59,7 @@ final class V2StyleTourUITests: XCTestCase {
     func testShell() {
         tour([
             Page(name: "lists", key: "app", marker: "new-list", arguments: ["-clearlist.v2.startScreen", "lists"]),
-            Page(name: "groups-empty", key: "app", marker: "groups-empty-new-project", steps: [.tap("Groups")], arguments: Self.home),
+            Page(name: "groups-empty", key: "app-no-projects", marker: "groups-empty-new-project", steps: [.tap("Groups")], arguments: Self.home),
             Page(name: "capture-menu", key: "app", marker: "capture-library", steps: [.tap("capture-add")], arguments: Self.home),
         ])
     }
@@ -192,7 +192,7 @@ final class V2StyleTourUITests: XCTestCase {
         tour([
             Page(name: "trip-hub", key: "trip", marker: "trip-hub", arguments: Self.trip),
             Page(name: "trip-stay", key: "trip-stay", marker: "stay-add-place", arguments: Self.trip),
-            Page(name: "trip-copy", key: "trip-copy", marker: "trip-copy-go",
+            Page(name: "trip-copy", key: "trip-copy", marker: "trip-copy-start",
                  arguments: Self.trip + ["-clearlist.uiTestSeedTripOver", "YES"]),
         ])
     }
