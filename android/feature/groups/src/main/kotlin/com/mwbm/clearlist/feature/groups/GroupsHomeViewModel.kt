@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import com.mwbm.clearlist.core.featureslogic.GroupActionRules
 import com.mwbm.clearlist.core.featureslogic.GroupLogic
@@ -118,6 +119,7 @@ public class GroupsHomeViewModel
         private val groups: GroupRepository,
         private val engine: SharedListSyncEngine,
         private val lists: ListRepository,
+        v2: V2Switch,
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
         private val myUserId: String? = auth.currentUserId
@@ -128,7 +130,7 @@ public class GroupsHomeViewModel
         private val permissions = combine(engine.members, engine.membersState, engine.membershipAvailable, ::Triple)
 
         public val state: StateFlow<GroupsHomeState> =
-            combine(store.activeLists(scope), store.visibleItems(scope), permissions) { all, items, (members, _, available) ->
+            combine(store.activeLists(scope), store.visibleItems(scope), permissions, v2.on) { all, items, (members, _, available), smart ->
                 val inOrder = ListDetail.inHomeOrder(all)
                 val rows =
                     GroupLogic.home(inOrder).sections.map { section ->
@@ -163,7 +165,8 @@ public class GroupsHomeViewModel
                     }
                 val folders = GroupLogic.folders(inOrder)
                 val projects =
-                    inOrder.filter { it.isProject && GroupLogic.folderOf(it, folders) == null }.map { project ->
+                    // Projects are V2's: with it off they are ordinary lists (D48).
+                    inOrder.filter { smart && it.isProject && GroupLogic.folderOf(it, folders) == null }.map { project ->
                         val stats = ListStats(items[project.key].orEmpty(), project.budget)
                         GroupsHomeProject(
                             project.id,

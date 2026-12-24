@@ -33,7 +33,7 @@ class V2TabBarFitTest(
     fun fits() {
         compose.setContentForCapture {
             ClearlistTheme(style = style, darkMode = false) {
-                StyleTabBar(ClearlistTab.LISTS, {}, onNewList = {}.takeIf { newList }, tabs = ClearlistTab.V2)
+                StyleTabBar(ClearlistTab.LISTS, {}, onNewList = {}.takeIf { newList }, tabs = ClearlistTab.BAR)
             }
         }
         assertEquals(2.0f, compose.density.fontScale)

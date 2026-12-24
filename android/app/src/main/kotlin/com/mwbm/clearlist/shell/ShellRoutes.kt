@@ -16,10 +16,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object ListsTab
 
-/** The Analytics tab (iOS tab 1, `NavigationStack { AnalyticsView }`). */
-@Serializable
-data object AnalyticsTab
-
 /** Lists' first screen: Home (M7 draws it). */
 @Serializable
 data object HomeRoute
@@ -35,10 +31,6 @@ data class ListRoute(
 data class GroupRoute(
     val groupId: String,
 )
-
-/** Analytics' first screen (iOS `AnalyticsView`; M11). */
-@Serializable
-data object AnalyticsRoute
 
 /** Receipts, pushed on the Analytics tab (iOS `ReceiptsHistoryView`; M11). */
 @Serializable
@@ -98,7 +90,7 @@ data class GroupsGroupRoute(
 )
 
 /**
- * Insights: the Analytics screen over the current tab, where V2 has no Analytics tab (iOS `InsightsSheet`). [section] is the
+ * Insights: the Analytics screen over the current tab, as there is no Analytics tab (iOS `InsightsSheet`). [section] is the
  * section it opens on (`AnalyticsSection.raw`), "" for the overview.
  */
 @Serializable
@@ -126,7 +118,7 @@ val ShellTab.graph: Any
     get() =
         when (this) {
             ShellTab.LISTS -> ListsTab
-            ShellTab.ANALYTICS -> AnalyticsTab
+            ShellTab.ANALYTICS -> InsightsRoute()
             ShellTab.HOME -> DashboardTab
             ShellTab.GROUPS -> GroupsTab
         }
@@ -136,7 +128,7 @@ val ShellTab.root: Any
     get() =
         when (this) {
             ShellTab.LISTS -> HomeRoute
-            ShellTab.ANALYTICS -> AnalyticsRoute
+            ShellTab.ANALYTICS -> InsightsRoute()
             ShellTab.HOME -> DashboardRoute
             ShellTab.GROUPS -> GroupsRoute
         }

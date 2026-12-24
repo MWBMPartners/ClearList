@@ -13,7 +13,6 @@ import java.util.UUID
 /** The person's choices about V2's Home, kept on this device (iOS `HomeFeedStore`, ServicesHomeFeed.swift). */
 public class HomeFeedStore(
     private val settings: AppSettings,
-    private val v2: V2Switch,
     private val clock: Clock,
 ) {
     private val writing = Mutex()
@@ -33,7 +32,6 @@ public class HomeFeedStore(
 
     /** Counts a list being opened, only while V2 is on: V1 has no use for it. */
     public suspend fun recordOpen(id: UUID) {
-        if (!v2.isOn) return
         change { it.recordOpen(id.toString(), clock.instant()) }
     }
 

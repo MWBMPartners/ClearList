@@ -117,7 +117,7 @@ class AccountTransitionTest {
 
             settings.set(AppSetting.OPEN_LIST_ID, asked)
             // V2's Home choices name the account's lists too.
-            HomeFeedStore(settings, V2Switch(settings, isOffered = true), Clock.systemUTC()).change { it.recordOpen(asked, Instant.EPOCH) }
+            HomeFeedStore(settings, Clock.systemUTC()).change { it.recordOpen(asked, Instant.EPOCH) }
             auth.signInWithIdToken(IdTokenProvider.GOOGLE, "jwt", "nonce")
             runCurrent()
             assertEquals("user-b", auth.accountScope)

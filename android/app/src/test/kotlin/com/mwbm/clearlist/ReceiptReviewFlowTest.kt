@@ -5,9 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -142,11 +139,9 @@ class ReceiptReviewFlowTest {
 
     private fun shows(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
 
-    private fun tab(title: String) = compose.onNode(hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-
     /** Receipts ▸ Scan Receipt ▸ Upload Screenshot or Photo, the picker answered with a photo: the review opens. */
     private fun scanFromReceipts() {
-        tab("Analytics").performClick()
+        compose.openInsights()
         waitFor { compose.onAllNodesWithTag("analytics-section-overview").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Receipts").performClick()
         waitFor { shows("No Receipts Yet") }

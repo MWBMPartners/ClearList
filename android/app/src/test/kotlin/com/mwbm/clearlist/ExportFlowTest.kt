@@ -3,9 +3,6 @@ package com.mwbm.clearlist
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -107,11 +104,9 @@ class ExportFlowTest {
 
     private fun shows(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
 
-    private fun tab(title: String) = compose.onNode(hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-
     @Test
     fun `Export Spending opens its sheet, and All Receipts shares the CSV through the share sheet`() {
-        tab("Analytics").performClick()
+        compose.openInsights()
         waitFor { compose.onAllNodesWithTag("analytics-section-overview").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Export Spending").performClick()
         waitFor { compose.onAllNodes(hasText("Export Spending") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty() }

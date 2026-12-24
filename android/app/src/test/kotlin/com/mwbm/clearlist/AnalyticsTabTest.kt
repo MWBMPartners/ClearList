@@ -2,9 +2,6 @@ package com.mwbm.clearlist
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -140,11 +137,9 @@ class AnalyticsTabTest {
 
     private fun card(store: String) = "receipt-$store"
 
-    private fun tab(title: String) = compose.onNode(hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-
     @Test
     fun `receipts reach the tab, Receipts and a receipt, and a deleted one leaves them`() {
-        tab("Analytics").performClick()
+        compose.openInsights()
         compose.waitForIdle()
         waitFor { compose.onAllNodesWithTag("analytics-section-overview").fetchSemanticsNodes().isNotEmpty() }
         // The section chips can be there a frame before Overview's cards: wait for them, under a loaded parallel run too.
@@ -189,7 +184,7 @@ class AnalyticsTabTest {
     /** iOS ReceiptsHistoryView's camera button opens `ReceiptScannerView` in a sheet (M11b). */
     @Test
     fun `Scan Receipt on Receipts opens the scanner over the tab, and Cancel closes it`() {
-        tab("Analytics").performClick()
+        compose.openInsights()
         waitFor { shows("analytics-section-overview") }
         compose.onNodeWithContentDescription("Receipts").performClick()
         waitFor { shows(card(superstore.storeName)) }

@@ -31,9 +31,8 @@ class HomeFeedTest {
     }
 
     @Test
-    fun `the tabs are those of the brief and V1 keeps its two`() {
-        assertEquals(listOf(ShellTab.LISTS, ShellTab.ANALYTICS), ShellTab.V1)
-        assertEquals(listOf(ShellTab.HOME, ShellTab.LISTS, ShellTab.GROUPS), ShellTab.V2)
+    fun `the tabs are Home, Lists and Folders`() {
+        assertEquals(listOf(ShellTab.HOME, ShellTab.LISTS, ShellTab.GROUPS), ShellTab.BAR)
     }
 
     @Test

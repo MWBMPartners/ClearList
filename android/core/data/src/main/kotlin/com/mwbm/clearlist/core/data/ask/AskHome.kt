@@ -105,7 +105,9 @@ public class AskHome(
     public suspend fun addPlain(
         text: String,
         listId: UUID,
-    ): Boolean = addPlain(listOf(text), listId)
+        /** Dictated: each thing said is an item. */
+        spoken: Boolean = false,
+    ): Boolean = addPlain(if (spoken) ItemNameSplitting.names(text) else listOf(text), listId)
 
     /** Each name as an item, with one Undo for them all. */
     private suspend fun addPlain(

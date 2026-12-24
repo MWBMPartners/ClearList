@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 import kotlin.reflect.KClass
 
-/** The two tabs (iOS ContentView's TabView): their own back stacks, back, the tab bars per style, New list. */
+/** The tabs (iOS ContentView's TabView): their own back stacks, back, the tab bars per style, New list. */
 @Config(application = Application::class)
 @RunWith(AndroidJUnit4::class)
 class ShellNavigationTest {
@@ -98,39 +98,36 @@ class ShellNavigationTest {
         compose.waitForIdle()
         assertTrue(on(HomeRoute::class))
         tab("Lists").assertIsSelected()
-        tab("Analytics").assertIsNotSelected()
+        tab("Folders").assertIsNotSelected()
     }
 
-    /**
-     * A list has no tab bar (M12s), so the Lists tab is left from its list by [ShellTab.select], as a link or a shortcut
-     * changes tab, and comes back from Receipts' bar.
-     */
+    /** A list has no tab bar (M12s), so the Lists tab is left from its list by [ShellTab.select], as a link changes tab. */
     @Test
     fun `each tab keeps its own back stack`() {
         show()
         push(ListRoute("L1"))
-        select(ShellTab.ANALYTICS)
-        assertTrue(on(AnalyticsRoute::class))
-        tab("Analytics").assertIsSelected()
-        push(ReceiptsRoute)
+        select(ShellTab.GROUPS)
+        assertTrue(on(GroupsRoute::class))
+        tab("Folders").assertIsSelected()
+        push(GroupsGroupRoute("G1"))
 
         tab("Lists").performClick()
         compose.waitForIdle()
         assertTrue(on(ListRoute::class))
         assertEquals("L1", nav.currentBackStackEntry?.arguments?.getString("listId"))
 
-        select(ShellTab.ANALYTICS)
-        assertTrue(on(ReceiptsRoute::class))
+        select(ShellTab.GROUPS)
+        assertTrue(on(GroupsGroupRoute::class))
     }
 
     @Test
-    fun `back leaves a pushed screen, then Analytics for Lists, and Home is the last screen`() {
+    fun `back leaves a pushed screen, then Folders for Lists, and Home is the last screen`() {
         show()
-        tab("Analytics").performClick()
-        push(ReceiptsRoute)
+        tab("Folders").performClick()
+        push(GroupsGroupRoute("G1"))
         back()
         compose.waitForIdle()
-        assertTrue(on(AnalyticsRoute::class))
+        assertTrue(on(GroupsRoute::class))
         back()
         compose.waitForIdle()
         assertTrue(on(HomeRoute::class))
@@ -142,35 +139,28 @@ class ShellNavigationTest {
     @Test
     fun `tapping Native's selected tab returns it to its first screen`() {
         show()
-        tab("Analytics").performClick()
-        push(ReceiptsRoute)
-        push(ReceiptRoute("R1"))
-        tab("Analytics").performClick()
+        tab("Folders").performClick()
+        push(GroupsGroupRoute("G1"))
+        tab("Folders").performClick()
         compose.waitForIdle()
-        assertTrue(on(AnalyticsRoute::class))
+        assertTrue(on(GroupsRoute::class))
     }
 
     @Test
-    fun `Native's system tab bar stays on Analytics' pushed screens, the style bars only on a tab's first screen`() {
+    fun `Native's system tab bar stays on a folder's page, the style bars only on a tab's first screen`() {
         show()
-        tab("Analytics").performClick()
-        for (route in listOf(ReceiptsRoute, ReceiptRoute("R1"), BasketTrackerRoute, BasketRoute("B1"))) {
-            push(route)
-            compose.waitForIdle()
-            assertTrue("$route", tabIsShown("Lists"))
-            tab("Analytics").assertIsSelected()
-        }
+        tab("Folders").performClick()
+        push(GroupsGroupRoute("G1"))
+        compose.waitForIdle()
+        tab("Folders").assertIsSelected()
 
         style = ClearlistStyle.LEDGER
         compose.waitForIdle()
         assertFalse(tabIsShown("Lists"))
-        repeat(4) {
-            back()
-            compose.waitForIdle()
-        }
-        assertTrue(on(AnalyticsRoute::class))
-        assertTrue(tabIsShown("Lists"))
-        tab("Analytics").assertIsSelected()
+        back()
+        compose.waitForIdle()
+        assertTrue(on(GroupsRoute::class))
+        tab("Folders").assertIsSelected()
     }
 
     /** iOS hides the tab bar on a list (`.toolbar(.hidden, for: .tabBar)`, ViewsListDetailView.swift:394; M12s). */
@@ -180,21 +170,21 @@ class ShellNavigationTest {
         push(ListRoute("L1"))
         compose.waitForIdle()
         assertFalse(tabIsShown("Lists"))
-        assertFalse(tabIsShown("Analytics"))
+        assertFalse(tabIsShown("Folders"))
         back()
         compose.waitForIdle()
         assertTrue(on(HomeRoute::class))
         tab("Lists").assertIsSelected()
-        tab("Analytics").assertIsNotSelected()
+        tab("Folders").assertIsNotSelected()
 
         for (each in ClearlistStyle.entries) {
             style = each
             push(ListRoute("L1"))
             compose.waitForIdle()
-            assertFalse("$each", tabIsShown("Analytics"))
+            assertFalse("$each", tabIsShown("Folders"))
             back()
             compose.waitForIdle()
-            assertTrue("$each", tabIsShown("Analytics"))
+            assertTrue("$each", tabIsShown("Folders"))
         }
     }
 
@@ -204,13 +194,13 @@ class ShellNavigationTest {
             style = each
             if (each == ClearlistStyle.LEDGER) show(each)
             compose.waitForIdle()
-            tab("Analytics").performClick()
+            tab("Folders").performClick()
             compose.waitForIdle()
-            assertTrue("$each", on(AnalyticsRoute::class))
-            tab("Analytics").assertIsSelected()
-            tab("Analytics").performClick()
+            assertTrue("$each", on(GroupsRoute::class))
+            tab("Folders").assertIsSelected()
+            tab("Folders").performClick()
             compose.waitForIdle()
-            assertTrue("$each", on(AnalyticsRoute::class))
+            assertTrue("$each", on(GroupsRoute::class))
             tab("Lists").performClick()
             compose.waitForIdle()
             assertTrue("$each", on(HomeRoute::class))
@@ -220,8 +210,8 @@ class ShellNavigationTest {
     @Test
     fun `changing style keeps both tabs' screens`() {
         show()
-        tab("Analytics").performClick()
-        push(ReceiptsRoute)
+        tab("Folders").performClick()
+        push(GroupsGroupRoute("G1"))
         tab("Lists").performClick()
         push(ListRoute("L1"))
         style = ClearlistStyle.SOFT
@@ -229,9 +219,9 @@ class ShellNavigationTest {
         assertTrue(on(ListRoute::class))
         back()
         compose.waitForIdle()
-        tab("Analytics").performClick()
+        tab("Folders").performClick()
         compose.waitForIdle()
-        assertTrue(on(ReceiptsRoute::class))
+        assertTrue(on(GroupsGroupRoute::class))
     }
 
     @Test
@@ -252,7 +242,7 @@ class ShellNavigationTest {
             compose.waitForIdle()
             compose.onNodeWithTag(NEW_LIST_TAG).assertExists()
         }
-        tab("Analytics").performClick()
+        tab("Folders").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(NEW_LIST_TAG).assertDoesNotExist()
         // Native's New List button belongs to Home's own bottom bar (M7).
@@ -265,7 +255,7 @@ class ShellNavigationTest {
     @Test
     fun `a list to open brings the Lists tab forward`() {
         show()
-        tab("Analytics").performClick()
+        tab("Folders").performClick()
         compose.waitForIdle()
         openListId = "L1"
         compose.waitForIdle()
@@ -296,7 +286,7 @@ class ShellNavigationTest {
         compose.waitForIdle()
         assertTrue(on(HomeRoute::class))
 
-        tab("Analytics").performClick()
+        tab("Folders").performClick()
         compose.waitForIdle()
         assertEquals(null, listsTab)
         tab("Lists").performClick()
@@ -314,15 +304,15 @@ class ShellNavigationTest {
                 })
             }
         }
-        tab("Analytics").performClick()
-        push(ReceiptsRoute)
+        tab("Folders").performClick()
+        push(GroupsGroupRoute("G1"))
         tab("Lists").performClick()
         push(ListRoute("L1"))
         compose.waitForIdle()
         restoration.emulateSavedInstanceStateRestore()
         compose.waitForIdle()
         assertTrue(on(ListRoute::class))
-        select(ShellTab.ANALYTICS)
-        assertTrue(on(ReceiptsRoute::class))
+        select(ShellTab.GROUPS)
+        assertTrue(on(GroupsGroupRoute::class))
     }
 }

@@ -2,7 +2,6 @@ package com.mwbm.clearlist
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -101,10 +100,8 @@ class BasketTrackerFlowTest {
 
     private fun shows(text: String) = shows(hasText(text))
 
-    private fun tab(title: String) = compose.onNode(hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-
     private fun openAnalytics() {
-        tab("Analytics").performClick()
+        compose.openInsights()
         waitFor { shows(hasTestTag("analytics-section-overview")) && shows("This Month") }
     }
 
