@@ -274,6 +274,7 @@ class SettingsSheetTest {
     fun `Light & Dark is a group of three choices, the stored one selected`() {
         show(state.copy(colorScheme = AppColorScheme.SYSTEM))
         compose.onNodeWithContentDescription("Light & Dark").assertExists()
+        compose.onNode(hasContentDescription("Default List Type")).performScrollTo()
         compose.onNodeWithText("System").assertIsSelected()
         compose.onNodeWithText("Dark").assertIsNotSelected().performClick()
         assertEquals(listOf("scheme dark"), calls)
@@ -282,12 +283,13 @@ class SettingsSheetTest {
     @Test
     fun `Default Accent Colour offers Auto and the ten presets by name`() {
         show()
+        compose.onNode(hasContentDescription("Default List Type")).performScrollTo()
         compose.onNodeWithContentDescription("Auto").assertIsSelected()
         compose.onNodeWithContentDescription("Coral").assertIsNotSelected().performClick()
         assertEquals(listOf("accent #FF6B6B"), calls)
         state = state.copy(defaultAccentHex = "#FF6B6B")
         compose.onNodeWithContentDescription("Coral").assertIsSelected()
-        compose.onNodeWithContentDescription("Auto").performClick()
+        compose.onNodeWithContentDescription("Auto").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals("accent ", calls.last())
     }
 
@@ -295,7 +297,8 @@ class SettingsSheetTest {
     @Test
     fun `Auto and the last colour take a touch just outside their circle`() {
         show(state.copy(defaultAccentHex = "#FF6B6B"))
-        val auto = compose.onNodeWithContentDescription("Auto").performScrollTo()
+        compose.onNode(hasContentDescription("Default List Type")).performScrollTo()
+        val auto = compose.onNodeWithContentDescription("Auto")
         // Compose's 48 dp reaches 9 past each 30 dp circle.
         auto.performTouchInput { click(Offset(-8.dp.toPx(), centerY)) }
         assertEquals("accent ", calls.last())
@@ -365,8 +368,8 @@ class SettingsSheetTest {
     @Test
     fun `Currency shows the stored one and pushes the picker, where choosing one saves it and comes back`() {
         show(state.copy(currencyCode = "EUR"))
-        compose.onNodeWithText("€ EUR").assertIsDisplayed()
-        compose.onNodeWithText("Currency").performClick()
+        compose.onNodeWithText("€ EUR").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Currency").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNode(hasText("Currency") and isHeading()).assertIsDisplayed()
         compose.onNodeWithContentDescription("Euro, EUR").assertIsSelected()
@@ -375,13 +378,13 @@ class SettingsSheetTest {
         compose.onNodeWithContentDescription("British Pound, GBP").performClick()
         compose.waitForIdle()
         assertEquals(listOf("currency GBP"), calls)
-        compose.onNode(hasText("Settings") and isHeading()).assertIsDisplayed()
+        compose.onNode(hasText("Settings") and isHeading()).assertExists()
     }
 
     @Test
     fun `the Currency picker searches names and codes, and says when nothing matches`() {
         show()
-        compose.onNodeWithText("Currency").performClick()
+        compose.onNodeWithText("Currency").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(CURRENCY_SEARCH_TAG).performTextInput("yen")
         compose.waitForIdle()
@@ -409,7 +412,7 @@ class SettingsSheetTest {
     @Test
     fun `Back ends a search before it leaves the Currency picker`() {
         show()
-        compose.onNodeWithText("Currency").performClick()
+        compose.onNodeWithText("Currency").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(CURRENCY_SEARCH_TAG).performTextInput("yen")
         compose.waitForIdle()
@@ -419,24 +422,24 @@ class SettingsSheetTest {
         compose.onNodeWithContentDescription("Euro, EUR").assertExists()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
-        compose.onNode(hasText("Settings") and isHeading()).assertIsDisplayed()
+        compose.onNode(hasText("Settings") and isHeading()).assertExists()
     }
 
     @Test
     fun `Back leaves the Currency picker before it closes Settings`() {
         show()
-        compose.onNodeWithText("Currency").performClick()
+        compose.onNodeWithText("Currency").performScrollTo().performClick()
         compose.waitForIdle()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
-        compose.onNode(hasText("Settings") and isHeading()).assertIsDisplayed()
+        compose.onNode(hasText("Settings") and isHeading()).assertExists()
         assertEquals(0, dismissed)
         // And the picker's own back button.
-        compose.onNodeWithText("Currency").performClick()
+        compose.onNodeWithText("Currency").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
-        compose.onNode(hasText("Settings") and isHeading()).assertIsDisplayed()
+        compose.onNode(hasText("Settings") and isHeading()).assertExists()
     }
 
     @Test

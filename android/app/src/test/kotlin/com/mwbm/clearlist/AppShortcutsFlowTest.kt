@@ -287,30 +287,36 @@ class AppShortcutsFlowTest {
 
     private fun dynamic(): List<ShortcutInfo> = shortcuts.dynamicShortcuts.sortedBy { it.rank }
 
+    /** The shortcuts AI & Automation decides: all but "Show today", which is everyone's and first. */
+    private fun automated(): List<ShortcutInfo> {
+        assertEquals(LauncherShortcuts.TODAY_ID, dynamic().first().id)
+        return dynamic().drop(1)
+    }
+
     @Test
     fun `the launcher's shortcuts follow AI and Automation, each with iOS's labels, opening its intent`() {
         publishNow()
-        assertTrue(dynamic().isEmpty())
+        assertTrue(automated().isEmpty())
         aiOn()
         publishNow()
-        assertEquals(listOf("ReadGroceryList", "GroceryCount", "GrocerySpending"), dynamic().map { it.id })
-        assertEquals(listOf("Read Grocery List", "Grocery Count", "Grocery Spending"), dynamic().map { it.shortLabel.toString() })
-        assertEquals(listOf("Read Grocery List", "Grocery List Count", "Grocery Spending"), dynamic().map { it.longLabel.toString() })
-        val read = dynamic().first().intent!!
+        assertEquals(listOf("ReadGroceryList", "GroceryCount", "GrocerySpending"), automated().map { it.id })
+        assertEquals(listOf("Read Grocery List", "Grocery Count", "Grocery Spending"), automated().map { it.shortLabel.toString() })
+        assertEquals(listOf("Read Grocery List", "Grocery List Count", "Grocery Spending"), automated().map { it.longLabel.toString() })
+        val read = automated().first().intent!!
         assertEquals(Intent.ACTION_VIEW, read.action)
         assertEquals("clearlist://shortcut/ReadGroceryList", read.dataString)
         assertEquals(MainActivity::class.java.name, read.component?.className)
         // Reading lists off: its two go.
         runBlocking { ai.set(AppSetting.AI_READING_LISTS, false) }
         publishNow()
-        assertEquals(listOf("GrocerySpending"), dynamic().map { it.id })
+        assertEquals(listOf("GrocerySpending"), automated().map { it.id })
         runBlocking { ai.set(AppSetting.AI_READING_LISTS, true) }
         publishNow()
-        assertEquals(listOf("ReadGroceryList", "GroceryCount", "GrocerySpending"), dynamic().map { it.id })
+        assertEquals(listOf("ReadGroceryList", "GroceryCount", "GrocerySpending"), automated().map { it.id })
         // AI & Automation off: all go.
         runBlocking { ai.set(AiSettings.MASTER, false) }
         publishNow()
-        assertTrue(dynamic().isEmpty())
+        assertTrue(automated().isEmpty())
     }
 
     @Test

@@ -236,7 +236,7 @@ abstract class MainScreensTest {
                 compose
                     .onNode(hasText(word(AppR.string.tab_lists)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
                     .tap()
-                waitFor { shows(hasText(WEEKEND.name, substring = true) or hasText(GROUP, substring = true)) }
+                waitFor { shows(hasText(CHORES.name, substring = true)) }
             }
             Screen.V2_SECTION -> {
                 compose.onNodeWithTag("home-more-attention").performScrollTo().tap()
