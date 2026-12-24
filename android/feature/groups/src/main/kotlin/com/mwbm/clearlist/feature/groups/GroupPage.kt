@@ -23,6 +23,7 @@ import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
+import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.FormRowTitle
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
@@ -114,7 +115,7 @@ public fun GroupPage(
                     stringResource(R.string.groups_page_add_lists),
                     onAddLists,
                     Modifier.testTag("group-add-lists"),
-                    symbol = "rectangle.badge.plus",
+                    symbol = "folder.badge.plus",
                 )
             }
         }

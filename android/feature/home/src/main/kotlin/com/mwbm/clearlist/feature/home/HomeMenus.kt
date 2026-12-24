@@ -106,7 +106,7 @@ internal fun ListMenu(
             MenuEntry(stringResource(GroupsR.string.groups_move_title) + "…", "folder.badge.plus") { run { requests.moveToGroup(list) } }
         }
         if (remove != null) {
-            MenuEntry(stringResource(GroupsR.string.groups_page_remove_list), "rectangle.badge.minus") {
+            MenuEntry(stringResource(GroupsR.string.groups_page_remove_list), "folder.badge.minus") {
                 run { requests.removeFromGroup(list) }
             }
         }

@@ -185,6 +185,7 @@ class IosSettingsSourcesTest {
             // UtilitiesUITestSeeds.swift (M6): the trip's plans get places and travel times come from a stub, for XCUITest.
             "clearlist.uiTestSeedTravel" to "iOS UI-test launch flag",
             // ServicesTripSeed.swift:23 (M5): a seeded trip for XCUITest.
+            "clearlist.uiTestSeedLists" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedTripHub" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedTripOver" to "iOS UI-test launch flag",

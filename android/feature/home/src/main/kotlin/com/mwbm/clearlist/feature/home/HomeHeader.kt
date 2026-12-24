@@ -336,6 +336,8 @@ internal fun CompactQuickAdd(
                             Modifier.semantics { hideFromAccessibility() },
                             // Tint's and Native's textTertiary is short of 4.5:1 on the fields the other styles fill.
                             style = fieldStyle.copy(color = if (pickerStyle) colors.textSecondary else colors.textTertiary),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     field()

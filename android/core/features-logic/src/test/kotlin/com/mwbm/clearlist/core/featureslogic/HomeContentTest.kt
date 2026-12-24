@@ -202,7 +202,8 @@ class HomeContentTest {
                 template.key to listOf(ListItem(name = "Bread")),
                 packing.key to listOf(ListItem(name = "Tent")),
             )
-        val home = content(listOf(groceries, party, camping, packing), listOf(template), items = items, scope = "a", myUserId = "A", myHouseholdName = "Xavi")
+        val lists = listOf(groceries, party, camping, packing)
+        val home = content(lists, listOf(template), items = items, scope = "a", myUserId = "A", myHouseholdName = "Xavi")
 
         assertEquals(2, home.stats(groceries).totalCount)
         assertEquals(1, home.stats(groceries).checkedCount)
