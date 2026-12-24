@@ -47,7 +47,7 @@ What only the owner can do or approve before this ships. The build is on `claude
    - the refusal notices;
    - the pending and history wording;
    - the group menus and "Through/in {group}";
-   - the web invite page ("You're invited to join a group … (N lists)").
+   - the web invite page ("You're invited to join a folder … (N lists)").
 
    Find them with `git diff main...claude/list-groups | grep -n "OWNER REVIEW"`.
 

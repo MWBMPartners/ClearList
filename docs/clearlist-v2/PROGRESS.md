@@ -2,6 +2,26 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 24 December 2026, 22:35: folders, the same layout for everyone, and Lists keeps itself tidy (iPhone)
+
+The owner's requests of the evening; the decisions are D45–D49 in [docs/groups/DESIGN.md](../groups/DESIGN.md) §10.
+
+- **Moving a list into a folder did nothing.** The server keeps a shared list out of a private folder (and any trip out of every folder), so the move was refused and the list jumped back without a word.
+  A list now also has a folder of the person's own (`folderID`), which is theirs alone and never sent, so any list or trip goes in any folder. No server change.
+- **Groups are called folders** wherever a person reads the word, on the website and in the widget too. A folder is private until it is shared.
+- **Folders show only in the Folders tab, and their lists only inside them.** Lists has the rest; searching it still finds everything. A list in a folder has every action a list on Lists has, and folders can be deleted with or without their lists.
+- **The tabs are the same with V2 switched off** (Home, Lists, Folders). The switch, now "Smart Features", keeps what V2 adds. Insights moved to the top of Settings, as it has no tab.
+- **Lists keeps itself tidy** from eight lists: filters by kind, lists not used for 30 days folded into one row, and one suggested folder at a time, made with a tap and undone with another.
+- **Found by running it:** after "Not Now" the next suggestion came at once (now none until the app is next opened), and three lists starting with "Old" were offered an "Old" folder (words like that never name one now).
+- **Test helpers:** opening a row could fail as it slid away, and a row behind the bottom bar passed for one that could be tapped. Both are put right for every test.
+- **A folder's page has its own menu** (rename, colour, people, archive, leave, delete), so none of it needs a long press on the Folders tab.
+- **Shown:** all 2,963 iPhone unit tests pass on iOS 26.5 and 27.2, and `FoldersUITests` pass on both, with pictures in all five styles.
+  Of the other screen tests run, 45 of 46 passed on iOS 26.5, and 30 of 34 on 27.2, where `V2ShellUITests` is still to finish.
+  On 27.2 three ran past five minutes on an overloaded Mac with every screen opening, and Scan Bill in a list's menu missed its tap once. On 26.5 an empty list's bobbing icon kept a test waiting once.
+  The last two, repeated three times each on 26.5, all passed.
+  The whole pass on both versions comes once Android is in.
+- **Next:** the same on Android (`v2/folders-android`), then the whole pass again.
+
 ## 23 December 2026, 21:36: the trip page's standstill found and fixed; main buttons, switches and steppers read in dark mode
 
 - **The standstill** (last entry's open question): on iOS 26.5 a trip's page stopped answering for up to two minutes in the middle of a scroll, on Back from a packing list, or as Add Stay opened.

@@ -19,10 +19,13 @@ Everything below needs you: a decision, a password, a device or an approval. A t
 - **Every iPhone screen test runs on both iOS versions** before V2 is called finished.
 - **Ask was tried with the real AI** (your yes of 23 December): 95% right after fixes, about 0.04p a question. The test function is deleted.
 
+**Decided on 24 December:** groups are called folders, for sharing or just for tidying; folders and their lists show only in the Folders tab; the new tabs are for everyone, with V2 switched on or off; Lists gets filters, "Not Used Lately" and suggested folders, and no choice of sort order.
+
 Still open. If you don't answer one, the last column is what happens.
 
 | Question | If you say nothing |
 | --- | --- |
+| Which folder you keep a shared list or a trip in syncs between your own iPhones through iCloud. The server's backup can't hold it, so on Android it stays on that phone, and restoring from the backup doesn't bring it back. Should the server learn it? | Not in V2. It needs a small server change, so it can come with the first update after |
 | Store people's allergies and diets? It is health information (B17) | No |
 | When someone asks a question about a shared list, may what other members wrote go to the AI if only the asker agrees? (B15) | Yes, and only for a list they pick for that question. Ask stays off until you turn it on |
 | Should each part of V2 have its own switch? (B18) | One switch on the phone for all of it |
