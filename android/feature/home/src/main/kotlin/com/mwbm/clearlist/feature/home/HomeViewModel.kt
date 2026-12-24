@@ -7,8 +7,9 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
-import com.mwbm.clearlist.core.data.GroupExpansion
+import com.mwbm.clearlist.core.data.GroupRepository
 import com.mwbm.clearlist.core.data.HomeCardsStore
+import com.mwbm.clearlist.core.data.HomeFeedStore
 import com.mwbm.clearlist.core.data.ListDeleter
 import com.mwbm.clearlist.core.data.ListDeleterFactory
 import com.mwbm.clearlist.core.data.ListRepository
@@ -19,29 +20,35 @@ import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.TripRepository
 import com.mwbm.clearlist.core.data.UserCustomItemStore
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.ArchiveContent
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
 import com.mwbm.clearlist.core.featureslogic.HomeContent
+import com.mwbm.clearlist.core.featureslogic.HomeFeedPrefs
 import com.mwbm.clearlist.core.featureslogic.HomeListSections
 import com.mwbm.clearlist.core.featureslogic.HomeRowSummary
 import com.mwbm.clearlist.core.featureslogic.HomeTopCards
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.ListAdd
+import com.mwbm.clearlist.core.featureslogic.ListFilter
 import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
+import com.mwbm.clearlist.core.featureslogic.ListTidy
 import com.mwbm.clearlist.core.featureslogic.OpenListRequest
 import com.mwbm.clearlist.core.featureslogic.PackingListGenerator
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
+import com.mwbm.clearlist.core.featureslogic.TidiedLists
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
-import com.mwbm.clearlist.core.network.GroupError
-import com.mwbm.clearlist.core.network.GroupText
+import com.mwbm.clearlist.feature.groups.NEW_FOLDER_ACCENT
+import com.mwbm.clearlist.feature.groups.NEW_FOLDER_EMOJI
+import com.mwbm.clearlist.feature.groups.NewGroupState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -54,6 +61,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -92,6 +100,13 @@ public data class HomeCards(
     val nudges: List<ClearList> = emptyList(),
 )
 
+/** Lists just put in [folder], which [isNew] made for them. */
+public data class FiledLists(
+    val folder: ClearList,
+    val isNew: Boolean,
+    val lists: List<UUID>,
+)
+
 /** What the Lists screen draws (iOS `HomeView`). */
 public data class HomeState(
     /** False until the stored lists have been read once: nothing to show yet, rather than "No Lists Yet". */
@@ -114,13 +129,51 @@ public data class HomeState(
     val archive: ArchiveContent = ArchiveContent.EMPTY,
     /** Settings ▸ Currency, for the archived lists' estimates and prices. */
     val currencyCode: String = CurrencyFormat.DEFAULT_CODE,
-    /** The group cards the person collapsed, per device (§5.3 1); every other group is open. */
-    val collapsedGroups: Set<UUID> = emptySet(),
     /** Why a move into or out of a group was refused (docs/groups/DESIGN.md D13, D14), until it is dismissed. */
     val groupMessage: String? = null,
+    /** Every active and archived list: a trip's stops are among them. */
+    val allLists: List<ClearList> = emptyList(),
+    val filter: ListFilter = ListFilter.ALL,
+    val feed: HomeFeedPrefs = HomeFeedPrefs(),
+    val showsProjects: Boolean = false,
+    val suggestsFolders: Boolean = true,
+    /** Lists just put in a folder from the suggestion, while Undo is offered. */
+    val filed: FiledLists? = null,
 ) {
     /** "No results for …" replaces the lists while the search box isn't empty and nothing matched. */
     val showsNoResults: Boolean get() = HomeListSections.showsNoResults(query, content.sections)
+
+    /** Lists' own lists, filtered and folded (D49); null while searching, which lists everything. */
+    val tidied: TidiedLists? by lazy {
+        if (query.isNotBlank()) {
+            null
+        } else {
+            TidiedLists.of(
+                content.sections.pinned,
+                content.sections.regular,
+                filter,
+                showsProjects,
+                feed.opens,
+                { content.stats(it).items },
+                allLists,
+                now,
+            )
+        }
+    }
+
+    /** The folder worth suggesting now, if any. */
+    val suggestion: ListTidy.Suggestion? by lazy {
+        val entries = tidied?.entries
+        if (!suggestsFolders || entries == null) {
+            null
+        } else {
+            ListTidy.suggestion(
+                entries,
+                content.groups.map { ListTidy.Folder(it.group.id.toString(), it.group.name, it.group.isSharedRemotely) },
+                feed.dismissedFolders.toSet(),
+            )
+        }
+    }
 
     /** The lists Compact's quick add can add to: every one that isn't view-only (ViewsHomeView.swift:904). */
     val quickAddLists: List<ClearList> get() = content.lists.filter { !it.isSharedViewer && !it.isGroup }
@@ -143,11 +196,12 @@ public data class HomeState(
 public class HomeViewModel
     @Inject
     constructor(
-        store: ListStore,
+        private val store: ListStore,
         auth: AuthClient,
         private val settings: AppSettings,
         deleters: ListDeleterFactory,
         private val repository: ListRepository,
+        private val groups: GroupRepository,
         private val trips: TripRepository,
         private val cardsStore: HomeCardsStore,
         private val engine: SharedListSyncEngine,
@@ -159,8 +213,9 @@ public class HomeViewModel
         private val purchases: PurchaseHistoryStore,
         /** And learns the typed name for "Your Items" (iOS `UserCustomItem.learn`). */
         private val customItems: UserCustomItemStore,
-        /** Which group cards are collapsed, per device (docs/groups/DESIGN.md §5.3 1). */
-        private val groupExpansion: GroupExpansion = GroupExpansion(),
+        /** Which lists were opened and which folder suggestions were turned down (D49). */
+        private val homeFeed: HomeFeedStore,
+        v2: V2Switch,
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
         private val myUserId: String? = auth.currentUserId
@@ -235,14 +290,29 @@ public class HomeViewModel
         private class ScreenChoices(
             val quickAddTarget: UUID?,
             val currency: String,
-            val collapsedGroups: Set<UUID>,
             val groupMessage: String?,
+            val tidy: TidyChoices,
         )
+
+        private class TidyChoices(
+            val filter: ListFilter,
+            val feed: HomeFeedPrefs,
+            val showsProjects: Boolean,
+            val suggestsFolders: Boolean,
+            val filed: FiledLists?,
+        )
+
+        /** The filter chosen on Lists, and whether folders are still suggested: both until the app is next opened. */
+        private val filter = MutableStateFlow(ListFilter.ALL)
+        private val suggestsFolders = MutableStateFlow(true)
+        private val filed = MutableStateFlow<FiledLists?>(null)
+        private val tidyChoices: Flow<TidyChoices> =
+            combine(filter, homeFeed.prefs, v2.on, suggestsFolders, filed, ::TidyChoices)
 
         private val groupMessage = MutableStateFlow<String?>(null)
 
         private val screenChoices: Flow<ScreenChoices> =
-            combine(quickAddListId, settings.flow(AppSetting.CURRENCY_CODE), groupExpansion.collapsed, groupMessage, ::ScreenChoices)
+            combine(quickAddListId, settings.flow(AppSetting.CURRENCY_CODE), groupMessage, tidyChoices, ::ScreenChoices)
 
         public val state: StateFlow<HomeState> =
             combine(shown, deleter.state, cardInputs, members, screenChoices) { home, deletion, cards, others, choices ->
@@ -260,8 +330,13 @@ public class HomeViewModel
                     now = now,
                     archive = home.archive,
                     currencyCode = choices.currency,
-                    collapsedGroups = choices.collapsedGroups,
                     groupMessage = choices.groupMessage,
+                    allLists = home.lists?.all.orEmpty(),
+                    filter = choices.tidy.filter,
+                    feed = choices.tidy.feed,
+                    showsProjects = choices.tidy.showsProjects,
+                    suggestsFolders = choices.tidy.suggestsFolders,
+                    filed = choices.tidy.filed,
                 )
             }.stateIn(
                 viewModelScope,
@@ -305,16 +380,25 @@ public class HomeViewModel
                         // A stop's id (a shared trip's alert) opens its trip: the stop isn't among Home's lists, so it's looked up.
                         val stop = Ids.parse(id)?.let { store.observeList(it, scope) } ?: flowOf(null)
                         combine(stored.filterNotNull(), stop) { lists, stop ->
-                            OpenListRequest.resolve(id, lists.open, scope, stop)?.let { id to it.id }
+                            OpenListRequest.resolve(id, lists.open, scope, stop)?.let { id to it }
                         }
                     }.distinctUntilChanged()
                     .filterNotNull()
-                    .map { (_, listId) -> listId }
-                    .collect { listId ->
+                    .map { (_, list) -> list }
+                    .collect { list ->
                         clearOpenRequest()
-                        send(listId)
+                        if (list.isGroup) openFolder(list.id) else send(list.id)
                     }
             }
+
+        /** The Folders tab's own request, as a folder widget writes it. */
+        private suspend fun openFolder(id: UUID) {
+            try {
+                settings.set(AppSetting.OPEN_GROUP_ID, id.toString())
+            } catch (_: IOException) {
+                // Not saved: the folder is on the Folders tab all the same.
+            }
+        }
 
         public fun search(text: String) {
             query.value = text
@@ -323,86 +407,88 @@ public class HomeViewModel
         // List actions (ViewsHomeView.swift:1247-1311, 1262-1336). Each acts on the copy the row shows; a list sync
         // removed meanwhile is left alone by the repository.
 
-        /**
-         * Deletes a group (docs/groups/DESIGN.md D17): [keepLists] leaves its lists as ordinary lists (a personal group detaches them
-         * here; the server detaches a shared group's), otherwise each is deleted first by the normal list delete.
-         */
-        public fun deleteGroup(
-            group: ClearList,
-            inGroup: List<ClearList>,
-            keepLists: Boolean,
-        ) {
-            viewModelScope.launch {
-                if (keepLists) {
-                    if (!group.isSharedRemotely) {
-                        for (list in inGroup) {
-                            repository.editList(
-                                list,
-                            ) { it.copy(groupId = null, rulesFollowGroup = true) }
-                        }
-                    }
-                } else {
-                    for (list in inGroup) repository.deleteList(list)
-                }
-                repository.deleteList(group)
-            }
-        }
-
-        /** "Kept for later" is private: never offered for a group. */
+        /** "Kept for later" is private: never filed in a folder. */
         public fun isKept(list: ClearList): Boolean = repository.isKept(list)
 
-        /**
-         * Moves [list] into [group] (§5.3 4): a personal group is a local change that starts by following the group's rules; a shared one
-         * goes through the server ([SharedListSyncEngine.moveListIntoGroup]), and a refusal is said as the server's words.
-         */
+        /** Whether this person moves lists in and out of [folder] on the server: its owner, or one of its admins. */
+        public fun canManage(folder: ClearList): Boolean = groups.canManage(folder)
+
+        /** Files [list] in [group] (§5.3 4, D46); a refusal is said as the server's words. */
         public fun moveToGroup(
             list: ClearList,
             group: ClearList,
         ) {
-            if (repository.isKept(list)) return
+            viewModelScope.launch { groupMessage.value = groups.addList(group, list) }
+        }
+
+        /** Takes [list] out of its folder (§5.3 4): it keeps its current rules as its own (D14, D31). */
+        public fun removeFromGroup(list: ClearList) {
+            viewModelScope.launch { groupMessage.value = groups.removeList(list) }
+        }
+
+        /** A new folder for [list], which moves into it (the Move to Folder sheet's "New Folder…"). */
+        public fun moveToNewFolder(
+            list: ClearList,
+            draft: NewGroupState,
+        ) {
             viewModelScope.launch {
-                if (!group.isSharedRemotely) {
-                    repository.editList(list) { it.copy(groupId = group.id, rules = group.rules, rulesFollowGroup = true) }
-                    return@launch
-                }
-                try {
-                    engine.moveListIntoGroup(list.id, group.id)
-                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                    throw e
-                } catch (e: GroupError) {
-                    groupMessage.value = e.text() ?: GroupText.TRY_AGAIN
-                } catch (_: Exception) {
-                    groupMessage.value = GroupText.OFFLINE
-                }
+                val folder = groups.createGroup(draft.name, draft.emoji, draft.accentColorHex) ?: return@launch
+                groupMessage.value = groups.addList(folder, list)
             }
         }
 
-        /** Takes [list] out of its group (§5.3 4): it keeps its current rules as its own (D14, D31). */
-        public fun removeFromGroup(list: ClearList) {
+        /** Files a list just made from a folder's page in that folder, before it opens. */
+        public suspend fun fileNewList(
+            list: ClearList,
+            folderId: UUID,
+        ) {
+            val folder = store.activeLists(scope).first().firstOrNull { it.id == folderId && it.isGroup } ?: return
+            groupMessage.value = groups.addList(folder, list)
+        }
+
+        public fun chooseFilter(chosen: ListFilter) {
+            filter.value = chosen
+        }
+
+        /** Puts the suggested lists in their folder, making it first when it is a new one; Undo takes it all back. */
+        public fun acceptSuggestion(suggestion: ListTidy.Suggestion) {
             viewModelScope.launch {
-                if (!list.isSharedRemotely) {
-                    repository.editList(list) { it.copy(groupId = null, rulesFollowGroup = true) }
-                    return@launch
-                }
-                try {
-                    engine.moveListOutOfGroup(list.id)
-                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                    throw e
-                } catch (e: GroupError) {
-                    groupMessage.value = e.text() ?: GroupText.TRY_AGAIN
-                } catch (_: Exception) {
-                    groupMessage.value = GroupText.OFFLINE
-                }
+                val all = store.activeLists(scope).first()
+                val lists = suggestion.lists.mapNotNull { id -> all.firstOrNull { it.id.toString() == id } }
+                if (lists.isEmpty()) return@launch
+                val isNew = suggestion.folder == null
+                val folder =
+                    if (isNew) {
+                        groups.createGroup(suggestion.name, NEW_FOLDER_EMOJI, NEW_FOLDER_ACCENT)
+                    } else {
+                        all.firstOrNull { it.id.toString() == suggestion.folder && it.isGroup }
+                    } ?: return@launch
+                for (list in lists) groups.addList(folder, list)?.let { groupMessage.value = it }
+                val done = FiledLists(folder, isNew, lists.map { it.id })
+                filed.value = done
+                delay(ListDeleter.UNDO_WINDOW)
+                filed.compareAndSet(done, null)
             }
+        }
+
+        public fun undoSuggestion() {
+            val done = filed.value ?: return
+            filed.value = null
+            viewModelScope.launch {
+                val all = store.activeLists(scope).first()
+                for (list in all.filter { it.id in done.lists }) groups.removeList(list)?.let { groupMessage.value = it }
+                if (done.isNew) all.firstOrNull { it.id == done.folder.id }?.let { repository.deleteList(it) }
+            }
+        }
+
+        /** "Not Now": these aren't suggested again, and nothing else is until the app is next opened. */
+        public fun dismissSuggestion(suggestion: ListTidy.Suggestion) {
+            suggestsFolders.value = false
+            viewModelScope.launch { homeFeed.change { it.dismissFolder(suggestion.keys) } }
         }
 
         public fun dismissGroupMessage() {
             groupMessage.value = null
-        }
-
-        /** The group card's chevron: collapses an open group and opens a collapsed one, kept on this device. */
-        public fun toggleGroup(id: UUID) {
-            groupExpansion.toggle(id)
         }
 
         /** The shared groups whose channel this screen holds (docs/groups/DESIGN.md §5.2): those Home shows, live. */

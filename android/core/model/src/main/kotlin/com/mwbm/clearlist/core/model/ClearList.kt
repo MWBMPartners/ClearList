@@ -47,6 +47,11 @@ public data class ClearList(
      * member can't read the group, and then this list shows as a normal one.
      */
     val groupId: UUID? = null,
+    /**
+     * The private folder this person keeps the list in (iOS `ClearList.folderID`; docs/groups/DESIGN.md D46), where the
+     * server can't hold it by [groupId]. Like a pin: on this device only, never sent, shown to anyone else or backed up.
+     */
+    val folderId: UUID? = null,
     /** The effective List Rules, read from the list row (D29). Server-written; the app never sends them. */
     val rules: ListRules = ListRules.EVERYDAY,
     /** In a group: the list follows the group's rules (D31). Meaningful on a grouped list. */

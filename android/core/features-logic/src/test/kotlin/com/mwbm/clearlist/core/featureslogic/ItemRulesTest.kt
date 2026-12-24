@@ -202,6 +202,19 @@ class ItemRulesTest {
     }
 
     @Test
+    fun aListShowsInItsGroupIdFolderWhenThatIsHereElseInItsOwn() {
+        val server = ClearList(name = "Server", layout = GroupLayout.GROUP)
+        val own = ClearList(name = "Own", layout = GroupLayout.GROUP)
+        val left = own.copy(id = UUID.randomUUID(), shareRole = ShareRole.REVOKED)
+        val folders = GroupLogic.folders(listOf(server, own, left))
+        val both = ClearList(name = "A", groupId = server.id, folderId = own.id)
+        assertEquals(server.id, GroupLogic.folderOf(both, folders))
+        assertEquals(own.id, GroupLogic.folderOf(both.copy(groupId = UUID.randomUUID()), folders))
+        assertNull(GroupLogic.folderOf(ClearList(name = "B", folderId = left.id), folders))
+        assertNull(GroupLogic.folderOf(ClearList(name = "Stop", parentListId = UUID.randomUUID(), folderId = own.id), folders))
+    }
+
+    @Test
     fun theHigherRoleWins() {
         assertEquals(ShareRole.EDITOR, GroupLogic.higher(ShareRole.VIEWER, ShareRole.EDITOR))
         assertEquals(ShareRole.OWNER, GroupLogic.higher(ShareRole.OWNER, null))
@@ -213,14 +226,16 @@ class ItemRulesTest {
     fun theAddListsPickerOffersOnlyEligibleLists() {
         val trip = ClearList(name = "Rome", layout = "itinerary")
         val stop = ClearList(name = "Day", parentListId = trip.id)
-        val grouped = ClearList(name = "In", groupId = UUID.randomUUID())
         val group = ClearList(name = "G", layout = GroupLayout.GROUP)
+        val inside = ClearList(name = "In", groupId = group.id)
+        val filed = ClearList(name = "Filed", folderId = group.id)
         val billed = ClearList(name = "Bills")
         val plain = ClearList(name = "Plain")
-        val joined = ClearList(name = "Theirs", isSharedRemotely = true, shareRole = ShareRole.EDITOR)
-        val all = listOf(trip, stop, grouped, group, billed, plain, joined)
-        assertEquals(listOf(billed, plain), GroupLogic.eligibleToAdd(all, groupIsShared = false))
-        assertEquals(listOf(plain), GroupLogic.eligibleToAdd(all, groupIsShared = true) { it == billed.id })
+        val theirs = ClearList(name = "Theirs", isSharedRemotely = true, shareRole = ShareRole.VIEWER)
+        val all = listOf(trip, stop, inside, filed, group, billed, plain, theirs)
+        // Any top-level list in no folder (D46): a trip and someone else's list too.
+        assertEquals(listOf(trip, billed, plain, theirs), GroupLogic.eligibleToAdd(all, folderIsShared = false))
+        assertEquals(listOf(trip, plain, theirs), GroupLogic.eligibleToAdd(all, folderIsShared = true) { it == billed.id })
         assertTrue(GroupLogic.hasRoom(49))
         assertFalse(GroupLogic.hasRoom(50))
     }

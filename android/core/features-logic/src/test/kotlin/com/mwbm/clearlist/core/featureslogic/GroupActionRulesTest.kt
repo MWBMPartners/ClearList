@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.featureslogic.GroupActionRules.Action.ARCHIVE
 import com.mwbm.clearlist.core.featureslogic.GroupActionRules.Action.COLOUR
+import com.mwbm.clearlist.core.featureslogic.GroupActionRules.Action.DELETE
 import com.mwbm.clearlist.core.featureslogic.GroupActionRules.Action.LEAVE
 import com.mwbm.clearlist.core.featureslogic.GroupActionRules.Action.PEOPLE
 import com.mwbm.clearlist.core.featureslogic.GroupActionRules.Action.RENAME
@@ -22,10 +23,10 @@ class GroupActionRulesTest {
 
     @Test
     fun `permissions are V1's`() {
-        assertEquals(listOf(COLOUR, RENAME, PEOPLE, ARCHIVE), actions(false, null, admin = true))
-        assertEquals(listOf(COLOUR, RENAME, PEOPLE, ARCHIVE, LEAVE), actions(true, ShareRole.OWNER, admin = true))
+        assertEquals(listOf(COLOUR, RENAME, PEOPLE, ARCHIVE, DELETE), actions(false, null, admin = true))
+        assertEquals(listOf(COLOUR, RENAME, PEOPLE, ARCHIVE, LEAVE, DELETE), actions(true, ShareRole.OWNER, admin = true))
         // An owner can't leave a server without ownership hand-over.
-        assertEquals(listOf(COLOUR, RENAME, PEOPLE, ARCHIVE), actions(true, ShareRole.OWNER, admin = true, available = false))
+        assertEquals(listOf(COLOUR, RENAME, PEOPLE, ARCHIVE, DELETE), actions(true, ShareRole.OWNER, admin = true, available = false))
         assertEquals(listOf(COLOUR, RENAME, PEOPLE, ARCHIVE, LEAVE), actions(true, ShareRole.EDITOR, admin = true))
         assertEquals(listOf(COLOUR, RENAME, ARCHIVE, LEAVE), actions(true, ShareRole.EDITOR))
         assertEquals(listOf(LEAVE), actions(true, ShareRole.VIEWER))

@@ -147,6 +147,7 @@ public fun DashboardScreen(
     val scope = rememberCoroutineScope()
     val haptics = rememberClearlistHaptics()
 
+    val smart by ask.smart.collectAsStateWithLifecycle()
     val askStatus by ask.home.status.collectAsStateWithLifecycle()
     val command by ask.home.card.collectAsStateWithLifecycle()
     val voice by ask.voice.collectAsStateWithLifecycle()
@@ -157,7 +158,7 @@ public fun DashboardScreen(
             onOpenList(it)
         }
     }
-    val askAvailable = AskConsent.offersAsk(askStatus)
+    val askAvailable = smart && AskConsent.offersAsk(askStatus)
     var balancesFor by remember { mutableStateOf<UUID?>(null) }
     val actions =
         DashboardActions(
@@ -201,6 +202,12 @@ public fun DashboardScreen(
         }
         viewModel.refresh()
     }
+    // With V2 off the box only adds items (D48).
+    val add: suspend (String, UUID, Boolean) -> Boolean = { text, listId, spoken ->
+        val taken = if (smart) ask.submit(text, listId, spoken) else ask.home.addPlain(text, listId, spoken)
+        viewModel.refresh()
+        taken
+    }
     DashboardFrame(
         state,
         lists,
@@ -211,14 +218,14 @@ public fun DashboardScreen(
                 lists.quickAddLists,
                 lists.quickAddTarget,
                 home::chooseQuickAddList,
-                onAdd = { text, list -> ask.submit(text, list.id).also { viewModel.refresh() } },
+                onAdd = { text, list -> add(text, list.id, false) },
                 voice =
                     QuickAddVoice(
                         voice,
                         toggle = ask::dictateQuickAdd,
                         stop = ask::stopDictating,
                         refused = ask::dictationRefused,
-                        onAdd = { text, list -> ask.submit(text, list.id, spoken = true).also { viewModel.refresh() } },
+                        onAdd = { text, list -> add(text, list.id, true) },
                     ),
             )
         },
@@ -229,6 +236,7 @@ public fun DashboardScreen(
             }.takeIf { askAvailable },
         command = command,
         onPress = press,
+        smart = smart,
         tabBar = tabBar,
         modifier = modifier,
     )
@@ -330,6 +338,7 @@ internal fun DashboardFrame(
     tabBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     onAsk: ((String) -> Unit)? = null,
+    smart: Boolean = true,
     command: AskCommandCard? = null,
     onPress: (AskCommandCard.Press) -> Unit = {},
     initialSection: HomeSection? = null,
@@ -381,7 +390,7 @@ internal fun DashboardFrame(
                     CardList(section, cards, 0, state, lists, actions, { explained = it }, {})
                 } else {
                     if (quickAdd != null && lists.quickAddLists.isNotEmpty()) {
-                        QuickAdd(quickAdd(), onAsk, command, onPress)
+                        QuickAdd(quickAdd(), onAsk, command, onPress, smart)
                     } else {
                         SmartCapture(null, titled = true)
                     }
@@ -466,15 +475,16 @@ private fun QuickAdd(
     onAsk: ((String) -> Unit)?,
     command: AskCommandCard?,
     onPress: (AskCommandCard.Press) -> Unit,
+    smart: Boolean,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Box(Modifier.weight(1f)) {
                 CompactQuickAdd(
                     state,
-                    placeholder = stringResource(R.string.ask_add_prompt),
+                    placeholder = stringResource(if (smart) R.string.ask_add_prompt else R.string.home_quick_add),
                     pickerBelow = largeText(),
-                    fieldLabel = stringResource(R.string.ask_field_label),
+                    fieldLabel = stringResource(if (smart) R.string.ask_field_label else R.string.home_quick_add_label),
                     onAsk = onAsk,
                 )
             }

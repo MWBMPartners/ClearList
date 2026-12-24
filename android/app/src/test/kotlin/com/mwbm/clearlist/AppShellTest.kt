@@ -201,9 +201,9 @@ class AppShellTest {
     fun `a widget link while the app runs brings the Lists tab forward and asks Home for the list`() {
         localOnly()
         launch()
-        tab("Analytics").performClick()
+        tab("Home").performClick()
         compose.waitForIdle()
-        tab("Analytics").assertIsSelected()
+        tab("Home").assertIsSelected()
         open("clearlist://list?id=0C3D5E2A-6F1B-4C11-9A7E-2B4D6F8A0C1E")
         waitFor { settings[AppSetting.OPEN_LIST_ID] == "0c3d5e2a-6f1b-4c11-9a7e-2b4d6f8a0c1e" }
         waitFor { compose.onAllNodes(isTab("Lists") and isSelected()).fetchSemanticsNodes().isNotEmpty() }

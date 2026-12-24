@@ -103,7 +103,7 @@
     <!-- UtilitiesInboxDestination.swift:243 -->
     <string name="inbox_reason_name_title">Its name matches the title.</string>
     <!-- UtilitiesInboxDestination.swift:244 -->
-    <string name="inbox_reason_group">Its group\'s name matches.</string>
+    <string name="inbox_reason_group">Its folder\'s name matches.</string>
     <!-- UtilitiesInboxDestination.swift:245 -->
     <string name="inbox_reason_type">Its name fits this kind of item.</string>
     <!-- UtilitiesInboxDestination.swift:246 -->
@@ -160,7 +160,7 @@
     <!-- ViewsInboxDestination.swift:295 -->
     <string name="inbox_places_trips">Trips</string>
     <!-- ViewsInboxDestination.swift:315 -->
-    <string name="inbox_places_groups">Groups</string>
+    <string name="inbox_places_groups">Folders</string>
     <!-- ViewsInboxDestination.swift:327 -->
     <string name="inbox_shared_note">Shared: others will see it</string>
     <!-- ViewsInboxDestination.swift:376 -->

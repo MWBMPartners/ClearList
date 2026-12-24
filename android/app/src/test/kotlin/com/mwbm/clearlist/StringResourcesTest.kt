@@ -431,6 +431,11 @@ class StringResourcesTest {
          */
         val ASSEMBLED: Map<String, String> =
             mapOf(
+                // The folder suggestion's title: iOS puts one list's name, or "N lists", where [what] is.
+                "home_suggest_move_one" to "Move \\(what) to \\(suggestion.name)?",
+                "home_suggest_move_many" to "Move \\(what) to \\(suggestion.name)?",
+                "home_suggest_new_one" to "Put \\(what) in a “\\(suggestion.name)” folder?",
+                "home_suggest_new_many" to "Put \\(what) in a “\\(suggestion.name)” folder?",
                 "list_unlock_shared" to "Other people's words are on this list too. ",
                 // Three parts in Swift, the middle one only where item names are sent; ListAboutSourcesTest joins them.
                 "lists_about_notice" to "To suggest the right list, ClearList shares the names of your lists, ",
@@ -856,14 +861,12 @@ class StringResourcesTest {
                 "groups_page_activity" to NEW_GROUPS_COPY,
                 "groups_page_remove_list" to NEW_GROUPS_COPY,
                 "groups_move_title" to NEW_GROUPS_COPY,
-                "groups_move_empty" to NEW_GROUPS_COPY,
                 "groups_move_confirm_visible" to NEW_GROUPS_COPY,
                 "groups_move_confirm_owner" to NEW_GROUPS_COPY,
                 "groups_move_confirm_remove" to NEW_GROUPS_COPY,
                 "groups_move_button" to NEW_GROUPS_COPY,
                 "groups_remove_button" to NEW_GROUPS_COPY,
                 "groups_delete_title" to NEW_GROUPS_COPY,
-                "groups_delete_message" to NEW_GROUPS_COPY,
                 "groups_delete_keep" to NEW_GROUPS_COPY,
                 "groups_delete_with_lists" to NEW_GROUPS_COPY,
                 "groups_share_choice_title" to NEW_GROUPS_COPY,

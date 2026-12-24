@@ -94,13 +94,13 @@ class GroupsScreenshotTest(
     @Test
     fun groupPage() =
         shoot("group-page") {
-            GroupPage(GroupsSamples.pageOwner, none, {}, none, none, {}, none, none, none)
+            GroupPage(GroupsSamples.pageWithOwnLists, none, none, none, none, none, none)
         }
 
     @Test
     fun groupPageOtherItems() =
         shoot("group-page-other-items") {
-            GroupPage(GroupsSamples.pageWithOtherItems, none, {}, none, none, {}, none, none, none)
+            GroupPage(GroupsSamples.pageWithOtherItems, none, none, none, none, none, none)
         }
 
     @Test
@@ -170,19 +170,19 @@ class GroupsScreenshotTest(
     fun addLists() = shoot("add-lists") { AddListsPicker(GroupsSamples.addChoices, setOf(GroupsSamples.addChoices[0].id), {}, none, none) }
 
     @Test
-    fun moveToGroup() = shoot("move-to-group") { MoveToGroupPicker(GroupsSamples.moveTargets, {}, none) }
+    fun moveToGroup() = shoot("move-to-group") { MoveToGroupPicker("Packing", none, GroupsSamples.moveTargets, {}, none) }
 
     @Test
     fun moveConfirmation() =
         shoot("move-confirmation") {
-            MoveToGroupPicker(GroupsSamples.moveTargets, {}, none)
+            MoveToGroupPicker("Packing", none, GroupsSamples.moveTargets, {}, none)
             MoveConfirmation(MoveConfirmKind.JOIN_OWNER_CHANGES, "Holiday", "Sam", none, none)
         }
 
     @Test
     fun removeConfirmation() =
         shoot("remove-confirmation") {
-            MoveToGroupPicker(emptyList(), {}, none)
+            MoveToGroupPicker("Packing", none, emptyList(), {}, none)
             MoveConfirmation(MoveConfirmKind.LEAVE, "Holiday", null, none, none)
         }
 

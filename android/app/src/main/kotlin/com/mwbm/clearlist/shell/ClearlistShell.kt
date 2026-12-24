@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -86,7 +87,6 @@ import com.mwbm.clearlist.core.designsystem.component.ClearlistTab
 import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
 import com.mwbm.clearlist.core.featureslogic.AnalyticsSection
-import com.mwbm.clearlist.core.featureslogic.ShellRouting
 import com.mwbm.clearlist.core.featureslogic.ShellTab
 import com.mwbm.clearlist.feature.analytics.AnalyticsScreen
 import com.mwbm.clearlist.feature.analytics.AnalyticsViewModel
@@ -127,6 +127,7 @@ import com.mwbm.clearlist.feature.home.DashboardViewModel
 import com.mwbm.clearlist.feature.home.HomeInbox
 import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
+import com.mwbm.clearlist.feature.home.ListRowsHost
 import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
 import com.mwbm.clearlist.feature.inbox.InboxChromeViewModel
 import com.mwbm.clearlist.feature.inbox.InboxFiledNoticeHost
@@ -163,6 +164,7 @@ import com.mwbm.clearlist.feature.trip.BookingImportTarget
 import com.mwbm.clearlist.feature.trip.InboxBookingChangeSheet
 import com.mwbm.clearlist.feature.trip.ListOrTrip
 import com.mwbm.clearlist.feature.trip.TripRoot
+import kotlinx.coroutines.launch
 import java.util.UUID
 import com.mwbm.clearlist.feature.listdetail.R as ListDetailR
 
@@ -199,7 +201,12 @@ fun ClearlistAppShell(
                         // The New List sheet while it shows: a new presentation each time it opens (iOS
                         // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet.
                         var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
-                        val onNewList = { newListPresentation = UUID.randomUUID().toString() }
+                        // The folder a new list goes into, when its page asked for the list.
+                        var newListFolder by rememberSaveable { mutableStateOf<String?>(null) }
+                        val onNewList = {
+                            newListFolder = null
+                            newListPresentation = UUID.randomUUID().toString()
+                        }
                         // New Project while it shows: the group it goes into ("" for none) and the showing's key.
                         var newProject by rememberSaveable { mutableStateOf<String?>(null) }
                         val onNewProject = { group: UUID? -> newProject = "${group ?: ""}|${UUID.randomUUID()}" }
@@ -300,18 +307,16 @@ fun ClearlistAppShell(
                         val todayLink by viewModel.openToday.collectAsStateWithLifecycle()
                         LaunchedEffect(todayLink) {
                             if (todayLink) {
-                                if (v2) {
-                                    closeSheets()
-                                    ShellTab.HOME.select(navController)
-                                }
+                                closeSheets()
+                                ShellTab.HOME.select(navController)
                                 viewModel.widgetLinkHandled(AppSetting.OPEN_TODAY)
                             }
                         }
                         LaunchedEffect(groupLink) {
                             if (groupLink.isNotEmpty()) {
                                 closeSheets()
-                                ShellTab.LISTS.select(navController)
-                                navController.navigate(GroupRoute(groupLink)) { launchSingleTop = true }
+                                ShellTab.GROUPS.select(navController)
+                                navController.navigate(GroupsGroupRoute(groupLink)) { launchSingleTop = true }
                                 viewModel.widgetLinkHandled(AppSetting.OPEN_GROUP_ID)
                             }
                         }
@@ -362,7 +367,6 @@ fun ClearlistAppShell(
                                 cookingBar = cookingBar.takeIf { v2 },
                                 openListId = openListId,
                                 onNewList = onNewList,
-                                v2 = v2,
                                 startHome = startHome,
                                 onOpened = viewModel::opened,
                                 dashboard = { openList, goToLists, tabBar ->
@@ -393,7 +397,7 @@ fun ClearlistAppShell(
                                             viewModel.opened(it)
                                             navController.openList(it)
                                         },
-                                        onNewProject = { onNewProject(null) },
+                                        onNewProject = { onNewProject(null) }.takeIf { v2 },
                                         onShare = { shareGroupId = it },
                                     )
                                 },
@@ -424,11 +428,8 @@ fun ClearlistAppShell(
                                     HomeScreen(
                                         home,
                                         onOpenList = { openList(it.id) },
-                                        onOpenGroup = { openGroup(it.id, GroupRoute(it.id.toString())) },
-                                        onShareGroup = { shareGroupId = it.id },
-                                        // V2 has no Analytics tab: Lists' search finds Insights.
-                                        onShowInsights =
-                                            { navController.navigate(InsightsRoute()) { launchSingleTop = true } }.takeIf { v2 },
+                                        // There is no Analytics tab: Lists' search finds Insights.
+                                        onShowInsights = { navController.navigate(InsightsRoute()) { launchSingleTop = true } },
                                         onNewList = onNewList,
                                         tabBar = tabBar,
                                         onShowSettings = { settingsShown = true },
@@ -442,20 +443,27 @@ fun ClearlistAppShell(
                                         },
                                     )
                                 },
-                                group = { route, onBack ->
+                                group = { route, folders, onBack ->
                                     RouteId(route, onBack) { groupId ->
-                                        GroupScreen(
-                                            groupId,
-                                            onClose = onBack,
-                                            onOpenList = {
-                                                viewModel.opened(it)
-                                                navController.openList(it)
-                                            },
-                                            onNewList = onNewList,
-                                            onShare = { shareGroupId = it },
-                                            onNewProject = { onNewProject(groupId) }.takeIf { v2 },
-                                            activitySheet = { entries, onDismiss -> ActivityFeedSheet(entries, onDismiss) },
-                                        )
+                                        val openList = { id: UUID ->
+                                            viewModel.opened(id)
+                                            navController.openList(id)
+                                        }
+                                        ListRowsHost(hiltViewModel<HomeViewModel>(folders), onOpenList = { openList(it.id) }) { rows ->
+                                            GroupScreen(
+                                                groupId,
+                                                onClose = onBack,
+                                                onNewList = {
+                                                    onNewList()
+                                                    newListFolder = groupId.toString()
+                                                },
+                                                onShare = { shareGroupId = it },
+                                                folders = hiltViewModel<GroupsHomeViewModel>(folders),
+                                                listRows = rows,
+                                                onNewProject = { onNewProject(groupId) }.takeIf { v2 },
+                                                activitySheet = { entries, onDismiss -> ActivityFeedSheet(entries, onDismiss) },
+                                            )
+                                        }
                                     }
                                 },
                                 list = { route, onBack ->
@@ -505,9 +513,9 @@ fun ClearlistAppShell(
                                                         },
                                                         onBack = onBack,
                                                         onStartFromTemplate = { templateStartId = listId.toString() },
-                                                        onViewInsights =
-                                                            { navController.navigate(InsightsRoute(AnalyticsSection.SPENDING.raw)) }
-                                                                .takeIf { v2 },
+                                                        onViewInsights = {
+                                                            navController.navigate(InsightsRoute(AnalyticsSection.SPENDING.raw))
+                                                        },
                                                         onAsk = openAsk(listId),
                                                         // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
                                                         callerPresenting = templateStartId == listId.toString(),
@@ -626,12 +634,8 @@ fun ClearlistAppShell(
                                             InboxOpeners(
                                                 openList = openList,
                                                 openReceipt = { id ->
-                                                    // V2 has no Analytics tab: Insights opens over this one, with Receipts above it.
-                                                    if (ShellRouting.landing(ShellTab.ANALYTICS, ShellTab.LISTS, v2).opensInsights) {
-                                                        navController.navigate(InsightsRoute()) { launchSingleTop = true }
-                                                    } else {
-                                                        ShellTab.ANALYTICS.select(navController)
-                                                    }
+                                                    // Insights opens over this tab, with Receipts above it.
+                                                    navController.navigate(InsightsRoute()) { launchSingleTop = true }
                                                     navController.navigate(ReceiptsRoute) { launchSingleTop = true }
                                                     navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true }
                                                 },
@@ -645,26 +649,28 @@ fun ClearlistAppShell(
                                     }
                                     // Over whatever the Lists tab shows, so it can slide away over the list it opens.
                                     newListPresentation?.let { presentation ->
+                                        val filing = hiltViewModel<HomeViewModel>(entry)
+                                        val scope = rememberCoroutineScope()
                                         NewListSheet(
                                             hiltViewModel<NewListViewModel>(entry),
                                             presentation,
-                                            onOpenList = { openList(it.id) },
+                                            onOpenList = { list ->
+                                                val folder = newListFolder?.let(Ids::parse)
+                                                if (folder == null) {
+                                                    openList(list.id)
+                                                } else {
+                                                    // It opens once it is in the folder.
+                                                    scope.launch {
+                                                        filing.fileNewList(list, folder)
+                                                        openList(list.id)
+                                                    }
+                                                }
+                                            },
                                             onDismiss = { newListPresentation = null },
                                         )
                                     }
                                 },
-                                // The Analytics tab (M11a), Scan Receipt (M11b), Export Spending (M11g) and the Basket Tracker
-                                // (M11f, its Overview card shown once a basket exists, as iOS's is).
-                                analytics = { openReceipts, openBasketTracker, tabBar ->
-                                    AnalyticsScreen(
-                                        hiltViewModel<AnalyticsViewModel>(),
-                                        onOpenReceipts = openReceipts,
-                                        onScanReceipt = onScanReceipt,
-                                        tabBar = tabBar,
-                                        onExport = { export = UUID.randomUUID().toString() },
-                                        onOpenBasketTracker = openBasketTracker,
-                                    )
-                                },
+                                // The Basket Tracker (M11f, its Insights card shown once a basket exists, as iOS's is).
                                 basketTracker = { openBasket, onBack ->
                                     BasketTrackerScreen(hiltViewModel<BasketTrackerViewModel>(), onBack = onBack, onOpenBasket = openBasket)
                                 },
@@ -896,8 +902,7 @@ fun NavHostController.openList(id: UUID) {
     val here = currentDestination
     val list = id.toString()
     when {
-        // Over a group, Back returns to the group.
-        here?.hasRoute<DashboardGroupRoute>() == true -> navigate(DashboardListRoute(list))
+        // Over a folder, Back returns to the folder.
         here?.hasRoute<GroupsGroupRoute>() == true -> navigate(GroupsListRoute(list))
         ShellTab.HOME.contains(here) -> navigate(DashboardListRoute(list)) { popUpTo<DashboardRoute>() }
         ShellTab.GROUPS.contains(here) -> navigate(GroupsListRoute(list)) { popUpTo<GroupsRoute>() }
@@ -934,8 +939,7 @@ private val inboxLearnedRules: @Composable (() -> Unit) -> Unit = { onBack -> Le
  * [home] draws the Lists tab's first screen, given how to open a list and the style tab bar to draw, which it tells
  * whether there are lists (New list shows only then). [list] draws a pushed list from its route's id, given how to
  * close it. [listsTab] runs while the Lists tab shows, with Home's back stack entry (Home's view model lives there).
- * [analytics] draws the Analytics tab's first screen, given how to push Receipts and the Basket Tracker and the style
- * tab bar; [receipts] draws Receipts, given how to open a receipt and how to close; [receipt] a receipt from its
+ * [receipts] draws Receipts, given how to open a receipt and how to close; [receipt] a receipt from its
  * route's id; [basketTracker] the Basket Tracker, given how to open a basket and how to close; [basket] a basket from
  * its route's id. [recipes] and [recipe] draw ClearList V2's recipe library and a recipe's page.
  */
@@ -945,9 +949,7 @@ fun MainShell(
     openListId: String,
     onNewList: () -> Unit,
     modifier: Modifier = Modifier,
-    /** ClearList V2's tabs. */
-    v2: Boolean = false,
-    /** V2 opened on Home. */
+    /** The app opened on Home. */
     startHome: Boolean = false,
     /** The way back to what is cooking, above the tabs; it draws nothing when nothing is. */
     cookingBar: (@Composable () -> Unit)? = null,
@@ -965,15 +967,11 @@ fun MainShell(
     sheets: @Composable (entry: NavBackStackEntry, openList: (UUID) -> Unit) -> Unit = { _, _ -> },
     home: @Composable (openList: (UUID) -> Unit, tabBar: @Composable (hasAnyLists: Boolean) -> Unit) -> Unit,
     list: @Composable (listId: String, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
-    group: @Composable (groupId: String, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
+    /** [folders] is the Folders tab's entry: its view models outlive the folder's page, so an action goes on after it closes. */
+    group: @Composable (groupId: String, folders: NavBackStackEntry, onBack: () -> Unit) -> Unit = { _, _, _ -> ListPlaceholder() },
     listsTab: @Composable (home: NavBackStackEntry, openList: (UUID) -> Unit) -> Unit = { _, _ -> },
     recipes: @Composable (onBack: () -> Unit) -> Unit = { ListPlaceholder() },
     recipe: @Composable (route: RecipePageRoute, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
-    analytics: @Composable (
-        openReceipts: () -> Unit,
-        openBasketTracker: () -> Unit,
-        tabBar: @Composable () -> Unit,
-    ) -> Unit = { _, _, tabBar -> AnalyticsPlaceholder(tabBar) },
     receipts: @Composable (openReceipt: (UUID) -> Unit, onBack: () -> Unit) -> Unit = { _, _ -> ReceiptsPlaceholder() },
     receipt: @Composable (receiptId: String, onBack: () -> Unit) -> Unit = { _, _ -> ReceiptsPlaceholder() },
     basketTracker: @Composable (openBasket: (UUID) -> Unit, onBack: () -> Unit) -> Unit = { _, _ -> ReceiptsPlaceholder() },
@@ -982,25 +980,17 @@ fun MainShell(
     val usesSystemTabBar = ClearlistTheme.metrics.usesSystemTabBar
     val backStack by navController.currentBackStackEntryAsState()
     val destination = backStack?.destination
-    val tabs = ShellTab.shown(v2)
+    val tabs = ShellTab.BAR
     // Insights, Receipts and the Basket Tracker over a V2 tab belong to none of the three: the one under them stays selected.
     val onTab = tabs.firstOrNull { it.contains(destination) }
     var lastTab by rememberSaveable { mutableStateOf(if (startHome) ShellTab.HOME else ShellTab.LISTS) }
     if (onTab != null) lastTab = onTab
     val selected = onTab ?: lastTab.takeIf { it in tabs } ?: ShellTab.LISTS
     LaunchedEffect(openListId) { if (openListId.isNotEmpty()) ShellTab.LISTS.select(navController) }
-    // The switch was turned off on a tab V1 doesn't have.
-    LaunchedEffect(v2) {
-        if (!v2 && destination != null && (ShellTab.HOME.contains(destination) || ShellTab.GROUPS.contains(destination))) {
-            ShellTab.LISTS.select(navController)
-        }
-    }
-
     // Read inside the destinations, so the graph itself never changes and no back stack is reset.
     val homeScreen by rememberUpdatedState(home)
     val listScreen by rememberUpdatedState(list)
     val groupScreen by rememberUpdatedState(group)
-    val analyticsScreen by rememberUpdatedState(analytics)
     val receiptsScreen by rememberUpdatedState(receipts)
     val receiptScreen by rememberUpdatedState(receipt)
     val basketTrackerScreen by rememberUpdatedState(basketTracker)
@@ -1011,14 +1001,13 @@ fun MainShell(
     val insightsScreen by rememberUpdatedState(insights)
     val recipesScreen by rememberUpdatedState(recipes)
     val recipeScreen by rememberUpdatedState(recipe)
-    val isV2 by rememberUpdatedState(v2)
     // A wide window has V2's tabs in a rail, beside the open list too, and holds its screens to a readable width.
     val windowWidth =
         with(LocalDensity.current) {
             LocalWindowInfo.current.containerSize.width
                 .toDp()
         }
-    val wide = v2 && windowWidth >= RAIL_MIN_WIDTH
+    val wide = windowWidth >= RAIL_MIN_WIDTH
     val rail by rememberUpdatedState(wide)
     val cooking by rememberUpdatedState(cookingBar)
     val opened by rememberUpdatedState(onOpened)
@@ -1034,10 +1023,8 @@ fun MainShell(
         val homeEntry = remember(backStack) { runCatching { navController.getBackStackEntry<HomeRoute>() }.getOrNull() }
         homeEntry?.let { listsTab(it, openList) }
     }
-    if (v2 || selected == ShellTab.LISTS) {
-        val entry = remember(backStack, selected) { runCatching { navController.getBackStackEntry(selected.root) }.getOrNull() }
-        entry?.let { sheets(it, openList) }
-    }
+    val entry = remember(backStack, selected) { runCatching { navController.getBackStackEntry(selected.root) }.getOrNull() }
+    entry?.let { sheets(it, openList) }
 
     val railShown = wide && onTab != null
     val reselect = { tab: ShellTab -> tab.popToRoot(navController) }
@@ -1066,7 +1053,7 @@ fun MainShell(
                         // No bar pads the screens clear of the system's: this does.
                         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                     }
-                } else if (usesSystemTabBar && !isList(destination) && (!v2 || onTab != null)) {
+                } else if (usesSystemTabBar && !isList(destination) && onTab != null) {
                     Column {
                         cookingBar?.invoke()
                         SystemTabBar(selected, onSelect = select, onReselect = reselect, tabs = tabs)
@@ -1076,7 +1063,7 @@ fun MainShell(
         ) { padding ->
             NavHost(
                 navController = navController,
-                startDestination = if (v2 && startHome) DashboardTab else ListsTab,
+                startDestination = if (startHome) DashboardTab else ListsTab,
                 modifier =
                     Modifier
                         .padding(padding)
@@ -1104,7 +1091,6 @@ fun MainShell(
                             StyleTabBarIfDrawn(
                                 ShellTab.LISTS,
                                 select,
-                                isV2,
                                 rail,
                                 onNewList =
                                     {
@@ -1117,21 +1103,15 @@ fun MainShell(
                     composable<ListRoute> { entry ->
                         listScreen(entry.toRoute<ListRoute>().listId, navController.closer(entry))
                     }
-                    composable<GroupRoute> { entry ->
-                        groupScreen(entry.toRoute<GroupRoute>().groupId, navController.closer(entry))
-                    }
                 }
                 navigation<DashboardTab>(startDestination = DashboardRoute) {
                     composable<DashboardRoute> {
                         dashboardScreen(openList, { ShellTab.LISTS.select(navController) }) {
-                            StyleTabBarIfDrawn(ShellTab.HOME, select, isV2, rail, onNewList = null, cooking = cooking.takeIf { !rail })
+                            StyleTabBarIfDrawn(ShellTab.HOME, select, rail, onNewList = null, cooking = cooking.takeIf { !rail })
                         }
                     }
                     composable<DashboardListRoute> { entry ->
                         listScreen(entry.toRoute<DashboardListRoute>().listId, navController.closer(entry))
-                    }
-                    composable<DashboardGroupRoute> { entry ->
-                        groupScreen(entry.toRoute<DashboardGroupRoute>().groupId, navController.closer(entry))
                     }
                 }
                 navigation<GroupsTab>(startDestination = GroupsRoute) {
@@ -1140,7 +1120,6 @@ fun MainShell(
                             StyleTabBarIfDrawn(
                                 ShellTab.GROUPS,
                                 select,
-                                isV2,
                                 rail,
                                 onNewList = null,
                                 cooking = cooking.takeIf { !rail },
@@ -1151,7 +1130,8 @@ fun MainShell(
                         listScreen(entry.toRoute<GroupsListRoute>().listId, navController.closer(entry))
                     }
                     composable<GroupsGroupRoute> { entry ->
-                        groupScreen(entry.toRoute<GroupsGroupRoute>().groupId, navController.closer(entry))
+                        val folders = remember(entry) { navController.getBackStackEntry<GroupsRoute>() }
+                        groupScreen(entry.toRoute<GroupsGroupRoute>().groupId, folders, navController.closer(entry))
                     }
                 }
                 composable<RecipesRoute> { entry -> recipesScreen(navController.closer(entry)) }
@@ -1164,33 +1144,23 @@ fun MainShell(
                         navController.closer(entry),
                     )
                 }
-                navigation<AnalyticsTab>(startDestination = AnalyticsRoute) {
-                    composable<AnalyticsRoute> {
-                        analyticsScreen(
-                            { navController.navigate(ReceiptsRoute) { launchSingleTop = true } },
-                            { navController.navigate(BasketTrackerRoute) { launchSingleTop = true } },
-                        ) {
-                            StyleTabBarIfDrawn(ShellTab.ANALYTICS, select, isV2, rail, onNewList = null, cooking = cooking.takeIf { !rail })
-                        }
-                    }
-                    composable<ReceiptsRoute> { entry ->
-                        receiptsScreen(
-                            { id -> navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true } },
-                            navController.closer(entry),
-                        )
-                    }
-                    composable<ReceiptRoute> { entry ->
-                        receiptScreen(entry.toRoute<ReceiptRoute>().receiptId, navController.closer(entry))
-                    }
-                    composable<BasketTrackerRoute> { entry ->
-                        basketTrackerScreen(
-                            { id -> navController.navigate(BasketRoute(id.toString())) { launchSingleTop = true } },
-                            navController.closer(entry),
-                        )
-                    }
-                    composable<BasketRoute> { entry ->
-                        basketScreen(entry.toRoute<BasketRoute>().basketId, navController.closer(entry))
-                    }
+                composable<ReceiptsRoute> { entry ->
+                    receiptsScreen(
+                        { id -> navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true } },
+                        navController.closer(entry),
+                    )
+                }
+                composable<ReceiptRoute> { entry ->
+                    receiptScreen(entry.toRoute<ReceiptRoute>().receiptId, navController.closer(entry))
+                }
+                composable<BasketTrackerRoute> { entry ->
+                    basketTrackerScreen(
+                        { id -> navController.navigate(BasketRoute(id.toString())) { launchSingleTop = true } },
+                        navController.closer(entry),
+                    )
+                }
+                composable<BasketRoute> { entry ->
+                    basketScreen(entry.toRoute<BasketRoute>().basketId, navController.closer(entry))
                 }
             }
         }
@@ -1205,7 +1175,6 @@ fun MainShell(
 private fun StyleTabBarIfDrawn(
     tab: ShellTab,
     onSelect: (ShellTab) -> Unit,
-    v2: Boolean,
     /** The rail has the tabs: only New list is left for the foot. */
     rail: Boolean,
     onNewList: (() -> Unit)?,
@@ -1219,12 +1188,7 @@ private fun StyleTabBarIfDrawn(
             onSelect = { onSelect(shellTab(it)) },
             modifier = Modifier.fillMaxWidth(),
             onNewList = onNewList,
-            tabs =
-                when {
-                    rail -> emptyList()
-                    v2 -> ClearlistTab.V2
-                    else -> ClearlistTab.V1
-                },
+            tabs = if (rail) emptyList() else ClearlistTab.BAR,
         )
     }
 }

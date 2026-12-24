@@ -292,8 +292,8 @@ class JourneyFlowTest {
 
         startOn(StartScreen.HOME)
         launch()
-        clickText("Groups")
-        waitFor("Groups") { shown("groups-home") }
+        clickText("Folders")
+        waitFor("Folders") { shown("groups-home") }
         click(if (shown("groups-empty-new-project")) "groups-empty-new-project" else "groups-new-project")
         type("project-name", "Supper")
         click("project-type")

@@ -141,7 +141,7 @@ public object ProjectWire {
             Refusal.Unavailable -> "Links aren't available yet. Update ClearList and try again later."
             Refusal.ReadOnly -> "You can only view this project."
             Refusal.TargetUnavailable -> "That can't be linked. You may no longer have it."
-            Refusal.NotLinkable -> "A group or a project can't be linked."
+            Refusal.NotLinkable -> "A folder or a project can't be linked."
             Refusal.TooMany -> "A project holds up to ${ProjectLayout.MAX_LINKS} links."
             Refusal.Forbidden -> "You can't do this on this project."
             Refusal.AccountUnavailable, Refusal.InvalidRequest, Refusal.NotAProject, is Refusal.Other ->

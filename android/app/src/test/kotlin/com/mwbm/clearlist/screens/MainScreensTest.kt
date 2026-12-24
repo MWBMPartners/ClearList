@@ -236,7 +236,7 @@ abstract class MainScreensTest {
                 compose
                     .onNode(hasText(word(AppR.string.tab_lists)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
                     .tap()
-                waitFor { shows(hasText(WEEKEND.name, substring = true) or hasText(GROUP, substring = true)) }
+                waitFor { shows(hasText(CHORES.name, substring = true)) }
             }
             Screen.V2_SECTION -> {
                 compose.onNodeWithTag("home-more-attention").performScrollTo().tap()
@@ -260,9 +260,9 @@ abstract class MainScreensTest {
                 waitFor { shows(hasText(word(AnalyticsR.string.overview_this_month))) }
             }
             Screen.ANALYTICS -> {
-                compose
-                    .onNode(hasText(word(AppR.string.tab_analytics)) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-                    .tap()
+                compose.onNode(hasContentDescription(word(HomeR.string.home_settings)) and hasClickAction()).tap()
+                waitFor { tagged("settings-insights") }
+                compose.onNodeWithTag("settings-insights").performScrollTo().tap()
                 waitFor { compose.onAllNodesWithTag("analytics-section-categories").fetchSemanticsNodes().isNotEmpty() }
                 // Categories: its chart and legend are drawn from the receipts alone (Overview names this month).
                 compose.onNodeWithTag("analytics-section-categories").performScrollTo().tap()

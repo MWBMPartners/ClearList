@@ -94,42 +94,6 @@ class GroupViewModelTest {
         return Page(vm, engine)
     }
 
-    private fun item(
-        n: Long,
-        checked: Boolean = false,
-        same: UUID? = null,
-        crossedOut: Boolean = false,
-    ) = ListItem(
-        id = UUID(1, n),
-        name = "Thing $n",
-        isChecked = checked,
-        sameItemId = same,
-        crossedOutAt = t0.takeIf { crossedOut },
-        createdAt = t0,
-    )
-
-    @Test
-    fun `each list says what is still open, a linked thing once`() =
-        runTest {
-            val items =
-                listOf(
-                    item(1),
-                    item(2, checked = true),
-                    item(3, crossedOut = true),
-                    item(4),
-                    // Item 4 again, on the same list.
-                    item(5, same = UUID(1, 4)),
-                )
-            val page = page(lists = mapOf(packing to items))
-            assertEquals(
-                listOf(2),
-                page.vm.state.value
-                    ?.page
-                    ?.lists
-                    ?.map { it.remaining },
-            )
-        }
-
     /** Holiday, shared by its owner, as the server has it too. */
     private fun sharedHoliday(): ClearList {
         val shared =
@@ -176,15 +140,15 @@ class GroupViewModelTest {
     fun `a refused change says why until the next one`() =
         runTest {
             val group = sharedHoliday()
-            val page = page(group, mapOf(packing.copy(sharedAccountScope = account) to emptyList()))
+            val page = page(group, mapOf(packing.copy(groupId = null) to emptyList()))
 
             fun state() = checkNotNull(page.vm.state.value).page
             assertNull(state().problem)
             // The stand-in server takes no group calls.
-            page.vm.removeList(packing.id)
+            page.vm.addLists(setOf(packing.id))
             runCurrent()
             assertEquals(GroupText.OFFLINE, state().problem)
-            assertEquals(listOf(packing.id), state().lists.map { it.id })
+            assertEquals(emptyList<UUID>(), state().lists)
             page.vm.addLists(emptySet())
             runCurrent()
             assertNull(state().problem)

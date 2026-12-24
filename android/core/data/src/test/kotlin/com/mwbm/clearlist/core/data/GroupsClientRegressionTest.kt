@@ -433,7 +433,7 @@ class GroupsClientRegressionTest {
             runCurrent()
             val copy = assertNotNull(store.lists[added])
             assertTrue(copy.isSharedRemotely)
-            assertEquals(ShareRole.EDITOR, copy.shareRole, "the group's role reaches the list")
+            assertEquals(ShareRole.EDITOR, copy.shareRole, "the folder's role reaches the list")
             assertEquals(GroupChannel.bindings(groupId), engine.boundBindings(groupId))
         }
 
@@ -566,8 +566,8 @@ class GroupsClientRegressionTest {
                 }
             }
         val gone2 = lines.indexOf("Gone")
-        assertEquals(setOf("  A", "  B"), lines.subList(gone2 + 1, gone2 + 3).toSet(), "an archived group brings every list")
-        assertTrue("[Live]" in lines && lines[lines.indexOf("[Live]") + 1] == "  C", "a live group shows only what was archived")
+        assertEquals(setOf("  A", "  B"), lines.subList(gone2 + 1, gone2 + 3).toSet(), "an archived folder brings every list")
+        assertTrue("[Live]" in lines && lines[lines.indexOf("[Live]") + 1] == "  C", "a live folder shows only what was archived")
         assertTrue("  Open" !in lines && "Open" !in lines)
         assertTrue("Loose" in lines, "a loose list is alone")
     }
@@ -653,8 +653,8 @@ class GroupsClientRegressionTest {
         val deleted = refusal("""{"code":"23514","hint":"deleted","message":"clearlist_tree: deleted"}""")
         assertEquals(com.mwbm.clearlist.core.network.GroupError.Reason.DELETED, deleted.reason)
         assertEquals("That list was deleted.", deleted.text())
-        assertEquals("A group can't go in a group.", refusal("""{"code":"23514","hint":"group_top_level"}""").text())
-        assertEquals("Admins of a list in a group are the group's. Change them on the group.", refusal("""{"code":"22023"}""").text())
+        assertEquals("A folder can't go in a folder.", refusal("""{"code":"23514","hint":"group_top_level"}""").text())
+        assertEquals("Admins of a list in a folder are the folder's. Change them on the folder.", refusal("""{"code":"22023"}""").text())
         val unknown = refusal("""{"code":"23514","hint":"nonsense"}""").text()
         for (hint in listOf("not_a_group", "group_missing", "in_other_group", "has_bills", "too_many", "other_owner", "group_top_level")) {
             assertTrue(refusal("""{"code":"23514","hint":"$hint"}""").text() != unknown, hint)

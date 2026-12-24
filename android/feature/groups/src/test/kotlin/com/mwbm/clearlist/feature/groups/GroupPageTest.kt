@@ -2,12 +2,10 @@ package com.mwbm.clearlist.feature.groups
 
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
@@ -19,20 +17,15 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.util.UUID
 
-/** The group page's long press and "Activity" (iOS `GroupPage`, ViewsGroupPage.swift). */
+/** The folder page's sections and "Activity" (iOS `GroupPage`, ViewsGroupPage.swift). */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "en-rGB-w402dp-h874dp-hdpi")
 class GroupPageTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val removed = mutableListOf<UUID>()
-    private val openedLists = mutableListOf<UUID>()
+    private val asked = mutableListOf<List<UUID>>()
     private var activity = 0
-    private val first =
-        GroupsSamples.pageOwner.lists
-            .first()
-            .id
 
     private fun show(state: GroupPageState) {
         compose.setContent {
@@ -40,33 +33,37 @@ class GroupPageTest {
                 GroupPage(
                     state,
                     onDone = {},
-                    onOpenList = { openedLists += it },
                     onNewList = {},
                     onAddLists = {},
-                    onRemoveList = { removed += it },
                     onPeople = {},
                     onRules = {},
                     onShare = {},
                     onActivity = { activity++ },
+                    listRows = { asked += it },
                 )
             }
         }
     }
 
     @Test
-    fun longPressRemovesAListFromTheGroup() {
-        show(GroupsSamples.pageOwner)
-        compose.onNodeWithTag("group-list-$first").assertHeightIsAtLeast(48.dp).performTouchInput { longClick() }
-        compose.onNodeWithText("Remove from Group").performClick()
-        assertEquals(listOf(first), removed)
-        assertEquals(emptyList<UUID>(), openedLists)
+    fun theRowsAreAskedForTheFoldersListsThenTheOnesOnlyYouSee() {
+        show(GroupsSamples.pageWithOwnLists)
+        assertEquals(listOf(GroupsSamples.lists, GroupsSamples.pageWithOwnLists.own), asked.distinct())
+        compose.onNodeWithText("Only You See These Here", ignoreCase = true).assertExists()
+        compose.onNodeWithText("People in this folder can't see these. Share a list itself to let them in.").assertExists()
     }
 
     @Test
-    fun someoneWhoCannotManageHasNoLongPressMenu() {
+    fun withNothingOfYourOwnThereIsNoSuchSection() {
+        show(GroupsSamples.pageOwner)
+        compose.onNodeWithTag("group-own-lists").assertDoesNotExist()
+    }
+
+    @Test
+    fun someoneWhoCannotManageIsOfferedNoNewList() {
         show(GroupsSamples.pageOwner.copy(canManage = false))
-        compose.onNodeWithTag("group-list-$first").performTouchInput { longClick() }
-        compose.onNodeWithText("Remove from Group").assertDoesNotExist()
+        compose.onNodeWithTag("group-new-list").assertDoesNotExist()
+        compose.onNodeWithTag("group-add-lists").assertDoesNotExist()
     }
 
     @Test

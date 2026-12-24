@@ -2,9 +2,6 @@ package com.mwbm.clearlist
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -119,8 +116,6 @@ class BuyAgainFlowTest {
 
     private fun inSheet(text: String) = compose.onNode(hasText(text) and hasAnyAncestor(isDialog()))
 
-    private fun tab(title: String) = compose.onNode(hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-
     private fun groceries(): ClearList = runBlocking { lists.allLists() }.map { it.toDomain() }.single { it.name == "Groceries" }
 
     private fun groceryNames(): List<String> = runBlocking { items.items("", groceries().id) }.map { it.name }
@@ -146,7 +141,7 @@ class BuyAgainFlowTest {
 
     @Test
     fun `a receipt's Buy Again opens on that receipt and adds to Groceries`() {
-        tab("Analytics").performClick()
+        compose.openInsights()
         waitFor { compose.onAllNodesWithTag("analytics-section-overview").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Receipts").performClick()
         waitFor { compose.onAllNodesWithTag("receipt-Tesco").fetchSemanticsNodes().isNotEmpty() }

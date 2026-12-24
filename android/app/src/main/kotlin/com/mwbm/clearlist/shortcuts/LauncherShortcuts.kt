@@ -43,8 +43,8 @@ class LauncherShortcuts(
     private val v2: Flow<Boolean> = flowOf(false),
 ) {
     /**
-     * Follows AI & Automation from now on, and with ClearList V2 on, the pinned lists: "Show today" and "Open a list"
-     * (iOS `ShowTodayIntent` and `OpenNamedListIntent`), which only open the app where asked.
+     * Follows AI & Automation from now on, and with ClearList V2 on, the pinned lists ("Open a list", iOS
+     * `OpenNamedListIntent`). "Show today" (`ShowTodayIntent`) is always there. Both only open the app where asked.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun follow(
@@ -78,12 +78,7 @@ class LauncherShortcuts(
         pinned: List<Pair<String, String>>? = null,
     ) {
         val allowed = AppShortcuts.DYNAMIC.filter { refusals[it] == null }
-        val today =
-            listOfNotNull(
-                pinned?.let {
-                    link(TODAY_ID, context.getString(R.string.shortcut_show_today), "clearlist://today", 0)
-                },
-            )
+        val today = listOf(link(TODAY_ID, context.getString(R.string.shortcut_show_today), "clearlist://today", 0))
         val opens =
             pinned.orEmpty().mapIndexed { index, (id, name) ->
                 val rank = today.size + allowed.size + index

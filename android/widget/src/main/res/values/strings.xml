@@ -91,19 +91,19 @@
     <!-- iOS UtilitiesAppGroup.swift (UtilitiesAppGroup.swift:428). -->
     <string name="widget_phase_starting_now">Starting now</string>
     <!-- iOS GroupWidget.swift (GroupWidget.swift:69). -->
-    <string name="widget_group_name">Group</string>
+    <string name="widget_group_name">Folder</string>
     <!-- iOS GroupWidget.swift (GroupWidget.swift:70). -->
-    <string name="widget_group_description">A group\'s lists and what\'s left.</string>
+    <string name="widget_group_description">A folder\'s lists and what\'s left.</string>
     <!-- iOS SelectGroupIntent.swift (SelectGroupIntent.swift:50). -->
-    <string name="widget_select_group">Select Group</string>
+    <string name="widget_select_group">Select Folder</string>
     <!-- iOS SelectGroupIntent.swift (SelectGroupIntent.swift:51). -->
-    <string name="widget_select_group_description">Choose which group to display in the widget.</string>
+    <string name="widget_select_group_description">Choose which folder to display in the widget.</string>
     <!-- iOS GroupWidget.swift (GroupWidget.swift:69). -->
-    <string name="widget_group">Group</string>
+    <string name="widget_group">Folder</string>
     <!-- iOS GroupWidget.swift (GroupWidget.swift:77). -->
-    <string name="widget_group_empty">Make a group in ClearList to see it here</string>
+    <string name="widget_group_empty">Make a folder in ClearList to see it here</string>
     <!-- iOS GroupWidget.swift (GroupWidget.swift:78). -->
-    <string name="widget_group_no_lists">No lists in this group yet</string>
+    <string name="widget_group_no_lists">No lists in this folder yet</string>
     <!-- iOS ChoresWidget.swift (ChoresWidget.swift:115). -->
     <string name="widget_chores_name">Chores</string>
     <!-- iOS ChoresWidget.swift (ChoresWidget.swift:116). -->

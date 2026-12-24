@@ -26,6 +26,8 @@ public data class HomeFeedPrefs(
     val opens: Map<String, List<Instant>> = emptyMap(),
     /** When each recipe was last cooked here, by its title lowercased and trimmed ([StockEstimate.key]). */
     val cooked: Map<String, Instant> = emptyMap(),
+    /** The folder suggestions said "Not Now" to ([ListTidy.Suggestion.keys]), oldest first. */
+    val dismissedFolders: List<String> = emptyList(),
 ) {
     public data class Dismissal(
         val fingerprint: String,
@@ -92,7 +94,10 @@ public data class HomeFeedPrefs(
     ): HomeFeedPrefs = copy(hiddenSections = if (shown) hiddenSections - section else hiddenSections + section)
 
     /** Puts Home back as it came. Which lists are used most and what was cooked are kept, as they aren't choices. */
-    public fun reset(): HomeFeedPrefs = HomeFeedPrefs(opens = opens, cooked = cooked)
+    public fun reset(): HomeFeedPrefs = HomeFeedPrefs(opens = opens, cooked = cooked, dismissedFolders = dismissedFolders)
+
+    public fun dismissFolder(keys: List<String>): HomeFeedPrefs =
+        copy(dismissedFolders = (dismissedFolders - keys.toSet() + keys).takeLast(MAX_DISMISSED))
 
     public fun recordCooked(
         titles: List<String>,
@@ -113,7 +118,8 @@ public data class HomeFeedPrefs(
         listID: String,
         now: Instant,
     ): HomeFeedPrefs {
-        val cutoff = now - USE_WINDOW
+        // Kept as long as "Not Used Lately" looks back; [use] still counts its own window.
+        val cutoff = now - ListTidy.QUIET_AFTER
         val kept = opens.mapValues { (_, at) -> at.filter { it > cutoff } }.filterValues { it.isNotEmpty() }
         val key = listID.lowercase()
         return copy(opens = kept + (key to (kept[key].orEmpty() + now).takeLast(MAX_OPENS)))
@@ -153,6 +159,9 @@ public data class HomeFeedPrefs(
                     for ((id, at) in opens) put(id, buildJsonArray { at.forEach { add(JsonPrimitive(it.toString())) } })
                 },
             )
+            if (dismissedFolders.isNotEmpty()) {
+                put("dismissedFolders", buildJsonArray { dismissedFolders.forEach { add(JsonPrimitive(it)) } })
+            }
             if (cooked.isNotEmpty()) {
                 put("cooked", buildJsonObject { for ((title, at) in cooked) put(title, JsonPrimitive(at.toString())) })
             }
@@ -203,6 +212,7 @@ public data class HomeFeedPrefs(
                         .orEmpty()
                         .mapNotNull { (title, value) -> instant(value.text())?.let { title to it } }
                         .toMap(),
+                dismissedFolders = root["dismissedFolders"].texts(),
             )
         }
 

@@ -16,10 +16,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object ListsTab
 
-/** The Analytics tab (iOS tab 1, `NavigationStack { AnalyticsView }`). */
-@Serializable
-data object AnalyticsTab
-
 /** Lists' first screen: Home (M7 draws it). */
 @Serializable
 data object HomeRoute
@@ -29,16 +25,6 @@ data object HomeRoute
 data class ListRoute(
     val listId: String,
 )
-
-/** A group, pushed on the Lists tab (docs/groups/DESIGN.md §5.3 3). [groupId] as Home navigates to it. */
-@Serializable
-data class GroupRoute(
-    val groupId: String,
-)
-
-/** Analytics' first screen (iOS `AnalyticsView`; M11). */
-@Serializable
-data object AnalyticsRoute
 
 /** Receipts, pushed on the Analytics tab (iOS `ReceiptsHistoryView`; M11). */
 @Serializable
@@ -75,11 +61,6 @@ data class DashboardListRoute(
     val listId: String,
 )
 
-@Serializable
-data class DashboardGroupRoute(
-    val groupId: String,
-)
-
 /** V2's Groups tab (iOS `ShellTab.groups`, `GroupsHomeView`). */
 @Serializable
 data object GroupsTab
@@ -98,7 +79,7 @@ data class GroupsGroupRoute(
 )
 
 /**
- * Insights: the Analytics screen over the current tab, where V2 has no Analytics tab (iOS `InsightsSheet`). [section] is the
+ * Insights: the Analytics screen over the current tab, as there is no Analytics tab (iOS `InsightsSheet`). [section] is the
  * section it opens on (`AnalyticsSection.raw`), "" for the overview.
  */
 @Serializable
@@ -126,7 +107,7 @@ val ShellTab.graph: Any
     get() =
         when (this) {
             ShellTab.LISTS -> ListsTab
-            ShellTab.ANALYTICS -> AnalyticsTab
+            ShellTab.ANALYTICS -> InsightsRoute()
             ShellTab.HOME -> DashboardTab
             ShellTab.GROUPS -> GroupsTab
         }
@@ -136,7 +117,7 @@ val ShellTab.root: Any
     get() =
         when (this) {
             ShellTab.LISTS -> HomeRoute
-            ShellTab.ANALYTICS -> AnalyticsRoute
+            ShellTab.ANALYTICS -> InsightsRoute()
             ShellTab.HOME -> DashboardRoute
             ShellTab.GROUPS -> GroupsRoute
         }

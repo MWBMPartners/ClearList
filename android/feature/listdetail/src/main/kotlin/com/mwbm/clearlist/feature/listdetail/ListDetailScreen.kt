@@ -1521,7 +1521,9 @@ private fun MoreMenu(
                     !list.isPermanent &&
                     list.recurrence == RecurrenceFrequency.OFF &&
                     list.canShapeTree &&
-                    !list.isTripNode
+                    !list.isTripNode &&
+                    // The server refuses a trip in a folder it shares (D46).
+                    !(list.isGrouped && list.isSharedRemotely)
                 ) {
                     add(
                         MenuEntry(

@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.groups
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -7,9 +8,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.mwbm.clearlist.core.data.ActivityEntry
+import com.mwbm.clearlist.core.featureslogic.GroupActionRules
 import com.mwbm.clearlist.core.model.RulesPreset
 import java.util.UUID
 
@@ -25,10 +30,12 @@ private enum class GroupStep { PAGE, ADD_LISTS, RULES, PEOPLE }
 public fun GroupScreen(
     groupId: UUID,
     onClose: () -> Unit,
-    onOpenList: (UUID) -> Unit,
     onNewList: () -> Unit,
     onShare: (UUID) -> Unit,
     modifier: Modifier = Modifier,
+    /** The Folders tab's view model: the folder's menu and its prompts are the row's. */
+    folders: GroupsHomeViewModel = hiltViewModel(),
+    listRows: @Composable (List<UUID>) -> Unit = {},
     onNewProject: (() -> Unit)? = null,
     /** The feed over the group page (feature/sharing's, which this module can't depend on): its entries and close. */
     activitySheet: @Composable (List<ActivityEntry>, () -> Unit) -> Unit = { _, _ -> },
@@ -38,23 +45,43 @@ public fun GroupScreen(
     var step by remember { mutableStateOf(GroupStep.PAGE) }
     var showingActivity by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf(emptySet<UUID>()) }
+    val tab by folders.state.collectAsState()
+    val prompt by folders.prompt.collectAsState()
+    var menuOpen by remember { mutableStateOf(false) }
     val shown = state
+    // A folder just archived, left or deleted has no state to draw.
     if (shown == null) return
+    val row = tab.groups.firstOrNull { it.id == groupId }
     when (step) {
         GroupStep.PAGE ->
             GroupPage(
                 shown.page,
                 onDone = onClose,
-                onOpenList = onOpenList,
                 onNewList = onNewList,
                 onAddLists = { step = GroupStep.ADD_LISTS },
-                onRemoveList = viewModel::removeList,
                 onPeople = { step = GroupStep.PEOPLE },
                 onRules = { step = GroupStep.RULES },
                 onShare = { onShare(groupId) },
                 modifier = modifier,
                 onNewProject = onNewProject,
                 onActivity = { showingActivity = true },
+                menu =
+                    row?.takeIf { it.actions.isNotEmpty() }?.let {
+                        {
+                            Box {
+                                val more = stringResource(R.string.groups_action_more, it.name)
+                                BarButton(
+                                    "…",
+                                    { menuOpen = true },
+                                    Modifier.testTag("group-more").semantics { contentDescription = more },
+                                )
+                                GroupActionMenu(menuOpen, { menuOpen = false }, it) { action ->
+                                    if (action == GroupActionRules.Action.PEOPLE) onShare(groupId) else folders.start(groupId, action)
+                                }
+                            }
+                        }
+                    },
+                listRows = listRows,
             )
         GroupStep.ADD_LISTS ->
             AddListsPicker(
@@ -89,6 +116,7 @@ public fun GroupScreen(
                 trailing = { BarButton(stringResource(R.string.groups_done), { step = GroupStep.PAGE }, bold = true) },
             ) { GroupPeopleSection(shown.people, shown.group.name) }
     }
+    GroupActionPrompts(prompt, folders, onGoing = onClose)
     if (showingActivity) {
         val entries by viewModel.activity.collectAsState()
         activitySheet(entries) { showingActivity = false }

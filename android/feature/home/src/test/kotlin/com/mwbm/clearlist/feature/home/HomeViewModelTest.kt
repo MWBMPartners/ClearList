@@ -8,12 +8,15 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.CalendarEvent
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.FakeCalendarEvents
+import com.mwbm.clearlist.core.data.GroupRepository
+import com.mwbm.clearlist.core.data.HomeFeedStore
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ListDeleterFactory
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.TripRepository
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.testId
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
@@ -30,6 +33,7 @@ import com.mwbm.clearlist.core.featureslogic.CustomEmojiMapping
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
+import com.mwbm.clearlist.core.featureslogic.ListTidy
 import com.mwbm.clearlist.core.featureslogic.OpenListRequest
 import com.mwbm.clearlist.core.featureslogic.OpenTotals
 import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
@@ -162,6 +166,7 @@ class HomeViewModelTest {
                 settings,
                 ListDeleterFactory(repository, backgroundScope, trips),
                 repository,
+                GroupRepository(store, repository, engine),
                 trips,
                 RoomHomeCardsStore(db),
                 engine,
@@ -171,6 +176,8 @@ class HomeViewModelTest {
                 TravelDetectionService(calendar, RoomHomeCardsStore(db), clock::instant) { ZoneOffset.UTC },
                 RoomPurchaseHistoryStore(db),
                 RoomUserCustomItemStore(db),
+                HomeFeedStore(settings, clock),
+                V2Switch(settings, true),
             )
         runCurrent()
         return Home(vm, store, repository, db)
@@ -179,6 +186,24 @@ class HomeViewModelTest {
     private val Home.content get() = vm.state.value.content
 
     private fun Home.names(section: List<ClearList>) = section.map { it.name }
+
+    @Test
+    fun `a suggested folder is made with its lists, and Undo takes it back`() =
+        runTest {
+            val home = home { insertList(party) }
+            home.vm.acceptSuggestion(ListTidy.Suggestion(null, "Food", listOf(party.id.toString()), listOf("word:food")))
+            runCurrent()
+            val filed = home.vm.state.value.filed!!
+            assertEquals("Food", filed.folder.name)
+            assertEquals(listOf(party.id), filed.lists)
+            assertEquals(emptyList<String>(), home.names(home.content.sections.regular))
+
+            home.vm.undoSuggestion()
+            runCurrent()
+            assertEquals(null, home.vm.state.value.filed)
+            assertEquals(listOf(party.name), home.names(home.content.sections.regular))
+            assertEquals(emptyList<ClearList>(), home.content.groups.map { it.group })
+        }
 
     @Test
     fun `Home shows this account's lists in iOS's order, with their counts and the archive's`() =

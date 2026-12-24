@@ -70,14 +70,14 @@ class OpenGroupTest {
             state.copy(
                 alert =
                     SharingAlert(
-                        "This list is in a group. Leave the group instead.",
+                        "This list is in a folder. Leave the folder instead.",
                         step = SharingStep.IN_GROUP,
                         openGroup = state.groupId,
                     ),
             ),
         )
-        compose.onNodeWithText("Do it on the group").assertIsDisplayed()
-        compose.onNodeWithText("This list is in a group. Leave the group instead.").assertIsDisplayed()
+        compose.onNodeWithText("Do it on the folder").assertIsDisplayed()
+        compose.onNodeWithText("This list is in a folder. Leave the folder instead.").assertIsDisplayed()
         compose.onNodeWithTag("share-alert-open-group").performClick()
         assertEquals(listOf(state.groupId), opened)
     }
