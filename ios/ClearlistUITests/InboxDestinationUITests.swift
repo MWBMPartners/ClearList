@@ -60,7 +60,7 @@ final class InboxDestinationUITests: XCTestCase {
         // The calendar off: the list alone.
         let calendar = app.switches["inbox-picker-calendar"].firstMatch
         for _ in 0..<4 where !calendar.isHittable { app.swipeDown() }
-        calendar.switches.firstMatch.tap()
+        calendar.flip()
         element(app, "inbox-picker-save").tap()
         XCTAssertTrue(element(app, "inbox-filed").waitForExistence(timeout: 30), "Where it went, with Undo")
         XCTAssertTrue(element(app, "inbox-filed-undo").exists)
