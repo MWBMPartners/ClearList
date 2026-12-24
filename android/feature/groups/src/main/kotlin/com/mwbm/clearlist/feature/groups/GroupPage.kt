@@ -90,7 +90,7 @@ public fun GroupPage(
                 onNewProject?.let {
                     FormActionRow(
                         FormRowPosition.of(1, rows),
-                        stringResource(R.string.groups_page_new_project),
+                        stringResource(R.string.groups_home_new_project),
                         it,
                         Modifier.testTag("group-new-project"),
                         symbol = "checklist",

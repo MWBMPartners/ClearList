@@ -38,8 +38,6 @@
 
     <!-- The group page (§5.3 3). OWNER REVIEW. -->
     <string name="groups_page_lists">Lists</string>
-    <!-- ViewsGroupPage.swift:55 -->
-    <string name="groups_page_open" tools:ignore="PluralsCandidate">%1$d open</string>
     <!-- OWNER REVIEW. -->
     <string name="groups_page_new_list">New list in this folder</string>
     <string name="groups_page_add_lists">Add Lists…</string>
@@ -53,9 +51,13 @@
 
     <!-- Move to Group (§5.3 4). OWNER REVIEW. -->
     <string name="groups_move_title">Move to Folder</string>
+    <!-- ViewsNewGroupSheet.swift:171. OWNER REVIEW. -->
     <string name="groups_move_header">Move “%1$s” to</string>
+    <!-- ViewsNewGroupSheet.swift:166. OWNER REVIEW. -->
     <string name="groups_move_new_folder">New Folder…</string>
+    <!-- ModelsGroups.swift:277. OWNER REVIEW. -->
     <string name="groups_move_confirm_unseen">People in %1$s won\'t see this list. Share the list itself to let them in.</string>
+    <!-- ModelsGroups.swift moveInNotice. OWNER REVIEW. -->
     <string name="groups_move_confirm_visible">Everyone in %1$s will be able to see and edit this list.</string>
     <string name="groups_move_confirm_owner">%1$s will own this list. You\'ll still be able to edit it.</string>
     <string name="groups_move_confirm_remove">People who are only in %1$s will lose access.</string>
@@ -64,8 +66,11 @@
 
     <!-- Delete a group (§2.4 D17). OWNER REVIEW. -->
     <string name="groups_delete_title">Delete “%1$s”?</string>
+    <!-- ViewsGroupActions.swift:141. OWNER REVIEW. -->
     <string name="groups_delete_folder">Delete Folder</string>
+    <!-- ViewsGroupActions.swift:40. OWNER REVIEW. -->
     <string name="groups_action_delete">Delete…</string>
+    <!-- ViewsGroupPage.swift:93. OWNER REVIEW. -->
     <string name="groups_page_only_you">Only You See These Here</string>
     <string name="groups_page_only_you_footer">People in this folder can\'t see these. Share a list itself to let them in.</string>
     <string name="groups_delete_keep">Delete Folder, Keep Lists</string>
@@ -180,8 +185,6 @@
     <string name="groups_home_new_project">New Project</string>
     <!-- ViewsGroupsHomeView.swift:158 -->
     <string name="groups_home_project_summary" tools:ignore="PluralsCandidate">%1$s · %2$d of %3$d done</string>
-    <!-- ViewsGroupPage.swift:80 -->
-    <string name="groups_page_new_project">New project in this folder</string>
 
     <!-- The Groups tab's actions on a group (ViewsGroupActions.swift:35-136). OWNER REVIEW. -->
     <!-- ViewsGroupsHomeView.swift:182 -->

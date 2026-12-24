@@ -443,10 +443,8 @@ fun ClearlistAppShell(
                                         },
                                     )
                                 },
-                                group = { route, onBack ->
+                                group = { route, folders, onBack ->
                                     RouteId(route, onBack) { groupId ->
-                                        // The Folders tab's own view models: an action goes on after its page has closed.
-                                        val folders = remember { navController.getBackStackEntry<GroupsRoute>() }
                                         val openList = { id: UUID ->
                                             viewModel.opened(id)
                                             navController.openList(id)
@@ -969,7 +967,8 @@ fun MainShell(
     sheets: @Composable (entry: NavBackStackEntry, openList: (UUID) -> Unit) -> Unit = { _, _ -> },
     home: @Composable (openList: (UUID) -> Unit, tabBar: @Composable (hasAnyLists: Boolean) -> Unit) -> Unit,
     list: @Composable (listId: String, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
-    group: @Composable (groupId: String, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
+    /** [folders] is the Folders tab's entry: its view models outlive the folder's page, so an action goes on after it closes. */
+    group: @Composable (groupId: String, folders: NavBackStackEntry, onBack: () -> Unit) -> Unit = { _, _, _ -> ListPlaceholder() },
     listsTab: @Composable (home: NavBackStackEntry, openList: (UUID) -> Unit) -> Unit = { _, _ -> },
     recipes: @Composable (onBack: () -> Unit) -> Unit = { ListPlaceholder() },
     recipe: @Composable (route: RecipePageRoute, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
@@ -1131,7 +1130,8 @@ fun MainShell(
                         listScreen(entry.toRoute<GroupsListRoute>().listId, navController.closer(entry))
                     }
                     composable<GroupsGroupRoute> { entry ->
-                        groupScreen(entry.toRoute<GroupsGroupRoute>().groupId, navController.closer(entry))
+                        val folders = remember(entry) { navController.getBackStackEntry<GroupsRoute>() }
+                        groupScreen(entry.toRoute<GroupsGroupRoute>().groupId, folders, navController.closer(entry))
                     }
                 }
                 composable<RecipesRoute> { entry -> recipesScreen(navController.closer(entry)) }
