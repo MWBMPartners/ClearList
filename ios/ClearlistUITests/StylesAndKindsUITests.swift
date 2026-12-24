@@ -175,7 +175,7 @@ final class StylesAndKindsUITests: XCTestCase {
         field.tap()
         field.typeText("Bananas\n")
         capture("Compact quick add", app: app)
-        app.listRow(name).tap()
+        app.listRow(name).tapToOpen()
         XCTAssertTrue(checkbox(for: "Bananas", in: app).waitForExistence(timeout: 5), "Quick add put Bananas on \(name)")
     }
 

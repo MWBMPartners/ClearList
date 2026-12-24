@@ -50,7 +50,7 @@ final class BackFromInsideUITests: XCTestCase {
     func testAStopAndBackManyTimesLeavesOneTrip() {
         let app = launch(trip: true)
         for round in 1...6 {
-            app.listRow("Spring tour").tap()
+            app.listRow("Spring tour").tapToOpen()
             XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10), "Round \(round)")
             for _ in 1...2 {
                 openLondon(app)
@@ -67,7 +67,7 @@ final class BackFromInsideUITests: XCTestCase {
     @MainActor
     func testTheBackMenuGoesFromAStopToLists() {
         let app = launch(trip: true)
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         openLondon(app)
         // Let go as soon as the menu is up: held longer, the finger is on its first row and picks it.
@@ -77,7 +77,7 @@ final class BackFromInsideUITests: XCTestCase {
         XCTAssertTrue(lists.waitForExistence(timeout: 5), "Back's menu names Lists")
         lists.tap()
         assertOnLists(app, "Back's menu reaches Lists")
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10), "The trip opens again")
         back(app)
         assertOnLists(app, "and closes")
@@ -87,7 +87,7 @@ final class BackFromInsideUITests: XCTestCase {
     @MainActor
     func testABackSwipeLetGoKeepsTheScreen() {
         let app = launch(trip: true)
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         let nudge = {
             let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5))
@@ -112,7 +112,7 @@ final class BackFromInsideUITests: XCTestCase {
     @MainActor
     func testBackFromATripsPackingListReturnsToTheTrip() {
         let app = launch(trip: true)
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         let add = element(app, "trip-hub-add-packing")
         app.reveal(add)
@@ -146,7 +146,7 @@ final class BackFromInsideUITests: XCTestCase {
         app.terminate()
 
         let lists = launch()
-        lists.listRow(name).tap()
+        lists.listRow(name).tapToOpen()
         XCTAssertTrue(element(lists, "project-progress").waitForExistence(timeout: 10))
         lists.buttons["project-more"].firstMatch.tap()
         let asList = lists.menuButton("project-open-list", title: "Open as List")

@@ -119,6 +119,8 @@ extension XCUIApplication {
             let bottom = min(self.windows.firstMatch.frame.height * 0.8, self.visibleBottomAboveKeyboard() - (self.keyboards.firstMatch.exists ? 70 : 0))
             return row.exists && row.frame.minY >= top - 1 && row.frame.maxY <= bottom && row.isHittable
         }
+        // A field that kept the focus brings the keyboard back, and the bottom bar with it, over rows that looked clear.
+        waitForKeyboardToSettle()
         if clear() { return }
         let name = named ?? String(row.identifier.dropFirst("list-".count))
         let search = searchFields["Search lists and items"]
@@ -230,5 +232,19 @@ extension XCUIElement {
         guard knob.exists, knob.isHittable, value as? String == before else { return }
         print("The first tap on \(identifier) did nothing: tapped again")
         knob.tap()
+    }
+
+    /// Taps a row that opens a page, and once more if five seconds on the row is still there to tap with nothing over it: the
+    /// lost first tap `flip` describes, on a row. The row never darkens, and the page it opens takes the row away.
+    @MainActor
+    func tapToOpen() {
+        tap()
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline {
+            if !exists || !isHittable { return }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        print("The first tap on \(identifier) did nothing: tapped again")
+        tap()
     }
 }

@@ -64,7 +64,7 @@ final class JourneyUITests: XCTestCase {
         app.terminate()
 
         app = launch(start: nil)
-        app.listRow(name).tap()
+        app.listRow(name).tapToOpen()
         XCTAssertTrue(app.buttons["Show collected items"].waitForExistence(timeout: 10), "The collected item was kept")
         XCTAssertTrue(app.buttons["Bread, details"].exists)
         XCTAssertTrue(app.buttons["Eggs, details"].exists)
@@ -378,7 +378,7 @@ final class JourneyUITests: XCTestCase {
         app.terminate()
 
         app = launch(start: "lists", seeds)
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 15))
         importBooking(app)
         let row = element(app, "booking-row-0")
