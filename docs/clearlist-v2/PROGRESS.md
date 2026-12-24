@@ -21,8 +21,17 @@
 - **Also since the last push:** signing out removes the inbox's reconcile notes on Android (`7e6d76b3a`); Android's group page says why a list couldn't be added or taken out (`317d5ace6`); an Android item whose link
   is already loaded can't crash as it opens (`1cdcb70b1`); a swipe on a newly added iPhone row no longer closes by itself (`c27bd8a3f`); screen tests wait for the keyboard and for rows the page has built
   (`4057afb13`); the style tour shows an empty Groups page and the trip copy sheet again (`1f82959c3`).
-- **Shown on this code:** a clean build; the 28 unit tests of the two groups the fix touches, on iOS 26.5; the slowed sweeps above (on a build with test hooks added, otherwise the same code).
-- **Not shown yet:** Android's whole check and every iPhone unit test on both versions (running since 10:47); every iPhone screen test on both versions (next). The Watch app pushes its pages the old way and is unchanged; not tried there.
+- **Two screen tests put right, no change to the app** (`c6bce4925`): the newer-screens style test opened the app 95 times in one test (19 screens in five styles) and outran its time allowance in every
+  run; it is five tests now, one a style, with the same screens and checks (132 to 202 s each). At the largest text size the trip suggestion tests' scrolling helper waited for a whole button to fit a gap
+  that a three-line button is taller than, and after each quick drag the page coasted on some 250 points, so it swung from side to side and a drag short enough to count as a tap opened the poll before the
+  test did. It now drags slowly and brings the button's middle into the gap: the two tests that use it took 48 and 54 s on iOS 26.5 and 39 and 46 s on iOS 27.2 (one took 3 minutes before; the other failed
+  on both versions). Row 1.66 records how little room the pinned day header leaves for the plans at that size: open, the owner's call.
+- **Shown on this code:** a clean build; every iPhone unit test, 2,947 of 2,947 on iOS 27.2 and on iOS 26.5; Android's whole check (12,099 tests, 0 failed, 34 skipped); every iPhone screen test on both
+  versions: 247 passed on each in the full pass, where only the trip test failed and the style test ran out of time, and with those two put right the trip suggestion group passed 9 of 9 and the five
+  style tests 5 of 5 on each version. The light release checks pass (clean tree, Edge function types, website tests and build); nothing in the server or the website has changed since the last push.
+  The slowed sweeps above ran on a build with test hooks added, otherwise the same code.
+- **Not shown:** four screen tests skip on these two phones (an iPhone Duo's bars, the wide layout); parity, CodeQL and `check.sh` on this commit. The Watch app pushes its pages the old way and is
+  unchanged; not tried there.
 
 ## 23 December 2026, 21:36: the trip page's standstill found and fixed; main buttons, switches and steppers read in dark mode
 
