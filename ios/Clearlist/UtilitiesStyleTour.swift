@@ -138,7 +138,7 @@ private struct StyleTourHost: View {
     private func page(_ s: Seeded) -> some View {
         switch key {
         // The app itself: its tabs, and what a few taps reach from them.
-        case "app", "app-cooking", "app-more": ContentView()
+        case "app", "app-cooking", "app-more", "app-no-projects": ContentView()
 
         case "customise": sheet { CustomiseHomeSheet() }
         case "insights": sheet { InsightsSheet() }
@@ -276,6 +276,8 @@ private struct StyleTourHost: View {
         for (day, name) in zip(MealWeek.days(containing: Date()), ["Tomato pasta", "Fish pie", "Vegetable curry"]) {
             planner.add(PlannedMeal(date: day, slot: .dinner, servings: 2), named: name)
         }
+        // Groups with nothing on it.
+        if key == "app-no-projects" { for made in [project, mealPlan] { made.isArchived = true } }
         // More pinned lists than Home shows, for its "more" page.
         if key == "app-more" {
             for index in 1...8 {
