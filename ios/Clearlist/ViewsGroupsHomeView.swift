@@ -28,7 +28,7 @@ struct GroupsHomeView: View, Equatable {
     @State private var path: [ShellRoute] = []
     @State private var showNewGroup = false
     @State private var showNewProject = false
-    @State private var groupAction: GroupActionRequest?
+    @State private var actions = FolderActions()
     @AppStorage(V2Flags.shellKey) private var v2Stored = false
     private var isV2: Bool { V2Flags.isShellOn(stored: v2Stored) }
     /// A widget, a link or an invite asks for a folder with it (`HomeView` takes the lists).
@@ -115,7 +115,8 @@ struct GroupsHomeView: View, Equatable {
                 }
             }
         }
-        .modifier(GroupActionPrompts(request: $groupAction))
+        .environment(actions)
+        .modifier(GroupActionPrompts(request: $actions.request) { path = [] })
         .sheet(isPresented: $showNewGroup) { NewGroupSheet { open($0) } }
         .sheet(isPresented: $showNewProject) { ProjectSheet { project, _ in open(project) } }
         .onChange(of: openListID, initial: true) { _, id in
@@ -177,7 +178,7 @@ struct GroupsHomeView: View, Equatable {
         let left = ItemPlaces.combined(lists.flatMap { $0.items.filter { !$0.isCrossedOut } }).left
         let people = engine.members(of: group.id).compactMap(\.displayName)
         let summary = "\(GroupTree.countText(lists.count)) · \(left) left"
-        let perform: (GroupActionRules.Action) -> Void = { groupAction = GroupActionRequest(group: group, action: $0) }
+        let perform: (GroupActionRules.Action) -> Void = { actions.request = GroupActionRequest(group: group, action: $0) }
         return HStack(spacing: 0) {
             Button { open(group) } label: {
                 HStack(spacing: 12) {

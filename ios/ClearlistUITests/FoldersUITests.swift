@@ -85,7 +85,7 @@ final class FoldersUITests: XCTestCase {
         capture("A folder with its list", app)
 
         app.buttons["Lists"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["list-Corner Shop"].firstMatch.waitForExistence(timeout: 10), "Lists has the other lists")
+        XCTAssertTrue(app.buttons["list-Groceries"].firstMatch.waitForExistence(timeout: 10), "Lists has the other lists")
         XCTAssertFalse(app.buttons["list-Paint Shades"].exists, "but not one in a folder")
         XCTAssertFalse(app.staticTexts["House"].exists, "nor the folder")
         // Search looks everywhere.
@@ -96,7 +96,7 @@ final class FoldersUITests: XCTestCase {
     @MainActor
     func testAListMovesIntoANewFolderAndOutAgain() {
         let app = launch(seeded)
-        let row = app.listRow("Corner Shop")
+        let row = app.listRow("Groceries")
         choose("row-move", "Move to Folder…", on: row, app)
         app.buttons["move-new-folder"].firstMatch.tapWhenStill()
         type("Errands", into: "new-group-name", app)
@@ -112,22 +112,21 @@ final class FoldersUITests: XCTestCase {
 
         openFolder("Errands", app)
         let inside = app.buttons["group-page-list-Garden Jobs"].firstMatch
-        XCTAssertTrue(app.buttons["group-page-list-Corner Shop"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["group-page-list-Groceries"].waitForExistence(timeout: 5))
         choose("row-remove", "Remove from Folder", on: inside, app)
         XCTAssertTrue(inside.waitForNonExistence(timeout: 10), "It leaves the folder")
         app.buttons["Lists"].firstMatch.tap()
         XCTAssertTrue(app.buttons["list-Garden Jobs"].firstMatch.waitForExistence(timeout: 10), "and is back on Lists")
-        XCTAssertFalse(app.buttons["list-Corner Shop"].exists)
+        XCTAssertFalse(app.buttons["list-Groceries"].exists)
 
-        // The folder goes and its list stays.
+        // The folder, still open on its tab, goes by its page's own menu, and its list stays.
         app.buttons["Folders"].firstMatch.tap()
-        if !app.buttons["groups-menu-Errands"].waitForExistence(timeout: 3) { app.buttons["BackButton"].firstMatch.tap() }
-        app.buttons["groups-menu-Errands"].firstMatch.tapWhenStill()
+        app.buttons["group-more"].firstMatch.tapWhenStill()
         app.menuButton("group-action-delete", title: "Delete…").tapWhenStill()
         app.buttons["group-delete-keep"].firstMatch.tapWhenStill()
-        XCTAssertTrue(app.buttons["groups-row-Errands"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["No Folders Yet"].waitForExistence(timeout: 10), "The page closes with its folder")
         app.buttons["Lists"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["list-Corner Shop"].firstMatch.waitForExistence(timeout: 10), "The list is back on Lists")
+        XCTAssertTrue(app.buttons["list-Groceries"].firstMatch.waitForExistence(timeout: 10), "The list is back on Lists")
     }
 
     @MainActor
@@ -160,7 +159,7 @@ final class FoldersUITests: XCTestCase {
 
             groceries.tap()
             XCTAssertTrue(app.buttons["list-Garden Jobs"].waitForNonExistence(timeout: 5), "\(style): only groceries")
-            XCTAssertTrue(app.buttons["list-Corner Shop"].firstMatch.exists, style)
+            XCTAssertTrue(app.buttons["list-Groceries"].firstMatch.exists, style)
             app.buttons["list-filter-all"].firstMatch.tap()
 
             let quiet = app.buttons["lists-quiet"].firstMatch

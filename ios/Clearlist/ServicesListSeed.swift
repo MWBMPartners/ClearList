@@ -4,7 +4,7 @@
 //
 //  Debug builds only: `-clearlist.uiTestSeedLists YES` starts the launch from the same eleven plain lists and no folders
 //  (`FoldersUITests`; docs/groups/DESIGN.md D49): three that share a word, and three not used for two months. Every other
-//  list in the simulator's store goes, as the rules count them all.
+//  list in the simulator's store goes, as the rules count them all; Groceries is there for the tests that come after.
 //
 
 #if DEBUG
@@ -13,7 +13,7 @@ import SwiftData
 
 enum UITestListSeed {
     private static let lists: [(name: String, emoji: String, type: ListType, daysAgo: Double)] = [
-        ("Corner Shop", "🛒", .grocery, 0), ("Garden Jobs", "🌱", .todo, 0), ("Japan Packing", "🧳", .packing, 0),
+        ("Groceries", "🛒", .grocery, 0), ("Garden Jobs", "🌱", .todo, 0), ("Japan Packing", "🧳", .packing, 0),
         ("Japan Gifts", "🎁", .gift, 0), ("Japan Food", "🍜", .grocery, 0), ("Books to Read", "📚", .general, 0),
         ("Bike Repairs", "🚲", .todo, 0), ("Films", "🎬", .general, 0),
         ("Old Paint Colours", "🎨", .general, 60), ("Old Party Food", "🎉", .grocery, 61), ("Old Camping Kit", "⛺️", .packing, 62),

@@ -11,7 +11,7 @@
 //
 //  With V2 on, "New Project" (ClearList V2 A5).
 //
-//  Identifiers: `group-page`, `group-new-project`, `group-page-list-<name>`, `group-new-list`, `group-add-lists`, `group-people`,
+//  Identifiers: `group-page`, `group-more`, `group-new-project`, `group-page-list-<name>`, `group-new-list`, `group-add-lists`, `group-people`,
 //  `group-own-lists`, `group-share`, `group-rules`, `group-other-items`, `group-activity`, `share-choice`, `share-choice-group`,
 //  `share-choice-list`.
 //
@@ -25,6 +25,7 @@ struct GroupPage: View {
     var onOpen: (ClearList) -> Void = { _ in }
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(FolderActions.self) private var actions: FolderActions?
     @ObservedObject private var engine = SharedListSyncEngine.shared
     @Query private var allLists: [ClearList]
     @State private var showShare = false
@@ -48,12 +49,17 @@ struct GroupPage: View {
     private var canManageLists: Bool { actor.isAdmin && !actor.isViewer }
 
     var body: some View {
+        // Drawn once more as it goes, when its folder has just been deleted.
+        if ListViewSafety.isAvailable(group, in: modelContext) { page }
+    }
+
+    private var page: some View {
         let theme = Theme.current
         let all = lists
         // Lists the server can't hold here are only this person's to see (D46).
         let own = group.isSharedRemotely ? all.filter { $0.groupID != group.id } : []
         let lists = own.isEmpty ? all : all.filter { $0.groupID == group.id }
-        List {
+        return List {
             if let errorText {
                 Section { Text(errorText).appFont(size: 13).foregroundStyle(Color.warningText) }.styledRow()
             }
@@ -129,6 +135,17 @@ struct GroupPage: View {
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
+            .toolbar {
+                if let actions {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu { GroupActionButtons(group: group) { actions.request = GroupActionRequest(group: group, action: $0) } } label: {
+                            Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel("More for \(group.name)")
+                        .accessibilityIdentifier("group-more")
+                    }
+                }
+            }
             .sheet(isPresented: $showShare) { ShareListSheet(list: group) }
             .sheet(isPresented: $showFeed) { ActivityFeedSheet(entries: engine.activityByList[group.id] ?? []) }
             .listRowPrompts(rows)
@@ -152,9 +169,10 @@ struct GroupPage: View {
             }
             .task { if group.isSharedRemotely { await engine.refreshActivity(listID: group.id) } }
             // The page holds the group's channel while it is open (§5.2): lists others add show up as they are added.
-            .onAppear { if group.isSharedRemotely, group.shareRole != "revoked" { engine.subscribe(to: group); holdsChannel = true } }
+            .onAppear { if group.isSharedRemotely, group.shareRole != "revoked" { engine.subscribe(to: group); channel = group.id } }
             .onDisappear {
-                if holdsChannel { engine.unsubscribe(from: group.id); holdsChannel = false }
+                if let channel { engine.unsubscribe(from: channel) }
+                channel = nil
                 rows.deleter.commit()   // its Undo goes with the page
             }
             .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
@@ -163,7 +181,8 @@ struct GroupPage: View {
         }
     }
 
-    @State private var holdsChannel = false
+    /// The folder's id while its channel is held: the folder itself may be gone when the page is.
+    @State private var channel: UUID?
 
     private var candidates: [ClearList] { GroupTree.standalone(allLists) }
 

@@ -59,9 +59,17 @@ struct GroupActionRequest {
     let action: GroupActionRules.Action
 }
 
+/// The Folders tab's, which a folder's page asks through: the prompts stay when the page goes with its folder.
+@Observable
+final class FolderActions {
+    var request: GroupActionRequest?
+}
+
 /// The prompts and sheets behind a `GroupActionRequest`.
 struct GroupActionPrompts: ViewModifier {
     @Binding var request: GroupActionRequest?
+    /// The group is about to go: archived, left or deleted.
+    let onGoing: () -> Void
 
     @Environment(\.modelContext) private var modelContext
     @Query private var everyList: [ClearList]
@@ -106,6 +114,7 @@ struct GroupActionPrompts: ViewModifier {
             .confirmationDialog("Archive “\(archiving?.name ?? "")”?", isPresented: presented($archiving), titleVisibility: .visible) {
                 Button("Archive") {
                     if let group = archiving, isAvailable(group) {
+                        onGoing()
                         GroupEdits.archive(group)
                         try? modelContext.save()
                     }
@@ -117,7 +126,10 @@ struct GroupActionPrompts: ViewModifier {
             }
             .confirmationDialog("Leave “\(leaving?.name ?? "")”?", isPresented: presented($leaving), titleVisibility: .visible) {
                 Button("Leave Folder", role: .destructive) {
-                    if let group = leaving { leave(group) }
+                    if let group = leaving {
+                        onGoing()
+                        leave(group)
+                    }
                 }
                 .accessibilityIdentifier("group-leave-confirm")
                 Button("Cancel", role: .cancel) {}
@@ -171,6 +183,7 @@ struct GroupActionPrompts: ViewModifier {
 
     private func delete(withLists: Bool) {
         guard let group = deleting, isAvailable(group) else { return }
+        onGoing()
         GroupEdits.delete(group, deletingLists: withLists, among: everyList, in: modelContext) { errorText = $0 }
         try? modelContext.save()
     }
