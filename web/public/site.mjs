@@ -1,6 +1,6 @@
 import { androidReleaseURL, releaseURL, invitationLink } from "./release.mjs";
 
-// The words for an invitation to a group (list groups, P5). OWNER REVIEW: new copy, and no promises. The link carries
+// The words for an invitation to a folder (list groups, P5; docs/groups/DESIGN.md §10). OWNER REVIEW: new copy, and no promises. The link carries
 // `layout=group&lists=N`; the page makes no request, so it shows only what the link says. Anything else is the plain invite.
 export function groupInvitation(params) {
   if (params.get("layout") !== "group") return null;
@@ -8,9 +8,9 @@ export function groupInvitation(params) {
   const lists = raw !== null && /^\d{1,3}$/.test(raw) ? Number(raw) : null;
   const count = lists !== null && lists <= 50 ? ` (${lists} ${lists === 1 ? "list" : "lists"})` : "";
   return {
-    eyebrow: "A group, shared with you",
-    title: "You’re invited to join a group.",
-    description: `Open this invitation in ClearList to join the group${count}.`,
+    eyebrow: "A folder, shared with you",
+    title: "You’re invited to join a folder.",
+    description: `Open this invitation in ClearList to join the folder${count}.`,
   };
 }
 
