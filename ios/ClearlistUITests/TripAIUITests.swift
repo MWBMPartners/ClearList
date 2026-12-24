@@ -238,26 +238,28 @@ final class TripAIUITests: XCTestCase {
         XCTAssertTrue(waitUntil { self.named(app, "Walk in Hyde Park").exists }, "and made a plan")
     }
 
-    /// Scrolls in small steps until the element sits below the pinned day header (about 500 pt down at the largest text size)
-    /// and above the add bar and tab bar.
+    /// Scrolls until the middle of the element, where a tap lands, sits in the gap between the pinned day header (about 500 pt
+    /// down at the largest text size) and the add bar and tab bar. Its middle, not all of it: at that size a button can be
+    /// taller than the gap.
     @MainActor
     private func scrollBelowPinnedHeader(_ app: XCUIApplication, _ button: XCUIElement) {
         let screen = app.windows.firstMatch.frame
-        // A drag moves the content further than the finger, by an amount that varies: each time it goes past the target the next
-        // one is made shorter, or it swings from one side to the other for ever.
+        let gap = 500 ... screen.height - 140
+        // Past the target, the next drag is made shorter, or it swings from one side to the other for ever.
         var share: CGFloat = 1
         var last: CGFloat = 0
         for _ in 0..<16 {
             guard button.exists else { app.swipeUp(); last = 0; continue }
-            let frame = button.frame
-            if frame.minY > 500 && frame.maxY < screen.height - 140 { return }
-            let away = frame.minY - 600
-            if away * last < 0 { share = max(0.3, share * 0.6) }
+            let away = button.frame.midY - (gap.lowerBound + gap.upperBound) / 2
+            // Inside the gap with 20 pt to spare. A drag from any nearer the middle could be short enough to count as a tap.
+            if abs(away) < (gap.upperBound - gap.lowerBound) / 2 - 20 { return }
+            if away * last < 0 { share = max(0.5, share * 0.6) }
             last = away
             let delta = max(-0.3, min(0.45, away * share / screen.height))
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: delta > 0 ? 0.75 : 0.6))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: (delta > 0 ? 0.75 : 0.6) - delta))
-            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.3)
+            // Slowly: let go at the usual speed and the page coasts on some 250 pt, however short the drag.
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: XCUIGestureVelocity(rawValue: 100), thenHoldForDuration: 0.3)
         }
     }
 

@@ -49,8 +49,15 @@ final class StylesAndKindsUITests: XCTestCase {
 
     /// The Smart Inbox, its rules and capture help, the range calendar and the trip AI sheet, each captured in all five
     /// styles (docs/STYLE_COVERAGE.md). The screens open through `-ClearlistGallery`; the inbox and trip AI use their seeds.
+    /// A test for each style: the app is opened once a screen, and all five styles in one test outran its time allowance.
+    @MainActor func testNewerScreensShowInNative() { newerScreensShow(in: "native") }
+    @MainActor func testNewerScreensShowInLedger() { newerScreensShow(in: "ledger") }
+    @MainActor func testNewerScreensShowInTint() { newerScreensShow(in: "tint") }
+    @MainActor func testNewerScreensShowInSoft() { newerScreensShow(in: "soft") }
+    @MainActor func testNewerScreensShowInCompact() { newerScreensShow(in: "compact") }
+
     @MainActor
-    func testNewerScreensShowInEveryStyle() {
+    private func newerScreensShow(in style: String) {
         let screens: [(gallery: String, extra: [String], marker: String)] = [
             ("inbox", ["-clearlist.uiTestSeedInbox", "YES"], "inbox-sheet"),
             ("inboxrules", ["-clearlist.uiTestSeedInbox", "YES"], "inbox-rules-list"),
@@ -74,14 +81,12 @@ final class StylesAndKindsUITests: XCTestCase {
             ("archivegroup", [], "archive-group-Birthday weekend"),
             ("grouppeoplelist", [], "share-open-group"),
         ]
-        for style in ["native", "ledger", "tint", "soft", "compact"] {
-            for screen in screens {
-                let app = launch(["-ClearlistStyle", style, "-ClearlistGallery", screen.gallery] + screen.extra)
-                let shown = app.descendants(matching: .any)[screen.marker].firstMatch
-                XCTAssertTrue(shown.waitForExistence(timeout: 20), "\(style): \(screen.gallery) opens")
-                capture("\(screen.gallery) in \(style)", app: app)
-                app.terminate()
-            }
+        for screen in screens {
+            let app = launch(["-ClearlistStyle", style, "-ClearlistGallery", screen.gallery] + screen.extra)
+            let shown = app.descendants(matching: .any)[screen.marker].firstMatch
+            XCTAssertTrue(shown.waitForExistence(timeout: 20), "\(style): \(screen.gallery) opens")
+            capture("\(screen.gallery) in \(style)", app: app)
+            app.terminate()
         }
     }
 
