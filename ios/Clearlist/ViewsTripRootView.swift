@@ -105,7 +105,7 @@ struct TripDayLinkOpener: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .task(id: "\(openTripDay)|\(lists.count)") {
+            .task(id: [openTripDay] + lists.map(\.id.uuidString)) {
                 // Let the push that brought this trip on screen finish: a second push during it is dropped.
                 // A restart of this task (the tree loaded more lists) cancels the wait: the new run does the opening.
                 if !openTripDay.isEmpty {
