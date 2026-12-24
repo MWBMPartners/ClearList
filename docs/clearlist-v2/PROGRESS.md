@@ -2,6 +2,28 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 24 December 2026, 10:50: a pushed page could freeze the app: the cause found, and fixed at no cost at start-up
+
+- **The freeze:** a page pushed onto another could stop answering. In ordinary screen-test runs with the computer busy it was Find a Place inside a sheet (Add Stop, Add Stay, New List), for 16 to 60 seconds.
+  With Apple's background layout thread slowed 100 times, Bills inside Receipts and a project's Open as List froze every time, on iOS 26.5 and 27.2. At normal speed on a quiet computer neither froze (longest pause 1.1 s).
+- **Cause:** a navigation stack hands every page it holds back to SwiftUI each time it updates. SwiftUI can only tell that a page is unchanged once Apple's layout library has worked out how to compare its type,
+  on a low-priority background thread; until then it compares bytes, and a copy of a view is rarely the same bytes. The page counts as changed, runs its body, registers its own pushes again, and the stack
+  updates again, with no end while that thread is kept waiting. In one frozen run Receipts and Bills were each redrawn for being changed over 1,200 times. (1.65 in [IOS_RECOMMENDED_CHANGES.md](../IOS_RECOMMENDED_CHANGES.md).)
+- **Fix** (`57105ba99`): every page is pushed as `Pushed`, which holds only the closure that makes the page, so a copy is always the same bytes: `pushes(_:)`, `pushes(item:)`, `pushes(for:)` and a link's
+  `Pushed { }`. Nothing is pushed by `navigationDestination(isPresented:)`, which made the page anew on every layout. Two unit tests keep the rule and the bytes. An `if` around a link's `Pushed` undoes it
+  (seen in a trial), so the wrapper is always the outermost thing a link opens.
+- **Proof, thread slowed 100 times:** Bills and Open as List opened 3 times of 3 on iOS 26.5, with neither page redrawn for being changed. No page froze in 76 page-opening screen tests on iOS 26.5 (97 launches)
+  or 44 on iOS 27.2 (54 launches). Six of those tests failed for other reasons while both simulators ran at once and the computer was very busy; all six passed alone, still slowed, with no pause over 2.2 s.
+- **Apple's own switch, measured and not used:** `AG_ASYNC_LAYOUTS=0` makes the library compare from the first use and cures the freeze too, but the app then answers its first tap about a second later:
+  2.1 s against 1.1 s on iOS 26.5 and 2.2 s against 1.1 s on iOS 27.2, in a release build (5 starts each). The line is not in the app.
+- **Two earlier tries set aside:** pushing by an item alone cured Find a Place and Open as List but not Bills; pushing Find a Place by value (`b937e082b`) is replaced by the general fix.
+- **The first quick tap after launch can be lost on a very busy computer**, on Apple's own bare switch too; the screen tests now flip a switch through one shared helper that checks it took. No change to the app.
+- **Also since the last push:** signing out removes the inbox's reconcile notes on Android (`7e6d76b3a`); Android's group page says why a list couldn't be added or taken out (`317d5ace6`); an Android item whose link
+  is already loaded can't crash as it opens (`1cdcb70b1`); a swipe on a newly added iPhone row no longer closes by itself (`c27bd8a3f`); screen tests wait for the keyboard and for rows the page has built
+  (`4057afb13`); the style tour shows an empty Groups page and the trip copy sheet again (`1f82959c3`).
+- **Shown on this code:** a clean build; the 28 unit tests of the two groups the fix touches, on iOS 26.5; the slowed sweeps above (on a build with test hooks added, otherwise the same code).
+- **Not shown yet:** Android's whole check and every iPhone unit test on both versions (running since 10:47); every iPhone screen test on both versions (next). The Watch app pushes its pages the old way and is unchanged; not tried there.
+
 ## 23 December 2026, 21:36: the trip page's standstill found and fixed; main buttons, switches and steppers read in dark mode
 
 - **The standstill** (last entry's open question): on iOS 26.5 a trip's page stopped answering for up to two minutes in the middle of a scroll, on Back from a packing list, or as Add Stay opened.
