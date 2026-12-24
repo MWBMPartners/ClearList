@@ -1618,7 +1618,7 @@ public class SharedListSyncEngine(
             val uid = myUserId
             if (!auth.isAuthenticated || uid == null) throw SharedListError.NotAuthenticated()
             val group = requireList(groupId)
-            if (!group.isGroup) throw SharedListError.JoinFailed("This isn't a group.")
+            if (!group.isGroup) throw SharedListError.JoinFailed("This isn't a folder.")
             val mine =
                 store.allLists().filter { list ->
                     if (list.isSharedRemotely) {

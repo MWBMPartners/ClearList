@@ -57,7 +57,7 @@ class GroupPageTest {
     fun longPressRemovesAListFromTheGroup() {
         show(GroupsSamples.pageOwner)
         compose.onNodeWithTag("group-list-$first").assertHeightIsAtLeast(48.dp).performTouchInput { longClick() }
-        compose.onNodeWithText("Remove from Group").performClick()
+        compose.onNodeWithText("Remove from Folder").performClick()
         assertEquals(listOf(first), removed)
         assertEquals(emptyList<UUID>(), openedLists)
     }
@@ -66,7 +66,7 @@ class GroupPageTest {
     fun someoneWhoCannotManageHasNoLongPressMenu() {
         show(GroupsSamples.pageOwner.copy(canManage = false))
         compose.onNodeWithTag("group-list-$first").performTouchInput { longClick() }
-        compose.onNodeWithText("Remove from Group").assertDoesNotExist()
+        compose.onNodeWithText("Remove from Folder").assertDoesNotExist()
     }
 
     @Test

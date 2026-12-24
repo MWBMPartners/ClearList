@@ -12,18 +12,18 @@
         <item quantity="one">%1$d list</item>
         <item quantity="other">%1$d lists</item>
     </plurals>
-    <string name="groups_card_collapse">Collapse group</string>
-    <string name="groups_card_expand">Expand group</string>
-    <string name="groups_menu_open">Open Group</string>
+    <string name="groups_card_collapse">Collapse folder</string>
+    <string name="groups_card_expand">Expand folder</string>
+    <string name="groups_menu_open">Open Folder</string>
     <string name="groups_menu_rename">Rename</string>
-    <string name="groups_menu_share">Share Group</string>
+    <string name="groups_menu_share">Share Folder</string>
     <string name="groups_menu_archive">Archive</string>
     <string name="groups_menu_delete">Delete</string>
-    <string name="groups_empty_card">No lists in this group yet.</string>
+    <string name="groups_empty_card">No lists in this folder yet.</string>
 
     <!-- New Group and Add Lists (§5.3 2). OWNER REVIEW. -->
-    <string name="groups_new_title">New Group</string>
-    <string name="groups_new_name">Group name</string>
+    <string name="groups_new_title">New Folder</string>
+    <string name="groups_new_name">Folder name</string>
     <string name="groups_new_name_hint">For example, Holiday or Family</string>
     <string name="groups_new_emoji">Icon</string>
     <string name="groups_new_accent">Colour</string>
@@ -31,7 +31,7 @@
     <string name="groups_cancel">Cancel</string>
     <string name="groups_done">Done</string>
     <string name="groups_add_lists_title">Add Lists</string>
-    <string name="groups_add_lists_footer">Trips, groups and lists already in a group can\'t be added.</string>
+    <string name="groups_add_lists_footer">Trips, folders and lists already in a folder can\'t be added.</string>
     <string name="groups_add_lists_empty">No lists to add.</string>
     <string name="groups_add_lists_add">Add</string>
     <string name="groups_skip">Skip</string>
@@ -41,19 +41,19 @@
     <!-- ViewsGroupPage.swift:55 -->
     <string name="groups_page_open" tools:ignore="PluralsCandidate">%1$d open</string>
     <!-- OWNER REVIEW. -->
-    <string name="groups_page_new_list">New list in this group</string>
+    <string name="groups_page_new_list">New list in this folder</string>
     <string name="groups_page_add_lists">Add Lists…</string>
     <string name="groups_page_people">People</string>
     <string name="groups_page_rules">List Rules</string>
-    <string name="groups_page_share">Share Group</string>
+    <string name="groups_page_share">Share Folder</string>
     <string name="groups_page_other_items">Other items</string>
-    <string name="groups_page_other_items_footer">Items added to the group itself, before it held lists.</string>
+    <string name="groups_page_other_items_footer">Items added to the folder itself, before it held lists.</string>
     <string name="groups_page_activity">Activity</string>
-    <string name="groups_page_remove_list">Remove from Group</string>
+    <string name="groups_page_remove_list">Remove from Folder</string>
 
     <!-- Move to Group (§5.3 4). OWNER REVIEW. -->
-    <string name="groups_move_title">Move to Group</string>
-    <string name="groups_move_empty">You aren\'t the owner or an admin of any group.</string>
+    <string name="groups_move_title">Move to Folder</string>
+    <string name="groups_move_empty">You aren\'t the owner or an admin of any folder.</string>
     <string name="groups_move_confirm_visible">Everyone in %1$s will be able to see and edit this list.</string>
     <string name="groups_move_confirm_owner">%1$s will own this list. You\'ll still be able to edit it.</string>
     <string name="groups_move_confirm_remove">People who are only in %1$s will lose access.</string>
@@ -63,18 +63,18 @@
     <!-- Delete a group (§2.4 D17). OWNER REVIEW. -->
     <string name="groups_delete_title">Delete “%1$s”?</string>
     <string name="groups_delete_message">Keeping its lists puts them back on Lists with the rules they have now.</string>
-    <string name="groups_delete_keep">Delete Group, Keep Lists</string>
+    <string name="groups_delete_keep">Delete Folder, Keep Lists</string>
     <plurals name="groups_delete_with_lists">
-        <item quantity="one">Delete Group and Its %1$d List</item>
-        <item quantity="other">Delete Group and Its %1$d Lists</item>
+        <item quantity="one">Delete Folder and Its %1$d List</item>
+        <item quantity="other">Delete Folder and Its %1$d Lists</item>
     </plurals>
 
     <!-- The share choice (§5.3 5). OWNER REVIEW. -->
     <string name="groups_share_choice_title">Share</string>
     <string name="groups_share_group">Share %1$s</string>
-    <string name="groups_share_group_detail">Everyone you invite gets every list in the group, now and later.</string>
+    <string name="groups_share_group_detail">Everyone you invite gets every list in the folder, now and later.</string>
     <string name="groups_share_list_only">Share this list only</string>
-    <string name="groups_share_list_only_detail">They see %1$s and nothing else in the group.</string>
+    <string name="groups_share_list_only_detail">They see %1$s and nothing else in the folder.</string>
 
     <!-- Group people (§5.3 6). OWNER REVIEW. -->
     <string name="groups_people_through">Through %1$s</string>
@@ -100,9 +100,9 @@
     <string name="rules_toggles_header">Rules</string>
     <string name="rules_toggles_footer">These apply to members who can edit. Viewers can only look, and admins can always do everything. Removed items go to Done and removed.</string>
     <string name="rules_set_by">Set by %1$s</string>
-    <string name="rules_following_group">Following group rules</string>
+    <string name="rules_following_group">Following folder rules</string>
     <string name="rules_customise">Customise for this list</string>
-    <string name="rules_reset_to_group">Reset to group</string>
+    <string name="rules_reset_to_group">Reset to folder</string>
     <string name="rules_customised">Rules for this list only</string>
     <string name="rules_saving">Saving…</string>
     <string name="rules_error">Couldn\'t save the rules. Try again.</string>
@@ -153,9 +153,9 @@
 
     <!-- V2's Groups tab (ViewsGroupsHomeView.swift). -->
     <!-- ViewsGroupsHomeView.swift:52 -->
-    <string name="groups_home_title">Groups</string>
+    <string name="groups_home_title">Folders</string>
     <!-- ViewsGroupsHomeView.swift:62 -->
-    <string name="groups_home_new">New Group</string>
+    <string name="groups_home_new">New Folder</string>
     <!-- ViewsGroupsHomeView.swift:101 -->
     <string name="groups_home_summary" tools:ignore="PluralsCandidate">%1$s · %2$d left</string>
     <!-- ViewsGroupsHomeView.swift:119 -->
@@ -164,9 +164,9 @@
         <item quantity="other">%1$d people</item>
     </plurals>
     <!-- ViewsGroupsHomeView.swift:135 -->
-    <string name="groups_home_empty_title">No Groups Yet</string>
+    <string name="groups_home_empty_title">No Folders Yet</string>
     <!-- ViewsGroupsHomeView.swift:136 -->
-    <string name="groups_home_empty_text">Keep a household\'s or a friend group\'s lists together, and share them all at once.</string>
+    <string name="groups_home_empty_text">Keep lists that belong together in one place. A folder is only yours until you share it.</string>
 
     <!-- Projects on the Groups tab and a group's page (ClearList V2 A5). OWNER REVIEW. -->
     <!-- ViewsGroupsHomeView.swift:55 -->
@@ -176,7 +176,7 @@
     <!-- ViewsGroupsHomeView.swift:158 -->
     <string name="groups_home_project_summary" tools:ignore="PluralsCandidate">%1$s · %2$d of %3$d done</string>
     <!-- ViewsGroupPage.swift:80 -->
-    <string name="groups_page_new_project">New project in this group</string>
+    <string name="groups_page_new_project">New project in this folder</string>
 
     <!-- The Groups tab's actions on a group (ViewsGroupActions.swift:35-136). OWNER REVIEW. -->
     <!-- ViewsGroupsHomeView.swift:182 -->
@@ -188,13 +188,13 @@
     <!-- ViewsGroupActions.swift:37 -->
     <string name="groups_action_people">People and Sharing</string>
     <!-- ViewsGroupActions.swift:37 -->
-    <string name="groups_action_share">Share Group</string>
+    <string name="groups_action_share">Share Folder</string>
     <!-- ViewsGroupActions.swift:38 -->
     <string name="groups_action_archive">Archive…</string>
     <!-- ViewsGroupActions.swift:39 -->
-    <string name="groups_action_leave">Leave Group…</string>
+    <string name="groups_action_leave">Leave Folder…</string>
     <!-- ViewsGroupActions.swift:84 -->
-    <string name="groups_action_rename_title">Rename Group</string>
+    <string name="groups_action_rename_title">Rename Folder</string>
     <!-- ViewsGroupActions.swift:86 -->
     <string name="groups_action_save">Save</string>
     <!-- ViewsGroupActions.swift:103 -->
@@ -204,9 +204,9 @@
     <!-- ViewsGroupActions.swift:115 -->
     <string name="groups_action_leave_title">Leave “%1$s”?</string>
     <!-- ViewsGroupActions.swift:116 -->
-    <string name="groups_action_leave_confirm">Leave Group</string>
+    <string name="groups_action_leave_confirm">Leave Folder</string>
     <!-- ViewsGroupActions.swift:125 -->
-    <string name="groups_action_delete_keep">Delete Group, Keep Lists</string>
+    <string name="groups_action_delete_keep">Delete Folder, Keep Lists</string>
     <!-- ViewsGroupActions.swift:135 -->
     <string name="groups_action_failed_title">Couldn\'t Do That</string>
     <!-- ViewsGroupActions.swift:136 -->

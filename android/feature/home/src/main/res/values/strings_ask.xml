@@ -58,7 +58,7 @@
     <!-- ViewsAskSheet.swift:118 -->
     <string name="ask_kind_list">list</string>
     <!-- ViewsAskSheet.swift:118 -->
-    <string name="ask_kind_group">group</string>
+    <string name="ask_kind_group">folder</string>
     <!-- ViewsAskSheet.swift:118 -->
     <string name="ask_kind_project">project</string>
     <!-- ViewsAskSheet.swift:118 -->
@@ -442,7 +442,7 @@
     <!-- ServicesAskCommands.swift:195 -->
     <string name="ask_go_to_lists">Go to Lists</string>
     <!-- ServicesAskCommands.swift:200 -->
-    <string name="ask_go_to_groups">Go to Groups</string>
+    <string name="ask_go_to_groups">Go to Folders</string>
     <!-- ServicesAskCommands.swift:198 -->
     <string name="ask_share_named">Share %1$s</string>
     <!-- ServicesAskCommands.swift:203 -->

@@ -54,9 +54,9 @@ class ShareEntrySheetTest {
     fun theChoiceSaysBothInIosWords() {
         show(choice)
         compose.onNodeWithText("Share Holiday").assertHasClickAction()
-        compose.onNodeWithText("Everyone you invite gets every list in the group, now and later.").assertExists()
+        compose.onNodeWithText("Everyone you invite gets every list in the folder, now and later.").assertExists()
         compose.onNodeWithText("Share this list only").assertHasClickAction()
-        compose.onNodeWithText("They see Packing and nothing else in the group.").assertExists()
+        compose.onNodeWithText("They see Packing and nothing else in the folder.").assertExists()
         assertEquals(emptySet<UUID?>(), opened)
     }
 

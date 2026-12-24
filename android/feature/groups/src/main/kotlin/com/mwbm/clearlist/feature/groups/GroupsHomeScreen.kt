@@ -375,7 +375,7 @@ private fun NoGroups(
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Symbol("person.2", 36f, colors.textTertiary)
+        Symbol("folder", 36f, colors.textTertiary)
         BasicText(
             stringResource(R.string.groups_home_empty_title),
             Modifier.semantics { heading() },

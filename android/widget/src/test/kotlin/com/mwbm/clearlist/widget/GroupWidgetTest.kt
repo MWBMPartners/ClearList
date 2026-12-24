@@ -90,13 +90,13 @@ class GroupWidgetTest {
     fun `a group with no visible list says so`() =
         draw(medium, group.copy(listIDs = emptyList())) {
             onNode(hasTestTag(GROUP_NO_LISTS_TAG)).assertExists()
-            onNode(hasText("No lists in this group yet")).assertExists()
+            onNode(hasText("No lists in this folder yet")).assertExists()
         }
 
     @Test
     fun `with no group the widget says how to get one`() {
-        draw(small, null) { onNode(hasText("Make a group in ClearList to see it here")).assertExists() }
-        draw(large, null) { onNode(hasText("Make a group in ClearList to see it here")).assertExists() }
+        draw(small, null) { onNode(hasText("Make a folder in ClearList to see it here")).assertExists() }
+        draw(large, null) { onNode(hasText("Make a folder in ClearList to see it here")).assertExists() }
     }
 
     @Test

@@ -63,7 +63,7 @@ public enum class ClearlistTab(
     LISTS(R.string.tab_lists, "list.bullet", "list.bullet"),
     ANALYTICS(R.string.tab_analytics, "chart.bar", "chart.bar.fill"),
     HOME(R.string.tab_home, "house", "house.fill"),
-    GROUPS(R.string.tab_groups, "person.2", "person.2.fill"),
+    GROUPS(R.string.tab_groups, "folder", "folder.fill"),
     ;
 
     public companion object {

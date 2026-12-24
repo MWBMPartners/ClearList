@@ -380,7 +380,14 @@ public object NativeCommand {
     // Names
 
     private val SUFFIXES =
-        listOf(" list" to Kind.LIST, " group" to Kind.GROUP, " project" to Kind.PROJECT, " trip" to Kind.TRIP, " recipe" to Kind.RECIPE)
+        listOf(
+            " list" to Kind.LIST,
+            " folder" to Kind.GROUP,
+            " group" to Kind.GROUP,
+            " project" to Kind.PROJECT,
+            " trip" to Kind.TRIP,
+            " recipe" to Kind.RECIPE,
+        )
 
     private val KEPT =
         listOf(
@@ -1466,6 +1473,8 @@ public object NativeCommand {
                     "add a project",
                     "add a new group",
                     "add a group",
+                    "add a new folder",
+                    "add a folder",
                 )
             if (rest(creating) != null) return no(Reason.UNKNOWN)
             val separators = (2 until low.size - 1).filter { low[it] in listOf("to", "on", "onto", "into", "in") }
@@ -1475,7 +1484,7 @@ public object NativeCommand {
             }
             for (i in separators) {
                 val tail = tail(i + 1)
-                val listLike = tail[0] in listOf("the", "my", "our") || tail.last() == "list" || tail.last() == "group"
+                val listLike = tail[0] in listOf("the", "my", "our") || tail.last() in listOf("list", "folder", "group")
                 val moving = low[i] == "to" || low[i] == "onto" || low[i] == "into"
                 val partial = matches(phrase(from(i + 1)), setOf(Kind.LIST)).second
                 if (partial.isNotEmpty() && (moving || listLike)) return chooseList(partial, 1, i)

@@ -214,7 +214,7 @@ public object AskContext {
         }
     }
 
-    private val KIND_WORDS = setOf("list", "lists", "group", "project", "trip", "recipe")
+    private val KIND_WORDS = setOf("list", "lists", "folder", "group", "project", "trip", "recipe")
     private val HERE = setOf("this", "these", "here")
     private val THEIRS = KIND_WORDS + HERE + setOf("my", "our", "it", "left")
 

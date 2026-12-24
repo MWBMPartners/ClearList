@@ -29,21 +29,21 @@ public object GroupActionRules {
 
     public fun archiveMessage(isShared: Boolean): String =
         "Its lists go to the Archive with it and come back when you restore it. Nothing is deleted." +
-            if (isShared) " This is only for you: everyone else keeps using the group." else ""
+            if (isShared) " This is only for you: everyone else keeps using the folder." else ""
 
     public const val MEMBER_LEAVE_MESSAGE: String =
-        "The group and the lists you have through it are removed from this device. Lists shared with you on their own stay. " +
+        "The folder and the lists you have through it are removed from this device. Lists shared with you on their own stay. " +
             "Everyone else keeps them all."
 
     public fun ownerLeaveMessage(successor: String): String =
-        "$successor will become the owner. The group and its lists are removed from this device, and everyone else keeps them. " +
+        "$successor will become the owner. The folder and its lists are removed from this device, and everyone else keeps them. " +
             "Invite links you've sent will stop working."
 
     /** The owner who is the only person in the group: there is nobody to leave it to. */
     public const val SOLE_OWNER_MESSAGE: String =
-        "You're the only person in this group, so there is nobody to leave it to. You can delete the group and keep its lists."
+        "You're the only person in this folder, so there is nobody to leave it to. You can delete the folder and keep its lists."
 
-    public const val OWNER_CANT_LEAVE: String = "You own this group. To stop sharing it, open People and Sharing."
+    public const val OWNER_CANT_LEAVE: String = "You own this folder. To stop sharing it, open People and Sharing."
     public const val CHECK_CONNECTION: String = "Check your connection and try again."
 }
 
