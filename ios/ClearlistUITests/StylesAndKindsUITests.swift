@@ -192,7 +192,7 @@ final class StylesAndKindsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["kind-wedding"].isSelected, "\"wedding\" picks Wedding")
         capture("Wedding suggested", app: app)
 
-        app.buttons["kind-funeral"].tap()
+        app.buttons["kind-funeral"].tapWhenStill()
         XCTAssertTrue(app.buttons["kind-funeral"].isSelected)
         nameField.tap()
         nameField.typeText(" party")

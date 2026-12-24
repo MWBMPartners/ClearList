@@ -16,9 +16,9 @@ final class ItemDetailsUITests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 10))
         name.tap()
         name.typeText("Seat")
-        app.textFields["detail-value"].tap()
+        app.textFields["detail-value"].tapWhenStill()
         app.textFields["detail-value"].typeText("12A")
-        app.buttons["detail-save"].tap()
+        app.buttons["detail-save"].tapWhenStill()
 
         XCTAssertTrue(app.staticTexts["12A"].waitForExistence(timeout: 10) || app.buttons["detail-undo"].exists)
         app.buttons["detail-undo"].tap()

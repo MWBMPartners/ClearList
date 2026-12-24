@@ -324,6 +324,7 @@ private struct CreateBasketSheet: View {
             tracked.basket = basket
             modelContext.insert(tracked)
         }
+        try? modelContext.save()   // so the new row keeps its identity (see `AddHouseholdMemberSheet`)
         dismiss()
     }
 }

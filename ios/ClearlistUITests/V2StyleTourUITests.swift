@@ -59,7 +59,7 @@ final class V2StyleTourUITests: XCTestCase {
     func testShell() {
         tour([
             Page(name: "lists", key: "app", marker: "new-list", arguments: ["-clearlist.v2.startScreen", "lists"]),
-            Page(name: "groups-empty", key: "app", marker: "groups-empty-new-project", steps: [.tap("Groups")], arguments: Self.home),
+            Page(name: "groups-empty", key: "app-no-projects", marker: "groups-empty-new-project", steps: [.tap("Groups")], arguments: Self.home),
             Page(name: "capture-menu", key: "app", marker: "capture-library", steps: [.tap("capture-add")], arguments: Self.home),
         ])
     }
@@ -82,7 +82,7 @@ final class V2StyleTourUITests: XCTestCase {
     func testHome() {
         tour([
             Page(name: "home-section", key: "app-more", marker: "BackButton", steps: [.tap("home-more-pinned")], arguments: Self.home),
-            Page(name: "home-customise", key: "customise", marker: "home-reset"),
+            Page(name: "home-customise", key: "customise", marker: "customise-attention"),
             Page(name: "insights", key: "insights", marker: "insights"),
         ])
     }
@@ -121,7 +121,7 @@ final class V2StyleTourUITests: XCTestCase {
     func testRecipeImport() {
         tour([
             Page(name: "recipe-import", key: "recipe-import", marker: "recipe-import-text"),
-            Page(name: "recipe-import-list", key: "recipe-import-list", marker: "recipe-source"),
+            Page(name: "recipe-import-list", key: "recipe-import-list", marker: "Test Tomato Pasta"),
         ])
     }
 
@@ -192,7 +192,7 @@ final class V2StyleTourUITests: XCTestCase {
         tour([
             Page(name: "trip-hub", key: "trip", marker: "trip-hub", arguments: Self.trip),
             Page(name: "trip-stay", key: "trip-stay", marker: "stay-add-place", arguments: Self.trip),
-            Page(name: "trip-copy", key: "trip-copy", marker: "trip-copy-go",
+            Page(name: "trip-copy", key: "trip-copy", marker: "trip-copy-start",
                  arguments: Self.trip + ["-clearlist.uiTestSeedTripOver", "YES"]),
         ])
     }

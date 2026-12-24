@@ -373,6 +373,7 @@ struct RecipeImportSheet: View {
         )
         recipeModel.list = V2Flags.shell() ? nil : list
         modelContext.insert(recipeModel)
+        try? modelContext.save()   // so the new row keeps its identity (see `AddHouseholdMemberSheet`)
 
         #if canImport(UIKit) && !os(watchOS)
         HapticFeedback.notification(.success)

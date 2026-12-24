@@ -146,7 +146,7 @@ final class JourneyUITests: XCTestCase {
         field.typeText("Plaza")
         let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Plaza")).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 5))
-        result.tap()
+        result.tapWhenStill()
         // At the foot of a sheet as long as the trip's plans.
         let compare = element(app, "stay-compare")
         for _ in 0..<20 where !(compare.exists && compare.isHittable) { app.swipeUp() }
