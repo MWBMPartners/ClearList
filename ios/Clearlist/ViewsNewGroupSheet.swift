@@ -2,12 +2,12 @@
 //  ViewsNewGroupSheet.swift
 //  Clearlist
 //
-//  New Group and Move to Group (docs/groups/DESIGN.md §5.3 2, 4; scope 3, 9): name, emoji and colour, then "Add lists"
-//  (a multi-select of eligible top-level lists: not trips, groups or grouped lists; in a shared group not lists with
-//  bills). Moving one list asks first what the move means for the people involved. Words are OWNER REVIEW.
+//  New Folder and Move to Folder (docs/groups/DESIGN.md §5.3 2, 4; §10; scope 3, 9): name, emoji and colour, then "Add
+//  lists" (a multi-select of the lists in no folder). Moving one list says first what the move means for the people
+//  involved, and can make the folder. Words are OWNER REVIEW.
 //
 //  Identifiers: `new-group-name`, `new-group-create`, `new-group-cancel`, `group-add-list-<name>`, `group-add-done`,
-//  `move-to-group-<name>`, `move-confirm`, `move-notice`.
+//  `move-to-group-<name>`, `move-new-folder`, `move-confirm`, `move-notice`.
 //
 
 import SwiftUI
@@ -53,22 +53,20 @@ struct AddListsPicker: View {
 }
 
 struct NewGroupSheet: View {
+    /// The list the folder is being made for, which `onCreate` moves in.
+    var moving: ClearList? = nil
     var onCreate: (ClearList) -> Void = { _ in }
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @Query(filter: #Predicate<ClearList> { !$0.isArchived && !$0.isTemplate && $0.parentListID == nil })
-    private var lists: [ClearList]
+    @Query private var lists: [ClearList]
 
     @State private var name = ""
     @State private var emoji = GroupEdits.defaultEmoji
     @State private var colorHex = "#007AFF"
     @State private var chosen: Set<UUID> = []
 
-    private var candidates: [ClearList] {
-        lists.filter { GroupTree.canMoveIn($0) && $0.isVisibleToCurrentAccount && $0.shareRole != "revoked" && !$0.isSharedViewer }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
+    private var candidates: [ClearList] { GroupTree.standalone(lists).filter { $0.id != moving?.id } }
 
     var body: some View {
         let theme = Theme.current
@@ -77,22 +75,23 @@ struct NewGroupSheet: View {
                 Section {
                     HStack(spacing: 12) {
                         Text(emoji).appFont(size: 28)
-                        TextField("Group name", text: $name)
+                        TextField("Folder name", text: $name)
                             .appFont(size: 17)
                             .accessibilityIdentifier("new-group-name")
                     }
                     .frame(minHeight: 44)
                     ColorSwatchRow(selectedHex: $colorHex)
                 } header: {
-                    StyleSectionTitle(title: "New group")   // OWNER REVIEW
+                    StyleSectionTitle(title: "New folder")   // OWNER REVIEW
                 } footer: {
-                    Text("A group holds several lists, for an event or a family.")   // OWNER REVIEW
+                    Text(moving.map { "\u{201C}\($0.name)\u{201D} goes in it. A folder is only yours until you share it." }   // OWNER REVIEW
+                        ?? "Keep lists that belong together in one place. A folder is only yours until you share it.")
                 }
                 .styledRow()
                 AddListsPicker(candidates: candidates, chosen: $chosen)
             }
             .styledList()
-            .navigationTitle("New Group")
+            .navigationTitle("New Folder")
             .inlineTitle()
             .sheetButtons("Create", disabled: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                           cancelID: "new-group-cancel", confirmID: "new-group-create", cancel: { dismiss() }) { create() }
@@ -109,7 +108,7 @@ struct NewGroupSheet: View {
     }
 }
 
-/// "Move to Group…": a picker of the groups where the person is the owner or an admin, with the confirmation first.
+/// "Move to Folder…": the folders where the person is the owner or an admin, or a new one, with the confirmation first.
 struct MoveToGroupSheet: View {
     let list: ClearList
     @Environment(\.modelContext) private var modelContext
@@ -117,12 +116,17 @@ struct MoveToGroupSheet: View {
     @ObservedObject private var engine = SharedListSyncEngine.shared
     @Query(filter: #Predicate<ClearList> { !$0.isArchived && $0.parentListID == nil }) private var lists: [ClearList]
     @State private var target: ClearList?
+    @State private var showNewFolder = false
     @State private var working = false
     @State private var errorText: String?
 
-    /// The groups this person may add to: their own, or one they administer.
+    private var current: ClearList? { ListRowActions.folder(of: list, in: modelContext) }
+
+    /// The folders this person may add to, but the one it is in: their own, or one they administer.
     private var groups: [ClearList] {
-        GroupTree.groups(in: lists).filter { $0.isVisibleToCurrentAccount && (!$0.isSharedRemotely || engine.itemActor(for: $0).isAdmin) }
+        let current = current?.id
+        return GroupTree.groups(in: lists)
+            .filter { $0.id != current && $0.isVisibleToCurrentAccount && (!$0.isSharedRemotely || engine.itemActor(for: $0).isAdmin) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
@@ -134,9 +138,6 @@ struct MoveToGroupSheet: View {
                     Section { Text(errorText).appFont(size: 13).foregroundStyle(Color.warningText) }.styledRow()
                 }
                 Section {
-                    if groups.isEmpty {
-                        Text("You have no groups yet.").appFont(size: 15).foregroundStyle(theme.textSecondary).frame(minHeight: 44)   // OWNER REVIEW
-                    }
                     ForEach(groups, id: \.persistentModelID) { group in
                         Button { target = group } label: {
                             HStack(spacing: 12) {
@@ -151,8 +152,13 @@ struct MoveToGroupSheet: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("move-to-group-\(group.name)")
                     }
+                    Button { showNewFolder = true } label: {
+                        Label("New Folder…", systemImage: "folder.badge.plus").foregroundStyle(theme.accent)
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("move-new-folder")
                 } header: {
-                    StyleSectionTitle(title: "Move to group")
+                    StyleSectionTitle(title: "Move \u{201C}\(list.name)\u{201D} to")
                 } footer: {
                     if let target, let notice = notice(for: target) {
                         Text(notice).accessibilityIdentifier("move-notice")
@@ -161,17 +167,27 @@ struct MoveToGroupSheet: View {
                 .styledRow()
             }
             .styledList()
-            .navigationTitle("Move to Group")
+            .navigationTitle("Move to Folder")
             .inlineTitle()
             .sheetButtons("Move", disabled: target == nil || working, confirmID: "move-confirm", cancel: { dismiss() }) { move() }
         }
         .tint(theme.accent)
+        .sheet(isPresented: $showNewFolder) {
+            NewGroupSheet(moving: list) {
+                target = $0
+                move()
+            }
+        }
     }
 
     private func notice(for group: ClearList) -> String? {
-        let ownerName = engine.members(of: group.id).first { $0.userId.lowercased() == group.shareOwnerId?.lowercased() }?.displayName
-        let mine = group.isSharedRemotely && group.shareRole != "owner" && !list.isSharedRemotely || list.shareRole == "owner" && group.shareRole != "owner" && group.isSharedRemotely
-        return GroupTree.moveInNotice(groupName: group.name, isShared: group.isSharedRemotely, ownerName: ownerName, mineToGive: mine)
+        let out = current.flatMap { $0.isSharedRemotely && list.groupID == $0.id ? GroupTree.moveOutNotice(groupName: $0.name) : nil }
+        let notices = [out, GroupTree.moveInNotice(into: group, of: list, ownerName: ownerName(of: group))].compactMap(\.self)
+        return notices.isEmpty ? nil : notices.joined(separator: " ")
+    }
+
+    private func ownerName(of group: ClearList) -> String? {
+        engine.members(of: group.id).first { $0.userId.lowercased() == group.shareOwnerId?.lowercased() }?.displayName
     }
 
     private func move() {
@@ -214,47 +230,5 @@ struct ColorSwatchRow: View {
                 .accessibilityAddTraits(selectedHex == hex ? .isSelected : [])
             }
         }
-    }
-}
-
-/// Home's two group dialogs, as one modifier so Home's own modifier chain stays short enough to type-check: the move
-/// picker, and the group delete's two choices (docs/groups/DESIGN.md D17).
-struct GroupHomeModals: ViewModifier {
-    @Binding var listToMove: ClearList?
-    @Binding var groupToDelete: ClearList?
-    @Binding var listToRemove: ClearList?
-    var memberCount: (ClearList) -> Int
-    var groupName: (ClearList) -> String
-    var onDelete: (ClearList, Bool) -> Void
-    var onRemove: (ClearList) -> Void
-
-    func body(content: Content) -> some View {
-        content
-            .sheet(item: $listToMove) { list in MoveToGroupSheet(list: list) }
-            .confirmationDialog("Remove from Group?", isPresented: $listToRemove.isPresent(),
-                                titleVisibility: .visible) {
-                if let list = listToRemove {
-                    Button("Remove from Group", role: .destructive) { onRemove(list) }
-                }
-                Button("Cancel", role: .cancel) { listToRemove = nil }
-            } message: {
-                Text(listToRemove.map { GroupTree.moveOutNotice(groupName: groupName($0)) } ?? "")
-            }
-            .confirmationDialog("Delete \(groupToDelete?.name ?? "Group")?",
-                                isPresented: $groupToDelete.isPresent(),
-                                titleVisibility: .visible) {
-                if let group = groupToDelete {
-                    let count = memberCount(group)
-                    Button("Delete Group, Keep Lists") { onDelete(group, false) }   // OWNER REVIEW
-                    if count > 0 {
-                        Button("Delete Group and Its \(count) \(count == 1 ? "List" : "Lists")", role: .destructive) {
-                            onDelete(group, true)
-                        }
-                    }
-                }
-                Button("Cancel", role: .cancel) { groupToDelete = nil }
-            } message: {
-                Text("Keeping its lists puts them back on Lists with the rules they have now.")   // OWNER REVIEW
-            }
     }
 }

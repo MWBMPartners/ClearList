@@ -30,7 +30,7 @@ struct ContentView: View {
     private var accountScope: String { producingLease.scope }
     private var isCurrentAccount: Bool { producingLease == supabase.accountLease }
     @State private var selectedTab = ShellTab.lists
-    /// ClearList V2's tabs (docs/clearlist-v2/ARCHITECTURE.md A2); V1's two when off.
+    /// What ClearList V2 adds (docs/groups/DESIGN.md D48).
     @AppStorage(V2Flags.shellKey) private var v2Stored = false
     private var isV2: Bool { V2Flags.isShellOn(stored: v2Stored) }
     @State private var showInsights = false
@@ -105,37 +105,21 @@ struct ContentView: View {
             if storeIsTemporary { TemporaryStoreBanner() }
             if isV2 { CookingBar { cooking = CookingRequest() } }
             TabView(selection: $selectedTab) {
-                if isV2 {
-                    DashboardView(selectedTab: $selectedTab, tabs: ShellTab.v2)
-                        .equatable()
-                        .tabItem { tabLabel(.home) }
-                        .tag(ShellTab.home)
-                }
-                HomeView(selectedTab: $selectedTab, tabs: ShellTab.shown(v2: isV2))
+                DashboardView(selectedTab: $selectedTab)
+                    .equatable()
+                    .tabItem { tabLabel(.home) }
+                    .tag(ShellTab.home)
+                HomeView(selectedTab: $selectedTab)
                     .equatable()
                     .tabItem { tabLabel(.lists) }
                     .tag(ShellTab.lists)
-                if isV2 {
-                    GroupsHomeView(selectedTab: $selectedTab, tabs: ShellTab.v2, invitationWaiting: !pendingInviteToken.isEmpty,
-                                   onOpenInvitation: openWaitingInvite, onForgetInvitation: { rememberInvite("") })
-                        .equatable()
-                        .tabItem { tabLabel(.groups) }
-                        .tag(ShellTab.groups)
-                } else {
-                    NavigationStack {
-                        AnalyticsView()
-                            // Its rail's tab switch, where the bars stand down the side.
-                            .environment(\.styleRailTabs, StyleRailTabs(selection: $selectedTab))
-                            .styleTabBarVisibility()
-                            .safeAreaInset(edge: .bottom, spacing: 0) {
-                                if !Theme.current.usesSystemTabBar { StyleTabBar(selection: $selectedTab) }
-                            }
-                    }
-                        .tabItem { tabLabel(.analytics) }
-                        .tag(ShellTab.analytics)
-                }
+                GroupsHomeView(selectedTab: $selectedTab, invitationWaiting: !pendingInviteToken.isEmpty,
+                               onOpenInvitation: openWaitingInvite, onForgetInvitation: { rememberInvite("") })
+                    .equatable()
+                    .tabItem { tabLabel(.groups) }
+                    .tag(ShellTab.groups)
             }
-            .modifier(V2ShellModifier(isV2: isV2, selectedTab: $selectedTab, showInsights: $showInsights))
+            .modifier(ShellModifier(isV2: isV2, selectedTab: $selectedTab, showInsights: $showInsights))
         }
         .stage { $0
             .overlay(alignment: .bottom) {
@@ -195,6 +179,7 @@ struct ContentView: View {
                 RememberedEmoji.shared.reload(from: modelContext)
                 #if DEBUG
                 StyleGallery.seedIfNeeded(in: modelContext)
+                UITestListSeed.seedIfRequested(in: modelContext)
                 UITestTripSeed.seedIfRequested(in: modelContext)
                 if StyleGallery.screen == "analytics" { select(.analytics) }
                 #endif
@@ -335,9 +320,9 @@ struct ContentView: View {
                 scheduleCompanionRefresh()
                 drainReviewQueue()
             }
-            .onChange(of: openListID, initial: true) {
-                // Widgets, Siri, deep links, joins and notifications open lists on the Lists tab.
-                if !openListID.isEmpty { selectedTab = .lists }
+            .onChange(of: openListID, initial: true) { _, id in
+                // Widgets, Siri, deep links, joins and notifications open lists on the Lists tab, and folders on theirs.
+                if !id.isEmpty { selectedTab = HomeView.requestedList(id, in: modelContext)?.isGroup == true ? .groups : .lists }
             }
             .onOpenURL { url in
                 handleDeepLink(url)
@@ -383,10 +368,9 @@ struct ContentView: View {
         Label(tab.title, systemImage: tab.systemBarIcon).symbolRenderingMode(.monochrome)
     }
 
-    /// Any request for a tab goes through here, so one for a tab this shell doesn't show still lands (V2 opens Insights
-    /// for Analytics).
+    /// Any request for a tab goes through here: one for Analytics opens Insights.
     private func select(_ tab: ShellTab) {
-        let landing = ShellRouting.landing(for: tab, current: selectedTab, v2: isV2)
+        let landing = ShellRouting.landing(for: tab, current: selectedTab)
         selectedTab = landing.tab
         if landing.opensInsights { showInsights = true }
     }
@@ -564,7 +548,7 @@ struct ContentView: View {
             let who = actor?(list) ?? list.itemActor(isAdmin: false, userID: me)
             let rules = list.rules
             let isAdmin = ItemRules.canReview(who)
-            let groupName = list.groupID.flatMap { groupNames[$0] }
+            let folder = list.folderIDs.first { groupNames[$0] != nil }
             return WidgetListSnapshot(
                 id:             list.id.uuidString,
                 name:           list.name,
@@ -580,8 +564,8 @@ struct ContentView: View {
                 },
                 accountScope: accountScope,
                 isReadOnly: list.isSharedViewer,
-                groupName: groupName,
-                groupID: groupName == nil ? nil : list.groupID?.uuidString.lowercased(),
+                groupName: folder.flatMap { groupNames[$0] },
+                groupID: folder?.uuidString.lowercased(),
                 listType: list.listType.rawValue,
                 isShared: list.isSharedRemotely,
                 canAdd: ItemRules.canAdd(who, rules),
@@ -1005,9 +989,9 @@ struct ContentView: View {
     }
 }
 
-/// What V2's tabs need around them: the start screen, Insights, and the Lists tab brought forward for the requests its
+/// What the tabs need around them: the start screen, Insights, and the Lists tab brought forward for the requests its
 /// screen answers (a scan, the inbox, Settings), as it may not have been built yet when the app opened on Home.
-private struct V2ShellModifier: ViewModifier {
+private struct ShellModifier: ViewModifier {
     let isV2: Bool
     @Binding var selectedTab: ShellTab
     @Binding var showInsights: Bool
@@ -1032,17 +1016,15 @@ private struct V2ShellModifier: ViewModifier {
             .onAppear {
                 guard !hasStarted else { return }
                 hasStarted = true
-                if isV2 { selectedTab = openToday ? .home : ShellRouting.initial(v2: true, start: .stored(), hasOpenRequest: hasOpenRequest) }
+                selectedTab = openToday ? .home : ShellRouting.initial(start: .stored(), hasOpenRequest: hasOpenRequest)
                 openToday = false
             }
             .onChange(of: openToday) {
                 guard openToday else { return }
                 openToday = false
-                if isV2 { selectedTab = .home }
+                selectedTab = .home
             }
-            .onChange(of: hasOpenRequest) { if isV2 && hasOpenRequest { selectedTab = .lists } }
-            // The switch was turned on or off: a tab that is gone gives way to one that is there.
-            .onChange(of: isV2) { selectedTab = ShellRouting.landing(for: selectedTab, current: .lists, v2: isV2).tab }
+            .onChange(of: hasOpenRequest) { if hasOpenRequest { selectedTab = .lists } }
             // V2's recipes are in the library, not on a list that could take them with it.
             .onChange(of: isV2 && scenePhase == .active, initial: true) { _, inUse in
                 if inUse { RecipeLibrary.adopt(in: modelContext) }

@@ -388,7 +388,7 @@ nonisolated enum NativeCommand {
         }
 
         private static let suffixes: [(String, Kind)] = [
-            (" list", .list), (" group", .group), (" project", .project), (" trip", .trip), (" recipe", .recipe),
+            (" list", .list), (" group", .group), (" folder", .group), (" project", .project), (" trip", .trip), (" recipe", .recipe),
         ]
 
         static func variants(_ name: String) -> [String] {
@@ -1082,7 +1082,7 @@ nonisolated enum NativeCommand {
             guard let verb = low.first, ["add", "put", "pop"].contains(verb), words.count > 1 else { return nil }
             if rest(after: [
                 "add a reminder", "add reminder", "add a due date", "add an event", "add a new list", "add a list",
-                "add a new trip", "add a trip", "add a new project", "add a project", "add a new group", "add a group",
+                "add a new trip", "add a trip", "add a new project", "add a project", "add a new group", "add a group", "add a new folder", "add a folder",
             ]) != nil { return .notUnderstood(.unknown) }
             let separators = low.indices.filter { i in
                 i > 1 && i + 1 < low.count && ["to", "on", "onto", "into", "in"].contains(low[i])
@@ -1093,7 +1093,7 @@ nonisolated enum NativeCommand {
             }
             for i in separators {
                 let tail = Array(low.dropFirst(i + 1))
-                let listLike = ["the", "my", "our"].contains(tail[0]) || tail.last == "list" || tail.last == "group"
+                let listLike = ["the", "my", "our"].contains(tail[0]) || ["list", "group", "folder"].contains(tail.last)
                 let moving = low[i] == "to" || low[i] == "onto" || low[i] == "into"
                 let found = matches(phrase(words.dropFirst(i + 1)), kinds: [.list])
                 if !found.partial.isEmpty, moving || listLike {

@@ -76,6 +76,11 @@ enum SupabaseSyncService {
                      items: items, fingerprint: fingerprint)
         }
 
+        /// The list alone, out of its folder: the server takes a list into a folder only from none (`in_other_group`).
+        func outOfItsFolder() -> Snapshot {
+            Snapshot(listID: listID, list: list.merging(["group_id": NSNull()]) { $1 }, items: [], fingerprint: fingerprint)
+        }
+
         /// Prefixes the fingerprint of a row that sent a shape (base64 never holds a ":"). Fingerprints from
         /// before it read as shapeless: no nulls are sent for them.
         static let structureMark = "tree:"
@@ -265,7 +270,8 @@ enum SupabaseSyncService {
                     landed.append(snapshot.listID)
                 } catch let error as SupabaseError where error.isTreeRefusal {
                     do {
-                        try await send([snapshot.droppingStructure()], using: uploader)
+                        let changedFolder = error.treeRefusalReason == "in_other_group" ? await changeFolder(snapshot, using: uploader) : false
+                        if !changedFolder { try await send([snapshot.droppingStructure()], using: uploader) }
                         uploaded[snapshot.listID] = snapshot.fingerprint
                         landed.append(snapshot.listID)
                     } catch where isRejection(error) {
@@ -283,6 +289,15 @@ enum SupabaseSyncService {
             return landed
         }
         return landed
+    }
+
+    /// Out of the folder the server has it in, then into this one. False if either half failed.
+    private static func changeFolder(_ snapshot: Snapshot, using uploader: Uploader) async -> Bool {
+        do {
+            try await send([snapshot.outOfItsFolder()], using: uploader)
+            try await send([snapshot], using: uploader)
+            return true
+        } catch { return false }
     }
 
     private static func send(_ snapshots: [Snapshot], using uploader: Uploader) async throws {

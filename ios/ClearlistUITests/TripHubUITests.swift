@@ -31,7 +31,7 @@ final class TripHubUITests: PortraitUITestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 20))
             row.tap()
         } else {
-            app.listRow("Spring tour").tap()
+            app.listRow("Spring tour").tapToOpen()
         }
         return app
     }

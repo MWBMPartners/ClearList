@@ -841,6 +841,7 @@ final class SharedListSyncEngine: ObservableObject {
                   list.backupAccountScope == AccountDataMigration.unassignedBackup || list.backupAccountScope == supabase.accountScope else {
                 throw SharedListError.joinFailed("This list belongs to another backup account. Make a personal copy before sharing it from this account.")
             }
+            if !list.isSharedRemotely { list.keepsOwnFolder() }
             await supabase.loadMyDisplayName()
             let context = try requireAvailableList(list, id: listID)
             list.backupAccountScope = supabase.accountScope
@@ -3462,7 +3463,7 @@ final class SharedListSyncEngine: ObservableObject {
         let applyToFollowers: (ClearList) -> Void = { [weak self] changed in
             guard changed.isGroup, let context = self?.context else { return }
             let all = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
-            for follower in GroupTree.lists(in: changed.id, from: all) where follower.rulesFollowGroup ?? true {
+            for follower in GroupTree.held(in: changed.id, from: all) where follower.rulesFollowGroup ?? true {
                 follower.rules = changed.rules
                 self?.noteTreeEvent(follower.id)
             }
@@ -3538,7 +3539,17 @@ final class SharedListSyncEngine: ObservableObject {
     @discardableResult
     func shareGroup(_ group: ClearList, inviteRole: String = "editor") async throws -> ShareInvite {
         guard group.isGroup else { return try await shareList(group, inviteRole: inviteRole) }
-        return try await validatedLease {
+        let invite = try await sendGroup(group, inviteRole: inviteRole)
+        // The lists this person already shared on their own join it now it is on the server. One it refuses (bills) stays
+        // where it is, for them alone (D46).
+        for list in allLists() where list.folderID == group.id && GroupTree.serverHolds(list, in: group) {
+            try? await moveList(list, into: group)
+        }
+        return invite
+    }
+
+    private func sendGroup(_ group: ClearList, inviteRole: String) async throws -> ShareInvite {
+        try await validatedLease {
             guard supabase.isAuthenticated, let uid = myUserID else { throw SharedListError.notAuthenticated }
             let context = try requireAvailableList(group)
             let groupID = group.id
@@ -3548,9 +3559,9 @@ final class SharedListSyncEngine: ObservableObject {
                     : list.backupAccountScope == AccountDataMigration.unassignedBackup || list.backupAccountScope == supabase.accountScope
             }
             guard group.isVisible(in: supabase.accountScope) else {
-                throw SharedListError.joinFailed("This group belongs to another backup account. Make a personal copy before sharing it from this account.")
+                throw SharedListError.joinFailed("This folder belongs to another backup account. Make a personal copy before sharing it from this account.")
             }
-            let nodes = [group] + GroupTree.lists(in: groupID, from: owned).filter { !$0.isArchived || $0.isSharedRemotely }
+            let nodes = [group] + GroupTree.held(in: groupID, from: owned).filter { !$0.isArchived || $0.isSharedRemotely }
             await supabase.loadMyDisplayName()
             try requireAvailableList(group, id: groupID)
             for list in nodes {
@@ -3609,14 +3620,17 @@ final class SharedListSyncEngine: ObservableObject {
         }
     }
 
-    /// Moves `list` into `group` (D13). A shared group: online, through the server, then both are pulled. A personal
-    /// one is a local change that goes up with the next backup.
+    /// Moves `list` into `group` (D13), out of any folder it is in. A shared group the server can hold it in: online,
+    /// through the server, then both are pulled. Otherwise a change on this device (D46): a personal list's goes up with
+    /// the next backup.
     func moveList(_ list: ClearList, into group: ClearList) async throws {
         guard GroupTree.canMoveIn(list), group.isGroup else { throw GroupError(refusal: .structure("in_group")) }
-        guard group.isSharedRemotely, group.isVisible(in: supabase.accountScope) else {
-            list.groupID = group.id
-            list.rulesFollowGroup = true
-            list.rules = group.rules
+        guard list.groupID != group.id else { return }
+        if let folder = GroupTree.folder(of: list, among: GroupTree.folderIDs(in: allLists())), folder != group.id {
+            try await removeFromGroup(list)
+        }
+        guard group.isSharedRemotely, group.isVisible(in: supabase.accountScope), GroupTree.serverHolds(list, in: group) else {
+            GroupTree.file(list, in: group)
             return
         }
         try await validatedLease {
@@ -3654,6 +3668,7 @@ final class SharedListSyncEngine: ObservableObject {
                 releaseOwnerOnlyWork(of: list)
             }
             list.groupID = group.id
+            list.folderID = nil
             list.rulesFollowGroup = true
             list.rules = group.rules
             persistQueues()
@@ -3665,11 +3680,8 @@ final class SharedListSyncEngine: ObservableObject {
     /// Takes `list` out of its group (D14). A shared group: online, through the server; the list keeps the rules it
     /// had. Someone who only had it through the group loses it at their next pull.
     func removeFromGroup(_ list: ClearList) async throws {
-        guard let groupID = list.groupID else { return }
-        let group = fetchList(groupID)
-        guard let group, group.isSharedRemotely, group.isVisible(in: supabase.accountScope) else {
-            list.groupID = nil
-            list.rulesFollowGroup = nil
+        guard let group = list.groupID.flatMap(fetchList), group.isSharedRemotely, group.isVisible(in: supabase.accountScope) else {
+            list.leaveFolder()
             return
         }
         try await validatedLease {
@@ -3702,7 +3714,7 @@ final class SharedListSyncEngine: ObservableObject {
     /// once the pull shows it deleted or taken out. A pull that couldn't be read changes nothing.
     private func syncGroupLists(groupID: UUID, groupRole: String) async {
         guard isCurrentOperation, supabase.isAuthenticated, context != nil else { return }
-        let known = GroupTree.lists(in: groupID, from: allLists()).map(\.id)
+        let known = GroupTree.held(in: groupID, from: allLists()).map(\.id)
         guard let rows = try? await supabase.groupListPull(groupID: groupID, known: known) else { return }
         guard isCurrentOperation else { return }
         var live: Set<UUID> = []
@@ -3982,6 +3994,7 @@ enum SharedCopyDeduplicator {
                 survivor.items.append(contentsOf: items)
                 survivor.recipes.append(contentsOf: recipes)
                 survivor.isPinned = survivor.isPinned || duplicate.isPinned
+                survivor.folderID = survivor.folderID ?? duplicate.folderID
                 outcome.deleted.append(duplicate.persistentModelID)
                 context.delete(duplicate)
             }

@@ -17,9 +17,9 @@ import Testing
     }
 
     @Test func permissionsAreV1s() {
-        #expect(actions(shared: false, role: nil, admin: true) == [.colour, .rename, .people, .archive])
-        #expect(actions(shared: true, role: "owner", admin: true) == [.colour, .rename, .people, .archive, .leave])
-        #expect(actions(shared: true, role: "owner", admin: true, available: false) == [.colour, .rename, .people, .archive],
+        #expect(actions(shared: false, role: nil, admin: true) == [.colour, .rename, .people, .archive, .delete])
+        #expect(actions(shared: true, role: "owner", admin: true) == [.colour, .rename, .people, .archive, .leave, .delete])
+        #expect(actions(shared: true, role: "owner", admin: true, available: false) == [.colour, .rename, .people, .archive, .delete],
                 "an owner can't leave a server without ownership hand-over")
         #expect(actions(shared: true, role: "editor", admin: true) == [.colour, .rename, .people, .archive, .leave])
         #expect(actions(shared: true, role: "editor") == [.colour, .rename, .archive, .leave])

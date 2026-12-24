@@ -191,8 +191,11 @@ final class ClearList {
     // reads as "not in a group" and the default rules, so older builds keep decoding.
 
     /// The group this list is in (a group is a list whose `layout` is "group"); nil when it is in none.
-    /// A plain id, not a relationship, as `parentListID` is.
+    /// A plain id, not a relationship, as `parentListID` is. The server holds it (docs/groups/DESIGN.md D46).
     var groupID: UUID? = nil
+    /// The folder this person keeps the list in when the server can't hold that (D46): theirs alone, like a pin.
+    /// CloudKit: deploy `CD_folderID` with the rest.
+    var folderID: UUID? = nil
     /// The List Rules (nil reads as the default of each, see `ListRules`).
     var ruleMembersAdd: Bool? = nil
     var ruleMembersTick: Bool? = nil

@@ -141,12 +141,10 @@ final class GrocerySplitUITests: PortraitUITestCase {
         checkOff.buttons["Skip"].firstMatch.tap()
     }
 
-    /// Analytics ▸ Receipts ▸ the receipt of `store`.
+    /// Insights ▸ Receipts ▸ the receipt of `store`.
     @MainActor
     private func openReceiptDetails(_ store: String, in app: XCUIApplication) {
-        let analytics = app.analyticsTab
-        XCTAssertTrue(analytics.waitForExistence(timeout: 15))
-        analytics.tap()
+        app.openInsights()
         let receipts = app.buttons["Receipts"].firstMatch
         XCTAssertTrue(receipts.waitForExistence(timeout: 10))
         receipts.tap()

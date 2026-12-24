@@ -16,7 +16,7 @@ final class ItineraryFirstUITests: PortraitUITestCase {
 
     @MainActor
     private func openTrip(in app: XCUIApplication) {
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
     }
 
     /// F4 §1-2: a trip under way opens on today's stop (F2 §2.2), whose today starts with Now and next. With the card's

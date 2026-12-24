@@ -23,6 +23,12 @@ struct InboxPlaces {
     var lists: [ClearList]
     var scope: String
     var canAdd: (ClearList) -> Bool
+    private let folders: Set<UUID>
+
+    init(lists: [ClearList], scope: String, canAdd: @escaping (ClearList) -> Bool) {
+        (self.lists, self.scope, self.canAdd) = (lists, scope, canAdd)
+        folders = GroupTree.folderIDs(in: lists)
+    }
 
     static func load(_ context: ModelContext, scope: String, canAdd: @escaping (ClearList) -> Bool) -> InboxPlaces {
         InboxPlaces(lists: (try? context.fetch(FetchDescriptor<ClearList>())) ?? [], scope: scope, canAdd: canAdd)
@@ -50,7 +56,7 @@ struct InboxPlaces {
     private func problem(_ list: ClearList, kind: String) -> String? {
         if list.parentListID != nil || list.isTemplate || Self.kind(of: list) != kind { return "wrong_kind" }
         if list.isArchived { return "archived" }
-        if let group = list.groupID, lists.contains(where: { $0.id == group && !$0.isDeleted && $0.isArchived }) { return "archived" }
+        if let group = GroupTree.folder(of: list, among: folders), lists.contains(where: { $0.id == group && $0.isArchived }) { return "archived" }
         return canAdd(list) ? nil : "view_only"
     }
 
@@ -84,7 +90,7 @@ struct InboxPlaces {
             let editable = canAdd(list) && (kind != "group" || !lists(inGroup: list.id).isEmpty)
             return DestinationContainer(
                 id: list.id.uuidString.lowercased(), name: list.name, kind: kind,
-                groupId: list.groupID?.uuidString.lowercased(), editable: editable, archived: list.isArchived,
+                groupId: (GroupTree.folder(of: list, among: folders) ?? list.groupID)?.uuidString.lowercased(), editable: editable, archived: list.isArchived,
                 shared: list.isSharedRemotely, lastUsed: Int(list.updatedAt.timeIntervalSince1970),
                 lastDay: kind == "trip" ? TripTree.tripDays(rootID: list.id, in: lists).last : nil)
         }

@@ -5626,95 +5626,47 @@
  "routing": [
   {
    "wanted": "lists",
-   "current": "analytics",
-   "v2": false,
-   "tab": "lists",
-   "opensInsights": false
-  },
-  {
-   "wanted": "analytics",
-   "current": "lists",
-   "v2": false,
-   "tab": "analytics",
-   "opensInsights": false
-  },
-  {
-   "wanted": "home",
-   "current": "lists",
-   "v2": false,
-   "tab": "lists",
-   "opensInsights": false
-  },
-  {
-   "wanted": "groups",
-   "current": "analytics",
-   "v2": false,
-   "tab": "lists",
-   "opensInsights": false
-  },
-  {
-   "wanted": "lists",
    "current": "home",
-   "v2": true,
    "tab": "lists",
    "opensInsights": false
   },
   {
    "wanted": "home",
    "current": "groups",
-   "v2": true,
    "tab": "home",
    "opensInsights": false
   },
   {
    "wanted": "groups",
    "current": "home",
-   "v2": true,
    "tab": "groups",
    "opensInsights": false
   },
   {
    "wanted": "analytics",
    "current": "home",
-   "v2": true,
    "tab": "home",
    "opensInsights": true
   },
   {
    "wanted": "analytics",
    "current": "lists",
-   "v2": true,
    "tab": "lists",
    "opensInsights": true
   }
  ],
  "initial": [
   {
-   "v2": false,
-   "start": "home",
-   "hasOpenRequest": false,
-   "tab": "lists"
-  },
-  {
-   "v2": false,
-   "start": "lists",
-   "hasOpenRequest": false,
-   "tab": "lists"
-  },
-  {
-   "v2": true,
    "start": "home",
    "hasOpenRequest": false,
    "tab": "home"
   },
   {
-   "v2": true,
    "start": "lists",
    "hasOpenRequest": false,
    "tab": "lists"
   },
   {
-   "v2": true,
    "start": "home",
    "hasOpenRequest": true,
    "tab": "lists"

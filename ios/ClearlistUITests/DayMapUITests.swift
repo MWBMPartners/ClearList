@@ -18,7 +18,7 @@ final class DayMapUITests: PortraitUITestCase {
 
     @MainActor
     private func openDay(_ stopName: String, offset: Int, in app: XCUIApplication) {
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
         XCTAssertTrue(element(app, "trip-overview").waitForExistence(timeout: 10))
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "stop-card-", stopName)).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))

@@ -342,7 +342,7 @@ struct InboxDestinationPicker: View {
                     ForEach(inside(group), id: \.id) { place($0, label: $0.name).padding(.leading, 20) }
                 }
             } header: {
-                StyleSectionTitle(title: "Groups")
+                StyleSectionTitle(title: "Folders")
             }
             .styledRow()
         }

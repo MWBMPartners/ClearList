@@ -66,16 +66,16 @@ struct GroupWidget: Widget {
             GroupWidgetEntryView(entry: entry)
         }
         // OWNER REVIEW: the name and description (docs/widgets/DESIGN.md §4.8).
-        .configurationDisplayName("Group")
-        .description("A group's lists and what's left.")
+        .configurationDisplayName("Folder")
+        .description("A folder's lists and what's left.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 
 /// OWNER REVIEW: Group's own words. None of them promises anything.
 enum GroupWidgetCopy {
-    static let noGroups = "Make a group in ClearList to see it here"
-    static let noLists = "No lists in this group yet"
+    static let noGroups = "Make a folder in ClearList to see it here"
+    static let noLists = "No lists in this folder yet"
 }
 
 struct GroupWidgetEntryView: View {

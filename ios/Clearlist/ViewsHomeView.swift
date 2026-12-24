@@ -27,20 +27,22 @@ struct HomeView: View, Equatable {
 
     @Query(filter: HomeView.pinnedFilter, sort: \ClearList.updatedAt, order: .reverse)
     private var storedPinnedLists: [ClearList]
-    private var pinnedLists: [ClearList] { storedPinnedLists.filter(isShown).filter { !$0.isGroup && !isInsideGroup($0) } }
+    private var pinnedLists: [ClearList] { onLists(storedPinnedLists) }
 
     @Query(filter: HomeView.regularFilter, sort: \ClearList.updatedAt, order: .reverse)
     private var storedRegularLists: [ClearList]
-    /// A pinned group stays in Lists as a card (groups aren't pinned rows), and the lists inside a group show in its
-    /// card (docs/groups/DESIGN.md §5.3 1). While searching every list shows by itself.
-    private var regularLists: [ClearList] {
-        (storedRegularLists + storedPinnedLists.filter(\.isGroup)).filter(isShown).filter { !isInsideGroup($0) }
+    private var regularLists: [ClearList] { onLists(storedRegularLists) }
+
+    /// The lists in no folder; while searching, those in one too (docs/groups/DESIGN.md D47). Folders have a tab of their own.
+    private func onLists(_ stored: [ClearList]) -> [ClearList] {
+        let folders = searchText.isEmpty ? GroupTree.folderIDs(in: everyList) : []
+        return stored.filter { isShown($0) && !$0.isGroup && GroupTree.folder(of: $0, among: folders) == nil }
     }
 
-    /// A list whose group is on this device (a list-only member has no group here, so it shows as a normal list).
-    private func isInsideGroup(_ list: ClearList) -> Bool {
-        guard searchText.isEmpty, let groupID = list.groupID, !list.isGroup else { return false }
-        return everyList.contains { $0.id == groupID && $0.isGroup && !$0.isDeleted }
+    /// The lists in folders, which can still be shopped for and added to from here.
+    private var listsInFolders: [ClearList] {
+        let folders = GroupTree.folderIDs(in: everyList)
+        return (storedPinnedLists + storedRegularLists).filter { isShown($0) && GroupTree.folder(of: $0, among: folders) != nil }
     }
 
     /// The household's "you", for counting personal-list items given to the user.
@@ -54,17 +56,20 @@ struct HomeView: View, Equatable {
     private var lists: [ClearList] { pinnedLists + regularLists }
 
     @State private var showNewListSheet = false
-    /// Groups (docs/groups/DESIGN.md §5.3): the list being moved into one, and the group being deleted.
-    @State private var listToMoveToGroup: ClearList?
-    @State private var groupToDelete: ClearList?
-    @State private var listToRemoveFromGroup: ClearList?
+    @State private var rows = ListRowActions()
+    /// How Lists keeps itself tidy (docs/groups/DESIGN.md D49): the filter lasts until the app closes.
+    @State private var filter = ListFilter.all
+    @State private var showsQuiet = false
+    @State private var filed: FiledLists?
+    /// "Not Now" ends the suggestions until the app is next opened.
+    @State private var suggestsFolders = true
     @State private var showSettings     = false
     @State private var showReceiptScanner = false
     @State private var showArchive = false
     /// ClearList V2's recipe library.
     @State private var showRecipes = false
     @AppStorage(V2Flags.shellKey) private var v2Stored = false
-    private var showsRecipes: Bool { V2Flags.isShellOn(stored: v2Stored) }
+    private var isV2: Bool { V2Flags.isShellOn(stored: v2Stored) }
     /// Smart Inbox: the icon shows once smart filing is on (or the inbox holds something); the sheet is its one surface.
     @State private var showInbox = false
     @State private var launchInboxScanner = false
@@ -91,20 +96,9 @@ struct HomeView: View, Equatable {
     @State private var showBuyAgain = false
     @State private var searchText = ""
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// V2 has no Analytics tab: Lists' search finds Insights.
+    /// Insights has no tab: Lists' search finds it.
     @State private var showInsights = false
-    @AppStorage(V2Flags.shellKey) private var v2Shell = false
-    @State private var listToArchive: ClearList?
-
-    // Rename
-    @State private var showRenameAlert = false
-    @State private var renameText = ""
-    @State private var listToRename: ClearList?
-
-    // Templates + collected items
     @State private var templateStart: TemplateStartRequest?
-    @State private var listToClearCollected: ClearList?
-    @State private var deleter = ListDeleter()
     #if DEBUG
     /// A screen the style gallery opens over Lists (see `StyleGallery`).
     @State private var galleryPage: GalleryPage?
@@ -142,7 +136,7 @@ struct HomeView: View, Equatable {
     /// `List` builds lazily from the lists it last had can still get such a list for a frame; `HomeListRow` and
     /// `ListMarker` draw nothing for it (the rows keep one view per list, so `List` stays lazy).
     private func isShown(_ list: ClearList) -> Bool {
-        isAvailable(list) && list.isVisibleToCurrentAccount && !deleter.isHidden(list)
+        isAvailable(list) && list.isVisibleToCurrentAccount && !rows.deleter.isHidden(list)
     }
 
     /// The receipt whose Buy Again card was dismissed; a newer receipt shows it again.
@@ -193,18 +187,15 @@ struct HomeView: View, Equatable {
 
     /// The tab the style's own bottom bar switches (all styles but Native).
     private let selectedTab: Binding<ShellTab>
-    /// The tabs that bar shows: V1's two, or V2's three.
-    private let tabs: [ShellTab]
     private let shownFor = ShownFor.now
 
     /// Drawn again for its own lists and state, not whenever the app around the tabs is (see `==`).
     nonisolated static func == (one: HomeView, other: HomeView) -> Bool {
-        one.tabs == other.tabs && one.shownFor == other.shownFor
+        one.shownFor == other.shownFor
     }
 
-    init(selectedTab: Binding<ShellTab> = .constant(.lists), tabs: [ShellTab] = ShellTab.v1) {
+    init(selectedTab: Binding<ShellTab> = .constant(.lists)) {
         self.selectedTab = selectedTab
-        self.tabs = tabs
     }
 
     /// Lists and the open list side by side: a regular-width scene (an unfolded
@@ -235,7 +226,7 @@ struct HomeView: View, Equatable {
     /// The tab switch and New list for a rail (Compact keeps New list among
     /// its header buttons and at the foot of its lists).
     private func railTabs(hasLists: Bool) -> StyleRailTabs {
-        StyleRailTabs(selection: selectedTab, tabs: tabs,
+        StyleRailTabs(selection: selectedTab,
                       onNewList: hasLists && Theme.current.style != .compact ? { showNewListSheet = true } : nil)
     }
 
@@ -244,7 +235,9 @@ struct HomeView: View, Equatable {
     /// unfold, rotate, resize), so the open list and Lists' state carry over.
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: reportedColumn) {
-            listActionDialogs(homeScreen)
+            homeScreen
+                .startFromTemplateAlert($templateStart) { selectedList = $0 }
+                .listRowPrompts(rows) { closeIfOpen($0) }
                 .onAppear { openColumn.listsAppeared(listOpen: selectedList != nil && !isSideBySide) }
                 .onDisappear { openColumn.listsDisappeared() }
                 .navigationSplitViewColumnWidth(min: 320, ideal: 350, max: 400)
@@ -307,7 +300,7 @@ struct HomeView: View, Equatable {
         }
     }
 
-    private var hasAnyLists: Bool { !lists.isEmpty || !templateLists.isEmpty }
+    private var hasAnyLists: Bool { !lists.isEmpty || !templateLists.isEmpty || !listsInFolders.isEmpty }
 
     /// The open list's row looks selected while the list is beside Lists.
     private func isOpen(_ list: ClearList) -> Bool {
@@ -323,24 +316,26 @@ struct HomeView: View, Equatable {
         let archivedCount = archivedLists.count
         let sections = HomeListSections(pinned: pinned, regular: regular,
                                         templates: templateLists, query: searchText)
-        let firstGroceryList = Self.firstGroceryList(in: lists)
+        let inFolders = listsInFolders
+        let firstGroceryList = Self.firstGroceryList(in: lists + inFolders)
         return VStack(spacing: 0) {
             // At the accessibility text sizes the cards scroll with the lists: fixed above them, three filled the screen.
             let cardsScroll = typeSize.isAccessibilitySize && sections.hasAnyLists
             if !cardsScroll { topCards(lists, firstGroceryList) }
 
             if !sections.hasAnyLists {
-                EmptyStateView(onCreateList: { showNewListSheet = true })
+                EmptyStateView(allInFolders: !inFolders.isEmpty, onCreateList: { showNewListSheet = true })
                     .frame(maxHeight: .infinity)
                     .transition(.opacity)
             } else {
-                listContent(sections, lists, firstGroceryList, theme)
+                listContent(sections, lists, inFolders, firstGroceryList, theme)
             }
         }
         .stage { $0
             .styledCanvas()
             .animation(.easeInOut(duration: 0.2), value: sections.hasAnyLists)
-            .listDeletionUndo(deleter, frontmost: !showArchive)
+            .listDeletionUndo(rows.deleter, frontmost: !showArchive)
+            .filedListsToast($filed)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 bottomBar(theme, hasLists: sections.hasAnyLists)
             }
@@ -395,11 +390,6 @@ struct HomeView: View, Equatable {
             .sheet(isPresented: $showNewListSheet) {
                 NewListSheet { selectedList = $0 }
             }
-            .modifier(GroupHomeModals(listToMove: $listToMoveToGroup, groupToDelete: $groupToDelete, listToRemove: $listToRemoveFromGroup,
-                                      memberCount: { GroupTree.lists(in: $0.id, from: everyList).count },
-                                      groupName: { list in everyList.first { $0.id == list.groupID }?.name ?? "the group" },
-                                      onDelete: { deleteGroup($0, deletingLists: $1) },
-                                      onRemove: { listToRemoveFromGroup = nil; removeFromGroup($0) }))
         }
         .stage { $0
             .sheet(isPresented: $showSettings) {
@@ -411,7 +401,7 @@ struct HomeView: View, Equatable {
                 }
             }
             .sheet(isPresented: $showArchive) {
-                ArchivedListsView(archived: archivedLists, deleter: deleter) { selectedList = $0 }
+                ArchivedListsView(archived: archivedLists, deleter: rows.deleter) { selectedList = $0 }
             }
             .sheet(isPresented: $showRecipes) {
                 RecipeLibraryView(openInbox: smartFilingOn ? { showRecipes = false; showInbox = true } : nil)
@@ -510,7 +500,7 @@ struct HomeView: View, Equatable {
             .sharedBackgroundVisibility(.hidden)
         }
         if theme.style == .native {
-            if showsRecipes {
+            if isV2 {
                 ToolbarItem(placement: .topBarTrailing) { recipesButton(theme) }
             }
             if inboxShown {
@@ -529,7 +519,7 @@ struct HomeView: View, Equatable {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            if showsRecipes {
+            if isV2 {
                 ToolbarItem(placement: .topBarTrailing) { recipesButton(theme) }
                     .sharedBackgroundVisibility(.hidden)
             }
@@ -546,7 +536,7 @@ struct HomeView: View, Equatable {
         }
         #else
         ToolbarItem(placement: .automatic) { settingsButton(theme) }
-        if showsRecipes {
+        if isV2 {
             ToolbarItem(placement: .automatic) { recipesButton(theme) }
         }
         if inboxShown {
@@ -565,7 +555,7 @@ struct HomeView: View, Equatable {
             StyleIconButton(systemName: "plus", label: "New List") { showNewListSheet = true }
                 .accessibilityIdentifier("new-list")
         }
-        if showsRecipes { recipesButton(theme) }
+        if isV2 { recipesButton(theme) }
         if inboxShown { inboxButton(theme) }
         if archivedCount > 0 { archiveButton(theme, archivedCount: archivedCount) }
         settingsButton(theme)
@@ -637,65 +627,9 @@ struct HomeView: View, Equatable {
                 .background(theme.canvas)
             }
         } else if !tabsInDetailRail {
-            StyleTabBar(selection: selectedTab, tabs: tabs,
+            StyleTabBar(selection: selectedTab,
                         onNewList: hasLists && theme.style != .compact ? { showNewListSheet = true } : nil)
         }
-    }
-
-    /// Confirmations and prompts for list actions (split out of `homeScreen`
-    /// to keep each modifier chain small enough to type-check).
-    private func listActionDialogs(_ content: some View) -> some View {
-        content
-            // Archive-reason picker — shown when user archives a list
-            .confirmationDialog(
-                "Archive \u{201C}\(listToArchive?.name ?? "")\u{201D}?",
-                isPresented: $listToArchive.isPresent(),
-                titleVisibility: .visible
-            ) {
-                ForEach(ClearList.archiveReasons, id: \.self) { reason in
-                    Button(reason) {
-                        if let list = listToArchive {
-                            performArchive(list, reason: reason)
-                        }
-                    }
-                }
-                Button("Archive") {
-                    if let list = listToArchive { performArchive(list, reason: nil) }
-                }
-                Button("Cancel", role: .cancel) { listToArchive = nil }
-            } message: {
-                Text("Choose a reason (optional) — helps you organise your archive.")
-            }
-
-            .alert(isRenamingTemplate ? "Rename Template" : "Rename List", isPresented: $showRenameAlert) {
-                TextField(isRenamingTemplate ? "Template name" : "List name", text: $renameText)
-                Button("Save") {
-                    if let list = listToRename, isAvailable(list),
-                       !renameText.trimmingCharacters(in: .whitespaces).isEmpty {
-                        let old = list.name
-                        list.name = renameText.trimmingCharacters(in: .whitespaces)
-                        ListAboutReader.shared.renamed(list, from: old)
-                        list.markAsUpdated()
-                    }
-                }
-                Button("Cancel", role: .cancel) { }
-            }
-            .startFromTemplateAlert($templateStart) { selectedList = $0 }
-            .confirmationDialog(
-                "Clear Collected Items from \u{201C}\(listToClearCollected?.name ?? "")\u{201D}?",
-                isPresented: $listToClearCollected.isPresent(),
-                titleVisibility: .visible
-            ) {
-                Button("Clear \(listToClearCollected?.collectedItems.count ?? 0) Collected", role: .destructive) {
-                    if let list = listToClearCollected { clearCollected(list) }
-                    listToClearCollected = nil
-                }
-                Button("Cancel", role: .cancel) { listToClearCollected = nil }
-            } message: {
-                Text(listToClearCollected?.isProject == true
-                     ? "Items you still need stay on the list. This is a project: ticked tasks also leave its progress."   // OWNER REVIEW
-                     : "Items you still need stay on the list.")
-            }
     }
 
     // MARK: Completion Nudge
@@ -729,7 +663,7 @@ struct HomeView: View, Equatable {
                 Button {
                     withAnimation {
                         _ = dismissedNudgeIDs.insert(list.id.uuidString)
-                        performArchive(list, reason: "Completed")
+                        rows.archive(list, reason: "Completed", in: modelContext)
                     }
                 } label: {
                     Text("Archive")
@@ -766,7 +700,7 @@ struct HomeView: View, Equatable {
     }
 
     /// Where Buy Again adds items; read-only shared lists can't take them.
-    private var firstGroceryList: ClearList? { Self.firstGroceryList(in: lists) }
+    private var firstGroceryList: ClearList? { Self.firstGroceryList(in: lists + listsInFolders) }
 
     private static func firstGroceryList(in lists: [ClearList]) -> ClearList? {
         let writable = lists.filter { !$0.isSharedViewer && !$0.isProject }
@@ -939,7 +873,7 @@ struct HomeView: View, Equatable {
     /// title, Ledger's big count, Tint's title, Soft's greeting and summary
     /// card, Compact's quick-add field.
     @ViewBuilder
-    private func homeHeader(_ theme: Theme, lists: [ClearList], firstGroceryList: ClearList?) -> some View {
+    private func homeHeader(_ theme: Theme, lists: [ClearList], inFolders: [ClearList], firstGroceryList: ClearList?) -> some View {
         Group {
             switch theme.style {
             case .native:
@@ -1015,7 +949,7 @@ struct HomeView: View, Equatable {
                 .padding(.bottom, 4)
                 .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
             case .compact:
-                CompactQuickAdd(lists: lists.filter { !$0.isSharedViewer }, targetID: $quickAddListID,
+                CompactQuickAdd(lists: (lists + inFolders).filter { !$0.isSharedViewer }, targetID: $quickAddListID,
                                 fallback: firstGroceryList) { name, list in
                     ListDetailView.addItem(named: name, to: list, smartSuggestions: smartSuggestions, in: modelContext) != nil
                 }
@@ -1056,10 +990,10 @@ struct HomeView: View, Equatable {
 
     // MARK: List Content
 
-    private func listContent(_ sections: HomeListSections, _ lists: [ClearList], _ firstGroceryList: ClearList?,
+    private func listContent(_ sections: HomeListSections, _ lists: [ClearList], _ inFolders: [ClearList], _ firstGroceryList: ClearList?,
                              _ theme: Theme) -> some View {
         Group {
-            let findsInsights = V2Flags.isShellOn(stored: v2Shell) && InsightsSearch.matches(searchText)
+            let findsInsights = InsightsSearch.matches(searchText)
             if !searchText.isEmpty && sections.isEmpty && !findsInsights {
                 // As the app's other searches say it (Currency): Title Case, the query in curly quotes.
                 ContentUnavailableView("No Results for \u{201C}\(searchText)\u{201D}", systemImage: "magnifyingglass",
@@ -1068,8 +1002,12 @@ struct HomeView: View, Equatable {
                 // Only Compact highlights the quick-add target; resolve it once per
                 // render instead of re-scanning `lists` for every row.
                 let quickAddTargetID: UUID? = theme.style == .compact
-                    ? (quickAddListID.flatMap { id in lists.first { $0.id == id }?.id } ?? firstGroceryList?.id)
+                    ? (quickAddListID.flatMap { id in (lists + inFolders).first { $0.id == id }?.id } ?? firstGroceryList?.id)
                     : nil
+                let tidied = searchText.isEmpty
+                    ? TidiedLists(pinned: sections.pinned, regular: sections.regular, chosen: filter, showsProjects: isV2,
+                                  opens: HomeFeedStore.shared.prefs.opens, all: everyList) : nil
+                let pinned = tidied?.pinned ?? sections.pinned, regular = tidied?.regular ?? sections.regular
                 List {
                     if searchText.isEmpty && typeSize.isAccessibilitySize {
                         topCards(lists, firstGroceryList)
@@ -1079,8 +1017,11 @@ struct HomeView: View, Equatable {
                     }
 
                     if searchText.isEmpty {
-                        Section { homeHeader(theme, lists: lists, firstGroceryList: firstGroceryList) }
-                            .listSectionSeparator(.hidden)
+                        Section {
+                            homeHeader(theme, lists: lists, inFolders: inFolders, firstGroceryList: firstGroceryList)
+                            if let tidied { tidyRows(tidied) }
+                        }
+                        .listSectionSeparator(.hidden)
                     }
 
                     if findsInsights {
@@ -1098,25 +1039,25 @@ struct HomeView: View, Equatable {
                         .styledRow()
                     }
 
-                    if !sections.pinned.isEmpty {
+                    if !pinned.isEmpty {
                         listSection("Pinned", counting: theme.style == .compact && searchText.isEmpty ? lists : nil, theme: theme) {
                             if theme.style == .soft {
-                                softPinnedGrid(sections.pinned)
+                                softPinnedGrid(pinned)
                             } else {
-                                ForEach(Array(sections.pinned.enumerated()), id: \.element.persistentModelID) { position, list in
-                                    listRow(for: list, position: position, of: sections.pinned.count, theme: theme,
+                                ForEach(Array(pinned.enumerated()), id: \.element.persistentModelID) { position, list in
+                                    listRow(for: list, position: position, of: pinned.count, theme: theme,
                                             quickAddTargetID: quickAddTargetID)
                                 }
                             }
                         }
                     }
 
-                    if !sections.regular.isEmpty || theme.style == .compact {
+                    if !regular.isEmpty || theme.style == .compact {
                         listSection(theme.style == .soft ? "All Lists" : "Lists", theme: theme,
-                                    showsTitle: !sections.pinned.isEmpty || theme.style != .native) {
-                            ForEach(Array(sections.regular.enumerated()), id: \.element.persistentModelID) { position, list in
-                                listRow(for: list, position: sections.pinned.count + position,
-                                        of: sections.regular.count, at: position, theme: theme,
+                                    showsTitle: !pinned.isEmpty || theme.style != .native) {
+                            ForEach(Array(regular.enumerated()), id: \.element.persistentModelID) { position, list in
+                                listRow(for: list, position: pinned.count + position,
+                                        of: regular.count, at: position, theme: theme,
                                         quickAddTargetID: quickAddTargetID)
                             }
                             if theme.style == .compact && searchText.isEmpty {
@@ -1124,6 +1065,8 @@ struct HomeView: View, Equatable {
                             }
                         }
                     }
+
+                    if let quiet = tidied?.quiet, !quiet.isEmpty { quietLists(quiet, theme: theme, quickAddTargetID: quickAddTargetID) }
 
                     if !sections.templates.isEmpty {
                         listSection("Templates", theme: theme) {
@@ -1154,6 +1097,54 @@ struct HomeView: View, Equatable {
                 .scrollIndicators(.hidden)
             }
         }
+    }
+
+    /// The folder worth suggesting, and the filter row.
+    @ViewBuilder
+    private func tidyRows(_ tidied: TidiedLists) -> some View {
+        Group {
+            if suggestsFolders {
+                FolderSuggestionCard(entries: tidied.entries,
+                                     folders: GroupTree.groups(in: everyList).filter(\.isVisibleToCurrentAccount).map {
+                                         ListTidy.Folder(id: $0.id.uuidString.lowercased(), name: $0.name, isShared: $0.isSharedRemotely)
+                                     },
+                                     dismissed: Set(HomeFeedStore.shared.prefs.dismissedFolders ?? []),
+                                     onAccept: { suggestion in withAnimation { filed = FiledLists(suggestion, from: everyList, in: modelContext) } },
+                                     onDismiss: { suggestion in
+                                         withAnimation {
+                                             HomeFeedStore.shared.change { $0.dismissFolder(suggestion.keys) }
+                                             suggestsFolders = false
+                                         }
+                                     })
+                .equatable()
+                .listRowInsets(EdgeInsets(top: 4, leading: Self.cardInset(Theme.current), bottom: 4, trailing: Self.cardInset(Theme.current)))
+            }
+            if !tidied.filters.isEmpty {
+                ListFilterRow(filters: tidied.filters, selected: tidied.filter) { chosen in withAnimation { filter = chosen } }
+                    .listRowInsets(EdgeInsets())
+            }
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    /// The side inset of a card in Lists' list, in line with the lists' own cards: Native's are inset already.
+    static func cardInset(_ theme: Theme) -> CGFloat { theme.style == .native ? 0 : sideInset(theme) }
+
+    /// The lists not used lately: one row, which opens them in place.
+    private func quietLists(_ quiet: [ClearList], theme: Theme, quickAddTargetID: UUID?) -> some View {
+        Section {
+            QuietListsButton(count: quiet.count, isOpen: $showsQuiet)
+                .listRowInsets(EdgeInsets(top: 0, leading: Self.sideInset(theme), bottom: 0, trailing: Self.sideInset(theme)))
+                .listRowBackground(theme.style == .native ? theme.surface : Color.clear)   // Native: the first row of the card it opens
+                .listRowSeparator(.hidden)
+            if showsQuiet {
+                ForEach(Array(quiet.enumerated()), id: \.element.persistentModelID) { position, list in
+                    listRow(for: list, position: position, of: quiet.count, theme: theme, quickAddTargetID: quickAddTargetID)
+                }
+            }
+        }
+        .listSectionSeparator(.hidden)
     }
 
     /// A section whose title is a header in Native's grouped list and an
@@ -1226,7 +1217,7 @@ struct HomeView: View, Equatable {
                 .buttonStyle(CardPressStyle())
                 .accessibilityIdentifier("list-\(list.name)")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
-                .contextMenu { WhenShown { listMenu(for: list) } }
+                .contextMenu { WhenShown { ListRowMenu(list: list, rows: rows) } }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { softGridWidth = $0 }
@@ -1313,22 +1304,6 @@ struct HomeView: View, Equatable {
 
     // MARK: List Row Builder
 
-    private func saveCopyAsTemplateButton(_ list: ClearList) -> some View {
-        Button {
-            withAnimation { _ = ListTemplates.saveAsTemplate(list, in: modelContext) }
-        } label: {
-            Label("Save Copy as Template", systemImage: "doc.on.doc")
-        }
-    }
-
-    private func moveToTemplatesButton(_ list: ClearList) -> some View {
-        Button {
-            withAnimation { markAsTemplate(list) }
-        } label: {
-            Label("Move to Templates", systemImage: "rectangle.stack.badge.plus")
-        }
-    }
-
     /// `position` is the row's place among the shown lists (it staggers the
     /// entrance); `index` of `count` its place in its own section.
     @ViewBuilder
@@ -1340,9 +1315,6 @@ struct HomeView: View, Equatable {
         let index = index ?? position
         let isSelected = isOpen(list)
 
-        if list.isGroup {
-            groupCardRow(for: list, at: index, of: count, theme: theme)
-        } else {
         Button {
             selectedList = list
         } label: {
@@ -1365,173 +1337,7 @@ struct HomeView: View, Equatable {
                 }
             }
         }
-        // ── Swipe right → pin / unpin + permanent toggle ─────────────
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button {
-                withAnimation { togglePin(list) }
-            } label: {
-                Label(
-                    list.isPinned ? "Unpin" : "Pin",
-                    systemImage: list.isPinned ? "pin.slash.fill" : "pin.fill"
-                )
-            }
-            .tint(list.isPinned ? .gray : .orange)
-            if !list.isSharedViewer {
-                Button {
-                    withAnimation { togglePermanent(list) }
-                } label: {
-                    // The menu's words: "Lock" read as if the list couldn't be changed.
-                    Label(
-                        list.isPermanent ? "Remove Permanent" : "Make Permanent",
-                        systemImage: list.isPermanent ? "lock.open.fill" : "lock.fill"
-                    )
-                }
-                .tint(.teal)
-            }
-        }
-        // ── Swipe left → delete (all the way, with Undo) or archive ─────
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            if !list.isPermanent {
-                // Not role: .destructive — SwiftUI's own row removal leaves a row restored by Undo unswipeable.
-                Button {
-                    withAnimation { delete(list) }
-                } label: {
-                    Label("Delete", systemImage: "trash")
-                }
-                .tint(.red)
-                Button {
-                    withAnimation { archiveList(list) }
-                } label: {
-                    Label("Archive", systemImage: "archivebox")
-                }
-                .tint(Color(hex: "#636366"))
-            }
-        }
-        // ── Long press → context menu ─────────────────────────────────
-        .contextMenu { WhenShown { listMenu(for: list) } }
-        }
-    }
-
-    /// A group on Home: its card, expanding to its lists (docs/groups/DESIGN.md §5.3 1).
-    @ViewBuilder
-    private func groupCardRow(for group: ClearList, at index: Int, of count: Int, theme: Theme) -> some View {
-        let members = GroupTree.lists(in: group.id, from: everyList).filter(isShown)
-        ListPeople(of: group.id) { people in
-            GroupCard(group: group, lists: members, people: people.compactMap(\.displayName),
-                      onOpen: { selectedList = group }) { list in
-                Button { selectedList = list } label: {
-                    HomeListRow(list: list, me: me, isSelected: isOpen(list))
-                }
-                .buttonStyle(CardPressStyle())
-                .accessibilityIdentifier("list-\(list.name)")
-                .contextMenu { WhenShown { listMenu(for: list) } }
-            }
-        }
-        .listRowInsets(EdgeInsets(top: 6, leading: Self.sideInset(theme), bottom: 6, trailing: Self.sideInset(theme)))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-        .contextMenu { groupMenu(for: group) }
-    }
-
-    /// A group's long-press actions.
-    @ViewBuilder
-    private func groupMenu(for group: ClearList) -> some View {
-        Button { selectedList = group } label: { Label("Open Group", systemImage: "folder") }
-        if !group.isSharedViewer {
-            Button {
-                renameText = group.name
-                listToRename = group
-                showRenameAlert = true
-            } label: { Label("Rename…", systemImage: "pencil") }
-            Button { selectedList = group } label: { Label(group.isSharedRemotely ? "People and Sharing" : "Share Group", systemImage: "person.2") }
-            Divider()
-            Button { withAnimation { archiveList(group) } } label: { Label("Archive", systemImage: "archivebox") }
-            Button(role: .destructive) { groupToDelete = group } label: { Label("Delete…", systemImage: "trash") }
-        }
-    }
-
-    /// A list's long-press actions (rows and Soft's pinned cards).
-    @ViewBuilder
-    private func listMenu(for list: ClearList) -> some View {
-        if !list.isSharedViewer {
-            Button {
-                renameText = list.name
-                listToRename = list
-                showRenameAlert = true
-            } label: {
-                Label("Rename…", systemImage: "pencil")
-            }
-        }
-        Button {
-            withAnimation { togglePin(list) }
-        } label: {
-            Label(list.isPinned ? "Unpin" : "Pin",
-                  systemImage: list.isPinned ? "pin.slash.fill" : "pin.fill")
-        }
-        if !list.isSharedViewer {
-            Button {
-                withAnimation { togglePermanent(list) }
-            } label: {
-                Label(list.isPermanent ? "Remove Permanent" : "Make Permanent",
-                      systemImage: list.isPermanent ? "lock.open.fill" : "lock.fill")
-            }
-        }
-        if list.isGrouped {
-            Button {
-                // A shared group says first who loses access (docs/groups/DESIGN.md §5.3 4).
-                if everyList.first(where: { $0.id == list.groupID })?.isSharedRemotely == true { listToRemoveFromGroup = list }
-                else { removeFromGroup(list) }
-            } label: { Label("Remove from Group", systemImage: "rectangle.badge.minus") }
-        } else if GroupTree.canMoveIn(list), !list.isSharedViewer {
-            Button { listToMoveToGroup = list } label: { Label("Move to Group…", systemImage: "folder.badge.plus") }
-        }
-        Divider()
-        // Copy (the list stays) vs convert (the list becomes the template);
-        // grouped only when both apply, so a lone action stays one tap.
-        let canCopy = !list.items.isEmpty
-        let canMove = !list.isSharedRemotely
-        if canCopy && canMove {
-            Menu {
-                saveCopyAsTemplateButton(list)
-                moveToTemplatesButton(list)
-            } label: {
-                Label("Template", systemImage: "square.on.square")
-            }
-        } else if canCopy {
-            saveCopyAsTemplateButton(list)
-        } else if canMove {
-            moveToTemplatesButton(list)
-        }
-        if !list.isPermanent {
-            Divider()
-            // No "…": its dialog only confirms (the reason is optional).
-            Button {
-                withAnimation { archiveList(list) }
-            } label: {
-                Label("Archive", systemImage: "archivebox")
-            }
-        }
-        // The destructive ones, last and on their own.
-        let canClear = !list.collectedItems.isEmpty && !list.isSharedViewer
-            && (!list.isSharedRemotely || ItemRules.canClearTicked(SharedListSyncEngine.shared.itemActor(for: list), list.rules))
-        if canClear || !list.isPermanent {
-            Divider()
-            if canClear {
-                Button(role: .destructive) {
-                    listToClearCollected = list
-                } label: {
-                    Label("Clear Collected (\(list.collectedItems.count))",
-                          systemImage: "checkmark.circle.badge.xmark")
-                }
-            }
-            if !list.isPermanent {
-                Button(role: .destructive) {
-                    withAnimation { delete(list) }
-                } label: {
-                    Label("Delete", systemImage: "trash")
-                }
-            }
-        }
+        .listRowActions(list, rows)
     }
 
     // MARK: Template Row
@@ -1576,7 +1382,7 @@ struct HomeView: View, Equatable {
         .modifier(rowChrome(theme, at: position, of: count, isSelected: isOpen(template)))
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button {
-                withAnimation { delete(template) }
+                withAnimation { rows.delete(template, in: modelContext) }
             } label: {
                 Label("Delete", systemImage: "trash")
             }
@@ -1592,9 +1398,7 @@ struct HomeView: View, Equatable {
                 Label("Edit Template", systemImage: "pencil")
             }
             Button {
-                renameText = template.name
-                listToRename = template
-                showRenameAlert = true
+                rows.rename(template)
             } label: {
                 Label("Rename…", systemImage: "pencil")
             }
@@ -1608,7 +1412,7 @@ struct HomeView: View, Equatable {
             }
             Divider()
             Button(role: .destructive) {
-                withAnimation { delete(template) }
+                withAnimation { rows.delete(template, in: modelContext) }
             } label: {
                 Label("Delete Template", systemImage: "trash")
             }
@@ -1616,63 +1420,6 @@ struct HomeView: View, Equatable {
     }
 
     // MARK: Actions
-
-    private func markAsTemplate(_ list: ClearList) {
-        for item in list.items where item.isChecked {
-            item.toggleChecked()
-        }
-        list.isTemplate = true
-        list.isPinned = false
-        list.isPermanent = false
-        list.completedAt = nil
-        list.markAsUpdated()
-        #if canImport(UIKit) && !os(watchOS)
-        HapticFeedback.impact(.light)
-        #endif
-    }
-
-    private func clearCollected(_ list: ClearList) {
-        guard isAvailable(list), !list.isSharedViewer else { return }
-        let engine = SharedListSyncEngine.shared
-        withAnimation {
-            _ = CollectedItems.clear(from: list, in: modelContext, beforeDelete: { item in
-                engine.itemWillBeDeleted(item, from: list)
-            })
-        }
-        #if canImport(UIKit) && !os(watchOS)
-        HapticFeedback.notification(.success)
-        #endif
-    }
-
-    private func archiveList(_ list: ClearList) {
-        guard !list.isPermanent else { return }
-        listToArchive = list
-    }
-
-    /// Deletes `list` (with Undo); an open list closes first, so the space
-    /// beside Lists doesn't keep showing it.
-    private func delete(_ list: ClearList) {
-        guard !list.isPermanent else { return }
-        closeIfOpen(list)
-        deleter.delete(list, in: modelContext)
-    }
-
-    private func deleteGroup(_ group: ClearList, deletingLists: Bool) {
-        closeIfOpen(group)
-        let all = everyList
-        for list in GroupTree.lists(in: group.id, from: all) where deletingLists { closeIfOpen(list) }
-        groupToDelete = nil
-        GroupEdits.delete(group, deletingLists: deletingLists, among: all, in: modelContext) { message in
-            deleter.errorMessage = message
-        }
-    }
-
-    private func removeFromGroup(_ list: ClearList) {
-        Task {
-            do { try await SharedListSyncEngine.shared.removeFromGroup(list); try? modelContext.save() }
-            catch { deleter.errorMessage = error.localizedDescription }
-        }
-    }
 
     /// Closes `list` if it is the open one (it is leaving Lists).
     private func closeIfOpen(_ list: ClearList) {
@@ -1683,6 +1430,8 @@ struct HomeView: View, Equatable {
     /// alert) once it exists on this device; otherwise leaves the request pending.
     private func openRequestedList() {
         guard let list = Self.requestedList(openListID, in: modelContext) else { return }
+        // A folder opens on its own tab, which takes the request from here.
+        guard !list.isGroup else { return selectedTab.wrappedValue = .groups }
         openListID = ""
         // A widget link may also ask for something once the list is up (add bar, Shopping Mode, approvals; W21).
         ListOpenAction.handOff(listID: list.id)
@@ -1711,11 +1460,6 @@ struct HomeView: View, Equatable {
         ListViewSafety.isAvailable(list, in: modelContext)
     }
 
-    /// The rename prompt is for a template (from Templates' menu), so it says "Template", as its other actions do.
-    private var isRenamingTemplate: Bool {
-        listToRename.map { isAvailable($0) && $0.isTemplate } ?? false
-    }
-
     /// A saved deletion (here, by sync or CloudKit) detaches retained models;
     /// reading them afterwards can crash, so forget any that are gone.
     private func dropUnavailableListReferences() {
@@ -1723,35 +1467,8 @@ struct HomeView: View, Equatable {
             list.map { !isAvailable($0) } ?? false
         }
         if isGone(selectedList) { selectedList = nil }
-        if isGone(listToArchive) { listToArchive = nil }
-        if isGone(listToClearCollected) { listToClearCollected = nil }
         if isGone(templateStart?.template) { templateStart = nil }
-        if isGone(listToRename) {
-            listToRename = nil
-            showRenameAlert = false
-        }
-    }
-
-    private func performArchive(_ list: ClearList, reason: String?) {
-        listToArchive = nil
-        guard isAvailable(list) else { return }
-        closeIfOpen(list)
-        list.isArchived = true
-        list.archiveReason = reason
-        list.markAsUpdated()
-        #if canImport(UIKit) && !os(watchOS)
-        HapticFeedback.impact(.light)
-        #endif
-    }
-
-    private func togglePin(_ list: ClearList) {
-        list.isPinned.toggle()
-        list.markAsUpdated()
-    }
-
-    private func togglePermanent(_ list: ClearList) {
-        list.isPermanent.toggle()
-        list.markAsUpdated()
+        rows.forgetUnavailable(in: modelContext)
     }
 }
 
@@ -1891,7 +1608,7 @@ private struct StartFromTemplateAlert: ViewModifier {
 
 // MARK: - Card Press Style
 
-private struct CardPressStyle: ButtonStyle {
+struct CardPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
@@ -2149,6 +1866,8 @@ struct CompactQuickAdd: View {
 // MARK: - Empty State
 
 private struct EmptyStateView: View {
+    /// There are lists, all of them in folders.
+    var allInFolders = false
     let onCreateList: () -> Void
     @State private var bobbing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2162,7 +1881,7 @@ private struct EmptyStateView: View {
                 Circle()
                     .fill(theme.surface)
                     .frame(width: 110, height: 110)
-                Text("📋")
+                Text(allInFolders ? "📁" : "📋")
                     .font(.app(size: 56))
                     .offset(y: bobbing ? -6 : 0)
                     .animation(
@@ -2173,12 +1892,12 @@ private struct EmptyStateView: View {
             }
             .padding(.bottom, 24)
 
-            Text("No Lists Yet")
+            Text(allInFolders ? "All Your Lists Are in Folders" : "No Lists Yet")
                 .appFont(size: 24, weight: .bold)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 8)
 
-            Text("Make a list for your shopping, a trip or anything else.")
+            Text(allInFolders ? "Open the Folders tab to see them, or make a new list here." : "Make a list for your shopping, a trip or anything else.")
                 .appFont(size: 15)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

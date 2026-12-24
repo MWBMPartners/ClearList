@@ -175,7 +175,7 @@ nonisolated enum AskContext {
         return out
     }
 
-    private static let kindWords: Set<String> = ["list", "lists", "group", "project", "trip", "recipe"]
+    private static let kindWords: Set<String> = ["list", "lists", "group", "folder", "project", "trip", "recipe"]
     private static let here: Set<String> = ["this", "these", "here"]
     private static let theirs: Set<String> = kindWords.union(here).union(["my", "our", "it", "left"])
     /// A word before a one-word name that says it is a name: "on Groceries", but not "at home".

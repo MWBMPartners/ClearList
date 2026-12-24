@@ -28,8 +28,9 @@ final class AskHome {
 
     var available: Bool { AskConsentText.offersAsk(status) }
 
-    /// Signed out, offline, no function or any error: no Ask.
+    /// Switched off, signed out, offline, no function or any error: no Ask.
     static func client() -> AskClient? {
+        guard V2Flags.shell() else { return nil }
         #if DEBUG
         if UITestAskService.isActive { return AskClient(transport: UITestAskService.shared) }
         #endif
@@ -85,7 +86,7 @@ final class AskHome {
     /// Quick add, as it has always worked (F3 §1: a typed amount), with an Undo.
     func addPlain(_ text: String, to list: ClearList, actions: AskActions) -> Bool { addPlain([text], to: list, actions: actions) }
 
-    private func addPlain(_ names: [String], to list: ClearList, actions: AskActions) -> Bool {
+    func addPlain(_ names: [String], to list: ClearList, actions: AskActions) -> Bool {
         let items = names.compactMap {
             ListDetailView.addItem(named: $0, to: list, smartSuggestions: actions.smartSuggestions, in: actions.context)
         }

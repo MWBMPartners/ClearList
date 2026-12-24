@@ -19,7 +19,7 @@ enum WidgetGallery {
     static let key = "widgets"
     /// The sections, top to bottom: the identifier `widget-gallery-<name>` and the title.
     static let widgets: [(name: String, title: String)] = [
-        ("list", "List"), ("today", "Today"), ("group", "Group"), ("chores", "Chores"), ("inbox", "Smart Inbox"),
+        ("list", "List"), ("today", "Today"), ("group", "Folder"), ("chores", "Chores"), ("inbox", "Smart Inbox"),
         ("activities", "Live Activities"),
     ]
 

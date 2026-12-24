@@ -27,7 +27,7 @@ final class DuoBarsUITests: UITestCase {
 
     /// A custom style (Soft) stands its bar in a rail on the edge Apple's bars
     /// take. Open, the rail beside the list carries the list's buttons and the
-    /// Lists/Analytics switch; closed, the list fills the outer display and its
+    /// tab switch; closed, the list fills the outer display and its
     /// rail just its buttons, and back on Lists the rail has the switch again.
     @MainActor
     func testCustomStyleRailFollowsTheFold() throws {
@@ -37,7 +37,7 @@ final class DuoBarsUITests: UITestCase {
         let rail = app.otherElements["style-rail"]
         XCTAssertTrue(rail.waitForExistence(timeout: 5), "Open flat, the list has a rail")
         XCTAssertTrue(rail.buttons["Share list"].exists, "with the list's buttons")
-        XCTAssertTrue(rail.buttons["Analytics"].exists, "and the tab switch, Lists being beside it")
+        XCTAssertTrue(rail.buttons["Folders"].exists, "and the tab switch, Lists being beside it")
         let width = app.windows.firstMatch.frame.width
         XCTAssertGreaterThan(rail.frame.minX, width * 0.75, "down the trailing side")
         capture("Open: the rail beside the list", app: app)
@@ -47,7 +47,7 @@ final class DuoBarsUITests: UITestCase {
                       "Closed, the app moves to the outer display")
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "The list stays open")
         XCTAssertTrue(waitUntil { rail.buttons["Share list"].exists }, "and keeps its rail")
-        XCTAssertFalse(rail.buttons["Analytics"].exists, "without the tab switch, which belongs to Lists here")
+        XCTAssertFalse(rail.buttons["Folders"].exists, "without the tab switch, which belongs to Lists here")
         capture("Closed: the list's rail", app: app)
     }
 

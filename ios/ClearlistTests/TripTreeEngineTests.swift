@@ -128,6 +128,7 @@ final class TreeServer {
         case ("POST", "grocery_lists"):
             let rows = body as? [[String: Any]] ?? []
             let ids = rows.compactMap { ($0["id"] as? String)?.lowercased() }
+            for row in rows { if let refusal = folderRefusal(row, sentWith: rows) { return refusal } }
             if !refused.isDisjoint(with: ids) {
                 return jsonReply(400, ["code": "23514", "message": "clearlist_tree: refused", "hint": "too_deep"])
             }
@@ -141,6 +142,7 @@ final class TreeServer {
                 return jsonReply(400, ["code": "23514", "message": "clearlist_tree: a list with bills can't change trips", "hint": hint])
             }
             let fields = body as? [String: Any] ?? [:]
+            if let refusal = folderRefusal(fields.merging(["id": id, "layout": fields["layout"] ?? row["layout"] ?? NSNull()]) { $1 }) { return refusal }
             if params["deleted_at"] == "is.null" {   // a metadata PATCH: live rows only
                 guard !(row["deleted_at"] is String) else { return jsonReply(200, [[String: Any]]()) }
             }
@@ -171,12 +173,31 @@ final class TreeServer {
             let list = (body as? [String: Any])?["list_id"] as? String ?? ""
             return jsonReply(201, [["id": UUID().uuidString.lowercased(), "list_id": list, "role": "editor",
                                 "expires_at": "2026-11-19T10:00:00+00:00"]])
+        case ("POST", "rpc/clearlist_group_add_list"):
+            let sent = body as? [String: Any]
+            guard let group = string(sent, "p_group"), let id = string(sent, "p_list"), lists[id] != nil else { return jsonReply(400, [:]) }
+            lists[id]?["group_id"] = group
+            return jsonReply(200, ["groupId": group, "listId": id, "ownerId": userID, "moved": true])
+        case ("POST", "rpc/clearlist_group_remove_list"):
+            if let id = string(body as? [String: Any], "p_list") { lists[id]?["group_id"] = NSNull() }
+            return jsonReply(200, [String: Any]())
         case ("GET", "clearlist_profiles"):
             return jsonReply(200, [["display_name": "Sam"]])
         default:
             // Memberships, the feed, item PATCHes: accepted, nothing to read back.
             return jsonReply(method == "GET" ? 200 : 201, [[String: Any]]())
         }
+    }
+
+    /// `grocery_lists_group_guard` (20261219100000_list_groups.sql): a list goes only into a folder the server has, never
+    /// a trip, and from one folder to another only through none.
+    private func folderRefusal(_ row: [String: Any], sentWith rows: [[String: Any]] = []) -> (Data, URLResponse)? {
+        guard let group = string(row, "group_id"), let id = string(row, "id") else { return nil }
+        let held = string(lists[id], "group_id")
+        let known = lists[group] ?? rows.first { string($0, "id") == group }
+        let hint = string(row, "layout") == TripLayout.itinerary ? "in_group" : held == group ? nil
+            : string(known, "layout") != GroupLayout.group ? "not_a_group" : held != nil ? "in_other_group" : nil
+        return hint.map { jsonReply(400, ["code": "23514", "message": "clearlist_tree: refused", "hint": $0]) }
     }
 
     /// An upsert (merge-duplicates): the body's columns over the stored row; a tombstone keeps `deleted_at`.

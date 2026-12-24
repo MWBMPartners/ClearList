@@ -14,7 +14,7 @@ final class ProjectUITests: UITestCase {
     @MainActor
     func testCreateAProjectAddATaskSeeProgressAndLinkAList() {
         let app = launch()
-        let groups = app.buttons["Groups"].firstMatch
+        let groups = app.buttons["Folders"].firstMatch
         XCTAssertTrue(groups.waitForExistence(timeout: 20))
         groups.tap()
         let new = app.buttons.matching(NSPredicate(format: "label == %@", "New Project")).firstMatch
@@ -61,12 +61,12 @@ final class ProjectUITests: UITestCase {
 
         for style in ["native", "ledger", "tint", "soft", "compact"] {
             let styled = launch(["-ClearlistStyle", style])
-            let tab = styled.buttons["Groups"].firstMatch
+            let tab = styled.buttons["Folders"].firstMatch
             XCTAssertTrue(tab.waitForExistence(timeout: 20), style)
             tab.tap()
             let row = styled.descendants(matching: .any)["groups-project-\(name)"].firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 5), "\(style): the project is on Groups")
-            XCTAssertTrue(styled.buttons["New Project"].firstMatch.exists, "\(style): a project can be made from Groups")
+            XCTAssertTrue(row.waitForExistence(timeout: 5), "\(style): the project is on Folders")
+            XCTAssertTrue(styled.buttons["New Project"].firstMatch.exists, "\(style): a project can be made from Folders")
             styled.reveal(row)
             row.tap()
             XCTAssertTrue(styled.descendants(matching: .any)["project-progress"].firstMatch.waitForExistence(timeout: 10), style)

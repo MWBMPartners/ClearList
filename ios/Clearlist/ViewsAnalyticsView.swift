@@ -12,14 +12,14 @@ import Combine
 
 // MARK: - Analytics View
 
-/// Insights by itself: V2's answer to anything that asks for the Analytics tab, and "View Insights" on a grocery list.
+/// Insights by itself: the answer to anything that asks for Analytics, and "View Insights" on a grocery list.
 struct InsightsSheet: View {
     var section: AnalyticsSection = .overview
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            AnalyticsView(section: section, title: "Insights")
+            AnalyticsView(section: section)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { BarButton("Done", systemImage: "checkmark") { dismiss() } }
                 }
@@ -56,11 +56,9 @@ struct AnalyticsView: View {
     @AppStorage(CurrencyFormat.defaultsKey, store: CurrencyFormat.sharedDefaults) private var currencySetting = ""
 
     /// "Insights" in V2, where this is no longer a tab (docs/clearlist-v2/ARCHITECTURE.md A4).
-    private let title: LocalizedStringKey
 
-    init(section: AnalyticsSection = .overview, title: LocalizedStringKey = "Analytics") {
+    init(section: AnalyticsSection = .overview) {
         _selectedSection = State(initialValue: section)
-        self.title = title
     }
 
     private let accentColor = AppTheme.brand
@@ -118,7 +116,7 @@ struct AnalyticsView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width - 32 } action: { contentWidth = $0 }
         .background(Theme.current.canvas)
-        .navigationTitle(title)
+        .navigationTitle("Insights")
         .toolbar { analyticsToolbar }
         .styleRail(tabs: railTabs) {
             StyleIconButton(systemName: "square.and.arrow.up", label: "Export Spending") { showExportSheet = true }

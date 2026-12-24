@@ -543,7 +543,7 @@ final class TripUITests: PortraitUITestCase {
 
     @MainActor
     private func openTrip(in app: XCUIApplication) -> Bool {
-        app.listRow("Spring tour").tap()
+        app.listRow("Spring tour").tapToOpen()
         return element(app, "trip-overview").waitForExistence(timeout: 10)
     }
 

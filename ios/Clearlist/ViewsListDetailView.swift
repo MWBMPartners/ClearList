@@ -498,7 +498,7 @@ struct ListDetailView: View {
             if list.budget != nil || list.estimatedTotal != nil {
                 VStack(spacing: 0) {
                     budgetBanner
-                    if V2Flags.isShellOn(stored: v2Shell) && list.budget != nil && list.listType == .grocery && !list.isTemplate {
+                    if list.budget != nil && list.listType == .grocery && !list.isTemplate {
                         budgetInsightsButton
                     }
                 }
@@ -1484,9 +1484,9 @@ struct ListDetailView: View {
                 }
             }
 
-            // V2: spending is reached from the list it is about. Receipts don't say which list they were for, so Insights
+            // Spending is reached from the list it is about. Receipts don't say which list they were for, so Insights
             // shows all grocery spending (docs/clearlist-v2/ARCHITECTURE.md A4).
-            if V2Flags.isShellOn(stored: v2Shell) && list.listType == .grocery && !list.isTemplate {
+            if list.listType == .grocery && !list.isTemplate {
                 Divider()
                 Button { showInsights = true } label: { Label("View Insights", systemImage: "chart.bar") }
                     .accessibilityIdentifier("list-insights")

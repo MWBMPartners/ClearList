@@ -98,7 +98,7 @@ nonisolated enum ProjectWire {
         case .unavailable: return "Links aren't available yet. Update ClearList and try again later."
         case .readOnly: return "You can only view this project."
         case .targetUnavailable: return "That can't be linked. You may no longer have it."
-        case .notLinkable: return "A group or a project can't be linked."
+        case .notLinkable: return "A folder or a project can't be linked."
         case .tooMany: return "A project holds up to \(ProjectLayout.maxLinks) links."
         case .forbidden: return "You can't do this on this project."
         case .accountUnavailable, .invalidRequest, .notAProject, .other: return "That didn't go through. Try again."

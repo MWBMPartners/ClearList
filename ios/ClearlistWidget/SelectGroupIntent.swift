@@ -17,7 +17,7 @@ struct GroupEntity: AppEntity {
     let name: String
     let emoji: String
 
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Group"
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Folder"
     static let defaultQuery = GroupEntityQuery()
 
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(emoji) \(name)") }
@@ -47,10 +47,10 @@ struct GroupEntityQuery: EntityQuery {
 // MARK: - Configuration intent
 
 struct SelectGroupIntent: WidgetConfigurationIntent {
-    static let title: LocalizedStringResource = "Select Group"
-    static let description = IntentDescription("Choose which group to display in the widget.")
+    static let title: LocalizedStringResource = "Select Folder"
+    static let description = IntentDescription("Choose which folder to display in the widget.")
 
-    @Parameter(title: "Group")
+    @Parameter(title: "Folder")
     var group: GroupEntity?
 
     // OWNER REVIEW: the option titles (docs/widgets/DESIGN.md W3).

@@ -17,7 +17,6 @@ import SwiftUI
 struct StyleTabBar: View {
     @Binding var selection: ShellTab
     /// V1's two unless the V2 shell passes its own.
-    var tabs: [ShellTab] = ShellTab.v1
     var onNewList: (() -> Void)?
 
     /// As wide as a phone at most, so a wide screen (Analytics on an iPad or an
@@ -63,7 +62,7 @@ struct StyleTabBar: View {
     private func ledger(_ theme: Theme) -> some View {
         HStack {
             HStack(spacing: 24) {
-                ForEach(tabs) { item in
+                ForEach(ShellTab.bar) { item in
                     let selected = selection == item
                     tab(item) {
                         Text(item.title)
@@ -119,7 +118,7 @@ struct StyleTabBar: View {
                 }
             }
             HStack(spacing: 32) {
-                ForEach(tabs) { item in
+                ForEach(ShellTab.bar) { item in
                     let selected = selection == item
                     tab(item) {
                         Label(item.title, systemImage: item.icon)
@@ -138,7 +137,7 @@ struct StyleTabBar: View {
     private func soft(_ theme: Theme) -> some View {
         HStack(spacing: 12) {
             HStack(spacing: 0) {
-                ForEach(tabs) { item in
+                ForEach(ShellTab.bar) { item in
                     let selected = selection == item
                     tab(item) {
                         Text(item.title)
@@ -170,7 +169,7 @@ struct StyleTabBar: View {
     /// A segmented track of icon-and-label tabs.
     private func compact(_ theme: Theme) -> some View {
         HStack(spacing: 0) {
-            ForEach(tabs) { item in
+            ForEach(ShellTab.bar) { item in
                 let selected = selection == item
                 tab(item) {
                     Label(item.title, systemImage: item.icon)

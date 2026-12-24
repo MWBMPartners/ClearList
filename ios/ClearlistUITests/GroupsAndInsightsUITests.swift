@@ -1,6 +1,6 @@
 import XCTest
 
-/// ClearList V2 G7: a group's actions on the Groups tab, Insights from Lists' search, and the microphone on Home.
+/// ClearList V2 G7: a folder's actions on the Folders tab, Insights from Lists' search, and the microphone on Home.
 final class GroupsAndInsightsUITests: UITestCase {
     @MainActor
     private func launch(start: String, _ extra: [String] = []) -> XCUIApplication {
@@ -12,10 +12,10 @@ final class GroupsAndInsightsUITests: UITestCase {
     }
 
     @MainActor
-    func testAGroupIsRenamedAndArchivedFromGroups() {
+    func testAFolderIsRenamedAndArchivedFromFolders() {
         for style in ["native", "ledger", "tint", "soft", "compact"] {
             let app = launch(start: "home", ["-ClearlistStyle", style])
-            app.buttons["Groups"].firstMatch.tap()
+            app.buttons["Folders"].firstMatch.tap()
             app.buttons["groups-new"].firstMatch.tap()
             let name = "House \(UUID().uuidString.prefix(4))"
             let field = app.textFields.firstMatch
@@ -27,7 +27,7 @@ final class GroupsAndInsightsUITests: UITestCase {
             let menu = app.buttons["groups-menu-\(name)"].firstMatch
             XCTAssertTrue(menu.waitForExistence(timeout: 10), style)
             menu.tap()
-            for action in ["colour", "rename", "people", "archive"] {
+            for action in ["colour", "rename", "people", "archive", "delete"] {
                 XCTAssertTrue(app.buttons["group-action-\(action)"].waitForExistence(timeout: 5), "\(style): \(action)")
             }
             app.buttons["group-action-archive"].tap()

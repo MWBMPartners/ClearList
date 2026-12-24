@@ -24,7 +24,7 @@ import Testing
         let url = vectorURL("HomeFeedVectors.json")
         let result = HomeFeedVectorRunner.run(try Data(contentsOf: url))
         #expect(result.failures.isEmpty, "\(result.failures.joined(separator: "\n"))")
-        #expect(result.checked >= 57)
+        #expect(result.checked >= 51)
     }
 
     @Test func v2IsOffUntilItIsTurnedOnAndNeverInABuildThatDoesNotOfferIt() {
@@ -49,7 +49,6 @@ import Testing
     /// The screens behind a list being opened aren't drawn again for it: that held up the list as it slid in.
     @Test func openingAListDrawsNoOtherScreenAgain() {
         let defaults = defaults()
-        defaults.set(true, forKey: V2Flags.shellKey)
         let store = HomeFeedStore(defaults: defaults), id = UUID()
         #expect(!drawsAgain(store) { store.recordOpen(id, now: Self.now) })
         #expect(store.prefs.opens[id.uuidString.lowercased()] != nil)
@@ -61,8 +60,7 @@ import Testing
     /// Made again by the app around them, the tabs and the open list are the same screens (`.equatable()`).
     @Test func theTabsAndAnOpenListAreTheSameScreenWhenMadeAgain() {
         let list = ClearList(name: "Groceries"), other = ClearList(name: "Camping")
-        #expect(HomeView(tabs: ShellTab.v2) == HomeView(tabs: ShellTab.v2))
-        #expect(HomeView(tabs: ShellTab.v2) != HomeView(tabs: ShellTab.v1))
+        #expect(HomeView() == HomeView())
         #expect(ListDestination(list: list) { _ in } == ListDestination(list: list) { _ in })
         #expect(ListDestination(list: list) { _ in } != ListDestination(list: other) { _ in })
         #expect(OpenTotal(in: [list, other]) { Text("\($0.left)") } == OpenTotal(in: [list, other]) { Text("\($0.left)") })
@@ -71,14 +69,12 @@ import Testing
         #expect(AppGroup.defaults === AppGroup.defaults)
     }
 
-    @Test func theTabsAreThoseOfTheBriefAndV1KeepsItsTwo() {
-        #expect(ShellTab.v1.map(\.title) == ["Lists", "Analytics"])
-        #expect(ShellTab.v2.map(\.title) == ["Home", "Lists", "Groups"])
+    @Test func everyoneHasTheSameThreeTabs() {
+        #expect(ShellTab.bar.map(\.title) == ["Home", "Lists", "Folders"])
     }
 
     @Test func choicesAreKeptAndResetKeepsUse() {
         let defaults = defaults()
-        defaults.set(true, forKey: V2Flags.shellKey)
         let store = HomeFeedStore(defaults: defaults)
         store.change { $0.dismiss(card(.overdue), now: Self.now); $0.mute(.lowStock); $0.hiddenSections.insert(.plans) }
         let list = UUID()
@@ -92,17 +88,18 @@ import Testing
         #expect(HomeFeedStore(defaults: defaults).prefs == HomeFeedPrefs())
     }
 
-    @Test func v1RecordsNothing() {
-        let defaults = defaults()
-        HomeFeedStore(defaults: defaults).recordOpen(UUID(), now: Self.now)
-        #expect(defaults.data(forKey: HomeFeedPrefs.key) == nil)
+    /// Lists' "Not Used Lately" is everyone's (docs/groups/DESIGN.md D49).
+    @Test func opensAreKeptWithTheSwitchOff() {
+        let defaults = defaults(), list = UUID()
+        HomeFeedStore(defaults: defaults).recordOpen(list, now: Self.now)
+        #expect(HomeFeedStore(defaults: defaults).prefs.opens[list.uuidString.lowercased()] == [Self.now])
     }
 
     @Test func useIsBoundedAndForgotten() {
         var prefs = HomeFeedPrefs()
         for minute in 0..<30 { prefs.recordOpen("A", now: Self.now.addingTimeInterval(Double(minute) * 60)) }
         #expect(prefs.opens["a"]?.count == HomeFeedPrefs.maxOpens)
-        prefs.recordOpen("B", now: Self.now.addingTimeInterval(HomeFeedPrefs.useWindow + 3_600))
+        prefs.recordOpen("B", now: Self.now.addingTimeInterval(ListTidy.quietAfter + 31 * 60))
         #expect(prefs.opens["a"] == nil && prefs.opens["b"]?.count == 1)
     }
 

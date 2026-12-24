@@ -59,7 +59,7 @@ nonisolated enum AskTopic {
         "list", "lists", "buy", "bought", "shop", "shopping", "cook", "cooking", "recipe", "recipes", "meal", "meals", "dinner",
         "lunch", "breakfast", "food", "ingredient", "ingredients", "party", "trip", "trips", "holiday", "pack", "packing",
         "flight", "hotel", "booking", "booked", "ticket", "tickets", "plan", "plans", "project", "task", "tasks", "due",
-        "remind", "reminder", "budget", "cost", "spend", "spent", "receipt", "group", "share", "shared", "item", "items",
+        "remind", "reminder", "budget", "cost", "spend", "spent", "receipt", "group", "folder", "share", "shared", "item", "items",
         "add", "tick", "left", "my", "our", "we",
     ]
 

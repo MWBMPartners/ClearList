@@ -240,17 +240,16 @@ private let viewer = ItemActor(role: "viewer", isAdmin: false, userID: sam)
         #expect(!list.followsGroupRules)
     }
 
-    @Test func onlyTopLevelPlainListsMoveIn() {
+    @Test func anyTopLevelListInUseMovesIn() {
         let plain = ClearList(name: "Plain")
-        #expect(GroupTree.canMoveIn(plain))
         let trip = ClearList(name: "Trip"); trip.layout = TripLayout.itinerary
         let stop = ClearList(name: "Stop"); stop.parentListID = UUID()
         let group = ClearList(name: "Group"); group.layout = GroupLayout.group
         let grouped = ClearList(name: "Grouped"); grouped.groupID = UUID()
         let archived = ClearList(name: "Old", isArchived: true)
-        for list in [trip, stop, group, grouped, archived] { #expect(!GroupTree.canMoveIn(list)) }
-        #expect(!GroupTree.canMoveIn(plain, intoSharedGroup: true, hasBills: true))
-        #expect(GroupTree.canMoveIn(plain, intoSharedGroup: false, hasBills: true))
+        let revoked = ClearList(name: "Gone"); revoked.isSharedRemotely = true; revoked.shareRole = "revoked"
+        for list in [plain, trip, grouped] { #expect(GroupTree.canMoveIn(list)) }
+        for list in [stop, group, archived, revoked] { #expect(!GroupTree.canMoveIn(list)) }
     }
 
     @Test func movingInStartsFollowingAndMovingOutKeepsTheRules() throws {
