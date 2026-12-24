@@ -50,7 +50,7 @@ private struct StayContent: View {
     @State private var journeyFrom = ""
     @State private var journeyTo = ""
     @State private var journeyMinutes = ""
-    @State private var showPlaceSearch = false
+    @State private var path: [PlacePage] = []
     @State private var message: String?
     @State private var errorText: String?
     @State private var added = false
@@ -64,7 +64,7 @@ private struct StayContent: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 Group {
                     if newer {
@@ -89,10 +89,10 @@ private struct StayContent: View {
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .navigationDestination(isPresented: $showPlaceSearch) {
-                PlaceSearchView(initialQuery: "", near: near) { place in
+            .navigationDestination(for: PlacePage.self) { page in
+                PlaceSearchView(initialQuery: page.query, near: near) { place in
                     add(place)
-                    showPlaceSearch = false
+                    path = []
                 }
             }
             .toolbar {
@@ -219,7 +219,7 @@ private struct StayContent: View {
                 }
             }
             if canEdit, draft.bases.count < StayDraft.maxBases {
-                Button { showPlaceSearch = true } label: {
+                Button { path = [PlacePage()] } label: {
                     Label("Add a Place to Stay", systemImage: "plus.circle").frame(minHeight: 44)
                 }
                 .accessibilityIdentifier("stay-add-place")

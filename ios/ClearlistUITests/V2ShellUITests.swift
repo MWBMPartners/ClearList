@@ -92,7 +92,7 @@ final class V2ShellUITests: XCTestCase {
         let toggle = app.switches["customise-pinned"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "1")
-        toggle.switches.firstMatch.tap()
+        toggle.flip()
         XCTAssertEqual(toggle.value as? String, "0")
         capture("Customise Home", app)
         app.buttons["home-reset"].firstMatch.tap()

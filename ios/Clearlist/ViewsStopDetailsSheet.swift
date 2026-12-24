@@ -46,7 +46,7 @@ struct StopDetailsSheet: View {
     @State private var place: Place?
     @State private var hasDates = true
     @State private var range = DateRangePick()
-    @State private var showPlaceSearch: Bool
+    @State private var path: [PlacePage]
     @State private var loaded = false
     /// F6 §2: the leg shown and the leg the user chose. The app only suggests: a leg the user hasn't chosen (the
     /// hotel's, or the first with nights left when Add Stay was opened on the trip) shows greyed until it is tapped.
@@ -77,9 +77,7 @@ struct StopDetailsSheet: View {
         // F2 §4.2: a new stop starts on Find a Place, already pushed, so the first result is one tap away. Back leaves
         // the form to fill by hand. Editing opens on the form.
         // Add Stay (F5 §3) starts there too: the hotel's result names the stay.
-        if case .edit = mode { _showPlaceSearch = State(initialValue: false) } else {
-            _showPlaceSearch = State(initialValue: true)
-        }
+        if case .edit = mode { _path = State(initialValue: []) } else { _path = State(initialValue: [PlacePage()]) }
         // F7 §3: the opening leg is known before Find a Place, pushed above, keeps its first search: it looks near it.
         if case .stay(let stop) = mode {
             _stayPick = State(initialValue: Self.openingPick(from: stop, in: lists))
@@ -152,7 +150,7 @@ struct StopDetailsSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 Section {
                     TextField("Name", text: $name)
@@ -188,13 +186,13 @@ struct StopDetailsSheet: View {
                         .accessibilityIdentifier("stop-save")
                 }
             }
-            .navigationDestination(isPresented: $showPlaceSearch) {
+            .navigationDestination(for: PlacePage.self) { page in
                 // F7 §3: a hotel is looked for near the stay's leg first (its place, else its parent's).
-                PlaceSearchView(initialQuery: place?.name ?? name, near: stayNear) { picked in
+                PlaceSearchView(initialQuery: page.query, near: stayNear) { picked in
                     place = picked
                     if name.trimmingCharacters(in: .whitespaces).isEmpty { name = picked.name }
                     if stayFrom != nil { followHotel(picked) }
-                    showPlaceSearch = false
+                    path = []
                 }
             }
         }
@@ -207,7 +205,7 @@ struct StopDetailsSheet: View {
     private var placeSection: some View {
         Section("Place") {
             if let picked = place {
-                Button { showPlaceSearch = true } label: {
+                Button { path = [PlacePage(query: picked.name)] } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "mappin.and.ellipse").foregroundStyle(.secondary)
                         VStack(alignment: .leading, spacing: 2) {
@@ -231,7 +229,7 @@ struct StopDetailsSheet: View {
                 }
                     .accessibilityIdentifier("stop-place-remove")
             } else {
-                Button { showPlaceSearch = true } label: { Label("Find on Map", systemImage: "magnifyingglass") }
+                Button { path = [PlacePage(query: name)] } label: { Label("Find on Map", systemImage: "magnifyingglass") }
                     .accessibilityIdentifier("stop-place")
             }
         }

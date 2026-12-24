@@ -213,4 +213,22 @@ extension XCUIElement {
         }
         tap()
     }
+
+    /// Flips a row's switch, and once more if nothing came of it: neither `done` (its value changed, unless the test names something
+    /// else) nor anything over it within five seconds. On a very busy computer iOS 27's simulator drops the first quick tap after a
+    /// launch on any switch: a bare one of Apple's on a form of its own lost 4 of 10, one in the app's style 4 of 10. The second always worked.
+    @MainActor
+    func flip(until done: (() -> Bool)? = nil) {
+        let before = value as? String
+        let knob = switches.firstMatch
+        knob.tap()
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline {
+            if done?() ?? (value as? String != before) { return }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        guard knob.exists, knob.isHittable, value as? String == before else { return }
+        print("The first tap on \(identifier) did nothing: tapped again")
+        knob.tap()
+    }
 }
