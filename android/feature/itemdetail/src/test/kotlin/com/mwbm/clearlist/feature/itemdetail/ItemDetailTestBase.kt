@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.NearbyPlace
 import com.mwbm.clearlist.core.data.PhotoPlaces
 import com.mwbm.clearlist.core.data.RecordingListAlertsHost
@@ -137,7 +138,7 @@ abstract class ItemDetailTestBase {
         val repository: ListRepository,
         val engine: SharedListSyncEngine,
         private val viewModels: ViewModelStore,
-        private val make: (UUID) -> ItemDetailViewModel,
+        private val make: (UUID, ListStore) -> ItemDetailViewModel,
     ) {
         val state: ItemDetailState get() = vm.state.value
         val item: ListItem get() = checkNotNull(state.item)
@@ -146,7 +147,10 @@ abstract class ItemDetailTestBase {
         fun close() = viewModels.clear()
 
         /** Item Details opened again, on [itemId] of the same list, over the same database and engine. */
-        fun open(itemId: UUID): Sheet = Sheet(make(itemId), store, db, repository, engine, ViewModelStore(), make)
+        fun open(
+            itemId: UUID,
+            from: ListStore = store,
+        ): Sheet = Sheet(make(itemId, from), store, db, repository, engine, ViewModelStore(), make)
     }
 
     @After
@@ -211,11 +215,11 @@ abstract class ItemDetailTestBase {
                 linkAsked += link
                 linkFetch(link)
             }, cache = null, clock = { now })
-        val make = { itemId: UUID ->
+        val make = { itemId: UUID, from: ListStore ->
             ItemDetailViewModel(
                 list.id,
                 itemId,
-                store,
+                from,
                 repository,
                 engine,
                 auth,
@@ -234,7 +238,7 @@ abstract class ItemDetailTestBase {
             )
         }
         val viewModels = ViewModelStore()
-        val vm = ViewModelProvider.create(viewModels, viewModelFactory { initializer { make(item.id) } })[ItemDetailViewModel::class]
+        val vm = ViewModelProvider.create(viewModels, viewModelFactory { initializer { make(item.id, store) } })[ItemDetailViewModel::class]
         runCurrent()
         return Sheet(vm, store, db, repository, engine, viewModels, make)
     }

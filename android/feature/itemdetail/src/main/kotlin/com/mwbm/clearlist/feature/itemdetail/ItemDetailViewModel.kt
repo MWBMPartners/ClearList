@@ -329,16 +329,6 @@ public class ItemDetailViewModel
         /** The item's link, which the preview follows (iOS `.task(id: link)`, ViewsItemLinkSection.swift:51-53). */
         private val link: Flow<String?> = read.map { it?.item?.link }.distinctUntilChanged()
 
-        init {
-            // Loading is silent: a failed preview just doesn't appear, and nothing renames the item (unlike the add bar's).
-            // Once loaded, a link this sheet committed may save its price (iOS `.task(id: link)`, ViewsItemLinkSection.swift:47-50).
-            viewModelScope.launch {
-                link.collectLatest { link ->
-                    if (link != null) saveCommittedLinkPrice(linkPreviews.load(link).await(), link)
-                }
-            }
-        }
-
         private val priceInputs: Flow<PriceInputs> =
             combine(linkPreviews.lastChecks, linkPreviews.checking, savedStartingPriceAt, ::PriceInputs)
 
@@ -430,6 +420,17 @@ public class ItemDetailViewModel
                         current?.item?.let { detailNames(current.items, it, InboxMissing(prefs, accountNow()).of(it.id)) }.orEmpty(),
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ItemDetailState.LOADING)
+
+        init {
+            // Loading is silent: a failed preview just doesn't appear, and nothing renames the item (unlike the add bar's).
+            // Once loaded, a link this sheet committed may save its price (iOS `.task(id: link)`, ViewsItemLinkSection.swift:47-50).
+            // Below `state`, which it reads: with the item and its preview both at hand, this runs before the constructor is done.
+            viewModelScope.launch {
+                link.collectLatest { link ->
+                    if (link != null) saveCommittedLinkPrice(linkPreviews.load(link).await(), link)
+                }
+            }
+        }
 
         /** The block of §5.2: shown when the item has a link and either a baseline applies or a check can be made. */
         private fun linkPriceUi(
