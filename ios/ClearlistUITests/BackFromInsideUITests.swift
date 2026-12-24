@@ -131,7 +131,7 @@ final class BackFromInsideUITests: PortraitUITestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText(name)
-        app.buttons["project-save"].firstMatch.tap()
+        app.buttons["project-save"].firstMatch.tapWhenStill()
         XCTAssertTrue(element(app, "project-progress").waitForExistence(timeout: 10))
         app.terminate()
 
@@ -160,7 +160,7 @@ final class BackFromInsideUITests: PortraitUITestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText(name)
-        app.buttons["Create"].firstMatch.tap()
+        app.buttons["Create"].firstMatch.tapWhenStill()
         XCTAssertTrue(element(app, "group-rules").waitForExistence(timeout: 10))
         app.terminate()
 

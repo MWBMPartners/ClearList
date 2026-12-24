@@ -166,7 +166,7 @@ final class ClearlistUITests: PortraitUITestCase {
         XCTAssertTrue(create.exists)
         XCTAssertTrue(create.isHittable, "Create must remain reachable with the keyboard and accessibility text")
         capture("Dark mode accessibility text create sheet", app: app)
-        create.tap()
+        create.tapWhenStill()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
         app.backToLists()
         let created = app.buttons["list-\(title)"]
@@ -446,7 +446,7 @@ final class ClearlistUITests: PortraitUITestCase {
         place.tap()
         place.typeText("Victoria Park")
         capture("Event sheet", app: app)
-        app.barButton("Done", in: app.navigationBars["Event"]).tap()
+        app.barButton("Done", in: app.navigationBars["Event"]).tapWhenStill()
         let card = app.buttons["event-card"]
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         XCTAssertTrue(card.label.contains("Victoria Park"))
@@ -531,7 +531,7 @@ final class ClearlistUITests: PortraitUITestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         XCTAssertTrue(first.label.contains("Sagrada Família"), first.label)
         capture("Place search results", app: app)
-        first.tap()
+        first.tapWhenStill()
 
         let row = app.buttons["event-place"]
         XCTAssertTrue(row.waitForExistence(timeout: 5), "Picking a place returns to the sheet")
@@ -621,7 +621,7 @@ final class ClearlistUITests: PortraitUITestCase {
         Thread.sleep(forTimeInterval: 0.6)   // the selection lands just after the focus
         field.typeText(newName)
         XCTAssertEqual(field.value as? String, newName, "every letter typed is kept")
-        app.barButton("Done", in: app.navigationBars.firstMatch).tap()
+        app.barButton("Done", in: app.navigationBars.firstMatch).tapWhenStill()
         XCTAssertTrue(checkbox(for: newName, in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(checkbox(for: "example.com", in: app).exists)
         let chip = app.buttons.matching(NSPredicate(format: "label == %@", "Open example.com")).firstMatch

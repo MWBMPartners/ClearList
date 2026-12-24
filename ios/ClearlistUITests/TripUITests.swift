@@ -147,7 +147,7 @@ final class TripUITests: PortraitUITestCase {
         let reference = "QX7T4M9KLP2-HR60"
         field.typeText(reference)
         XCTAssertEqual(field.value as? String, reference, "Every letter typed is kept")
-        app.barButton("Done", in: app.navigationBars.firstMatch).tap()
+        app.barButton("Done", in: app.navigationBars.firstMatch).tapWhenStill()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5))
         lunch.tap()
         app.reveal(field)

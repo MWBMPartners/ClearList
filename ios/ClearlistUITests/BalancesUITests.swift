@@ -157,7 +157,7 @@ final class BalancesUITests: PortraitUITestCase {
         field.tap()
         field.typeText(name)
         let create = app.buttons["create-list"]
-        create.tap()
+        create.tapWhenStill()
         // The sheet can still be settling on the narrow Duo and swallow the tap, leaving Create List on screen: tap it once more.
         if !app.textFields["add-item"].waitForExistence(timeout: 5), create.exists { create.tap() }
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
@@ -180,7 +180,7 @@ final class BalancesUITests: PortraitUITestCase {
         what.tap()
         what.typeText("Taxi")
         let amount = app.textFields["expense-amount"]
-        amount.tap()
+        amount.tapWhenStill()
         amount.typeText("0")
         let hint = element(app, "expense-amount-hint")
         XCTAssertTrue(hint.waitForExistence(timeout: 5), "An amount of 0 says what is allowed")
@@ -204,7 +204,7 @@ final class BalancesUITests: PortraitUITestCase {
         field.tap()
         field.typeText(name)
         let create = app.buttons["create-list"]
-        create.tap()
+        create.tapWhenStill()
         // The sheet can still be settling on the narrow Duo and swallow the tap, leaving Create List on screen: tap it once more.
         if !app.textFields["add-item"].waitForExistence(timeout: 5), create.exists { create.tap() }
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
@@ -219,12 +219,12 @@ final class BalancesUITests: PortraitUITestCase {
         what.tap()
         what.typeText("Taxi")
         let amount = app.textFields["expense-amount"]
-        amount.tap()
+        amount.tapWhenStill()
         amount.typeText("30.00")
         for guest in ["Sam", "Alex"] {
             let button = element(app, "expense-add-guest")
             reveal(button, in: app)
-            button.tap()
+            button.tapWhenStill()
             let input = app.alerts.textFields.firstMatch
             XCTAssertTrue(input.waitForExistence(timeout: 5))
             input.typeText(guest)

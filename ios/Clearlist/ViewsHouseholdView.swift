@@ -264,6 +264,8 @@ private struct AddHouseholdMemberSheet: View {
             isCurrentUser: false
         )
         modelContext.insert(member)
+        // A row's identity changes at its first save: left to the autosave, that rebuilds the row seconds later and closes a swipe on it.
+        try? modelContext.save()
         dismiss()
     }
 }

@@ -37,7 +37,7 @@ final class AnalyticsUITests: PortraitUITestCase {
         capture("Create basket", app: app)
         let save = app.barButton("Save", in: sheet)
         XCTAssertTrue(save.isEnabled)
-        save.tap()
+        save.tapWhenStill()
         XCTAssertTrue(waitUntil(timeout: 10) { !sheet.exists }, "Saved, the sheet closes")
 
         // The card: two items, their latest prices summed.

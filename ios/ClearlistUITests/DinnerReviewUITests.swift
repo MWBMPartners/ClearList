@@ -34,7 +34,7 @@ final class DinnerReviewUITests: UITestCase {
         field.tap()
         field.typeText(name)
         press("project-type", app)
-        app.buttons["Dinner party"].firstMatch.tap()
+        app.buttons["Dinner party"].firstMatch.tapWhenStill()
         press("project-save", app)
 
         press("project-review", app)

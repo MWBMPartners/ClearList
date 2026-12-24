@@ -280,7 +280,7 @@ struct ProjectPage: View {
             if !readOnly, engine.canAdd(to: project) {
                 CompactQuickAdd(lists: [project], targetID: .constant(project.id), fallback: project, prompt: "Add a task…",
                                 capture: capture, capturesFor: InboxOrigin(project)) { name, list in
-                    ListDetailView.addItem(named: name, to: list, smartSuggestions: smartSuggestions, in: modelContext) != nil
+                    addTask(name, to: list, smartSuggestions: smartSuggestions)
                 }
                 .accessibilityIdentifier("project-add-task")
             }
@@ -288,6 +288,13 @@ struct ProjectPage: View {
             StyleSectionTitle(title: "Tasks")
         }
         .styledRow()
+    }
+
+    @discardableResult
+    private func addTask(_ name: String, to list: ClearList, smartSuggestions: Bool) -> Bool {
+        guard ListDetailView.addItem(named: name, to: list, smartSuggestions: smartSuggestions, in: modelContext) != nil else { return false }
+        try? modelContext.save()   // so the new row keeps its identity (see `AddHouseholdMemberSheet`)
+        return true
     }
 
     private func taskRow(_ item: ListItem, _ people: [AssignablePerson]) -> some View {
@@ -349,7 +356,7 @@ struct ProjectPage: View {
                         Text(name).appFont(size: 15).foregroundStyle(theme.textSecondary)
                         Spacer(minLength: 8)
                         Button("Add") {
-                            _ = ListDetailView.addItem(named: name, to: project, smartSuggestions: false, in: modelContext)
+                            addTask(name, to: project, smartSuggestions: false)
                         }
                         .appFont(size: 15, weight: .semibold)
                         .foregroundStyle(theme.accent)

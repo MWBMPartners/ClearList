@@ -26,7 +26,7 @@ final class ProjectUITests: UITestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText(name)
-        app.buttons["project-save"].firstMatch.tap()
+        app.buttons["project-save"].firstMatch.tapWhenStill()
 
         let progress = app.descendants(matching: .any)["project-progress"].firstMatch
         XCTAssertTrue(progress.waitForExistence(timeout: 10), "The new project opens on its page")

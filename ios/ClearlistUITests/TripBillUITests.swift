@@ -174,7 +174,7 @@ final class TripBillUITests: PortraitUITestCase {
         for (index, entry) in lines.enumerated() {
             let add = element(app, "bill-add-line")
             reveal(add, in: app)
-            add.tap()
+            add.tapWhenStill()
             let name = app.textFields["bill-line-name-\(index)"]
             reveal(name, in: app)
             name.tap()
@@ -187,7 +187,7 @@ final class TripBillUITests: PortraitUITestCase {
             }
             let price = app.textFields["bill-line-total-\(index)"]
             reveal(price, in: app)
-            price.tap()
+            price.tapWhenStill()
             price.typeText(entry.2)
         }
     }
