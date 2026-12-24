@@ -153,9 +153,7 @@ struct SettingsView: View {
             .stage { $0
                 .styledList()
                 .navigationTitle("Settings")
-                #if canImport(UIKit)
-                .navigationBarTitleDisplayMode(.inline)
-                #endif
+                .inlineTitle()
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         BarButton("Done", systemImage: "checkmark") { dismiss() }
@@ -1109,9 +1107,7 @@ struct SettingsView: View {
         }
         .styledList()
         .navigationTitle("Credits")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
     }
 
     // MARK: – Private helpers

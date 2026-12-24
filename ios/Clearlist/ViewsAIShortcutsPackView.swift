@@ -18,9 +18,7 @@ struct AIShortcutsPackView: View {
         .listStyle(.plain)
         .styledList()
         .navigationTitle("AI Shortcuts Pack")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
     }
 }
 

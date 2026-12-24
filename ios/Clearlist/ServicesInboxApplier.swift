@@ -162,7 +162,7 @@ nonisolated enum InboxPayloads {
     private static let ownerKeys: Set<String> = ["owner", "ownerid", "ownerref", "userid", "user", "uid", "accountid", "account",
                                                  "createdby", "sub", "tenant", "tenantid"]
 
-    private static func hasOwnerField(_ json: InboxJSON, depth: Int = 0) -> Bool {
+    static func hasOwnerField(_ json: InboxJSON, depth: Int = 0) -> Bool {
         guard depth <= 8 else { return false }
         switch json {
         case .array(let items): return items.contains { hasOwnerField($0, depth: depth + 1) }
@@ -509,21 +509,12 @@ nonisolated struct InboxPendingAcks: @unchecked Sendable {
     let scope: String
 
     private var key: String { "clearlist.inbox.pendingAcks.\(scope)" }
-    private func load() -> [String: [String: String]] { defaults.dictionary(forKey: key) as? [String: [String: String]] ?? [:] }
 
-    func applied(for action: UUID) -> [String: String]? { load()[action.uuidString.lowercased()] }
+    func applied(for action: UUID) -> [String: String]? { defaults.entry(action, in: key) }
 
-    func set(_ applied: [String: String], for action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = applied
-        defaults.set(all, forKey: key)
-    }
+    func set(_ applied: [String: String], for action: UUID) { defaults.setEntry(applied, for: action, in: key) }
 
-    func clear(_ action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = nil
-        defaults.set(all, forKey: key)
-    }
+    func clear(_ action: UUID) { defaults.setEntry([String: String]?.none, for: action, in: key) }
 
     static func removeAll(scope: String, defaults: UserDefaults) { defaults.removeObject(forKey: "clearlist.inbox.pendingAcks.\(scope)") }
 }
@@ -538,22 +529,13 @@ nonisolated struct InboxAppliedLedger: @unchecked Sendable {
     let scope: String
 
     private var key: String { "clearlist.inbox.appliedLedger.\(scope)" }
-    private func load() -> [String: [String: String]] { defaults.dictionary(forKey: key) as? [String: [String: String]] ?? [:] }
 
     /// nil when this device never recorded the action (an earlier build, or applied elsewhere).
-    func recorded(for action: UUID) -> [String: String]? { load()[action.uuidString.lowercased()] }
+    func recorded(for action: UUID) -> [String: String]? { defaults.entry(action, in: key) }
 
-    func set(_ applied: [String: String], for action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = applied
-        defaults.set(all, forKey: key)
-    }
+    func set(_ applied: [String: String], for action: UUID) { defaults.setEntry(applied, for: action, in: key) }
 
-    func clear(_ action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = nil
-        defaults.set(all, forKey: key)
-    }
+    func clear(_ action: UUID) { defaults.setEntry([String: String]?.none, for: action, in: key) }
 
     static func removeAll(scope: String, defaults: UserDefaults) { defaults.removeObject(forKey: "clearlist.inbox.appliedLedger.\(scope)") }
 }
@@ -584,21 +566,14 @@ nonisolated struct InboxTripChoices: @unchecked Sendable {
     static let defaultsKey = "clearlist.inbox.tripChoices"
     let defaults: UserDefaults
 
-    private func load() -> [String: String] { defaults.dictionary(forKey: Self.defaultsKey) as? [String: String] ?? [:] }
 
-    func choice(for action: UUID) -> InboxTripChoice? { load()[action.uuidString.lowercased()].flatMap(InboxTripChoice.init(stored:)) }
-
-    func set(_ choice: InboxTripChoice, for action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = choice.stored
-        defaults.set(all, forKey: Self.defaultsKey)
+    func choice(for action: UUID) -> InboxTripChoice? {
+        defaults.entry(action, in: Self.defaultsKey).flatMap(InboxTripChoice.init(stored:))
     }
 
-    func clear(_ action: UUID) {
-        var all = load()
-        all[action.uuidString.lowercased()] = nil
-        defaults.set(all, forKey: Self.defaultsKey)
-    }
+    func set(_ choice: InboxTripChoice, for action: UUID) { defaults.setEntry(choice.stored, for: action, in: Self.defaultsKey) }
+
+    func clear(_ action: UUID) { defaults.setEntry(String?.none, for: action, in: Self.defaultsKey) }
 }
 
 // MARK: - Local trip matching
@@ -935,18 +910,7 @@ final class InboxApplier {
     }
 
     private func validate(_ kind: InboxActionKind, _ payload: InboxJSON) throws {
-        switch kind {
-        case .tripAddPlans: _ = try InboxPayloads.trip(payload)
-        case .receiptCreate: _ = try InboxPayloads.receipt(payload)
-        case .recipeCreate: _ = try InboxPayloads.recipe(payload)
-        case .listAddLink: _ = try InboxPayloads.link(payload)
-        case .tripUpdatePlans, .tripCancelPlans, .receiptRefund: _ = try InboxReconcilePayloads.parse(kind, payload)
-        case .expenseCreate: _ = try InboxPayloads.expense(payload)
-        case .billDraftSplit: _ = try InboxPayloads.draftSplit(payload)
-        case .listAddItems: _ = try InboxPayloads.items(payload)
-        case .itemSave: _ = try InboxPayloads.itemSave(payload)
-        case .itemSetDetails: _ = try InboxPayloads.setDetails(payload)
-        }
+        if let error = InboxPayloads.validate(kind: kind.rawValue, payload: payload) { throw error }
     }
 
     // MARK: Writing
@@ -1308,25 +1272,29 @@ final class InboxApplier {
         }.sorted { $0.id.uuidString < $1.id.uuidString }
 
         func fetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) -> T? { (try? context.fetch(descriptor))?.first }
+        /// Removes a record only while it is as the apply left it; else it is kept, and said so.
+        func settle(_ id: UUID, _ record: some PersistentModel, _ unchanged: Bool) {
+            if unchanged { context.delete(record); report.removed.append(id) } else { report.kept.append(id) }
+        }
+        func finish() -> InboxUndoReport? {
+            addMarker(undoID, scope: account, in: context)
+            do { try context.save() } catch { context.undoUnsaved(); return nil }
+            undoReports[row.id] = report
+            return report
+        }
         // A reconciling action changed existing records: put back only what its apply wrote, under the guards.
         if let kind = InboxActionKind(rawValue: row.kind), kind.isReconciling {
             guard let payload = try? InboxReconcilePayloads.parse(kind, row.payload) else { return nil }
             let reports = InboxReconcileReports(defaults: defaults, scope: account)
             let fingerprints = Dictionary(uniqueKeysWithValues: recorded.map { ($0.id.uuidString.lowercased(), $0.fingerprint) })
             report = InboxReconcileWriter.compensate(payload, report: reports.report(for: row.id), recorded: fingerprints, in: context)
-            addMarker(undoID, scope: account, in: context)
-            do { try context.save() } catch { context.undoUnsaved(); return nil }
-            undoReports[row.id] = report
-            return report
+            return finish()
         }
         // Plans, links, receipts and recipes first; a trip last, and only if nothing else is left in it. Each kind
         // removes only the model types it creates.
         if kind == .itemSetDetails {
             guard takeBackDetails(row, scope: account, in: context) else { return nil }
-            addMarker(undoID, scope: account, in: context)
-            do { try context.save() } catch { context.undoUnsaved(); return nil }
-            undoReports[row.id] = report
-            return report
+            return finish()
         }
         let mayItem = kind == .tripAddPlans || kind == .listAddLink || kind == .listAddItems || kind == .itemSave
         let mayTrip = kind == .tripAddPlans
@@ -1337,29 +1305,22 @@ final class InboxApplier {
                 if kind == .listAddItems { current = InboxFingerprint.shoppingItem(item) }
                 else if kind == .itemSave { current = InboxFingerprint.savedItem(item) }
                 else { current = (item.link != nil && item.list?.isTripNode != true) ? InboxFingerprint.link(item) : InboxFingerprint.plan(item) }
-                if current == fingerprint { context.delete(item); report.removed.append(id) } else { report.kept.append(id) }
+                settle(id, item, current == fingerprint)
             } else if kind == .receiptCreate, let receipt = fetch(FetchDescriptor<Receipt>(predicate: #Predicate { $0.id == id })) {
-                if InboxFingerprint.receipt(receipt) == fingerprint { context.delete(receipt); report.removed.append(id) }
-                else { report.kept.append(id) }
+                settle(id, receipt, InboxFingerprint.receipt(receipt) == fingerprint)
             } else if kind == .recipeCreate, let recipe = fetch(FetchDescriptor<Recipe>(predicate: #Predicate { $0.id == id })) {
-                if InboxFingerprint.recipe(recipe) == fingerprint { context.delete(recipe); report.removed.append(id) }
-                else { report.kept.append(id) }
+                settle(id, recipe, InboxFingerprint.recipe(recipe) == fingerprint)
             } else if kind?.isBillAlternative == true, let bill = fetch(FetchDescriptor<Bill>(predicate: #Predicate { $0.id == id })) {
-                if InboxFingerprint.bill(bill) == fingerprint, !Self.hasSettlements(billID: id, in: context) { context.delete(bill); report.removed.append(id) }
-                else { report.kept.append(id) }
+                settle(id, bill, InboxFingerprint.bill(bill) == fingerprint && !Self.hasSettlements(billID: id, in: context))
             } else if mayTrip, let list = fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id })) {
                 trips.append((id, fingerprint, list))
             }
         }
         for (id, fingerprint, trip) in trips {
             let remaining = trip.items.contains { !$0.isDeleted } || !TripTree.children(of: trip.id, in: (try? context.fetch(FetchDescriptor<ClearList>())) ?? []).isEmpty
-            if InboxFingerprint.trip(trip) == fingerprint, !remaining { context.delete(trip); report.removed.append(id) }
-            else { report.kept.append(id) }
+            settle(id, trip, InboxFingerprint.trip(trip) == fingerprint && !remaining)
         }
-        addMarker(undoID, scope: account, in: context)
-        do { try context.save() } catch { context.undoUnsaved(); return nil }
-        undoReports[row.id] = report
-        return report
+        return finish()
     }
 }
 

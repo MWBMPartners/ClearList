@@ -250,15 +250,7 @@ enum TripPlanEdits {
             item.notes = cut.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : cut
         }
         item.travelModeToNext = draft.travelModeToNext
-        if let day {
-            let others = plans(of: stop).filter { $0.dayDate == day }
-            item.sortOrder = (others.map(\.sortOrder).max() ?? -1) + 1
-        }
-        context.insert(item)
-        stop.items.append(item)
-        stop.markAsUpdated()
-        if let day { normalize(day: day, in: stop) }
-        SharedListSyncEngine.shared.itemAdded(item, in: stop)
+        append(item, day: day, to: stop, in: context)
         return item
     }
 
@@ -282,6 +274,12 @@ enum TripPlanEdits {
         item.dayDate = day
         item.place = ServerBounds.place(draft.place?.value)
         item.travelModeToNext = ServerBounds.travelMode(draft.travelMode)
+        append(item, day: day, to: stop, in: context)
+        return item
+    }
+
+    /// A new plan joins `stop`, last on its day.
+    private static func append(_ item: ListItem, day: String?, to stop: ClearList, in context: ModelContext) {
         if let day {
             let others = plans(of: stop).filter { $0.dayDate == day }
             item.sortOrder = (others.map(\.sortOrder).max() ?? -1) + 1
@@ -291,7 +289,6 @@ enum TripPlanEdits {
         stop.markAsUpdated()
         if let day { normalize(day: day, in: stop) }
         SharedListSyncEngine.shared.itemAdded(item, in: stop)
-        return item
     }
 
     /// The Stop Details / Trip Details save (moved unchanged from `StopDetailsSheet.saveEdit`, M9b §1.10, so the

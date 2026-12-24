@@ -341,9 +341,7 @@ struct ListEventSheet: View {
             }
             .styledList()
             .navigationTitle("Event")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") {

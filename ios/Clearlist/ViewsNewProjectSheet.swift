@@ -71,9 +71,7 @@ struct ProjectSheet: View {
                 .styledRow()
                 Section {
                     TextField("Budget (optional)", text: $budgetText)
-                        #if canImport(UIKit)
-                        .keyboardType(.decimalPad)
-                        #endif
+                        .decimalKeyboard()
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("project-budget")
                     NavigationLink {
@@ -93,19 +91,9 @@ struct ProjectSheet: View {
             }
             .styledList()
             .navigationTitle(project == nil ? "New Project" : "Edit Project")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("project-cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton(project == nil ? "Create" : "Save", systemImage: "checkmark") { save() }
-                        .disabled(trimmedName.isEmpty || !budgetIsValid || isSaving)
-                        .accessibilityIdentifier("project-save")
-                }
-            }
+            .inlineTitle()
+            .sheetButtons(project == nil ? "Create" : "Save", disabled: trimmedName.isEmpty || !budgetIsValid || isSaving,
+                          cancelID: "project-cancel", confirmID: "project-save", cancel: { dismiss() }) { save() }
         }
         .tint(theme.accent)
         .appStyled()

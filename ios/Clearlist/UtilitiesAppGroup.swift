@@ -435,6 +435,18 @@ nonisolated struct NowNextEntry: Codable, Equatable {
     }
 }
 
+extension NowNextEntry {
+    /// What the widget gallery and the previews show.
+    nonisolated static var sample: NowNextEntry {
+        let start = Date.now.addingTimeInterval(3_600)
+        return NowNextEntry(tripID: "00000000-0000-0000-0000-000000000000", tripName: "Spring tour", tripEmoji: "🧭",
+                            accentColorHex: "#2DD4BF", stopID: "00000000-0000-0000-0000-000000000001", day: "2026-06-02",
+                            planID: "00000000-0000-0000-0000-000000000002", planName: "Tower of London", start: start,
+                            leaveBy: start.addingTimeInterval(-840), caption: "Next · Tower of London · 11:00",
+                            startText: "11:00", journey: "14 min walking", modeSymbol: "figure.walk")
+    }
+}
+
 /// Where the next plan stands, read from dates (the rule of `NowNext.phase`, on `Date`s).
 nonisolated enum NowNextPhase: Equatable {
     case leaveIn(Date), timeToLeave(Date), startsIn(Date), startingNow

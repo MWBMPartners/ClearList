@@ -245,6 +245,96 @@ extension View {
 }
 #endif
 
+// MARK: - Presented While Set
+
+extension Binding {
+    /// True while the optional holds something; dismissing empties it.
+    func isPresent<T>() -> Binding<Bool> where Value == T? {
+        Binding<Bool>(get: { wrappedValue != nil }, set: { if !$0 { wrappedValue = nil } })
+    }
+}
+
+// MARK: - Error Alert
+
+extension View {
+    /// Says what went wrong; OK empties the message.
+    func errorAlert(_ title: LocalizedStringKey, _ message: Binding<String?>) -> some View {
+        alert(title, isPresented: message.isPresent()) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(message.wrappedValue ?? "")
+        }
+    }
+}
+
+// MARK: - Inline Titles
+
+extension View {
+    /// The small title beside Back. iOS only.
+    func inlineTitle() -> some View {
+        #if canImport(UIKit)
+        navigationBarTitleDisplayMode(.inline)
+        #else
+        self
+        #endif
+    }
+}
+
+// MARK: - Keyboard Types
+
+extension View {
+    func decimalKeyboard() -> some View {
+        #if canImport(UIKit) && !os(watchOS)
+        keyboardType(.decimalPad)
+        #else
+        self
+        #endif
+    }
+
+    func numberKeyboard() -> some View {
+        #if canImport(UIKit) && !os(watchOS)
+        keyboardType(.numberPad)
+        #else
+        self
+        #endif
+    }
+
+    /// For links: the URL keys, and no capital at the start.
+    func urlKeyboard() -> some View {
+        #if canImport(UIKit) && !os(watchOS)
+        keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+        #else
+        self
+        #endif
+    }
+}
+
+// MARK: - Stored Values
+
+nonisolated extension UserDefaults {
+    /// What `setJSON` stored under `key`; nil when there is nothing, or nothing readable.
+    func json<T: Decodable>(_ type: T.Type, forKey key: String) -> T? {
+        data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
+    }
+
+    func setJSON<T: Encodable>(_ value: T, forKey key: String) {
+        if let data = try? JSONEncoder().encode(value) { set(data, forKey: key) }
+    }
+
+    /// One action's part of the dictionary under `key`, by the action's lowercased id.
+    func entry<T>(_ action: UUID, in key: String) -> T? {
+        (dictionary(forKey: key) as? [String: T])?[action.uuidString.lowercased()]
+    }
+
+    /// nil takes the action out.
+    func setEntry<T>(_ value: T?, for action: UUID, in key: String) {
+        var all = dictionary(forKey: key) as? [String: T] ?? [:]
+        all[action.uuidString.lowercased()] = value
+        set(all, forKey: key)
+    }
+}
+
 // MARK: - Date + Relative Formatting
 
 extension Date {

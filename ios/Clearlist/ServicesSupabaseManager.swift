@@ -1945,18 +1945,14 @@ final class SupabaseManager: ObservableObject {
         return queryValue("(updated_at.gt.\"\(stamp)\",and(updated_at.eq.\"\(stamp)\",id.gt.\(id)))")
     }
 
-    /// Soft-deletes an item (sets deleted_at) so other members receive a
-    /// tombstone instead of silently losing the row. False when no row
-    /// changed: the item never reached the server, or this account can no
-    /// longer edit the list; the caller must not treat that as done.
-    func softDeleteListItem(id: String) async throws -> Bool {
-        try await softDeleteListItemOutcome(id: id) != .noRow
-    }
-
     /// What a removal came to (docs/groups/DESIGN.md D22, §4 §5.7). The server accepts a removal the rules forbid but
     /// doesn't apply it: the row comes back with `deleted_at` still null.
     nonisolated enum SoftDeleteOutcome: Equatable { case deleted, refused, noRow }
 
+    /// Soft-deletes an item (sets deleted_at) so other members receive a
+    /// tombstone instead of silently losing the row. No row: the item never
+    /// reached the server, or this account can no longer edit the list; the
+    /// caller must not treat that as done.
     func softDeleteListItemOutcome(id: String) async throws -> SoftDeleteOutcome {
         let data = try await sharingRequest(
             path:   "/rest/v1/list_items?id=eq.\(id)&select=id,deleted_at",

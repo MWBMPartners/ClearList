@@ -81,7 +81,7 @@ struct GroupActionPrompts: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: request?.group.id) { start() }
-            .alert("Rename Group", isPresented: presented($renaming)) {
+            .alert("Rename Group", isPresented: $renaming.isPresent()) {
                 TextField("Group name", text: $name)
                 Button("Save") {
                     let trimmed = name.trimmingCharacters(in: .whitespaces)
@@ -100,7 +100,7 @@ struct GroupActionPrompts: ViewModifier {
                 }
             }
             .sheet(item: $sharing) { ShareListSheet(list: $0) }
-            .confirmationDialog("Archive “\(archiving?.name ?? "")”?", isPresented: presented($archiving), titleVisibility: .visible) {
+            .confirmationDialog("Archive “\(archiving?.name ?? "")”?", isPresented: $archiving.isPresent(), titleVisibility: .visible) {
                 Button("Archive") {
                     if let group = archiving, isAvailable(group) {
                         GroupEdits.archive(group)
@@ -112,7 +112,7 @@ struct GroupActionPrompts: ViewModifier {
             } message: {
                 Text(GroupActionRules.archiveMessage(isShared: archiving?.isSharedRemotely == true))
             }
-            .confirmationDialog("Leave “\(leaving?.name ?? "")”?", isPresented: presented($leaving), titleVisibility: .visible) {
+            .confirmationDialog("Leave “\(leaving?.name ?? "")”?", isPresented: $leaving.isPresent(), titleVisibility: .visible) {
                 Button("Leave Group", role: .destructive) {
                     if let group = leaving { leave(group) }
                 }
@@ -121,7 +121,7 @@ struct GroupActionPrompts: ViewModifier {
             } message: {
                 Text(leaveMessage)
             }
-            .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: presented($deleting), titleVisibility: .visible) {
+            .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: $deleting.isPresent(), titleVisibility: .visible) {
                 Button("Delete Group, Keep Lists", role: .destructive) {
                     if let group = deleting, isAvailable(group) {
                         GroupEdits.delete(group, deletingLists: false, among: everyList, in: modelContext) { errorText = $0 }
@@ -132,15 +132,7 @@ struct GroupActionPrompts: ViewModifier {
             } message: {
                 Text(GroupActionRules.soleOwnerMessage)
             }
-            .alert("Couldn't Do That", isPresented: presented($errorText)) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorText ?? "")
-            }
-    }
-
-    private func presented<T>(_ value: Binding<T?>) -> Binding<Bool> {
-        Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } })
+            .errorAlert("Couldn't Do That", $errorText)
     }
 
     private func start() {
@@ -222,18 +214,10 @@ private struct GroupColourSheet: View {
             }
             .styledList()
             .navigationTitle("Colour")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Done", systemImage: "checkmark") {
-                        onSave(hex)
-                        dismiss()
-                    }
-                    .accessibilityIdentifier("group-colour-done")
-                }
+            .inlineTitle()
+            .sheetButtons("Done", confirmID: "group-colour-done", cancel: { dismiss() }) {
+                onSave(hex)
+                dismiss()
             }
         }
         .appStyled()

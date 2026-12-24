@@ -315,9 +315,7 @@ private struct PlanDetailsFields: View {
                 Text("Cost").appFont(size: 15).foregroundStyle(.secondary)
                 Spacer()
                 TextField("0.00", text: $costText)
-                    #if canImport(UIKit)
-                    .keyboardType(.decimalPad)
-                    #endif
+                    .decimalKeyboard()
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: 140)
                     .accessibilityIdentifier("plan-cost")

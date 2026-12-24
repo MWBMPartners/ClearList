@@ -293,9 +293,7 @@ struct ListLookSheet: View {
                 .padding(20)
             }
             .navigationTitle("Icon & Colour")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

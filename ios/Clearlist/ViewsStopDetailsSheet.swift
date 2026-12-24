@@ -176,9 +176,7 @@ struct StopDetailsSheet: View {
             // row is gone by then, and a list may hand a section's modifiers to each of its rows (one tap each).
             .sensoryFeedback(.selection, trigger: stayConfirmations)
             .navigationTitle(title)
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

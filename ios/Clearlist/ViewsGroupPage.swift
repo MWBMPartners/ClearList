@@ -125,9 +125,7 @@ struct GroupPage: View {
             .styledList()
             .accessibilityIdentifier("group-page")
             .navigationTitle("\(group.emoji) \(group.name)")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .sheet(isPresented: $showShare) { ShareListSheet(list: group) }
             .sheet(isPresented: $showFeed) { ActivityFeedSheet(entries: engine.activityByList[group.id] ?? []) }
         }
@@ -163,21 +161,12 @@ struct GroupPage: View {
             List { AddListsPicker(candidates: candidates, chosen: $chosen) }
                 .styledList()
                 .navigationTitle("Add Lists")
-                #if canImport(UIKit)
-                .navigationBarTitleDisplayMode(.inline)
-                #endif
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { showAddLists = false } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        BarButton("Add", systemImage: "checkmark") {
-                            let picked = candidates.filter { chosen.contains($0.id) }
-                            chosen = []
-                            showAddLists = false
-                            Task { await add(picked) }
-                        }
-                        .disabled(chosen.isEmpty)
-                        .accessibilityIdentifier("group-add-done")
-                    }
+                .inlineTitle()
+                .sheetButtons("Add", disabled: chosen.isEmpty, confirmID: "group-add-done", cancel: { showAddLists = false }) {
+                    let picked = candidates.filter { chosen.contains($0.id) }
+                    chosen = []
+                    showAddLists = false
+                    Task { await add(picked) }
                 }
         }
     }
@@ -267,9 +256,7 @@ struct ShareEntrySheet: View {
                 ShareChoiceContent(groupName: group.name, listName: list.name,
                                    onGroup: { chosen = group }, onListOnly: { chosen = list })
                     .navigationTitle("Share")
-                    #if canImport(UIKit)
-                    .navigationBarTitleDisplayMode(.inline)
-                    #endif
+                    .inlineTitle()
                     .toolbar { ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } } }
             }
             .presentationDetents([.medium])

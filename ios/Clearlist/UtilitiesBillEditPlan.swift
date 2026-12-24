@@ -121,9 +121,6 @@ struct BillEditPlan: Equatable {
     var skipped: [String] = []
 
     var isEmpty: Bool { steps.isEmpty }
-    var headerChanges: [BillHeaderChange] {
-        steps.flatMap { step -> [BillHeaderChange] in if case .header(let changes) = step { changes } else { [] } }
-    }
 }
 
 /// What a save did.

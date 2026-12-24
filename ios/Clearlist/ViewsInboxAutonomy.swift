@@ -77,9 +77,7 @@ private struct InboxLevelsView: View {
         }
         .styledList()
         .navigationTitle("How Much It Does")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
     }
 
     /// "File by itself" only where the server says it can.

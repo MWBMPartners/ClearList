@@ -223,13 +223,13 @@ final class LeaveReminderScheduler {
     // MARK: Ledgers
 
     var scheduled: [String: LeaveScheduledRecord] {
-        get { defaults.data(forKey: LeaveReminders.scheduledKey).flatMap { try? JSONDecoder().decode([String: LeaveScheduledRecord].self, from: $0) } ?? [:] }
+        get { defaults.json([String: LeaveScheduledRecord].self, forKey: LeaveReminders.scheduledKey) ?? [:] }
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: LeaveReminders.scheduledKey) }
     }
 
     /// Plan id → the start it was reminded for.
     var fired: [String: Int] {
-        get { defaults.data(forKey: LeaveReminders.firedKey).flatMap { try? JSONDecoder().decode([String: Int].self, from: $0) } ?? [:] }
+        get { defaults.json([String: Int].self, forKey: LeaveReminders.firedKey) ?? [:] }
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: LeaveReminders.firedKey) }
     }
 

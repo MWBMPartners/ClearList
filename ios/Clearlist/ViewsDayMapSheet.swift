@@ -71,9 +71,7 @@ struct DayMapSheet: View {
             }
             .background(Theme.current.canvas.ignoresSafeArea())
             .navigationTitle(TripText.dayTitle(number: TripTime.dayNumber(day, in: tripDays) ?? 1, day: day))
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }.accessibilityIdentifier("day-map-done")

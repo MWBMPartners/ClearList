@@ -100,9 +100,7 @@ struct ProjectLinkSheet: View {
                 }
             })
             .navigationTitle("Add Link")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("project-link-cancel")

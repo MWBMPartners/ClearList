@@ -85,10 +85,7 @@ struct ItemLinkSection: View {
                 TextField("Paste or type a link", text: $draft)
                     .appFont(size: 16)
                     .textContentType(.URL)
-                    #if canImport(UIKit)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    #endif
+                    .urlKeyboard()
                     .autocorrectionDisabled()
                     .submitLabel(.done)
                     .focused($fieldFocused)

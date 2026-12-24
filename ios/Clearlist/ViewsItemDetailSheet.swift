@@ -549,9 +549,7 @@ struct ItemDetailSheet: View {
                         Text(CurrencyFormat.symbol)
                             .foregroundStyle(.secondary)
                         TextField("0.00", text: $priceString)
-                            #if canImport(UIKit)
-                            .keyboardType(.decimalPad)
-                            #endif
+                            .decimalKeyboard()
                             .accessibilityLabel("Estimated Price")
                             .frame(minWidth: 70)
                             .fixedSize(horizontal: true, vertical: false)

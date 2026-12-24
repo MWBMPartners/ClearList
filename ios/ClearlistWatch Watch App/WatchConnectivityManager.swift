@@ -93,15 +93,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
         do {
             try AppGroupService.activateAccountScope(scope)
             try WatchOutbox.discard(exceptScope: scope)
-            var shown = decoded
-            for entry in try AppGroupService.readToggleQueue(accountScope: scope) {
-                let toggle = entry.payload
-                if let li = shown.firstIndex(where: { $0.id == toggle.listID }),
-                   let ii = shown[li].items.firstIndex(where: { $0.id == toggle.itemID }) {
-                    shown[li].items[ii] = WatchToggle.shown(shown[li].items[ii], targetChecked: toggle.targetChecked)
-                }
-            }
-            shown = WatchReviewOverlay.apply(try AppGroupService.readWatchReviewQueue(accountScope: scope).map(\.payload), to: shown)
+            let shown = try withQueuedEdits(decoded, scope: scope)
             lists = shown
             groceryListID = shown.first { $0.listType == "grocery" }?.id ?? ""
             var changed = AppGroupService.writeWidgetData(shown, accountScope: scope)
@@ -110,6 +102,19 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
             isReadyForChanges = true
             refreshWaiting()
         } catch { syncError = error.localizedDescription }
+    }
+
+    /// Retain optimistic offline edits until the phone accepts them.
+    private func withQueuedEdits(_ lists: [WidgetListSnapshot], scope: String) throws -> [WidgetListSnapshot] {
+        var shown = lists
+        for entry in try AppGroupService.readToggleQueue(accountScope: scope) {
+            let toggle = entry.payload
+            if let li = shown.firstIndex(where: { $0.id == toggle.listID }),
+               let ii = shown[li].items.firstIndex(where: { $0.id == toggle.itemID }) {
+                shown[li].items[ii] = WatchToggle.shown(shown[li].items[ii], targetChecked: toggle.targetChecked)
+            }
+        }
+        return WatchReviewOverlay.apply(try AppGroupService.readWatchReviewQueue(accountScope: scope).map(\.payload), to: shown)
     }
 
     /// Sign Out on a standalone Watch: nothing of the account stays on screen.
@@ -324,16 +329,7 @@ extension WatchConnectivityManager: WCSessionDelegate {
             // The phone moved to this account: operations queued for any other one can
             // never be accepted, and would otherwise sit in the outbox for good.
             try WatchOutbox.discard(exceptScope: scope)
-            var shown = decoded
-            // Retain optimistic offline edits until the phone accepts them.
-            for entry in try AppGroupService.readToggleQueue(accountScope: scope) {
-                let toggle = entry.payload
-                if let li = shown.firstIndex(where: { $0.id == toggle.listID }),
-                   let ii = shown[li].items.firstIndex(where: { $0.id == toggle.itemID }) {
-                    shown[li].items[ii] = WatchToggle.shown(shown[li].items[ii], targetChecked: toggle.targetChecked)
-                }
-            }
-            shown = WatchReviewOverlay.apply(try AppGroupService.readWatchReviewQueue(accountScope: scope).map(\.payload), to: shown)
+            let shown = try withQueuedEdits(decoded, scope: scope)
             lists = shown
             var changed = AppGroupService.writeWidgetData(shown, accountScope: scope)
             groceryListID = context.groceryListID

@@ -379,7 +379,7 @@ extension TodayModel {
         more = WidgetListSnapshot(id: "preview-2", name: "Market", emoji: "🥕", accentColorHex: "#FF9500", isPinned: false,
                                   items: groceries.items.prefix(3).map { $0 }, accountScope: "preview", isReadOnly: false)
         more.listType = "grocery"; more.canAdd = true
-        return TodayModel.make(lists: [shared, groceries, more], nowNext: [TripNowNextProvider.sample], groceryID: groceries.id, now: .now)
+        return TodayModel.make(lists: [shared, groceries, more], nowNext: [.sample], groceryID: groceries.id, now: .now)
     }
 
     static var previewEmpty: TodayModel {

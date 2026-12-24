@@ -78,9 +78,7 @@ struct MealPlanPage: View {
             .navigationTitle("\(plan.emoji) \(plan.name)")
         }
         .stage { $0
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar { ToolbarItem(placement: .primaryAction) { moreMenu } }
             .sheet(item: $adding) { AddMealSheet(plan: plan, day: $0.id) }
             .sheet(item: $editing) { MealSheet(plan: plan, item: $0, people: people, days: days) }
@@ -97,7 +95,7 @@ struct MealPlanPage: View {
         }
         .stage { $0
             .task(id: meals.map { "\($0.id)|\($0.meal.link ?? "")|\($0.item.isChecked)" }) { await readKitchen(meals) }
-            .confirmationDialog("Remove this meal?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            .confirmationDialog("Remove this meal?", isPresented: $removing.isPresent(),
                                 titleVisibility: .visible) {
                 Button("Remove Meal", role: .destructive) {
                     if let removing { planner.remove(removing) }

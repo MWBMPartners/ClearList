@@ -24,7 +24,7 @@ final class HomeFeedStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        stored = defaults.data(forKey: HomeFeedPrefs.key).flatMap { try? JSONDecoder().decode(HomeFeedPrefs.self, from: $0) } ?? HomeFeedPrefs()
+        stored = defaults.json(HomeFeedPrefs.self, forKey: HomeFeedPrefs.key) ?? HomeFeedPrefs()
     }
 
     func change(_ edit: (inout HomeFeedPrefs) -> Void) {
@@ -32,9 +32,7 @@ final class HomeFeedStore {
         save()
     }
 
-    private func save() {
-        if let data = try? JSONEncoder().encode(stored) { defaults.set(data, forKey: HomeFeedPrefs.key) }
-    }
+    private func save() { defaults.setJSON(stored, forKey: HomeFeedPrefs.key) }
 
     /// Counts a list being opened, only while V2 is on: V1 has no use for it. Nothing is drawn again for it, as the list is
     /// just then sliding in: Home reads it the next time it is on screen.
@@ -64,8 +62,9 @@ enum HomeFactsCollector {
     static func collect(in context: ModelContext, accountScope: String, preferredGroceryID: String, smartSuggestions: Bool,
                         now: Date = .now) -> HomeFeedFacts {
         let engine = SharedListSyncEngine.shared
-        let all = TripTree.uniqueLists(((try? context.fetch(FetchDescriptor<ClearList>())) ?? []).filter { !$0.isDeleted })
-        let active = CompanionInboxApplier.activeLists(in: context, accountScope: accountScope)
+        let fetched = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        let all = TripTree.uniqueLists(fetched.filter { !$0.isDeleted })
+        let active = CompanionInboxApplier.activeLists(of: fetched, accountScope: accountScope)
         let snapshots = ContentView.widgetSnapshots(of: active, accountScope: accountScope,
                                                     actor: { engine.itemActor(for: $0) }, me: engine.myUserIDForRules)
         let grocery = CompanionInboxApplier.primaryWritableList(in: active, preferredID: preferredGroceryID)
@@ -138,12 +137,11 @@ enum HomeFactsCollector {
         guard smartSuggestions, list.listType == .grocery, list.isVisible(in: accountScope) else { return [] }
         let lists = CompanionInboxApplier.activeLists(in: context, accountScope: accountScope)
         let engine = SharedListSyncEngine.shared
-        var facts = HomeFeedFacts()
-        facts.lists = ContentView.widgetSnapshots(of: lists, accountScope: accountScope,
-                                                  actor: { engine.itemActor(for: $0) }, me: engine.myUserIDForRules)
-        facts.groceryID = list.id.uuidString
-        facts.stock = stock(in: context, now: now)
-        return Array(HomeFeed.runningLow(facts, now: now, calendar: .current).filter { !prefs.hides($0, now: now) }.prefix(runningLowLimit))
+        guard lists.contains(where: { $0.id == list.id }), ItemRules.canAdd(engine.itemActor(for: list), list.rules) else { return [] }
+        let waiting = Set(lists.flatMap { $0.items.filter { !$0.isCrossedOut && !$0.isChecked }.map { StockEstimate.key($0.name) } })
+        let low = HomeFeed.runningLow(stock(in: context, now: now), waiting: waiting, groceryID: list.id.uuidString,
+                                      groceryName: list.name, now: now, calendar: .current)
+        return Array(low.filter { !prefs.hides($0, now: now) }.prefix(runningLowLimit))
     }
 
     static let runningLowLimit = 2

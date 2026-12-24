@@ -29,9 +29,7 @@ struct HouseholdView: View {
             }
         }
         .navigationTitle("Household")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
         .toolbar {
             #if canImport(UIKit)
             ToolbarItem(placement: .topBarTrailing) {
@@ -54,10 +52,7 @@ struct HouseholdView: View {
         }
         .confirmationDialog(
             "Delete “\(memberToDelete?.name ?? "member")”?",
-            isPresented: Binding(
-                get: { memberToDelete != nil },
-                set: { if !$0 { memberToDelete = nil } }
-            ),
+            isPresented: $memberToDelete.isPresent(),
             titleVisibility: .visible,
             presenting: memberToDelete
         ) { pending in
@@ -248,9 +243,7 @@ private struct AddHouseholdMemberSheet: View {
             }
             .styledList()
             .navigationTitle("Add Member")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

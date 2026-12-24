@@ -134,9 +134,7 @@ struct PendingTicksSheet: View {
                                 onApprove: { review([$0], .confirm) }, onReject: { review([$0], .reject) },
                                 onApproveAll: { review(rows, .confirm) })
                 .navigationTitle("Ticks to approve")   // OWNER REVIEW
-                #if canImport(UIKit)
-                .navigationBarTitleDisplayMode(.inline)
-                #endif
+                .inlineTitle()
                 .toolbar { ToolbarItem(placement: .confirmationAction) { BarButton("Done", systemImage: "checkmark") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])

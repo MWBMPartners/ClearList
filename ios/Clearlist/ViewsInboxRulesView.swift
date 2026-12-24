@@ -82,7 +82,7 @@ struct InboxRulesView: View {
                 Task { await model.edit(rule, outcome: outcome, listHint: hint) }
             }
         }
-        .confirmationDialog("Reset “\(resetting?.label ?? "")”?", isPresented: Binding(get: { resetting != nil }, set: { if !$0 { resetting = nil } }),
+        .confirmationDialog("Reset “\(resetting?.label ?? "")”?", isPresented: $resetting.isPresent(),
                             titleVisibility: .visible) {
             Button("Reset Rule", role: .destructive) {
                 if let rule = resetting { Task { await model.reset(rule) } }

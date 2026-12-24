@@ -78,9 +78,7 @@ struct CookingEntry: View {
         NavigationStack {
             content
                 .styledCanvas()
-                #if canImport(UIKit)
-                .navigationBarTitleDisplayMode(.inline)
-                #endif
+                .inlineTitle()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Close") { close() }.accessibilityIdentifier("cooking-close")
@@ -385,9 +383,7 @@ private struct CookingReview: View {
                 TextField("Minutes", value: Binding(get: { step.minutes }, set: { value in
                     answer { $0.minutes = value.flatMap { (1...CookPlan.maxMinutes).contains($0) ? $0 : nil } }
                 }), format: .number)
-                    #if canImport(UIKit)
-                    .keyboardType(.numberPad)
-                    #endif
+                    .numberKeyboard()
                     .multilineTextAlignment(.trailing)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("cooking-minutes-\(question.number)")

@@ -145,9 +145,7 @@ struct RecipePage: View {
         }
         .styledCanvas()
         .navigationTitle("Recipe")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
         .toolbar { toolbar(theme) }
         .cookingCover($cooking)
         .task { await load() }

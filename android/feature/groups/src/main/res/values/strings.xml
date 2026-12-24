@@ -209,6 +209,6 @@
     <string name="groups_action_delete_keep">Delete Group, Keep Lists</string>
     <!-- ViewsGroupActions.swift:135 -->
     <string name="groups_action_failed_title">Couldn\'t Do That</string>
-    <!-- ViewsGroupActions.swift:136 -->
+    <!-- UtilitiesExtensions.swift:263 -->
     <string name="groups_action_ok">OK</string>
 </resources>

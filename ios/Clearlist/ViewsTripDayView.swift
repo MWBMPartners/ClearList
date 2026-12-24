@@ -64,9 +64,7 @@ private struct TripDayContent: View {
         pages
             .accessibilityIdentifier("trip-day")
             .navigationTitle(TripText.dayTitle(number: TripTime.dayNumber(current, in: tripDays) ?? 1, day: current))
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar { toolbar }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if access.showsAddBar {

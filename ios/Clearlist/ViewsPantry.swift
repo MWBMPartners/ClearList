@@ -45,9 +45,7 @@ struct PantryView: View {
         .styledCanvas()
         .accessibilityIdentifier("pantry")
         .navigationTitle("What’s at Home")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
         .sheet(item: $editing) { entry in
             PantryEntrySheet(entry: entry, isNew: !entries.contains { $0.id == entry.id }) { saved in
                 PantryStore().save(saved)
@@ -145,21 +143,10 @@ private struct PantryEntrySheet: View {
             }
             .styledList()
             .navigationTitle(isNew ? "Add to Home" : "Change")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("pantry-form-cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Save", systemImage: "checkmark") {
-                        if let made { onSave(made) }
-                        dismiss()
-                    }
-                    .disabled(made == nil)
-                    .accessibilityIdentifier("pantry-form-save")
-                }
+            .inlineTitle()
+            .sheetButtons("Save", disabled: made == nil, cancelID: "pantry-form-cancel", confirmID: "pantry-form-save", cancel: { dismiss() }) {
+                if let made { onSave(made) }
+                dismiss()
             }
         }
         .tint(theme.accent)

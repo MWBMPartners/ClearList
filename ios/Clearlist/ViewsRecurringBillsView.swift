@@ -39,9 +39,7 @@ struct RecurringBillsView: View {
             }
         }
         .navigationTitle("Recurring Bills")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
         .toolbar {
             if shared.canCreateRecurrence(listID: list.id) {
                 #if canImport(UIKit)
@@ -61,11 +59,7 @@ struct RecurringBillsView: View {
             NavigationStack { RecurringBillEditor(list: list, template: request.template) { editing = nil } }
         }
         .billRefusals(listID: list.id, billID: nil, enabled: editing == nil) { errorMessage = $0 }
-        .alert("Couldn't Change This Recurring Bill", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .errorAlert("Couldn't Change This Recurring Bill", $errorMessage)
         .task { shared.open(listID: list.id) }
     }
 
@@ -153,9 +147,7 @@ struct RecurringBillEditor: View {
                     Text("Amount")
                     Spacer(minLength: 8)
                     TextField("0.00", text: $form.amountText)
-                        #if canImport(UIKit)
-                        .keyboardType(.decimalPad)
-                        #endif
+                        .decimalKeyboard()
                         .multilineTextAlignment(.trailing)
                         .accessibilityLabel("Amount")
                         .accessibilityIdentifier("recurring-amount")
@@ -218,9 +210,7 @@ struct RecurringBillEditor: View {
         .onChange(of: focus) { old, _ in if let old { visited.insert(old) } }
         .disabled(!canEdit)
         .navigationTitle(template == nil ? "New Recurring Bill" : "Edit Recurring Bill")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 BarButton("Cancel", systemImage: "xmark") { dismiss(); onDone() }
@@ -249,11 +239,7 @@ struct RecurringBillEditor: View {
         } message: {
             Text("Bills it already added stay.")
         }
-        .alert("Couldn't Save This Recurring Bill", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .errorAlert("Couldn't Save This Recurring Bill", $errorMessage)
     }
 
     /// From 62 days ago to a year ahead (§7: "Choose a first date within a year").

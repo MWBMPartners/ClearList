@@ -571,29 +571,13 @@ struct HomeView: View, Equatable {
         settingsButton(theme)
     }
 
-    @ViewBuilder
     private func settingsButton(_ theme: Theme) -> some View {
-        if theme.style == .native {
-            Button { showSettings = true } label: { BarIcon("Settings", systemImage: "slider.horizontal.3") }
-                .tint(theme.accent)
-                .accessibilityLabel("Settings")
-        } else {
-            StyleIconButton(systemName: "slider.horizontal.3", label: "Settings") { showSettings = true }
-        }
+        theme.barButton("Settings", symbol: "slider.horizontal.3", label: "Settings") { showSettings = true }
     }
 
-    @ViewBuilder
     private func recipesButton(_ theme: Theme) -> some View {
-        Group {
-            if theme.style == .native {
-                Button { showRecipes = true } label: { BarIcon("Recipes", systemImage: "book") }
-                    .tint(theme.accent)
-                    .accessibilityLabel("Recipes")
-            } else {
-                StyleIconButton(systemName: "book", label: "Recipes") { showRecipes = true }
-            }
-        }
-        .accessibilityIdentifier("recipes-button")
+        theme.barButton("Recipes", symbol: "book", label: "Recipes") { showRecipes = true }
+            .accessibilityIdentifier("recipes-button")
     }
 
     /// Smart Inbox: nothing for someone who hasn't turned it on and has nothing in it.
@@ -617,16 +601,10 @@ struct HomeView: View, Equatable {
         .inboxCount(unresolved, native: theme.style == .native)
     }
 
-    @ViewBuilder
     private func archiveButton(_ theme: Theme, archivedCount: Int) -> some View {
-        if theme.style == .native {
-            Button { showArchive = true } label: { BarIcon("Archive", systemImage: "archivebox") }
-                .tint(theme.accent)
-                .accessibilityLabel(archiveLabel(archivedCount))
-        } else {
-            StyleIconButton(systemName: "archivebox", label: archiveLabel(archivedCount), badge: theme.style == .compact) {
-                showArchive = true
-            }
+        theme.barButton("Archive", symbol: "archivebox", label: archiveLabel(archivedCount),
+                        nativeLabel: Text(archiveLabel(archivedCount)), badge: theme.style == .compact) {
+            showArchive = true
         }
     }
 
@@ -671,10 +649,7 @@ struct HomeView: View, Equatable {
             // Archive-reason picker — shown when user archives a list
             .confirmationDialog(
                 "Archive \u{201C}\(listToArchive?.name ?? "")\u{201D}?",
-                isPresented: .init(
-                    get: { listToArchive != nil },
-                    set: { if !$0 { listToArchive = nil } }
-                ),
+                isPresented: $listToArchive.isPresent(),
                 titleVisibility: .visible
             ) {
                 ForEach(ClearList.archiveReasons, id: \.self) { reason in
@@ -708,10 +683,7 @@ struct HomeView: View, Equatable {
             .startFromTemplateAlert($templateStart) { selectedList = $0 }
             .confirmationDialog(
                 "Clear Collected Items from \u{201C}\(listToClearCollected?.name ?? "")\u{201D}?",
-                isPresented: .init(
-                    get: { listToClearCollected != nil },
-                    set: { if !$0 { listToClearCollected = nil } }
-                ),
+                isPresented: $listToClearCollected.isPresent(),
                 titleVisibility: .visible
             ) {
                 Button("Clear \(listToClearCollected?.collectedItems.count ?? 0) Collected", role: .destructive) {
@@ -1896,10 +1868,7 @@ private struct StartFromTemplateAlert: ViewModifier {
     @Environment(\.modelContext) private var modelContext
 
     func body(content: Content) -> some View {
-        content.alert("Start List", isPresented: .init(
-            get: { request != nil },
-            set: { if !$0 { request = nil } }
-        )) {
+        content.alert("Start List", isPresented: $request.isPresent()) {
             TextField("List name", text: .init(
                 get: { request?.name ?? "" },
                 set: { request?.name = $0 }

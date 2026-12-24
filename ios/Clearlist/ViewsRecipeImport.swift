@@ -60,9 +60,7 @@ struct RecipeImportFlow: View {
             }
             .styledList()
             .navigationTitle(way.title)
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("recipe-import-cancel")
@@ -91,10 +89,7 @@ struct RecipeImportFlow: View {
     private var linkSection: some View {
         Section {
             TextField("Recipe link", text: $link, prompt: Text("https://example.com/recipe"))
-                #if canImport(UIKit)
-                .keyboardType(.URL)
-                .textInputAutocapitalization(.never)
-                #endif
+                .urlKeyboard()
                 .autocorrectionDisabled()
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("recipe-import-link")

@@ -29,7 +29,7 @@ extension AskActions {
         let single = match.items.count == 1 && match.trips.count == 1
         for itemID in match.items {
             for tripID in match.trips {
-                guard buttons.count < BookingMove.maxChoices, let (item, list) = item(itemID), let trip = list_(tripID),
+                guard buttons.count < BookingMove.maxChoices, let (item, list) = item(itemID), let trip = self.list(tripID),
                       list.treeRootID != trip.id else { continue }
                 if single {
                     rows.append(.init(text: "\(item.name), now on \(list.name)", listID: list.id))
@@ -44,11 +44,9 @@ extension AskActions {
             }
         }
         guard !buttons.isEmpty else { return nil }
-        let title = single ? "Move it into \(list_(match.trips[0])?.name ?? "the trip")?" : "Which one should move?"
+        let title = single ? "Move it into \(list(match.trips[0])?.name ?? "the trip")?" : "Which one should move?"
         return AskCommandCard(title: title, rows: rows, buttons: buttons, text: text)
     }
-
-    private func list_(_ id: String) -> ClearList? { list(id) }
 
     /// What changes for other people, said before the tap.
     private func moveNotice(_ item: ListItem, from: ClearList, to: ClearList) -> String? {

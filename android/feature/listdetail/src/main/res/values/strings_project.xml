@@ -125,7 +125,7 @@
     <string name="project_new_title">New Project</string>
     <!-- ViewsNewProjectSheet.swift:89. OWNER REVIEW -->
     <string name="project_edit_title">Edit Project</string>
-    <!-- ViewsNewProjectSheet.swift:95. OWNER REVIEW -->
+    <!-- ViewsComponentsVerticalBars.swift:121. OWNER REVIEW -->
     <string name="project_cancel">Cancel</string>
     <!-- ViewsNewProjectSheet.swift:98. OWNER REVIEW -->
     <string name="project_create">Create</string>

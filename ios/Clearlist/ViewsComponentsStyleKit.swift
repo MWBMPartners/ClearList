@@ -342,6 +342,23 @@ struct StyleIconButton: View {
     }
 }
 
+extension Theme {
+    /// A shell header's button: Native's system bar item, the other styles' round one.
+    /// `label` is what it says; Native says `title` unless `nativeLabel` differs.
+    @ViewBuilder
+    func barButton(_ title: LocalizedStringKey, symbol: String, label: String, nativeLabel: Text? = nil,
+                   badge: Bool = false, action: @escaping () -> Void) -> some View {
+        if style == .native {
+            Button(action: action) { BarIcon(title, systemImage: symbol) }
+                .tint(accent)
+                .accessibilityLabel(nativeLabel ?? Text(title))
+        } else {
+            StyleIconButton(systemName: symbol, label: label, badge: badge, action: action)
+        }
+    }
+
+}
+
 /// A header button's face, for links that look like `StyleIconButton`.
 struct StyleIconLabel: View {
     let systemName: String

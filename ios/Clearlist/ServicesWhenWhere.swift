@@ -36,7 +36,7 @@ struct CaptureLocationStore {
     /// Never one older than `keptDays`, whether or not another photo has been taken since.
     private func load(now: Date = .now) -> [Record] {
         let oldest = Int(now.timeIntervalSince1970) - Self.keptDays * 86_400
-        let all = defaults.data(forKey: Self.key(scope)).flatMap { try? JSONDecoder().decode([Record].self, from: $0) } ?? []
+        let all = defaults.json([Record].self, forKey: Self.key(scope)) ?? []
         return all.filter { $0.takenAt > oldest }
     }
 
@@ -50,7 +50,7 @@ struct CaptureLocationStore {
 
     private func save(_ records: [Record]) {
         if records.isEmpty { defaults.removeObject(forKey: Self.key(scope)) }
-        else if let data = try? JSONEncoder().encode(records) { defaults.set(data, forKey: Self.key(scope)) }
+        else { defaults.setJSON(records, forKey: Self.key(scope)) }
     }
 
     func add(_ record: Record, now: Date = .now) {
@@ -84,21 +84,17 @@ struct DateReminderStore {
     private static let sinceKey = "clearlist.dateReminders.since"
     private static let ledgerKey = "clearlist.dateReminders.ledger"
 
-    private func decoded<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
-    }
-
     private func encode<T: Encodable>(_ value: T?, _ key: String) {
         if let value, let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) }
         else { defaults.removeObject(forKey: key) }
     }
 
-    func settings(list: UUID) -> ReminderSettings { decoded(ReminderSettings.self, Self.listKey(list)) ?? ReminderSettings() }
+    func settings(list: UUID) -> ReminderSettings { defaults.json(ReminderSettings.self, forKey: Self.listKey(list)) ?? ReminderSettings() }
     func set(_ settings: ReminderSettings, list: UUID) {
         encode(settings == ReminderSettings() ? nil : settings, Self.listKey(list))
     }
 
-    func override(item: UUID) -> ReminderOverride? { decoded(ReminderOverride.self, Self.itemKey(item)) }
+    func override(item: UUID) -> ReminderOverride? { defaults.json(ReminderOverride.self, forKey: Self.itemKey(item)) }
     func set(_ override: ReminderOverride?, item: UUID) {
         encode(override == ReminderOverride() ? nil : override, Self.itemKey(item))
     }
@@ -107,7 +103,7 @@ struct DateReminderStore {
 
     /// Nothing when the item's dates have changed since.
     func hold(item: UUID, mark: String) -> ReminderHold {
-        decoded(ReminderHold.self, Self.holdKey(item)).flatMap { $0.mark == mark ? $0 : nil } ?? ReminderHold(mark: mark)
+        defaults.json(ReminderHold.self, forKey: Self.holdKey(item)).flatMap { $0.mark == mark ? $0 : nil } ?? ReminderHold(mark: mark)
     }
 
     func set(_ hold: ReminderHold, item: UUID) { encode(hold.isEmpty ? nil : hold, Self.holdKey(item)) }
@@ -129,7 +125,7 @@ struct DateReminderStore {
         let (was, now) = (ItemDates.prefix(item: old.uuidString.lowercased()), ItemDates.prefix(item: new.uuidString.lowercased()))
         func renamed(_ key: String) -> String { key.hasPrefix(was) ? now + key.dropFirst(was.count) : key }
         ledger = Dictionary(ledger.map { (renamed($0.key), $0.value) }) { first, _ in first }
-        if var hold = decoded(ReminderHold.self, Self.holdKey(old)) {
+        if var hold = defaults.json(ReminderHold.self, forKey: Self.holdKey(old)) {
             if var snooze = hold.snooze {
                 snooze.id = renamed(snooze.id)
                 hold.snooze = snooze
@@ -141,13 +137,13 @@ struct DateReminderStore {
     }
 
     var since: [String: Since] {
-        get { decoded([String: Since].self, Self.sinceKey) ?? [:] }
+        get { defaults.json([String: Since].self, forKey: Self.sinceKey) ?? [:] }
         nonmutating set { encode(newValue.isEmpty ? nil : newValue, Self.sinceKey) }
     }
 
     /// Reminder id to the second it was set for.
     var ledger: [String: Int] {
-        get { decoded([String: Int].self, Self.ledgerKey) ?? [:] }
+        get { defaults.json([String: Int].self, forKey: Self.ledgerKey) ?? [:] }
         nonmutating set { encode(newValue.isEmpty ? nil : newValue, Self.ledgerKey) }
     }
 }
@@ -207,10 +203,12 @@ enum ItemReminders {
     }
 
     static func pending(_ thing: UUID, copies: [ListItem], in context: ModelContext, now: Int, zone: TimeZone,
-                        myUserID: String?, store: DateReminderStore) -> Pending? {
+                        myUserID: String?, store: DateReminderStore,
+                        stored: (since: [String: DateReminderStore.Since], ledger: [String: Int])? = nil) -> Pending? {
         guard let item = speaker(thing, copies: copies, in: context, store: store), let list = item.list else { return nil }
         let mark = ReminderPlan.mark(item.details, on: true)
-        let since = store.since[thing.uuidString].flatMap { $0.mark == mark ? $0 : nil } ?? .init(mark: mark, at: now)
+        let stored = stored ?? (store.since, store.ledger)
+        let since = stored.since[thing.uuidString].flatMap { $0.mark == mark ? $0 : nil } ?? .init(mark: mark, at: now)
         var reminders = wanted(for: item, store: store, since: since.at, now: now, zone: zone, myUserID: myUserID)
         reminders = ReminderPlan.without(reminders, others: others(for: item, now: now, myUserID: myUserID),
                                          hasCancelBy: item.cancelByText != nil, zone: zone)
@@ -218,7 +216,7 @@ enum ItemReminders {
         // A snoozed one waits only while the item could still be reminded of at all.
         let end = hold.snooze.flatMap { open(item, $0, now: now, zone: zone, myUserID: myUserID) }
         reminders = ReminderPlan.held(reminders, hold: hold, end: end, now: now)
-        return Pending(item: item, list: list, reminders: ReminderPlan.undelivered(reminders, ledger: store.ledger, now: now),
+        return Pending(item: item, list: list, reminders: ReminderPlan.undelivered(reminders, ledger: stored.ledger, now: now),
                        since: since)
     }
 
@@ -240,8 +238,11 @@ enum ItemReminders {
         let now = Int(date.timeIntervalSince1970)
         var seen: [String: DateReminderStore.Since] = [:]
         var out: [(reminder: ItemReminder, request: UNNotificationRequest)] = []
+        // Read once: nothing in the loop writes either.
+        let stored = (since: store.since, ledger: store.ledger)
         for (thing, copies) in Dictionary(grouping: items, by: \.reminderID) {
-            guard let found = pending(thing, copies: copies, in: context, now: now, zone: zone, myUserID: myUserID, store: store)
+            guard let found = pending(thing, copies: copies, in: context, now: now, zone: zone, myUserID: myUserID, store: store,
+                                      stored: stored)
             else { continue }
             seen[thing.uuidString] = found.since
             for reminder in found.reminders {

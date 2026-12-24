@@ -10,7 +10,7 @@ import Foundation
 import Observation
 
 /// Everything a change to details can touch, to put back.
-struct ItemDetailSnapshot: Equatable {
+nonisolated struct ItemDetailSnapshot: Codable, Equatable, Sendable {
     var facts: String?
     var estimatedPrice: Double?
     var costMinor: Int?
@@ -20,13 +20,22 @@ struct ItemDetailSnapshot: Equatable {
     var notes: String?
     var placeName: String?
 
-    init(_ item: ListItem) {
+    @MainActor init(_ item: ListItem) {
         (facts, estimatedPrice, costMinor, currency) = (item.factsJSON, item.estimatedPrice, item.costMinor, item.currency)
         (link, dueDate, notes, placeName) = (item.link, item.dueDate, item.notes, item.placeName)
     }
 
     /// Puts back what the change altered, and only that: what has changed since stands.
-    func restore(_ item: ListItem, after: ItemDetailSnapshot) {
+    @MainActor func restore(_ item: ListItem, after: ItemDetailSnapshot) {
+        restoreBuiltIns(item, after: after)
+        if facts != after.facts, item.factsJSON == after.facts {
+            // "" says the details were taken away, so sync removes them everywhere.
+            item.factsJSON = facts ?? (after.facts == nil ? nil : "")
+        }
+    }
+
+    /// `restore` without the details kept as facts.
+    @MainActor func restoreBuiltIns(_ item: ListItem, after: ItemDetailSnapshot) {
         let now = ItemDetailSnapshot(item)
         func back<V: Equatable>(_ key: ReferenceWritableKeyPath<ListItem, V>, _ mine: KeyPath<ItemDetailSnapshot, V>) {
             guard self[keyPath: mine] != after[keyPath: mine], now[keyPath: mine] == after[keyPath: mine] else { return }
@@ -39,10 +48,6 @@ struct ItemDetailSnapshot: Equatable {
         back(\.dueDate, \.dueDate)
         back(\.notes, \.notes)
         back(\.placeName, \.placeName)
-        if facts != after.facts, now.facts == after.facts {
-            // "" says the details were taken away, so sync removes them everywhere.
-            item.factsJSON = facts ?? (after.facts == nil ? nil : "")
-        }
     }
 }
 

@@ -77,9 +77,7 @@ private struct TripCopyContent: View {
             .styledList()
             .accessibilityIdentifier("trip-copy")
             .navigationTitle("Copy Trip")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton(copied == nil ? "Cancel" : "Done", systemImage: copied == nil ? "xmark" : "checkmark") { dismiss() }.accessibilityIdentifier("trip-copy-close")

@@ -305,9 +305,7 @@ struct GrocerySplitSheet: View {
             .accessibilityIdentifier("bill-split-matching")
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle("Split Receipt")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") { dismiss() }
@@ -381,9 +379,7 @@ struct GrocerySplitWithSheet: View {
             }
             .styledList()
             .navigationTitle("Split With")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") { dismiss() }

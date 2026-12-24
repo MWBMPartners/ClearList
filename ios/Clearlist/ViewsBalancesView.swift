@@ -162,9 +162,7 @@ struct BalancesView: View {
         NavigationStack {
             screen(context)
                 .navigationTitle("Balances")
-                #if canImport(UIKit)
-                .navigationBarTitleDisplayMode(.inline)
-                #endif
+                .inlineTitle()
                 .toolbar {
                     if canAddExpense {
                         #if canImport(UIKit)
@@ -231,16 +229,12 @@ struct BalancesView: View {
         .safeAreaInset(edge: .bottom) {
             if let toast { toastView(toast, actions: actions) }
         }
-        .alert("Couldn't Record This Payment", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .errorAlert("Couldn't Record This Payment", $errorMessage)
         .billRefusals(listID: context.recordListID, billID: nil, enabled: settle == nil && !showExpense) { errorMessage = $0 }
         .onChange(of: pending.map(\.id), initial: true) { considerPrompt(context: context) }
         .onChange(of: sharedStore.confirmRequest) { _, _ in considerPrompt(context: context) }
         .onChange(of: isBusy) { _, busy in if !busy { considerPrompt(context: context) } }
-        .alert(prompt?.text ?? "", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { row in
+        .alert(prompt?.text ?? "", isPresented: $prompt.isPresent(), presenting: prompt) { row in
             Button("Confirm") { run { toast(try actions.confirm(row)) } }
                 .accessibilityIdentifier("prompt-confirm")
             Button(row.declineLabel) { declining = row }
@@ -250,14 +244,14 @@ struct BalancesView: View {
         } message: { row in
             Text(row.promptMessage)
         }
-        .alert(declining?.declineTitle ?? "", isPresented: Binding(get: { declining != nil }, set: { if !$0 { declining = nil } }),
+        .alert(declining?.declineTitle ?? "", isPresented: $declining.isPresent(),
                presenting: declining) { row in
             Button(row.declineButton, role: .destructive) { run { try actions.decline(row) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("It won't count, and they can send it again.")
         }
-        .alert("Cancel This Payment?", isPresented: Binding(get: { cancelling != nil }, set: { if !$0 { cancelling = nil } }),
+        .alert("Cancel This Payment?", isPresented: $cancelling.isPresent(),
                presenting: cancelling) { row in
             Button("Cancel Payment", role: .destructive) { run { toast(try actions.cancel(row)) } }
             Button("Keep", role: .cancel) {}
@@ -265,7 +259,7 @@ struct BalancesView: View {
             Text("\(row.confirmerName) won't be asked to confirm it.")
         }
         .alert((removing?.count ?? 0) > 1 ? "Remove These Payments?" : "Remove This Payment?",
-               isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { payment in
+               isPresented: $removing.isPresent(), presenting: removing) { payment in
             Button("Remove", role: .destructive) { run { toast(try actions.remove(payment)) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in

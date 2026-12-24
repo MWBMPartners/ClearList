@@ -437,10 +437,7 @@ struct ListDetailView: View {
             } message: {
                 Text("Every item goes back to nobody. Items stay on the list.")
             }
-            .alert("Add Someone", isPresented: .init(
-                get: { itemForNewPerson != nil },
-                set: { if !$0 { itemForNewPerson = nil } }
-            )) {
+            .alert("Add Someone", isPresented: $itemForNewPerson.isPresent()) {
                 TextField("Name", text: $newPersonName)
                 Button("Add") {
                     if let item = itemForNewPerson,
@@ -586,9 +583,7 @@ struct ListDetailView: View {
         .stage { $0
             .alert("Set Budget", isPresented: $showBudgetEdit) {
                 TextField("Budget (e.g. 80.00)", text: $budgetEditText)
-                    #if canImport(UIKit)
-                    .keyboardType(.decimalPad)
-                    #endif
+                    .decimalKeyboard()
                 Button("Save") {
                     guard !isReadOnlyShare else { return }
                     let val = CurrencyFormat.parseInput(budgetEditText)
@@ -1019,9 +1014,10 @@ struct ListDetailView: View {
         let sorted = V2Flags.shell() ? detailChoice.sort : nil
         // V2: what has passed or expired is folded away below. Only what is shown changes.
         let passed = V2Flags.shell() && !list.isTemplate ? ItemReminders.passed(list.items, in: modelContext) : []
+        let unchecked = uncheckedSections(filter)
         let passedItems = passed.isEmpty ? [] : ListDetails.filtered(
-            uncheckedSections(filter).flatMap(\.items).filter { passed.contains($0.id) }, narrowed)
-        let sections = uncheckedSections(filter).compactMap { group in
+            unchecked.flatMap(\.items).filter { passed.contains($0.id) }, narrowed)
+        let sections = unchecked.compactMap { group in
             let items = ListDetails.filtered(group.items, narrowed).filter { !passed.contains($0.id) }
             return items.isEmpty ? nil : (category: group.category, items: items)
         }
@@ -3880,9 +3876,7 @@ private struct BulkAddSheet: View {
             .styledList()
             .listStyle(.insetGrouped)
             .navigationTitle("Bulk Add")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .barsStayPut()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

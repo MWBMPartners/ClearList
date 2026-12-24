@@ -95,19 +95,9 @@ struct MealReviewSheet: View {
             }
             .styledList()
             .navigationTitle("Review Meal")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("meal-review-cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Save", systemImage: "checkmark") { save() }
-                        .disabled(isSaving || (!(usesRecipe && recipe != nil) && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
-                        .accessibilityIdentifier("meal-review-save")
-                }
-            }
+            .inlineTitle()
+            .sheetButtons("Save", disabled: isSaving || (!(usesRecipe && recipe != nil) && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty),
+                          cancelID: "meal-review-cancel", confirmID: "meal-review-save", cancel: { dismiss() }) { save() }
         }
         .appStyled()
         .onAppear {

@@ -162,9 +162,7 @@ struct ListRulesView: View {
                       onCustomise: { save(list.rules) },
                       onReset: { reset() })
             .navigationTitle("List Rules")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .onAppear { rules = list.rules }
             .onChange(of: list.rulesRev) { rules = list.rules }
     }

@@ -83,9 +83,7 @@ struct CurrencyPickerView: View {
         }
         .pageSearch(text: $query, prompt: "Search currencies")
         .navigationTitle("Currency")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
     }
 
     private func rows(_ entries: [CurrencyCatalog.Entry]) -> some View {

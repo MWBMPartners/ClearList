@@ -127,20 +127,10 @@ private struct CancelByEditor: View {
             }
             .styledList()
             .navigationTitle("Cancel By")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("cancel-by-cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Save", systemImage: "checkmark") {
-                        if let value { save(value) }
-                        dismiss()
-                    }
-                    .accessibilityIdentifier("cancel-by-save")
-                }
+            .inlineTitle()
+            .sheetButtons("Save", cancelID: "cancel-by-cancel", confirmID: "cancel-by-save", cancel: { dismiss() }) {
+                if let value { save(value) }
+                dismiss()
             }
         }
         .appStyled()
@@ -202,8 +192,6 @@ private struct CancelByZonePicker: View {
         .styledList()
         .pageSearch(text: $search, prompt: "Search")
         .navigationTitle("Time Zone")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
     }
 }

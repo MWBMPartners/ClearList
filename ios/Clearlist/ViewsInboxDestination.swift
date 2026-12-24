@@ -271,23 +271,12 @@ struct InboxDestinationPicker: View {
         NavigationStack {
             searchable(list)
                 .navigationTitle("Save To")
-                #if canImport(UIKit)
-                .navigationBarTitleDisplayMode(.inline)
-                #endif
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        BarButton("Cancel", systemImage: "xmark") { dismiss() }
-                            .accessibilityIdentifier("inbox-picker-cancel")
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        BarButton(choice?.kind == "newTrip" ? "Make Trip" : "Save", systemImage: "checkmark") {
-                            guard let destination else { return }
-                            dismiss()
-                            save(destination, nil)
-                        }
-                        .disabled(destination == nil)
-                        .accessibilityIdentifier("inbox-picker-save")
-                    }
+                .inlineTitle()
+                .sheetButtons(choice?.kind == "newTrip" ? "Make Trip" : "Save", disabled: destination == nil,
+                              cancelID: "inbox-picker-cancel", confirmID: "inbox-picker-save", cancel: { dismiss() }) {
+                    guard let destination else { return }
+                    dismiss()
+                    save(destination, nil)
                 }
         }
         .accessibilityIdentifier("inbox-picker")

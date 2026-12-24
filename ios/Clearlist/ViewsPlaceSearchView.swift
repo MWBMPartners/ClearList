@@ -83,9 +83,7 @@ struct PlaceSearchView: View {
         }
         .styledList()
         .navigationTitle("Find a Place")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
         .pageSearch(text: $search.query, prompt: "Search for a place", focus: $searchFocused)
         .task {
             // After the push settles: focus asked for during a navigation transition is dropped.

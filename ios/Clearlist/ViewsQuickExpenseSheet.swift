@@ -76,9 +76,7 @@ struct QuickExpenseSheet: View {
                     Text("Amount")
                     Spacer(minLength: 8)
                     TextField("0.00", text: $form.amountText)
-                        #if canImport(UIKit)
-                        .keyboardType(.decimalPad)
-                        #endif
+                        .decimalKeyboard()
                         .focused($focus, equals: .amount)
                         .multilineTextAlignment(.trailing)
                         .accessibilityLabel("Amount")
@@ -127,9 +125,7 @@ struct QuickExpenseSheet: View {
         .styledList()
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(editing == nil ? "Add Expense" : "Edit Expense")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 BarButton("Cancel", systemImage: "xmark") { dismiss(); onDone() }
@@ -152,11 +148,7 @@ struct QuickExpenseSheet: View {
             }
             Button("Cancel", role: .cancel) { guestName = "" }
         }
-        .alert("Couldn't Save This Expense", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .errorAlert("Couldn't Save This Expense", $errorMessage)
     }
 
     @ViewBuilder

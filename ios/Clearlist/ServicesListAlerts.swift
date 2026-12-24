@@ -165,8 +165,7 @@ final class ListAlerts {
         self.backend = backend
         self.keyRing = keyRing
         self.sleep = sleep
-        pending = defaults.data(forKey: pendingKey).flatMap { try? JSONDecoder().decode(Pending.self, from: $0) }
-            ?? Pending(scope: "guest")
+        pending = defaults.json(Pending.self, forKey: pendingKey) ?? Pending(scope: "guest")
     }
 
     /// This device's APNs token, hex, once iOS has handed one over.
@@ -435,9 +434,7 @@ final class ListAlerts {
         }
     }
 
-    private func save() {
-        if let data = try? JSONEncoder().encode(pending) { defaults.set(data, forKey: pendingKey) }
-    }
+    private func save() { defaults.setJSON(pending, forKey: pendingKey) }
 }
 
 private extension Set {

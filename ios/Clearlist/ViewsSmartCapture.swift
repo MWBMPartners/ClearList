@@ -378,21 +378,13 @@ struct FileByHandSheet: View {
             }
             .styledList()
             .navigationTitle("File by Hand")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Save", systemImage: "checkmark") {
-                        // Set here, not in the task: a second tap finds it.
-                        guard !saving else { return }
-                        saving = true
-                        Task { await save(); saving = false }
-                    }
-                        .disabled(saving || name.trimmingCharacters(in: .whitespaces).isEmpty || listID == nil || item == nil)
-                        .accessibilityIdentifier("file-by-hand-save")
-                }
+            .inlineTitle()
+            .sheetButtons("Save", disabled: saving || name.trimmingCharacters(in: .whitespaces).isEmpty || listID == nil || item == nil,
+                          confirmID: "file-by-hand-save", cancel: { dismiss() }) {
+                // Set here, not in the task: a second tap finds it.
+                guard !saving else { return }
+                saving = true
+                Task { await save(); saving = false }
             }
         }
         .presentationDetents([.medium, .large])

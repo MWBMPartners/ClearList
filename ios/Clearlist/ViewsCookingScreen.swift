@@ -126,8 +126,7 @@ struct CookingScreen: View {
                 // Said once, when a timer runs out.
                 if !Set(new).subtracting(old).isEmpty { AccessibilityNotification.Announcement(CookingText.timeUp).post() }
             }
-            .confirmationDialog(confirmation?.message ?? "", isPresented: Binding(
-                get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }), titleVisibility: .visible,
+            .confirmationDialog(confirmation?.message ?? "", isPresented: $confirmation.isPresent(), titleVisibility: .visible,
                 presenting: confirmation) { asked in
                 Button(asked.button) { tap(asked.kind, asked.step) }
                 Button("Cancel", role: .cancel) {}

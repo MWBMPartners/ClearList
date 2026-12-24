@@ -237,9 +237,7 @@ struct WeatherDaySheet: View {
             }
             .styledList()
             .navigationTitle(WeatherText.longDate(day.date))
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }

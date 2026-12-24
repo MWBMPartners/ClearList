@@ -153,9 +153,7 @@ struct ProjectPage: View {
         }
         .stage { $0
             .navigationTitle("\(project.emoji) \(project.name)")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar { ToolbarItem(placement: .primaryAction) { moreMenu } }
             .sheet(isPresented: $showEdit) { ProjectSheet(project: project) }
             .sheet(isPresented: $showReview) { DinnerReviewSheet(project: project) }

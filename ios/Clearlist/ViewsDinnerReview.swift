@@ -62,19 +62,9 @@ struct DinnerReviewSheet: View {
             .styledList()
             .accessibilityIdentifier("dinner-review")
             .navigationTitle("Review Project")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("dinner-cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    BarButton("Save", systemImage: "checkmark") { save() }
-                        .disabled(isSaving || draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("dinner-save")
-                }
-            }
+            .inlineTitle()
+            .sheetButtons("Save", disabled: isSaving || draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                          cancelID: "dinner-cancel", confirmID: "dinner-save", cancel: { dismiss() }) { save() }
             .alert("Saved", isPresented: .init(get: { saved != nil }, set: { if !$0 { finish() } })) {
                 Button("OK") {}
             } message: {
@@ -264,9 +254,7 @@ struct DinnerReviewSheet: View {
 
     private func amountField(_ label: String, id: String) -> some View {
         TextField(label, text: Binding(get: { amounts[id] ?? "" }, set: { amounts[id] = $0 }))
-            #if canImport(UIKit)
-            .keyboardType(.decimalPad)
-            #endif
+            .decimalKeyboard()
             .frame(minHeight: 44)
             .accessibilityLabel("\(label), \(draft.currency)")
             .accessibilityIdentifier(id == "budget" ? "dinner-budget" : "dinner-price")

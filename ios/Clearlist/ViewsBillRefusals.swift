@@ -43,7 +43,7 @@ private struct BillRefusalAlert: ViewModifier {
     func body(content: Content) -> some View {
         content
             .billRefusals(listID: listID, billID: billID, enabled: enabled) { message = $0 }
-            .alert("Couldn't Change This Bill", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            .alert("Couldn't Change This Bill", isPresented: $message.isPresent()) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(message ?? "")

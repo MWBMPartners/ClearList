@@ -110,9 +110,7 @@ struct StoreLocationsView: View {
         }
         .styledList()
         .navigationTitle("Store Locations")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -138,10 +136,7 @@ struct StoreLocationsView: View {
         } message: {
             Text("Save your current location as a store for arrival alerts.")
         }
-        .alert("Location Unavailable", isPresented: .init(
-            get: { locationProblem != nil },
-            set: { if !$0 { locationProblem = nil } }
-        ), presenting: locationProblem) { problem in
+        .alert("Location Unavailable", isPresented: $locationProblem.isPresent(), presenting: locationProblem) { problem in
             #if canImport(UIKit)
             if problem != .noFix {
                 Button("Open Settings") {

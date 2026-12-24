@@ -297,7 +297,7 @@ private struct ApprovalRow: View {
             }
             if row.list.isAdmin == true {
                 Button(intent: ApproveTicksIntent(listID: row.list.id, itemIDs: [item.id], accountScope: row.list.accountScope ?? "")) {
-                    WidgetApproveGlyph(look: look, size: 26)
+                    WidgetGlyph(systemName: "checkmark", look: look, size: 26)
                         .frame(width: 44, height: 36)
                         .contentShape(Rectangle())
                 }

@@ -30,9 +30,7 @@ struct LoyaltyCardsView: View {
             }
         }
         .navigationTitle("Loyalty Cards")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
         .toolbar {
             #if canImport(UIKit)
             ToolbarItem(placement: .topBarTrailing) {
@@ -58,10 +56,7 @@ struct LoyaltyCardsView: View {
         }
         .confirmationDialog(
             "Delete “\(cardToDelete.flatMap { ListViewSafety.isAvailable($0, in: modelContext) ? $0.cardName : nil } ?? "card")”?",
-            isPresented: Binding(
-                get: { cardToDelete != nil },
-                set: { if !$0 { cardToDelete = nil } }
-            ),
+            isPresented: $cardToDelete.isPresent(),
             titleVisibility: .visible,
             presenting: cardToDelete
         ) { card in
@@ -222,9 +217,7 @@ private struct AddLoyaltyCardSheet: View {
                         TextField("Card Name", text: $cardName)
                         TextField("Store Name", text: $storeName)
                         TextField("Card Number (Optional)", text: $cardNumber)
-                            #if canImport(UIKit)
-                            .keyboardType(.numberPad)
-                            #endif
+                            .numberKeyboard()
                     }
     
                     Section("Points System") {
@@ -234,9 +227,7 @@ private struct AddLoyaltyCardSheet: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             TextField("1.0", text: $pointsPerPound)
-                                #if canImport(UIKit)
-                                .keyboardType(.decimalPad)
-                                #endif
+                                .decimalKeyboard()
                                 .multilineTextAlignment(.trailing)
                                 .frame(minWidth: 80)
                         }
@@ -245,9 +236,7 @@ private struct AddLoyaltyCardSheet: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             TextField("1.0", text: $pointValue)
-                                #if canImport(UIKit)
-                                .keyboardType(.decimalPad)
-                                #endif
+                                .decimalKeyboard()
                                 .multilineTextAlignment(.trailing)
                                 .frame(minWidth: 80)
                         }
@@ -417,9 +406,7 @@ private struct LoyaltyCardDetailView: View {
                 Spacer()
             }
             .navigationTitle("")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

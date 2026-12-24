@@ -401,10 +401,7 @@ struct DetailEditorSheet: View {
                         TextField("Address", text: $second)
                     case .link:
                         TextField("Link", text: $text)
-                        #if canImport(UIKit)
-                            .keyboardType(.URL)
-                            .textInputAutocapitalization(.never)
-                        #endif
+                        .urlKeyboard()
                             .autocorrectionDisabled()
                             .accessibilityIdentifier("detail-value")
                     case .status:
@@ -427,9 +424,7 @@ struct DetailEditorSheet: View {
             }
             .styledList()
             .navigationTitle(part.isEmpty ? Text("Add Detail") : Text("Edit Detail"))
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.problem = nil; dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

@@ -60,9 +60,7 @@ struct RecipeImportSheet: View {
                 }
             }
             .navigationTitle("Import Recipe")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark") { dismiss() }
@@ -162,10 +160,7 @@ struct RecipeImportSheet: View {
             VStack(spacing: 12) {
                 TextField("Recipe link", text: $urlText, prompt: Text("https://example.com/recipe"))
                     .textFieldStyle(.roundedBorder)
-                    #if canImport(UIKit)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    #endif
+                    .urlKeyboard()
                     .autocorrectionDisabled()
                     .padding(.horizontal, 24)
 

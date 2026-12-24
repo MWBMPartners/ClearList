@@ -33,9 +33,7 @@ struct BasketTrackerView: View {
             }
         }
         .navigationTitle("Basket Tracker")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
         .toolbar {
             #if canImport(UIKit)
             ToolbarItem(placement: .topBarTrailing) {
@@ -58,10 +56,7 @@ struct BasketTrackerView: View {
         }
         .confirmationDialog(
             "Delete “\(basketToDelete.flatMap { ListViewSafety.isAvailable($0, in: modelContext) ? $0.name : nil } ?? "basket")”?",
-            isPresented: Binding(
-                get: { basketToDelete != nil },
-                set: { if !$0 { basketToDelete = nil } }
-            ),
+            isPresented: $basketToDelete.isPresent(),
             titleVisibility: .visible,
             presenting: basketToDelete
         ) { basket in
@@ -262,9 +257,7 @@ private struct CreateBasketSheet: View {
             .styledList()
             .task { receiptItemNames = loadReceiptItemNames() }
             .navigationTitle("Create Basket")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -377,9 +370,7 @@ struct BasketDetailView: View {
         }
         .background(Theme.current.canvas)
         .navigationTitle(basket.name)
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
     }
 
     // MARK: Cost Over Time

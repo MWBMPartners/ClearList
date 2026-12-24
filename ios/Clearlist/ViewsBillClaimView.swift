@@ -126,9 +126,7 @@ struct BillClaimView: View {
             ContentUnavailableView("Bill", systemImage: "person.2",
                                    description: Text(BillStoreError.notFound.errorDescription ?? ""))
                 .navigationTitle("Bill")
-                #if canImport(UIKit)
-                .navigationBarTitleDisplayMode(.inline)
-                #endif
+                .inlineTitle()
         }
     }
 
@@ -158,9 +156,7 @@ struct BillClaimView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { totalCard(bill, result: result, names: names, target: target) }
             .overlay(alignment: .bottom) { toastView }
             .navigationTitle(bill.merchant ?? "Bill")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar { optionsMenu(bill, result: result, names: names, manages: manages) }
         }
         .stage { $0
@@ -227,7 +223,7 @@ struct BillClaimView: View {
             } message: {
                 Text(ref.isShared ? "It's removed for everyone on the list." : "This can't be undone.")
             }
-            .alert("Delete This Line?", isPresented: Binding(get: { lineToDelete != nil }, set: { if !$0 { lineToDelete = nil } })) {
+            .alert("Delete This Line?", isPresented: $lineToDelete.isPresent()) {
                 Button("Delete Line", role: .destructive) {
                     if let line = lineToDelete { act { store in try store.removeLine(line.id, bill: ref.id) } }
                     lineToDelete = nil
@@ -635,18 +631,14 @@ struct BillEditLineSheet: View {
                     .styledStepper()
                     .accessibilityIdentifier("bill-edit-line-quantity")
                     TextField("Price", text: $price)
-                    #if canImport(UIKit)
-                        .keyboardType(.decimalPad)
-                    #endif
+                    .decimalKeyboard()
                         .accessibilityIdentifier("bill-edit-line-price")
                 }
                 .styledRow()
             }
             .styledList()
             .navigationTitle("Edit Line")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { BarButton("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

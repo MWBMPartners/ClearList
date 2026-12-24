@@ -62,9 +62,6 @@ nonisolated enum InboxStatus: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// Nothing more will happen without the user.
-    var isTerminal: Bool { self == .filed }
-
     /// Counts toward "something needs you" (not a transient or finished state). The same four statuses the
     /// server's `unresolved` counts: `needs_review`, `failed`, `quota_held` and `consent_held`.
     var isUnresolved: Bool { self == .needsReview || self == .failed || self == .quotaHeld || self == .consentHeld }

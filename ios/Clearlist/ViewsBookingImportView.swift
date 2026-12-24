@@ -55,9 +55,7 @@ struct BookingImportView: View {
             }
             .styledCanvas()
             .navigationTitle(model.phase == .review ? "Review Booking" : "Import Booking")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     BarButton("Cancel", systemImage: "xmark", action: cancel)
@@ -81,8 +79,7 @@ struct BookingImportView: View {
         .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf]) { result in
             if case .success(let url) = result { usePDF(at: url) }
         }
-        .alert("Couldn't Read the Booking", isPresented: .init(
-            get: { model.failure != nil }, set: { if !$0 { model.failure = nil } })) {
+        .alert("Couldn't Read the Booking", isPresented: $model.failure.isPresent()) {
             Button("OK", role: .cancel) { model.failure = nil }
         } message: {
             Text(verbatim: errorMessage)

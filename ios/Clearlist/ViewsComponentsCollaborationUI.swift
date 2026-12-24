@@ -92,9 +92,7 @@ struct ActivityFeedSheet: View {
                 }
             }
             .navigationTitle("Activity")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     BarButton("Done", systemImage: "checkmark") { dismiss() }

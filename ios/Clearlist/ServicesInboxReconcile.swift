@@ -135,28 +135,7 @@ nonisolated struct InboxReconcilePayload: Equatable, Sendable {
 
 nonisolated enum InboxReconcilePayloads {
     static let planFields = ["title", "starts_at", "ends_at", "start_date", "end_date", "place"]
-    private static let ownerKeys: Set<String> = ["owner", "ownerid", "ownerref", "userid", "user", "uid", "accountid", "account",
-                                                 "createdby", "sub", "tenant", "tenantid"]
-
     private static func fail(_ reason: String) -> InboxPayloadError { InboxPayloadError(reason: reason) }
-
-    private static func hasOwnerField(_ json: InboxJSON, depth: Int = 0) -> Bool {
-        guard depth <= 8 else { return false }
-        switch json {
-        case .array(let items): return items.contains { hasOwnerField($0, depth: depth + 1) }
-        case .object(let object):
-            return object.contains { key, value in
-                ownerKeys.contains(key.lowercased().replacingOccurrences(of: "_", with: "").replacingOccurrences(of: "-", with: ""))
-                    || hasOwnerField(value, depth: depth + 1)
-            }
-        default: return false
-        }
-    }
-
-    private static func onlyKeys(_ json: InboxJSON?, _ allowed: [String]) -> Bool {
-        guard let object = json?.object else { return false }
-        return object.keys.allSatisfy(allowed.contains)
-    }
 
     private static func uuid(_ json: InboxJSON?) -> UUID? { json?.string.flatMap { UUID(uuidString: $0) } }
 
@@ -193,16 +172,16 @@ nonisolated enum InboxReconcilePayloads {
     /// `kind` is one of the three reconciling kinds; anything the server's `validateActionPayload` refuses, this refuses.
     static func parse(_ kind: InboxActionKind, _ payload: InboxJSON) throws -> InboxReconcilePayload {
         guard payload.object != nil else { throw fail("an action payload must be an object") }
-        guard !hasOwnerField(payload) else { throw fail("an action payload must not name an owner") }
+        guard !InboxPayloads.hasOwnerField(payload) else { throw fail("an action payload must not name an owner") }
         guard let ids = payload["new_ids"], ids.object != nil else { throw fail("new_ids is required") }
         let targetKeys = kind == .receiptRefund ? ["action", "receipt"] : ["action"]
-        guard onlyKeys(payload["target"], targetKeys), let action = uuid(payload["target"]?["action"]),
+        guard InboxPayloads.only(payload["target"], targetKeys), let action = uuid(payload["target"]?["action"]),
               kind != .receiptRefund || uuid(payload["target"]?["receipt"]) != nil
         else { throw fail("the target must name the action") }
 
         switch kind {
         case .tripUpdatePlans:
-            guard onlyKeys(payload, ["new_ids", "target", "plans"]), onlyKeys(ids, []) else { throw fail("unknown field in trip.update_plans") }
+            guard InboxPayloads.only(payload, ["new_ids", "target", "plans"]), InboxPayloads.only(ids, []) else { throw fail("unknown field in trip.update_plans") }
             let rows = try planRows(payload["plans"], keys: ["id", "changes"])
             var plans: [InboxReconcilePayload.PlanUpdate] = []
             for (id, row) in rows {
@@ -210,7 +189,7 @@ nonisolated enum InboxReconcilePayloads {
                 var seen: Set<String> = []
                 var changes: [InboxPlanChange] = []
                 for item in list {
-                    guard onlyKeys(item, ["field", "from", "to"]), let from = item["from"], let to = item["to"],
+                    guard InboxPayloads.only(item, ["field", "from", "to"]), let from = item["from"], let to = item["to"],
                           let field = item["field"]?.string, planFields.contains(field)
                     else { throw fail("a change is {field, from, to}") }
                     guard seen.insert(field).inserted else { throw fail("a field changes once per plan") }
@@ -227,7 +206,7 @@ nonisolated enum InboxReconcilePayloads {
             return InboxReconcilePayload(targetAction: action, detail: .update(plans))
 
         case .tripCancelPlans:
-            guard onlyKeys(payload, ["new_ids", "target", "plans", "refund"]), onlyKeys(ids, []) else { throw fail("unknown field in trip.cancel_plans") }
+            guard InboxPayloads.only(payload, ["new_ids", "target", "plans", "refund"]), InboxPayloads.only(ids, []) else { throw fail("unknown field in trip.cancel_plans") }
             let rows = try planRows(payload["plans"], keys: ["id", "title"])
             var plans: [InboxReconcilePayload.PlanCancel] = []
             for (id, row) in rows {
@@ -240,7 +219,7 @@ nonisolated enum InboxReconcilePayloads {
             }
             var refundMinor: Int?, refundCurrency: String?
             if let refund = payload["refund"] {
-                guard onlyKeys(refund, ["amount_minor", "currency"]), let amount = minor(refund["amount_minor"], positive: true),
+                guard InboxPayloads.only(refund, ["amount_minor", "currency"]), let amount = minor(refund["amount_minor"], positive: true),
                       let code = currency(refund["currency"]) else { throw fail("refund is not valid") }
                 refundMinor = amount
                 refundCurrency = code
@@ -248,7 +227,7 @@ nonisolated enum InboxReconcilePayloads {
             return InboxReconcilePayload(targetAction: action, detail: .cancel(plans, refundMinor: refundMinor, refundCurrency: refundCurrency))
 
         case .receiptRefund:
-            guard onlyKeys(payload, ["new_ids", "target", "currency", "amount_minor", "refunded_on", "changes"]), onlyKeys(ids, ["line"])
+            guard InboxPayloads.only(payload, ["new_ids", "target", "currency", "amount_minor", "refunded_on", "changes"]), InboxPayloads.only(ids, ["line"])
             else { throw fail("unknown field in receipt.refund") }
             guard let line = uuid(ids["line"]), let receipt = uuid(payload["target"]?["receipt"]) else { throw fail("new_ids.line must be a UUID") }
             guard let code = currency(payload["currency"]) else { throw fail("currency must be an ISO 4217 code") }
@@ -262,7 +241,7 @@ nonisolated enum InboxReconcilePayloads {
             if let raw = payload["changes"] {
                 guard let list = raw.array, list.count <= 1 else { throw fail("changes is not valid") }
                 if let item = list.first {
-                    guard onlyKeys(item, ["field", "from", "to"]), item["field"]?.string == "total_minor",
+                    guard InboxPayloads.only(item, ["field", "from", "to"]), item["field"]?.string == "total_minor",
                           let from = minor(item["from"]), let to = minor(item["to"]), from != to else { throw fail("changes is not valid") }
                     totalFrom = from
                     totalTo = to
@@ -282,7 +261,7 @@ nonisolated enum InboxReconcilePayloads {
         var seen: Set<UUID> = []
         var out: [(UUID, InboxJSON)] = []
         for item in list {
-            guard onlyKeys(item, keys), let id = uuid(item["id"]), seen.insert(id).inserted else { throw fail("a plan needs a distinct id") }
+            guard InboxPayloads.only(item, keys), let id = uuid(item["id"]), seen.insert(id).inserted else { throw fail("a plan needs a distinct id") }
             out.append((id, item))
         }
         return out
@@ -309,8 +288,6 @@ nonisolated struct InboxReconcileReport: Codable, Equatable, Sendable {
     var total: String?
     /// Why the action went back to review instead of applying.
     var review: String?
-
-    var keptCount: Int { kept.count + (total == "kept" ? 1 : 0) }
 }
 
 nonisolated struct InboxReconcileReports: @unchecked Sendable {
@@ -319,14 +296,9 @@ nonisolated struct InboxReconcileReports: @unchecked Sendable {
 
     private var key: String { "clearlist.inbox.reconcileReports.\(scope)" }
 
-    private func load() -> [String: InboxReconcileReport] {
-        guard let data = defaults.data(forKey: key), let all = try? JSONDecoder().decode([String: InboxReconcileReport].self, from: data) else { return [:] }
-        return all
-    }
+    private func load() -> [String: InboxReconcileReport] { defaults.json([String: InboxReconcileReport].self, forKey: key) ?? [:] }
 
-    private func save(_ all: [String: InboxReconcileReport]) {
-        if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: key) }
-    }
+    private func save(_ all: [String: InboxReconcileReport]) { defaults.setJSON(all, forKey: key) }
 
     func report(for action: UUID) -> InboxReconcileReport? { load()[action.uuidString.lowercased()] }
 
