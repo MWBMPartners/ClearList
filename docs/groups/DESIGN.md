@@ -1283,3 +1283,34 @@ Three mutants (no touch, no stamp, touching deleted groups) each fail it. The fu
 | 37 Contract and ROLLOUT updated; migrations unapplied | §3 (header), §3.4, §4 |
 | 38 Download My Data in Settings ▸ Account | D42 (already in hand; the export feeds it unchanged) |
 | 39 DB-02 decided | D20 (a leaver's items stay; admins delete). Recording it in `docs/gdpr/FINDINGS.md` is already in hand; the row there still reads "owner: keep…" |
+
+## 10. Folders (the owner, 24 December 2026)
+
+Groups are called **folders** in everything a person reads. Code names, test identifiers, the wire (`layout = 'group'`, `group_id`), the widget kind and the deep link host `group` stay as they are. Words about people ("friend group", a bill's group, "Ask Group to Vote") don't change. Nothing here changes the server.
+
+**D45. A folder is private until it is shared.** One person can use it just to tidy their lists. Sharing it gives the people invited everything in it, as before (D7, D38).
+
+**D46. Any top-level list can go in any folder: `folderID`.**
+- The live server refuses `group_id` when the folder isn't on it, isn't the list's owner's, or the list is a trip (`not_a_group`, D2, D3). Moving a shared list into a private folder was refused, and the list silently jumped back out.
+- A list has a second, personal field, `folderID`: the private folder *this person* keeps it in. It is like a pin: carried by iCloud between a person's own iPhones, never sent to the server or shown to anyone else, and not in the server backup. Rules, owner and members of the list don't change.
+- **Which field.** `group_id` when the server can hold it: a personal list (not a trip) in a private folder, or a list this person owns (not a trip) in a shared folder, through `clearlist_group_add_list`. `folderID` for everything else: a shared list in a private folder, a trip in any folder, a list someone else owns in any folder.
+- **Where a list shows:** the folder of `group_id` when that folder is on this device, else the folder of `folderID` when that is, else Lists.
+- In a shared folder, lists held by `folderID` have their own section, "Only You See These Here".
+- **Moves between folders** are one action: out of the old one (with D14's notice when it is shared), then into the new one.
+- **Changes that move a list from one field to the other:** a personal list in a private folder that is shared on its own, or made a trip: `group_id` → `folderID`, before anything is sent. A private folder being shared: `folderID` → `group_id` for the lists this person owns that aren't trips; the rest stay in "Only You See These Here".
+- Deleting a folder and keeping its lists clears both fields. A view-only member can file the list for themselves.
+- Never moved: a stop, a folder, a template, an archived list, "Kept for Later".
+
+**D47. Where folders show.** Folders show only in the Folders tab, and a list in a folder only inside it. Lists has the lists in no folder. Searching Lists still finds a list in a folder, by its name or its items. A row on a folder's page has every action a row on Lists has.
+
+**D48. The layout no longer waits for the V2 switch.** Home, Lists and Folders are the tabs for everyone, Insights opens from Settings and Lists' search, and "Open ClearList on" is always in Settings. The switch keeps what V2 *adds*: Ask ClearList, projects, recipes and cooking, item details, trip suggestions and the new Smart Inbox filing.
+
+**D49. Lists keeps itself tidy** (`ListTidy`, the same on both phones; `ListTidyVectors.json`). None of it changes saved data except an accepted suggestion.
+- **Enough lists:** the filter row and "Not Used Lately" appear from 8 lists on Lists.
+- **Filter row:** All, Shared, then the kinds the person has: Groceries, To-Do, Packing, Gifts, Trips, Projects, Other. Shared only when some are and some aren't; no row when there would be one kind and no Shared. A choice lasts until the app closes, and gives way to All when nothing is left in it.
+- **Not Used Lately:** lists not changed or opened for 30 days fold into one row at the bottom, when there are at least 3. A tap opens it in place. Pinned lists, permanent lists, and lists with a day still to come (their own, a trip's, or an open item's) never fold. A list comes back when it is opened or changed. Search ignores it.
+- **Suggested folders:** one card at a time, never for a pinned list, and nothing moves until it is tapped:
+  1. a list whose name holds every word of a private folder's name: move it there;
+  2. from 8 lists, 3 or more that share a word in their names (3 letters or more, not a number, not a word for a kind of list): a folder of that name;
+  3. from 8 lists, 4 or more of one kind (not To-Do or Other): a folder named after the kind.
+- "Not Now" is remembered: per list and folder for 1, per word or kind for 2 and 3.
