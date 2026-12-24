@@ -994,7 +994,7 @@ Add rows 16–25 to `docs/STYLE_COVERAGE.md`. Each needs all five styles: iOS th
 | 24 | Done and removed history |
 | 25 | Bulk-clear undo toast |
 
-iOS gallery keys: `groupcard`, `grouppage`, `newgroup`, `movetogroup`, `sharegroup`, `grouppeople`, `listrules`, `pendingticks`, `history` and `cleartoast`, added to `testNewerScreensShowInEveryStyle`.
+iOS gallery keys: `groupcard`, `grouppage`, `newgroup`, `movetogroup`, `sharegroup`, `grouppeople`, `listrules`, `pendingticks`, `history` and `cleartoast`, added to `newerScreensShow(in:)`.
 
 ### 5.6 Copy (scope 35)
 
