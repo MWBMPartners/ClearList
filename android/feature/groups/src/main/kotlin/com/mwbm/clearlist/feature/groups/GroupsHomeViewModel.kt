@@ -158,12 +158,12 @@ public class GroupsHomeViewModel
                         )
                     }
                 val eligible =
-                    GroupLogic.eligibleToAdd(inOrder, groupIsShared = false).filterNot { isKeptPrivate(it, scope) }.map {
+                    GroupLogic.eligibleToAdd(inOrder, folderIsShared = false).filterNot { isKeptPrivate(it, scope) }.map {
                         AddListChoice(it.id, it.name, it.emoji, it.listType, it.accentColorHex)
                     }
-                val grouped = rows.mapTo(HashSet()) { it.id }
+                val folders = GroupLogic.folders(inOrder)
                 val projects =
-                    inOrder.filter { it.isProject && it.groupId !in grouped }.map { project ->
+                    inOrder.filter { it.isProject && GroupLogic.folderOf(it, folders) == null }.map { project ->
                         val stats = ListStats(items[project.key].orEmpty(), project.budget)
                         GroupsHomeProject(
                             project.id,

@@ -19,17 +19,50 @@ public data class GroupedHome(
 
 /** List groups: pure rules for Home, the pickers and the role maths (docs/groups/DESIGN.md D2, D6, D13, §5.1). */
 public object GroupLogic {
+    /** A list that can be filed in a folder (D46): top level, and not a folder, a template or an archived list. */
+    public fun canFile(list: ClearList): Boolean = list.parentListId == null && !list.isGroup && !list.isTemplate && !list.isArchived
+
+    /** The folders among [lists], by id: what [folderOf] looks in. */
+    public fun folders(lists: List<ClearList>): Map<UUID, ClearList> = lists.filter { it.isGroup }.associateBy { it.id }
+
     /**
-     * Splits Home's everyday lists. A list whose group isn't among [lists] (a list-only member can't read it) is an ordinary
-     * list (scope 8, §5.2). A group with no lists still shows. Order inside a group follows [lists].
+     * The folder [list] shows in among [folders], those on this device (D46): `group_id`'s when it is one of them, else
+     * `folderID`'s. A folder this person lost access to holds only what the server still files there.
+     */
+    public fun folderOf(
+        list: ClearList,
+        folders: Map<UUID, ClearList>,
+    ): UUID? {
+        if (list.parentListId != null || list.isGroup) return null
+        return list.groupId?.takeIf { it in folders }
+            ?: list.folderId?.takeIf { id -> folders[id]?.let { it.shareRole != ShareRole.REVOKED } == true }
+    }
+
+    /**
+     * Whether [folder] holds [list] by `group_id`, which the server keeps (D46): a personal list in a private folder, or a list
+     * this person owns in a shared folder they manage. A trip, and everything else, is held by `folderID` on this device.
+     */
+    public fun usesGroupId(
+        list: ClearList,
+        folder: ClearList,
+        canManage: Boolean,
+    ): Boolean =
+        !list.isItinerary &&
+            if (folder.isSharedRemotely) {
+                canManage && (!list.isSharedRemotely || list.shareRole == ShareRole.OWNER)
+            } else {
+                !list.isSharedRemotely
+            }
+
+    /**
+     * Splits Home's everyday lists into folders and the lists in none ([folderOf]). A folder with no lists still shows. Order
+     * inside a folder follows [lists].
      */
     public fun home(lists: List<ClearList>): GroupedHome {
-        val groups = lists.filter { it.isGroup }
-        val byGroup = groups.associateBy { it.id }
-        val members = lists.filter { it.isGrouped && it.groupId in byGroup }.groupBy { it.groupId }
-        val sections = groups.map { GroupSection(it, members[it.id].orEmpty()) }
-        val ungrouped = lists.filter { !it.isGroup && !(it.isGrouped && it.groupId in byGroup) }
-        return GroupedHome(sections, ungrouped)
+        val folders = folders(lists)
+        val held = lists.filter { !it.isGroup }.groupBy { folderOf(it, folders) }
+        val sections = lists.filter { it.isGroup }.map { GroupSection(it, held[it.id].orEmpty()) }
+        return GroupedHome(sections, held[null].orEmpty())
     }
 
     /** The higher of two roles on a list: owner over editor over viewer (D6). Null reads as no access. */
@@ -49,30 +82,21 @@ public object GroupLogic {
     }
 
     /**
-     * The lists the "Add lists" picker offers (§5.3 2): top-level, not trips, groups or already grouped, not archived, and owned
-     * by the person (D13). In a shared group a list with bills can't move ([hasBills]).
+     * The lists the "Add Lists" picker offers (§5.3 2, D46): any that can be filed and is in no folder. In a shared folder a
+     * list with bills can't move ([hasBills]).
      */
     public fun eligibleToAdd(
         lists: List<ClearList>,
-        groupIsShared: Boolean,
+        folderIsShared: Boolean,
         hasBills: (UUID) -> Boolean = { false },
-    ): List<ClearList> =
-        lists.filter {
-            it.parentListId == null &&
-                !it.isItinerary &&
-                !it.isGroup &&
-                it.groupId == null &&
-                !it.isArchived &&
-                !it.isTemplate &&
-                (it.shareRole == null || it.shareRole == ShareRole.OWNER) &&
-                !(groupIsShared && hasBills(it.id))
-        }
+    ): List<ClearList> {
+        val folders = folders(lists)
+        return lists.filter { canFile(it) && folderOf(it, folders) == null && !(folderIsShared && hasBills(it.id)) }
+    }
 
-    /** The groups a list can move to (§5.3 4): live groups where the person is the owner or an admin ([isAdminOf]). */
-    public fun movableTargets(
-        lists: List<ClearList>,
-        isAdminOf: (ClearList) -> Boolean,
-    ): List<ClearList> = lists.filter { it.isGroup && !it.isArchived && (it.shareRole == null || isAdminOf(it)) }
+    /** The folders a list can move to (§5.3 4): any live one (D46). */
+    public fun movableTargets(lists: List<ClearList>): List<ClearList> =
+        lists.filter { it.isGroup && !it.isArchived && it.shareRole != ShareRole.REVOKED }
 
     /** A new group has room for [adding] more lists (D5): at most 50 live lists, not counting the root. */
     public fun hasRoom(
@@ -80,11 +104,9 @@ public object GroupLogic {
         adding: Int = 1,
     ): Boolean = liveCount + adding <= GroupLayout.MAX_LISTS
 
-    /**
-     * The picker line "List · Group" for people who can see the group (D39); null when the list isn't in a readable group.
-     */
+    /** The picker line "List · Folder" (D39); null when the list is in no folder on this device. */
     public fun pickerSubtitle(
         list: ClearList,
         lists: List<ClearList>,
-    ): String? = if (list.isGrouped) lists.firstOrNull { it.id == list.groupId && it.isGroup }?.name else null
+    ): String? = folders(lists).let { folders -> folders[folderOf(list, folders)]?.name }
 }

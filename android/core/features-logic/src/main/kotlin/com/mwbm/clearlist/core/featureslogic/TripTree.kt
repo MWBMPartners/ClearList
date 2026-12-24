@@ -225,6 +225,9 @@ public object TripTreeEdits {
             layout = TripLayout.ITINERARY,
             eventDate = noon(list.eventDate) ?: list.eventDate,
             eventEndDate = noon(list.eventEndDate) ?: list.eventEndDate,
+            // The server refuses a trip in a folder (D46): its folder is kept on this device.
+            groupId = null,
+            folderId = list.groupId ?: list.folderId,
             updatedAt = now,
         )
     }
@@ -450,6 +453,8 @@ public object TripTreeEdits {
                     parentListId = parent.id,
                     rootListId = parent.treeRootId,
                     sortOrderInParent = ServerBounds.sortOrderInParent((orders.maxOrNull() ?: -1) + 1),
+                    // A stop is in no folder (D2), and the server refuses a `group_id` on one.
+                    groupId = null,
                 ).filedUnderTrip()
         return inheritSharing(joined, root)
     }

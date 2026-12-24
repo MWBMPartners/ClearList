@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.CalendarEvent
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.FakeCalendarEvents
+import com.mwbm.clearlist.core.data.GroupRepository
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ListDeleterFactory
 import com.mwbm.clearlist.core.data.ListRepository
@@ -162,6 +163,7 @@ class HomeViewModelTest {
                 settings,
                 ListDeleterFactory(repository, backgroundScope, trips),
                 repository,
+                GroupRepository(store, repository, engine),
                 trips,
                 RoomHomeCardsStore(db),
                 engine,

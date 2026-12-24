@@ -89,6 +89,8 @@ public data class ClearListEntity(
      * version 10 (`ClearlistMigrations.MIGRATION_9_10`). No group and the Everyday rules for every existing list.
      */
     val groupId: UUID? = null,
+    /** This person's own folder for the list (iOS `folderID`, D46); version 17 (`ClearlistMigrations.MIGRATION_16_17`). */
+    val folderId: UUID? = null,
     val ruleMembersAdd: Boolean = true,
     val ruleMembersTick: Boolean = true,
     val ruleTickApproval: Boolean = false,
@@ -327,6 +329,7 @@ public fun ClearListEntity.toDomain(): ClearList =
         rootListId = rootListId,
         sortOrderInParent = sortOrderInParent,
         groupId = groupId,
+        folderId = folderId,
         rules = ListRules(ruleMembersAdd, ruleMembersTick, ruleTickApproval, ruleMembersClear, ruleMembersDeleteOwn),
         rulesFollowGroup = rulesFollowGroup,
         rulesRev = rulesRev,
@@ -395,6 +398,7 @@ public fun ClearList.toEntity(): ClearListEntity =
         rootListId = rootListId,
         sortOrderInParent = sortOrderInParent,
         groupId = groupId,
+        folderId = folderId,
         ruleMembersAdd = rules.membersAdd,
         ruleMembersTick = rules.membersTick,
         ruleTickApproval = rules.tickApproval,

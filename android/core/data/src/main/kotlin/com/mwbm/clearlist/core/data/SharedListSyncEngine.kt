@@ -1419,6 +1419,7 @@ public class SharedListSyncEngine(
                     "This list belongs to another backup account. Make a personal copy before sharing it from this account.",
                 )
             }
+            leavePrivateFolder(listId)
             loadMyDisplayName()
             requireList(listId)
             store.updateList(listId, accountScope) { it.copy(backupAccountScope = accountScope) }
@@ -1462,6 +1463,16 @@ public class SharedListSyncEngine(
                 throw e
             }
         }
+
+    /**
+     * A list that goes up on its own leaves a private folder's `group_id` for `folderID` before anything is sent: the server
+     * refuses a folder it doesn't share with it (`not_a_group`) and the list would jump back out (docs/groups/DESIGN.md D46).
+     */
+    private suspend fun leavePrivateFolder(listId: UUID) {
+        val folder = requireList(listId).groupId ?: return
+        if (store.list(folder, accountScope)?.isSharedRemotely == true) return
+        store.updateList(listId, accountScope) { it.copy(groupId = null, folderId = folder, rulesFollowGroup = true) }
+    }
 
     private suspend fun markShared(
         listId: UUID,
@@ -1627,8 +1638,22 @@ public class SharedListSyncEngine(
                     "This list belongs to another backup account. Make a personal copy before sharing it from this account.",
                 )
             }
+            // What this person owns in a private folder by `folderID`, trips aside, goes in by `group_id` as it is shared (D46):
+            // a list not on the server goes up with the folder, one already shared is moved by the server after.
+            val held =
+                if (group.isSharedRemotely) {
+                    emptyList()
+                } else {
+                    mine.filter { GroupLogic.folderOf(it, mapOf(groupId to group)) == groupId && it.groupId == null && !it.isItinerary }
+                }
+            val (heldShared, heldPersonal) = held.filter(GroupLogic::canFile).partition { it.isSharedRemotely }
+            for (list in heldPersonal) {
+                store.updateList(list.id, accountScope) {
+                    it.copy(groupId = groupId, folderId = null, rules = group.rules, rulesFollowGroup = true)
+                }
+            }
             val ids =
-                listOf(groupId) + mine.filter { it.groupId == groupId }.map { it.id }.distinct()
+                (listOf(groupId) + mine.filter { it.groupId == groupId }.map { it.id } + heldPersonal.map { it.id }).distinct()
             loadMyDisplayName()
             requireList(groupId)
             val all =
@@ -1668,12 +1693,32 @@ public class SharedListSyncEngine(
                 persistQueues()
                 markGroupShared(lists, uid)
                 for (list in lists) if (list.isProject) projectLinks.uploadPending(list.id)
+                for (list in heldShared) fileOnServer(list.id, groupId)
                 backend.createShareInvite(groupId, inviteRole)
             } catch (e: Exception) {
                 if (e !is CancellationException && isCurrentOperation()) runCatching { markGroupShared(lists, uid) }
                 throw e
             }
         }
+
+    /**
+     * Moves an already shared list of this person's into the folder they have just shared (D46). A refusal (a bill on it, a full
+     * folder) or a failed call leaves it where it was: in the folder by `folderID`, for them alone.
+     */
+    private suspend fun fileOnServer(
+        listId: UUID,
+        groupId: UUID,
+    ) {
+        try {
+            backend.groupAddList(groupId, listId)
+            store.updateList(listId, accountScope) { it.copy(folderId = null) }
+            backend.fetchRemoteList(listId)?.let { remote -> applyRemoteList(remote, requireList(listId)) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Nothing to undo.
+        }
+    }
 
     /**
      * Moves a list into a shared group (docs/groups/DESIGN.md D13, §5.2): online only. A list not yet on the server first goes up
@@ -1690,6 +1735,7 @@ public class SharedListSyncEngine(
             var list = requireList(listId)
             if (isKeptPrivate(list, accountScope)) throw SharedListError.KeptIsPrivate()
             if (!list.isSharedRemotely) {
+                leavePrivateFolder(listId)
                 loadMyDisplayName()
                 store.updateList(listId, accountScope) { it.copy(backupAccountScope = accountScope) }
                 val (bounded, items) = store.fitToServerBounds(listId, accountScope) ?: throw CancellationException("The list is gone")

@@ -132,7 +132,7 @@ internal fun HomeListContent(
         if (sections.regular.isNotEmpty() || state.content.groups.isNotEmpty() || style == ClearlistStyle.COMPACT) {
             // Native titles Lists only under pinned lists.
             if (sections.pinned.isNotEmpty() || style != ClearlistStyle.NATIVE) sectionTitle("lists", listsTitle, style)
-            groupSections(state, actions, appeared, requests, highlighted, positionOffset = sections.pinned.size)
+            if (!searching) groupSections(state, actions, appeared, requests, highlighted, positionOffset = sections.pinned.size)
             rows(
                 "lists",
                 sections.regular,

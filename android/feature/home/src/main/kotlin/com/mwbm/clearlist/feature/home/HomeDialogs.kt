@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.feature.groups.MoveConfirmKind
 import com.mwbm.clearlist.feature.groups.MoveConfirmation
@@ -269,29 +271,47 @@ internal const val DELETE_GROUP_KEEP_TAG: String = "delete-group-keep"
 internal const val DELETE_GROUP_ALL_TAG: String = "delete-group-all"
 
 /**
- * Move to Group… (docs/groups/DESIGN.md §5.3 4): the groups the list can go into, then the confirmation that everyone in the group will
- * see and edit it. The picker is a page over Home; the confirmation a prompt over it.
+ * Move to Folder… (docs/groups/DESIGN.md §5.3 4, D46): the folders the list can go into, then what the move says first: who
+ * loses access on leaving a shared folder (D14), and who will see it in a shared one. The picker is a page over the screen; the
+ * confirmations are prompts over it. [current] is the folder the list is in now.
  */
 @Composable
 internal fun MoveToGroupDialogs(
     list: ClearList,
+    current: ClearList?,
     groups: List<ClearList>,
+    canManage: (ClearList) -> Boolean,
     onMove: (ClearList) -> Unit,
     onCancel: () -> Unit,
 ) {
-    var chosen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<ClearList?>(null) }
+    var chosen by remember { mutableStateOf<ClearList?>(null) }
+    var left by remember { mutableStateOf(false) }
     MoveToGroupPicker(
-        targets = groups.map { MoveTarget(it.id, it.name, it.emoji, it.accentColorHex) },
-        onPick = { target -> chosen = groups.firstOrNull { it.id == target.id } },
+        targets = groups.filter { it.id != current?.id }.map { MoveTarget(it.id, it.name, it.emoji, it.accentColorHex) },
+        onPick = { target ->
+            chosen = groups.firstOrNull { it.id == target.id }
+            left = false
+        },
         onCancel = onCancel,
     )
     chosen?.let { group ->
-        MoveConfirmation(
-            if (group.isSharedRemotely && list.isSharedRemotely) MoveConfirmKind.JOIN_OWNER_CHANGES else MoveConfirmKind.JOIN,
-            group.name,
-            null,
-            onConfirm = { onMove(group) },
-            onDismiss = { chosen = null },
-        )
+        val leaving = current?.takeIf { !left && it.isSharedRemotely && list.groupId == it.id }
+        when {
+            leaving != null ->
+                MoveConfirmation(MoveConfirmKind.LEAVE, leaving.name, null, onConfirm = { left = true }, onDismiss = { chosen = null })
+            group.isSharedRemotely && GroupLogic.usesGroupId(list, group, canManage(group)) ->
+                MoveConfirmation(
+                    if (list.isSharedRemotely) MoveConfirmKind.JOIN_OWNER_CHANGES else MoveConfirmKind.JOIN,
+                    group.name,
+                    null,
+                    onConfirm = { onMove(group) },
+                    onDismiss = { chosen = null },
+                )
+            else ->
+                LaunchedEffect(group.id) {
+                    chosen = null
+                    onMove(group)
+                }
+        }
     }
 }

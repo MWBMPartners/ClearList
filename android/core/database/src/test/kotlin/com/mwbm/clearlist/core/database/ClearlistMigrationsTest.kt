@@ -882,4 +882,42 @@ class ClearlistMigrationsTest {
                 db.close()
             }
         }
+
+    /** D46: version 17 adds the person's own folder; every list reads as in none, and keeps its `group_id`. */
+    @Test
+    fun `a version 16 database migrates to version 17 with no list in a folder of its own`() =
+        runTest {
+            val list = ClearList(name = "Packing")
+            helper.createDatabase(16).apply {
+                execSQL(
+                    "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
+                        "isTemplate, ruleMembersAdd, ruleMembersTick, ruleTickApproval, ruleMembersClear, ruleMembersDeleteOwn, " +
+                        "rulesFollowGroup, rulesRev, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, " +
+                        "recurrenceMinute, reminderEnabled, reminderHour, reminderMinute, groupId) VALUES ('${list.id}', " +
+                        "'$PERSONAL_SCOPE', 'Packing', '📝', 'general', '#007AFF', 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 0, " +
+                        "'2026-12-18T09:15:30.000000000Z', '2026-12-18T09:15:30.000000000Z', 0, 0, 20, 0, 0, 17, 0, '${id(5)}')",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(17, listOf(ClearlistMigrations.MIGRATION_16_17)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val kept = db.clearListDao().list(PERSONAL_SCOPE, list.id)!!.toDomain()
+                assertEquals(id(5), kept.groupId)
+                assertNull(kept.folderId)
+                db.clearListDao().upsert(kept.copy(folderId = id(6)).toEntity())
+                assertEquals(
+                    id(6),
+                    db
+                        .clearListDao()
+                        .list(PERSONAL_SCOPE, list.id)!!
+                        .toDomain()
+                        .folderId,
+                )
+            } finally {
+                db.close()
+            }
+        }
 }

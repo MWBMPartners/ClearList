@@ -83,7 +83,8 @@ public data class ArchiveContent(
 
             fun statsOf(list: ClearList) = ListStats(items[list.key].orEmpty(), list.budget)
             val live = allLists.orEmpty().filter { !it.isTemplate && it.isVisible(scope) && it.id !in hidden && it.parentListId == null }
-            val inGroup = live.filter { it.isGrouped }.groupBy { it.groupId }
+            val folders = GroupLogic.folders(live + shown)
+            val inGroup = live.filter { !it.isGroup }.groupBy { GroupLogic.folderOf(it, folders) }
             val groupsById = shown.filter { it.isGroup }.associateBy { it.id }
             val liveGroups = live.filter { it.isGroup && !it.isArchived }.associateBy { it.id }
 
@@ -124,8 +125,8 @@ public data class ArchiveContent(
             val byLiveGroup =
                 entries
                     .filter {
-                        !it.list.isGroup && it.list.id !in placed && it.list.groupId in liveGroups
-                    }.groupBy { it.list.groupId }
+                        !it.list.isGroup && it.list.id !in placed && GroupLogic.folderOf(it.list, folders) in liveGroups
+                    }.groupBy { GroupLogic.folderOf(it.list, folders) }
             for ((groupId, grouped) in byLiveGroup) {
                 val group = liveGroups.getValue(groupId!!)
                 grouped.forEach { placed += it.list.id }

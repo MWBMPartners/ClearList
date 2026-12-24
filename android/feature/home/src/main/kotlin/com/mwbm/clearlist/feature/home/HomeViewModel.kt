@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.GroupExpansion
+import com.mwbm.clearlist.core.data.GroupRepository
 import com.mwbm.clearlist.core.data.HomeCardsStore
 import com.mwbm.clearlist.core.data.ListDeleter
 import com.mwbm.clearlist.core.data.ListDeleterFactory
@@ -40,8 +41,6 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
-import com.mwbm.clearlist.core.network.GroupError
-import com.mwbm.clearlist.core.network.GroupText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -148,6 +147,7 @@ public class HomeViewModel
         private val settings: AppSettings,
         deleters: ListDeleterFactory,
         private val repository: ListRepository,
+        private val groups: GroupRepository,
         private val trips: TripRepository,
         private val cardsStore: HomeCardsStore,
         private val engine: SharedListSyncEngine,
@@ -323,77 +323,32 @@ public class HomeViewModel
         // List actions (ViewsHomeView.swift:1247-1311, 1262-1336). Each acts on the copy the row shows; a list sync
         // removed meanwhile is left alone by the repository.
 
-        /**
-         * Deletes a group (docs/groups/DESIGN.md D17): [keepLists] leaves its lists as ordinary lists (a personal group detaches them
-         * here; the server detaches a shared group's), otherwise each is deleted first by the normal list delete.
-         */
+        /** Deletes a folder (docs/groups/DESIGN.md D17): see [GroupRepository.deleteGroup]. */
         public fun deleteGroup(
             group: ClearList,
             inGroup: List<ClearList>,
             keepLists: Boolean,
         ) {
-            viewModelScope.launch {
-                if (keepLists) {
-                    if (!group.isSharedRemotely) {
-                        for (list in inGroup) {
-                            repository.editList(
-                                list,
-                            ) { it.copy(groupId = null, rulesFollowGroup = true) }
-                        }
-                    }
-                } else {
-                    for (list in inGroup) repository.deleteList(list)
-                }
-                repository.deleteList(group)
-            }
+            viewModelScope.launch { groups.deleteGroup(group, inGroup, keepLists) }
         }
 
-        /** "Kept for later" is private: never offered for a group. */
+        /** "Kept for later" is private: never filed in a folder. */
         public fun isKept(list: ClearList): Boolean = repository.isKept(list)
 
-        /**
-         * Moves [list] into [group] (§5.3 4): a personal group is a local change that starts by following the group's rules; a shared one
-         * goes through the server ([SharedListSyncEngine.moveListIntoGroup]), and a refusal is said as the server's words.
-         */
+        /** Whether this person moves lists in and out of [folder] on the server: its owner, or one of its admins. */
+        public fun canManage(folder: ClearList): Boolean = groups.canManage(folder)
+
+        /** Files [list] in [group] (§5.3 4, D46); a refusal is said as the server's words. */
         public fun moveToGroup(
             list: ClearList,
             group: ClearList,
         ) {
-            if (repository.isKept(list)) return
-            viewModelScope.launch {
-                if (!group.isSharedRemotely) {
-                    repository.editList(list) { it.copy(groupId = group.id, rules = group.rules, rulesFollowGroup = true) }
-                    return@launch
-                }
-                try {
-                    engine.moveListIntoGroup(list.id, group.id)
-                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                    throw e
-                } catch (e: GroupError) {
-                    groupMessage.value = e.text() ?: GroupText.TRY_AGAIN
-                } catch (_: Exception) {
-                    groupMessage.value = GroupText.OFFLINE
-                }
-            }
+            viewModelScope.launch { groupMessage.value = groups.addList(group, list) }
         }
 
-        /** Takes [list] out of its group (§5.3 4): it keeps its current rules as its own (D14, D31). */
+        /** Takes [list] out of its folder (§5.3 4): it keeps its current rules as its own (D14, D31). */
         public fun removeFromGroup(list: ClearList) {
-            viewModelScope.launch {
-                if (!list.isSharedRemotely) {
-                    repository.editList(list) { it.copy(groupId = null, rulesFollowGroup = true) }
-                    return@launch
-                }
-                try {
-                    engine.moveListOutOfGroup(list.id)
-                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                    throw e
-                } catch (e: GroupError) {
-                    groupMessage.value = e.text() ?: GroupText.TRY_AGAIN
-                } catch (_: Exception) {
-                    groupMessage.value = GroupText.OFFLINE
-                }
-            }
+            viewModelScope.launch { groupMessage.value = groups.removeList(list) }
         }
 
         public fun dismissGroupMessage() {

@@ -81,16 +81,22 @@ public data class HomeContent(
             // Everyday lists only: a stop never shows on Home, even one an older iPhone restored (ViewsHomeView.swift:18-26).
             // A list inside an archived group goes with it: it shows in the Archive under the group, not as an ordinary list (D16).
             val archivedGroups = ArchiveContent.archivedGroupIds(archived, scope, hidden)
+            val folders = GroupLogic.folders((active + archived).filter(::isShown))
             val lists =
                 ListDetail.inHomeOrder(
-                    active.filter { it.isEverydayList && !it.isTemplate && isShown(it) && !(it.isGrouped && it.groupId in archivedGroups) },
+                    active.filter {
+                        it.isEverydayList &&
+                            !it.isTemplate &&
+                            isShown(it) &&
+                            GroupLogic.folderOf(it, folders) !in archivedGroups
+                    },
                 )
             // Groups are sections of their own, and a list inside one shows there (§5.3 1); a search lists everything flat, and a
             // group root (it holds no items, D4) is never a list row.
             val searching = query.isNotBlank()
             val split = GroupLogic.home(lists)
             val plain = if (searching) lists.filter { !it.isGroup } else split.ungrouped
-            val groups = if (searching) emptyList() else split.sections
+            val groups = split.sections
             val pinned = plain.filter { it.isPinned }
             val regular = plain.filter { !it.isPinned }
             val names = LocalizedStandardOrder(locale)

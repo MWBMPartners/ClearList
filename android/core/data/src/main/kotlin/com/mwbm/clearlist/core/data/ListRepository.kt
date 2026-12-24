@@ -159,7 +159,7 @@ public class ListRepository(
     }
 
     /** Personal, or this account's own shared copy. */
-    private fun isMine(list: ClearList): Boolean = list.isVisible(auth.accountScope)
+    internal fun isMine(list: ClearList): Boolean = list.isVisible(auth.accountScope)
 
     /** iOS `AccountDataMigration.bindNewPersonalList`: backed up by the signed-in account, else "unassigned". */
     private fun backupScope(): String = if (auth.isAuthenticated) auth.accountScope else ClearList.UNASSIGNED_SCOPE

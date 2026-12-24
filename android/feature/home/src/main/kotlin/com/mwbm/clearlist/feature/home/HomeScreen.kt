@@ -34,6 +34,7 @@ import com.mwbm.clearlist.core.designsystem.component.UndoBar
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
+import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.model.ClearList
@@ -93,6 +94,8 @@ internal data class HomeActions(
     /** "Move to Group…": [list] goes into the group chosen (§5.3 4). Null hides the entry. */
     val onMoveToGroup: ((ClearList, ClearList) -> Unit)? = null,
     val isKept: (ClearList) -> Boolean = { false },
+    /** Whether the person moves lists in and out of a folder on the server (its owner or an admin). */
+    val canManage: (ClearList) -> Boolean = { true },
     /** "Remove from Group": the list leaves its group. Null hides the entry. */
     val onRemoveFromGroup: ((ClearList) -> Unit)? = null,
     val onDismissGroupMessage: () -> Unit = {},
@@ -181,6 +184,7 @@ public fun HomeScreen(
                 onDeleteGroup = viewModel::deleteGroup,
                 onMoveToGroup = viewModel::moveToGroup,
                 isKept = viewModel::isKept,
+                canManage = viewModel::canManage,
                 onRemoveFromGroup = viewModel::removeFromGroup,
                 onDismissGroupMessage = viewModel::dismissGroupMessage,
             )
@@ -459,30 +463,29 @@ internal fun HomeScreen(
             is HomeDialog.MoveToGroup ->
                 MoveToGroupDialogs(
                     shown.list,
-                    state.content.groups
-                        .map { it.group }
-                        .filter { !it.isArchived && (!it.isSharedRemotely || !it.isSharedViewer) },
+                    state.folderOf(shown.list),
+                    GroupLogic.movableTargets(state.content.groups.map { it.group }),
+                    actions.canManage,
                     onMove = { group ->
                         dialog = null
                         actions.onMoveToGroup?.invoke(shown.list, group)
                     },
                     onCancel = { dialog = null },
                 )
-            is HomeDialog.RemoveFromGroup ->
-                MoveConfirmation(
-                    MoveConfirmKind.LEAVE,
-                    state.content.groups
-                        .firstOrNull { it.group.id == shown.list.groupId }
-                        ?.group
-                        ?.name
-                        .orEmpty(),
-                    null,
-                    onConfirm = {
-                        dialog = null
-                        actions.onRemoveFromGroup?.invoke(shown.list)
-                    },
-                    onDismiss = { dialog = null },
-                )
+            is HomeDialog.RemoveFromGroup -> {
+                val folder = state.folderOf(shown.list)
+                val remove = {
+                    dialog = null
+                    actions.onRemoveFromGroup?.invoke(shown.list)
+                    Unit
+                }
+                // Only leaving a shared folder's `group_id` takes anyone's access away (D14).
+                if (folder != null && folder.isSharedRemotely && shown.list.groupId == folder.id) {
+                    MoveConfirmation(MoveConfirmKind.LEAVE, folder.name, null, onConfirm = remove, onDismiss = { dialog = null })
+                } else {
+                    LaunchedEffect(shown) { remove() }
+                }
+            }
             is HomeDialog.DeleteGroup ->
                 DeleteGroupDialog(
                     shown.list.name,
@@ -505,6 +508,9 @@ internal fun HomeScreen(
  * Whether [list] is still this account's on the device: a list or template Home shows, or an archived one (iOS
  * `ListViewSafety.isAvailable`, which a list archived elsewhere still passes).
  */
+private fun HomeState.folderOf(list: ClearList): ClearList? =
+    content.groups.firstOrNull { section -> section.lists.any { it.id == list.id } }?.group
+
 private fun HomeState.stillHas(list: ClearList): Boolean = list.key in content.stats || archive.entry(list.key) != null
 
 /**

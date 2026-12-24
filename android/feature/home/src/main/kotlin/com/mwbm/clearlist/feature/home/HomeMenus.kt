@@ -15,8 +15,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.Symbol
+import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.feature.groups.R as GroupsR
 
 /** The tag of a row's menu, for tests. */
@@ -71,40 +73,43 @@ internal fun ListMenu(
         // Copy (the list stays) or convert (the list becomes the template), each only where it applies; grouped
         // under "Template" only when both do, so a lone action stays one tap.
         val copy = actions.onSaveCopyAsTemplate?.takeIf { state.content.stats(list).totalCount > 0 }
-        val move = actions.onMoveToTemplates?.takeIf { ListTemplates.canMoveToTemplates(list) }
-        if (copy != null || move != null) {
+        val toTemplates = actions.onMoveToTemplates?.takeIf { ListTemplates.canMoveToTemplates(list) }
+        if (copy != null || toTemplates != null) {
             HorizontalDivider()
             when {
-                copy != null && move != null ->
+                copy != null && toTemplates != null ->
                     MenuEntry(stringResource(R.string.home_template_menu), "square.on.square", trailingSymbol = "chevron.right") {
                         showingTemplates = true
                     }
                 copy != null -> SaveCopyEntry { run { copy(list) } }
-                move != null -> MoveToTemplatesEntry { run { move(list) } }
+                toTemplates != null -> MoveToTemplatesEntry { run { toTemplates(list) } }
             }
         }
-        // Groups (docs/groups/DESIGN.md §5.3 4): a plain list can go into a group where the person is the owner or an admin, and a
-        // grouped list can come out; a trip, a stop and a group never move.
-        val inGroup = list.isGrouped
-        val canGroup = !list.isGroup && !list.isTripNode && !list.isTemplate && !list.isSharedViewer && !actions.isKept(list)
-        val groupEntry =
-            when {
-                inGroup && actions.onRemoveFromGroup != null -> 1
-                canGroup && !inGroup && actions.onMoveToGroup != null && state.content.groups.isNotEmpty() -> 2
-                else -> 0
+        // Folders (docs/groups/DESIGN.md §5.3 4, D46): any top-level list moves, but out of a shared folder's `group_id` only
+        // when the person manages that folder.
+        val folder =
+            state.content.groups
+                .firstOrNull { section -> section.lists.any { it.id == list.id } }
+                ?.group
+        val held =
+            folder != null &&
+                list.groupId == folder.id &&
+                folder.isSharedRemotely &&
+                list.shareRole != ShareRole.OWNER &&
+                !actions.canManage(folder)
+        val movable = GroupLogic.canFile(list) && !actions.isKept(list) && !held
+        val remove = actions.onRemoveFromGroup?.takeIf { movable && folder != null }
+        val move =
+            actions.onMoveToGroup?.takeIf {
+                movable && GroupLogic.movableTargets(state.content.groups.map { it.group }).any { it.id != folder?.id }
             }
-        if (groupEntry != 0) {
-            HorizontalDivider()
-            if (groupEntry == 1) {
-                MenuEntry(
-                    stringResource(GroupsR.string.groups_page_remove_list),
-                    "rectangle.badge.minus",
-                ) { run { requests.removeFromGroup(list) } }
-            } else {
-                MenuEntry(
-                    stringResource(GroupsR.string.groups_move_title) + "…",
-                    "folder.badge.plus",
-                ) { run { requests.moveToGroup(list) } }
+        if (remove != null || move != null) HorizontalDivider()
+        if (move != null) {
+            MenuEntry(stringResource(GroupsR.string.groups_move_title) + "…", "folder.badge.plus") { run { requests.moveToGroup(list) } }
+        }
+        if (remove != null) {
+            MenuEntry(stringResource(GroupsR.string.groups_page_remove_list), "rectangle.badge.minus") {
+                run { requests.removeFromGroup(list) }
             }
         }
         if (!list.isPermanent) {

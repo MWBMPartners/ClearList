@@ -200,7 +200,7 @@ public object WidgetSnapshots {
             remembered,
             accountScope,
             nativeGroceryListId,
-            visibleGroups(lists, accountScope).associate { it.id to it.name },
+            GroupLogic.folders(visibleGroups(lists, accountScope)),
             actor ?: { list -> listActor(list, me?.lowercase()) },
             me?.lowercase(),
         )
@@ -256,7 +256,7 @@ public object WidgetSnapshots {
         remembered: Map<String, String>,
         accountScope: String,
         nativeGroceryListId: String,
-        groupNames: Map<UUID, String>,
+        folders: Map<UUID, ClearList>,
         actorOf: (ClearList) -> ItemActor,
         me: String?,
     ): WidgetData {
@@ -267,7 +267,7 @@ public object WidgetSnapshots {
                 val who = actorOf(list)
                 val rules = list.rules
                 val isAdmin = ItemRules.canReview(who)
-                val groupName = list.groupId?.let { groupNames[it] }
+                val folder = folders[GroupLogic.folderOf(list, folders)]
                 WidgetListSnapshot(
                     id = list.id.toString(),
                     name = list.name,
@@ -316,8 +316,8 @@ public object WidgetSnapshots {
                         },
                     accountScope = accountScope,
                     isReadOnly = list.isSharedViewer,
-                    groupName = groupName,
-                    groupId = if (groupName == null) null else list.groupId.toString(),
+                    groupName = folder?.name,
+                    groupId = folder?.id?.toString(),
                     listType = list.listType.raw,
                     isShared = list.isSharedRemotely,
                     canAdd = ItemRules.canAdd(who, rules),

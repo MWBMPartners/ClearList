@@ -74,7 +74,17 @@ public object ListTemplates {
         items: List<ListItem>,
         now: Instant = Instant.now(),
     ): Pair<ClearList, List<ListItem>> {
-        val template = list.copy(isTemplate = true, isPinned = false, isPermanent = false, completedAt = null)
+        // Out of its folder too (D46): a template is never in one.
+        val template =
+            list.copy(
+                isTemplate = true,
+                isPinned = false,
+                isPermanent = false,
+                completedAt = null,
+                groupId = null,
+                folderId = null,
+                rulesFollowGroup = true,
+            )
         return template to items.filter { it.isChecked }.map { it.withChecked(false, by = null, at = now) }
     }
 
