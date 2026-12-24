@@ -216,7 +216,7 @@ private struct StyleTourHost: View {
 
     private func pushed(@ViewBuilder _ content: @escaping () -> some View) -> some View {
         NavigationStack(path: .constant([0])) {
-            Color.clear.navigationDestination(for: Int.self) { _ in content() }
+            Color.clear.pushes(for: Int.self) { _ in content() }
         }
     }
 

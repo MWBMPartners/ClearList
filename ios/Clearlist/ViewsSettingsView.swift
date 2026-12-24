@@ -502,7 +502,7 @@ struct SettingsView: View {
             .padding(.vertical, 4)
 
             NavigationLink {
-                CurrencyPickerView(selection: $currencyCode)
+                Pushed { CurrencyPickerView(selection: $currencyCode) }
             } label: {
                 LabeledContent("Currency", value: CurrencyCatalog.summary(for: currencyCode))
             }
@@ -646,7 +646,7 @@ struct SettingsView: View {
         Section("Features") {
             if V2Flags.isShellOn(stored: v2Shell) {
                 NavigationLink {
-                    AnalyticsView(title: "Insights")
+                    Pushed { AnalyticsView(title: "Insights") }
                 } label: {
                     Label("Insights", systemImage: "chart.bar.fill")
                 }
@@ -654,19 +654,19 @@ struct SettingsView: View {
             }
 
             NavigationLink {
-                LoyaltyCardsView()
+                Pushed { LoyaltyCardsView() }
             } label: {
                 Label("Loyalty Cards", systemImage: "creditcard.fill")
             }
 
             NavigationLink {
-                HouseholdView()
+                Pushed { HouseholdView() }
             } label: {
                 Label("Household", systemImage: "person.2.fill")
             }
 
             NavigationLink {
-                StoreLocationsView()
+                Pushed { StoreLocationsView() }
             } label: {
                 Label("Store Locations", systemImage: "mappin.circle.fill")
             }
@@ -822,7 +822,7 @@ struct SettingsView: View {
                 Toggle("Check Off Items", isOn: $aiCheckingOff)
 
                 NavigationLink {
-                    AIShortcutsPackView()
+                    Pushed { AIShortcutsPackView() }
                 } label: {
                     Label("AI Shortcuts Pack", systemImage: "sparkles.rectangle.stack")
                 }
@@ -1078,7 +1078,7 @@ struct SettingsView: View {
             .accessibilityIdentifier("privacy-policy")
 
             NavigationLink("Credits") {
-                creditsView
+                Pushed { creditsView }
             }
         }
     }

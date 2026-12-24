@@ -88,14 +88,59 @@ extension View {
     /// push needs it (`OpenListColumnTests`), or Back from it closes the list.
     func countsAsPushedInDetail() -> some View { modifier(PushedInDetail()) }
 
-    /// `navigationDestination(item:)` for a screen opened inside a list.
+    /// `pushes(item:page:)` for a screen opened inside a list.
     func insideList<Item: Hashable, Page: View>(item: Binding<Item?>, @ViewBuilder page: @escaping (Item) -> Page) -> some View {
-        navigationDestination(item: item) { page($0).countsAsPushedInDetail() }
+        pushes(item: item) { page($0).countsAsPushedInDetail() }
     }
 
-    /// `navigationDestination(isPresented:)` for a screen opened inside a list.
+    /// `pushes(_:page:)` for a screen opened inside a list.
     func insideList<Page: View>(isPresented: Binding<Bool>, @ViewBuilder page: @escaping () -> Page) -> some View {
-        navigationDestination(isPresented: isPresented) { page().countsAsPushedInDetail() }
+        pushes(isPresented) { page().countsAsPushedInDetail() }
+    }
+
+    /// A page pushed by a flag. Never `navigationDestination(isPresented:)`, which makes the page anew on every layout.
+    func pushes<Page: View>(_ shown: Binding<Bool>, @ViewBuilder page: @escaping () -> Page) -> some View {
+        navigationDestination(item: Binding(get: { shown.wrappedValue ? Shown() : nil }, set: { shown.wrappedValue = $0 != nil })) { _ in Pushed(page) }
+    }
+
+    /// `navigationDestination(item:)`, each page kept as `Pushed`.
+    func pushes<Item: Hashable, Page: View>(item: Binding<Item?>, @ViewBuilder page: @escaping (Item) -> Page) -> some View {
+        let pages = Pages(page)
+        return navigationDestination(item: item) { pages[$0] }
+    }
+
+    /// `navigationDestination(for:)`, each page kept as `Pushed`.
+    func pushes<Value: Hashable, Page: View>(for kind: Value.Type, @ViewBuilder page: @escaping (Value) -> Page) -> some View {
+        let pages = Pages(page)
+        return navigationDestination(for: kind) { pages[$0] }
+    }
+}
+
+private struct Shown: Hashable {}
+
+/// A pushed page, kept as the closure that makes it: every page is pushed as one (`OpenListColumnTests`). The stack hands each
+/// page it holds back to SwiftUI whenever it updates. SwiftUI can only tell that a page handed back is unchanged once Apple's
+/// layout library has worked out, on a background thread, how to compare its type; until then it goes by the bytes, and a copy
+/// of a view is rarely the same bytes (the unused ones stay as they were). A page taken for changed runs its body, that
+/// registers its own pushes again, and the stack updates again: without end for as long as that thread is kept waiting
+/// (docs/IOS_RECOMMENDED_CHANGES.md 1.65). A closure has no unused bytes, so nothing may be added here or around this.
+struct Pushed<Page: View>: View {
+    private let page: () -> Page
+    init(@ViewBuilder _ page: @escaping () -> Page) { self.page = page }
+    var body: some View { page() }
+}
+
+/// The pages one `pushes` makes from the values given it: the same value's page is the same closure each time.
+final class Pages<Value: Hashable, Page: View> {
+    private let page: (Value) -> Page
+    private var made: [Value: Pushed<Page>] = [:]
+    init(_ page: @escaping (Value) -> Page) { self.page = page }
+
+    subscript(value: Value) -> Pushed<Page> {
+        if let pushed = made[value] { return pushed }
+        let pushed = Pushed { [page] in page(value) }
+        made[value] = pushed
+        return pushed
     }
 }
 

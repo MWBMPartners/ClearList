@@ -50,13 +50,11 @@ extension MinorUnits {
 
 struct PlanDetailsSection: View {
     @Bindable var item: ListItem
-    /// The pages of the sheet's stack.
-    @Binding var path: [PlacePage]
 
     var body: some View {
         if let stop = item.list {
             TripTreeReader(rootID: stop.treeRootID) { lists in
-                PlanDetailsFields(item: item, path: $path, stop: stop, lists: lists)
+                PlanDetailsFields(item: item, stop: stop, lists: lists)
             }
         }
     }
@@ -90,7 +88,6 @@ private struct BookingRefField: View {
 
 private struct PlanDetailsFields: View {
     @Bindable var item: ListItem
-    @Binding var path: [PlacePage]
     let stop: ClearList
     let lists: [ClearList]
 
@@ -99,6 +96,7 @@ private struct PlanDetailsFields: View {
     @AppStorage(V2Flags.shellKey) private var v2Stored = false
     @State private var costText = ""
     @State private var currency = CurrencyFormat.currencyCode
+    @State private var showPlaceSearch = false
     @State private var loaded = false
 
     private var zone: TimeZone { TripTree.zone(of: stop, in: lists) }
@@ -159,11 +157,11 @@ private struct PlanDetailsFields: View {
             }
         }
         .onAppear(perform: load)
-        .navigationDestination(for: PlacePage.self) { page in
-            PlaceSearchView(initialQuery: page.query) { picked in
+        .pushes($showPlaceSearch) {
+            PlaceSearchView(initialQuery: item.placeName ?? notesQuery ?? "") { picked in
                 item.place = picked
                 if notesQuery != nil { item.notes = TripPlanEdits.removingPlaceLine(from: item.notes) }
-                path = []
+                showPlaceSearch = false
             }
         }
         .environment(\.timeZone, zone)
@@ -271,8 +269,6 @@ private struct PlanDetailsFields: View {
 
     // MARK: Place
 
-    private func findPlace() { path = [PlacePage(query: item.placeName ?? notesQuery ?? "")] }
-
     private var notesQuery: String? {
         guard let notes = item.notes, notes.hasPrefix("📍 ") else { return nil }
         return String(notes.dropFirst(3).prefix(while: { $0 != "\n" }))
@@ -281,7 +277,7 @@ private struct PlanDetailsFields: View {
     @ViewBuilder
     private var placeRows: some View {
         if let place = item.place {
-            Button { findPlace() } label: {
+            Button { showPlaceSearch = true } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "mappin.and.ellipse").foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 2) {
@@ -303,7 +299,7 @@ private struct PlanDetailsFields: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("plan-place-remove")
         } else {
-            Button { findPlace() } label: {
+            Button { showPlaceSearch = true } label: {
                 Label(notesQuery.map { "Find “\($0)” on Map" } ?? "Find on Map", systemImage: "magnifyingglass")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -328,7 +324,7 @@ private struct PlanDetailsFields: View {
                     .onChange(of: costText) { _, _ in commitCost() }
             }
             NavigationLink {
-                CurrencyPickerView(selection: $currency)
+                Pushed { CurrencyPickerView(selection: $currency) }
             } label: {
                 HStack {
                     Text("Currency").appFont(size: 15).foregroundStyle(.secondary)

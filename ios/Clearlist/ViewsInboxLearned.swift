@@ -117,7 +117,7 @@ struct InboxLearnedCardSection: View {
                 }
                 if news.count > 3 { Text("And \(news.count - 3) more").appFont(size: 13).foregroundStyle(.secondary) }
                 NavigationLink {
-                    InboxRulesView()
+                    Pushed { InboxRulesView() }
                 } label: {
                     Label("See What I've Learned", systemImage: "wand.and.stars")
                 }

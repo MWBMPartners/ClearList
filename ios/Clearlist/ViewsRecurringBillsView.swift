@@ -165,7 +165,7 @@ struct RecurringBillEditor: View {
                     FieldHint(text: ExpenseForm.amountHint(currency: form.currency), id: "recurring-amount-hint")
                 }
                 NavigationLink {
-                    CurrencyPickerView(selection: $form.currency)
+                    Pushed { CurrencyPickerView(selection: $form.currency) }
                 } label: {
                     LabeledContent("Currency", value: form.currency)
                 }

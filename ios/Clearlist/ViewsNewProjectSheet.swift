@@ -77,7 +77,7 @@ struct ProjectSheet: View {
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("project-budget")
                     NavigationLink {
-                        CurrencyPickerView(selection: $currency)
+                        Pushed { CurrencyPickerView(selection: $currency) }
                     } label: {
                         LabeledContent("Currency", value: currency)
                     }

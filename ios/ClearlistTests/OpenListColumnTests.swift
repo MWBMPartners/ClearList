@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Clearlist
 
@@ -100,11 +101,34 @@ struct OpenListColumnTests {
                      "ViewsTripOverviewView", "ViewsStopAgendaView", "ViewsTripDayView"] {
             let lines = try String(contentsOf: app.appending(path: "\(name).swift"), encoding: .utf8).components(separatedBy: "\n")
             for (index, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
-                guard line.contains(".navigationDestination(") || line.contains("NavigationLink {") else { continue }
+                guard [".navigationDestination(", ".pushes(", "NavigationLink {"].contains(where: line.contains) else { continue }
                 let page = lines[index...min(index + 5, lines.count - 1)].joined(separator: "\n")
                 #expect(["countsAsPushedInDetail()", "TripNodeView(", "TripDayView("].contains { page.contains($0) },
                         "\(name):\(index + 1) opens a screen inside a list: use insideList or countsAsPushedInDetail()")
             }
         }
+    }
+
+    /// `Pushed` says why: no page is pushed but by `pushes` or as a link's `Pushed`.
+    @Test func everyPushedPageIsKeptAsItsClosure() throws {
+        let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Clearlist")
+        for file in try FileManager.default.contentsOfDirectory(at: app, includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
+            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            for (index, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+                let place = "\(file.lastPathComponent):\(index + 1)"
+                if line.contains("navigationDestination(") { #expect(line.contains("{ pages[$0] }") || line.contains("{ _ in Pushed(page) }"), "\(place): use pushes") }
+                guard line.contains("NavigationLink {") || line.contains("NavigationLink(\"") else { continue }
+                #expect(line.contains("{ Pushed {") || lines[index + 1].trimmingCharacters(in: .whitespaces).hasPrefix("Pushed {"), "\(place): the link's page as Pushed { }")
+            }
+        }
+    }
+
+    /// Nothing but the closure, and the same one for the same value: bytes a copy can't leave different.
+    @Test func aPushedPageIsOnlyItsClosure() {
+        func bytes<Value>(_ value: Value) -> [UInt8] { withUnsafeBytes(of: value) { Array($0) } }
+        let pages = Pages<Int, Text> { Text("\($0)") }
+        #expect(bytes(pages[1]) == bytes(pages[1]))
+        #expect(bytes(pages[1]) != bytes(pages[2]))
+        #expect(MemoryLayout<Pushed<Text>>.size == 2 * MemoryLayout<Int>.size)
     }
 }

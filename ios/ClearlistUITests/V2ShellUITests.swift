@@ -72,8 +72,11 @@ final class V2ShellUITests: XCTestCase {
         app.reveal(insights)
         insights.tap()
         XCTAssertTrue(app.navigationBars["Insights"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Receipts"].firstMatch.waitForExistence(timeout: 5), "Receipts are still reachable")
+        let receipts = app.buttons["Receipts"].firstMatch
+        XCTAssertTrue(receipts.waitForExistence(timeout: 5))
         capture("Insights", app)
+        receipts.tap()
+        XCTAssertTrue(app.navigationBars["Receipts"].waitForExistence(timeout: 5), "Receipts are still reachable")
     }
 
     @MainActor

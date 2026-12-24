@@ -74,7 +74,7 @@ struct BasketTrackerView: View {
         } message: { _ in
             Text("The basket and its tracked items will be removed. Your receipts won't be affected.")
         }
-        .navigationDestination(item: $selectedBasket) { basket in
+        .pushes(item: $selectedBasket) { basket in
             BasketDetailView(basket: basket).styleTabBarVisibility()
         }
     }

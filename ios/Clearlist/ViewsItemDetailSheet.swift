@@ -83,7 +83,6 @@ struct ItemDetailSheet: View {
     @State private var renames = 0
     @State private var capture = InboxCaptureModel()
     @State private var details = ItemDetailsModel()
-    @State private var path: [PlacePage] = []
 
     // MARK: Body
 
@@ -104,7 +103,7 @@ struct ItemDetailSheet: View {
     }
 
     private var editorContent: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 24) {
@@ -124,7 +123,7 @@ struct ItemDetailSheet: View {
                             linkTarget = LinkTarget(url: $0)
                         }
                         if item.isPlan {
-                            PlanDetailsSection(item: item, path: $path)
+                            PlanDetailsSection(item: item)
                                 .disabled(isReadOnly)
                             if V2Flags.shell() && (!isReadOnly || !item.details.isEmpty) {
                                 VStack(spacing: 0) {

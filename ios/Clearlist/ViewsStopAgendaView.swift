@@ -302,7 +302,7 @@ struct StopAgendaView: View {
             }
         }
         .sheet(item: $detailItem) { item in ItemDetailSheet(item: item, accentColor: accent, forceReadOnly: !access.canEdit) }
-        .navigationDestination(item: $openDay) { route in
+        .pushes(item: $openDay) { route in
             TripDayView(stopID: route.stop, rootID: node.treeRootID, initialDay: route.day, readOnly: !access.canEdit)
         }
         .task(id: node.id) { if StopAgendaVotes.opens(node: node, lists: lists, readOnly: readOnly) { votes.open(listIDs: [node.id]) } }

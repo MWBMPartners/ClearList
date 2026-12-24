@@ -22,7 +22,7 @@ struct InboxChoiceSettingsRows: View {
         Group {
             if !levels.isEmpty {
                 NavigationLink {
-                    InboxLevelsView(store: store, levels: $levels)
+                    Pushed { InboxLevelsView(store: store, levels: $levels) }
                 } label: {
                     Label("How Much ClearList Does", systemImage: "slider.horizontal.3")
                 }
