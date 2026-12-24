@@ -6,6 +6,7 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.data.LinkPriceFetch
+import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.Logged
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -25,15 +26,21 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.LinkPriceBaseline
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.network.LinkPreview
 import com.mwbm.clearlist.core.network.LinkPreviewOutcome
 import com.mwbm.clearlist.core.network.ListShareMember
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -700,6 +707,28 @@ class ItemDetailViewModelTest : ItemDetailTestBase() {
             runCurrent()
             assertEquals(stale, old.stored()?.linkPrice)
             assertNull(old.state.linkPrice?.baseline)
+        }
+
+    /** The store answers at once and the link's preview is already loaded: both reach the view model while it is being made. */
+    @Test
+    fun `an item whose link is already loaded opens however fast the store answers`() =
+        runTest {
+            answers(minor = 23_900)
+            val sheet = sheet(item = linked)
+            val atOnce =
+                object : ListStore by sheet.store {
+                    override fun observeList(
+                        id: UUID,
+                        scope: String,
+                    ): Flow<ClearList?> = flowOf(groceries)
+
+                    override fun observeItems(key: ListKey): Flow<List<ListItem>> = flowOf(listOf(linked))
+                }
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val again = sheet.open(linked.id, from = atOnce)
+            runCurrent()
+            assertEquals(linked.name, again.item.name)
+            assertNull(again.stored()?.linkPrice)
         }
 
     @Test
