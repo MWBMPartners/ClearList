@@ -15,7 +15,7 @@ export function releaseURL(value, required = false) {
 }
 
 /** The Android app's package name (its Play listing and App Links). */
-export const ANDROID_PACKAGE = "com.mwbm.clearlist";
+export const ANDROID_PACKAGE = "ltd.mwbmpartners.clearlist";
 
 /** The Google Play listing, and nothing else: https://play.google.com/store/apps/details?id=<package>. */
 export function androidReleaseURL(value) {

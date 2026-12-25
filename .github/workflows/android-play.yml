@@ -1,0 +1,85 @@
+name: Android Play testing
+
+# The fallback for building on the Mac (android/docs/PLAY_TESTING.md). Manual only: Actions minutes on this private
+# repo are billed. GitHub lists a manual workflow only once this file is also on the default branch.
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which app
+        required: true
+        type: choice
+        options: [phone, watch]
+        default: phone
+      upload:
+        description: Upload to Play internal testing as a draft
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-play
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and upload
+    runs-on: ubuntu-latest
+    environment: google-play
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android
+    env:
+      APP: ${{ inputs.app }}
+      CLEARLIST_UPLOAD_KEYSTORE: ${{ github.workspace }}/../upload.p12
+      CLEARLIST_RELEASES_DIR: ${{ github.workspace }}/../release
+      PLAY_SERVICE_ACCOUNT_JSON_FILE: ${{ github.workspace }}/../play.json
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: Write the keys
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -n "$KEYSTORE_BASE64" ]] || { echo 'ANDROID_UPLOAD_KEYSTORE_BASE64 is not set'; exit 1; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$CLEARLIST_UPLOAD_KEYSTORE"
+          if [[ -n "$GOOGLE_SERVICES" ]]; then printf '%s' "$GOOGLE_SERVICES" > app/google-services.json; fi
+      - name: Build and sign
+        env:
+          CLEARLIST_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+        run: scripts/play-testing.sh build "$APP"
+      - name: Install the uploader
+        if: inputs.upload
+        run: sudo gem install fastlane --version 2.243.0 --no-document
+      # The Play key is written here, after the build and the install, and only for a run that uploads.
+      - name: Upload to Play
+        if: inputs.upload
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          [[ -n "$PLAY_JSON" ]] || { echo 'PLAY_SERVICE_ACCOUNT_JSON is not set'; exit 1; }
+          (umask 077 && printf '%s' "$PLAY_JSON" > "$PLAY_SERVICE_ACCOUNT_JSON_FILE")
+          # google-services.json is git-ignored, so the tree stays clean.
+          scripts/play-testing.sh upload "$APP" --yes
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-${{ inputs.app }}
+          path: ${{ env.CLEARLIST_RELEASES_DIR }}
+          retention-days: 14
+      - name: Remove the keys
+        if: always()
+        run: rm -f "$CLEARLIST_UPLOAD_KEYSTORE" "$PLAY_SERVICE_ACCOUNT_JSON_FILE" app/google-services.json

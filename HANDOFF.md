@@ -1,4 +1,15 @@
-# Handoff: the branch is finished apart from simulator runs (17 December 2026)
+# Handoff: Android Play internal testing, on `clearlist-v2` (25 December 2026)
+
+Branch `clearlist-v2` (work done on `claude/android-play-testing`). No pull request. Nothing uploaded to any store.
+- **Set up:** releases from the Mac (`android/scripts/play-testing.sh`), upload key, package `ltd.mwbmpartners.clearlist`, V2 offered to testers.
+- **Failing tests, also on the untouched branch:** 43 in app, widget and analytics (#44). The rest of `./gradlew check` passed.
+- **Next:** the owner's Play Console steps, then a second Google sign-in client for Play's signing key (#41, `android/docs/PLAY_TESTING.md`).
+- **Waiting on the owner:** whether to upload iOS build 16 to TestFlight (5 UI tests failed on it).
+- **Standards that apply to this change:** B1, B2, B4, B6, B11, B12, B13, B14. Decisions: `docs/decisions/`.
+
+---
+
+## Earlier: the branch is finished apart from simulator runs (17 December 2026)
 
 Branch `claude/gallant-faraday-dqickt` (PR #13). Everything in this file has been pushed. GitHub CI is not used: the owner ruled it out on 17 December, so everything below was verified on the Mac mini.
 

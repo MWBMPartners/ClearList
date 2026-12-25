@@ -32,7 +32,7 @@ import javax.inject.Inject
 /**
  * The debug build's launch arguments, the iOS debug build's as intent extras (no iOS code involved):
  *
- *     adb shell am start -n com.mwbm.clearlist/.MainActivity \
+ *     adb shell am start -n ltd.mwbmpartners.clearlist/com.mwbm.clearlist.MainActivity \
  *         --es ClearlistStyle tint --es clearlist.colorScheme dark --es ClearlistGallery home
  *
  * `ClearlistStyle` (native, ledger, tint, soft, compact) and `clearlist.colorScheme` (system, light, dark) are saved

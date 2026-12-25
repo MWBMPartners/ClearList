@@ -36,18 +36,18 @@ describe("release configuration", () => {
     for (const url of ["https://apps.apple.com/app/clearlist/id000000000", "javascript:alert(1)", "https://apps.apple.com.evil.test/app/id123", "https://evil.test", "https://testflight.apple.com/join/Ab123456?next=https://evil.test", "http://apps.apple.com/app/id123", "https://user@apps.apple.com/app/id123", "https://apps.apple.com:444/app/id123", "not a url"]) expect(() => releaseURL(url)).toThrow();
   });
   it("permits only ClearList's own Google Play listing", () => {
-    const play = "https://play.google.com/store/apps/details?id=com.mwbm.clearlist";
+    const play = "https://play.google.com/store/apps/details?id=ltd.mwbmpartners.clearlist";
     expect(androidReleaseURL(play)).toBe(play);
     expect(androidReleaseURL(undefined)).toBeNull();
     for (const url of ["https://play.google.com/store/apps/details?id=com.evil.app", `${play}&referrer=https://evil.test`,
-      "https://play.google.com.evil.test/store/apps/details?id=com.mwbm.clearlist", "http://play.google.com/store/apps/details?id=com.mwbm.clearlist",
-      "https://play.google.com/store/apps/dev?id=com.mwbm.clearlist", `${play}#x`, "not a url"]) expect(() => androidReleaseURL(url)).toThrow();
+      "https://play.google.com.evil.test/store/apps/details?id=ltd.mwbmpartners.clearlist", "http://play.google.com/store/apps/details?id=ltd.mwbmpartners.clearlist",
+      "https://play.google.com/store/apps/dev?id=ltd.mwbmpartners.clearlist", `${play}#x`, "not a url"]) expect(() => androidReleaseURL(url)).toThrow();
   });
   it("builds Android App Links only from real SHA-256 signing fingerprints", () => {
     const fingerprint = Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, "0")).join(":");
     expect(assetLinks(undefined)).toBeNull();
     expect(assetLinks(` ${fingerprint} , `)).toEqual([{ relation: ["delegate_permission/common.handle_all_urls"],
-      target: { namespace: "android_app", package_name: "com.mwbm.clearlist", sha256_cert_fingerprints: [fingerprint.toUpperCase()] } }]);
+      target: { namespace: "android_app", package_name: "ltd.mwbmpartners.clearlist", sha256_cert_fingerprints: [fingerprint.toUpperCase()] } }]);
     for (const bad of ["AA:BB", fingerprint.replace(/:/g, ""), `${fingerprint}:00`, "<script>"]) expect(() => assetLinks(bad)).toThrow();
   });
   it("has an honest unavailable state on the real static pages", () => {
@@ -119,7 +119,7 @@ describe("actual public-page controller", () => {
     expect(forged.getElementById("install-android").hidden).toBe(true);
     expect(forged.getElementById("release-unavailable").hidden).toBe(false);
     const document = page("invite");
-    const play = "https://play.google.com/store/apps/details?id=com.mwbm.clearlist";
+    const play = "https://play.google.com/store/apps/details?id=ltd.mwbmpartners.clearlist";
     renderPublicPage(document, { href: "https://clearl1st.mwbm.io/join?token=abc123" }, { androidReleaseURL: play });
     expect(document.getElementById("install-android").attributes.href).toBe(play);
     expect(document.getElementById("install-android").hidden).toBe(false);
@@ -354,10 +354,10 @@ describe("production build", () => {
     const plain = await built({});
     expect(configOf(plain.config)).toEqual({ releaseURL: null, androidReleaseURL: null });
     expect(plain.assetlinks).toBeNull();
-    const play = "https://play.google.com/store/apps/details?id=com.mwbm.clearlist";
+    const play = "https://play.google.com/store/apps/details?id=ltd.mwbmpartners.clearlist";
     const full = await built({ VITE_RELEASE_URL: "https://testflight.apple.com/join/Ab123456", VITE_ANDROID_RELEASE_URL: play, ANDROID_CERT_SHA256: fingerprint });
     expect(configOf(full.config)).toEqual({ releaseURL: "https://testflight.apple.com/join/Ab123456", androidReleaseURL: play });
-    expect(JSON.parse(full.assetlinks!)[0].target).toEqual({ namespace: "android_app", package_name: "com.mwbm.clearlist", sha256_cert_fingerprints: [fingerprint] });
+    expect(JSON.parse(full.assetlinks!)[0].target).toEqual({ namespace: "android_app", package_name: "ltd.mwbmpartners.clearlist", sha256_cert_fingerprints: [fingerprint] });
     await expect(built({ ANDROID_CERT_SHA256: "AA:BB" })).rejects.toThrow("ANDROID_CERT_SHA256");
   }, 60_000);
 });

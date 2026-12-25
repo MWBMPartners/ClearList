@@ -32,3 +32,5 @@ One repository for the iOS app, the Android app and everything they share.
 | Website | `npm test --prefix web && npm run build --prefix web` |
 
 CI runs only when started by hand: Actions → CI (iOS, backend, website) or Android CI.
+
+@.llm-rules/00-core-rules.md

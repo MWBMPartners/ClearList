@@ -49,7 +49,7 @@ class SharedIntentTest {
             // The resolver drops the user id before it finds the provider: these are the app's own provider too.
             "content://0@$OWN.exports/secret.csv",
             "content://10@0@$OWN.exports/secret.csv",
-            "content://COM.MWBM.CLEARLIST.exports/secret.csv",
+            "content://LTD.MWBMPARTNERS.CLEARLIST.exports/secret.csv",
             "content:///secret.pdf",
             "file:///data/data/$OWN/files/booking-inbox/x.pdf",
         )) {
@@ -171,6 +171,6 @@ class SharedIntentTest {
     }
 
     private companion object {
-        const val OWN = "com.mwbm.clearlist"
+        const val OWN = "ltd.mwbmpartners.clearlist"
     }
 }

@@ -38,10 +38,12 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object HomeModule {
-    /** Offered in debug builds only until the owner approves V2 (iOS `V2Flags.isOffered`). */
+    /**
+     * Offered in debug builds and internal-testing builds only until the owner approves V2 (iOS `V2Flags.isOffered`).
+     */
     @Provides
     @Singleton
-    fun v2Switch(settings: AppSettings): V2Switch = V2Switch(settings, isOffered = BuildConfig.DEBUG)
+    fun v2Switch(settings: AppSettings): V2Switch = V2Switch(settings, isOffered = BuildConfig.DEBUG || BuildConfig.V2_OFFERED)
 
     @Provides
     @Singleton

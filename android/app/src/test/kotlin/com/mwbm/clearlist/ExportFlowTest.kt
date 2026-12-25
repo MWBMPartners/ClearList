@@ -45,7 +45,7 @@ import javax.inject.Inject
 /**
  * Export Data in the app, on its Hilt graph (M11g): Analytics ▸ Export Spending opens the sheet, and All Receipts writes
  * the CSV into the app's cache and opens the Android share sheet with it, as `text/csv` through the app's own provider
- * (`com.mwbm.clearlist.exports`, the merged manifest's), read access granted. Signed out, a receipt from yesterday on the
+ * (`ltd.mwbmpartners.clearlist.exports`, the merged manifest's), read access granted. Signed out, a receipt from yesterday on the
  * device.
  */
 @HiltAndroidTest
@@ -123,7 +123,7 @@ class ExportFlowTest {
         assertEquals(Intent.ACTION_SEND, send.action)
         assertEquals("text/csv", send.type)
         val uri = IntentCompat.getParcelableExtra(send, Intent.EXTRA_STREAM, Uri::class.java)
-        assertEquals(Uri.parse("content://com.mwbm.clearlist.exports/exports/clearlist_receipts.csv"), uri)
+        assertEquals(Uri.parse("content://ltd.mwbmpartners.clearlist.exports/exports/clearlist_receipts.csv"), uri)
         assertTrue(send.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
 
         val written = File(File(context.cacheDir, "exports"), "clearlist_receipts.csv").readText()

@@ -61,7 +61,7 @@ The app applies the consumer side (`dexLayoutOptimization` puts the start-up pro
 **To generate** (the main checkout, with the emulator running and only it attached):
 
 ```sh
-adb uninstall com.mwbm.clearlist   # a fresh install, so the journey starts at the sign-in gate (this deletes the emulator's app data)
+adb uninstall ltd.mwbmpartners.clearlist   # a fresh install, so the journey starts at the sign-in gate (this deletes the emulator's app data)
 ./gradlew :app:generateBaselineProfile
 ```
 
@@ -117,7 +117,7 @@ On the emulator, then, the app's own start-up is about a tenth of the launch. A 
 - `RestoredInstall`'s marker check (a few `File.exists`, and one `createNewFile` on the first launch only), which must come before any store opens.
 - Creating the notification channels (7.5 ms in the trace; Android needs them before the first notification).
 
-**To trace on the emulator:** `adb shell am start -W -S com.mwbm.clearlist/.MainActivity` (TotalTime) on a release build, or `adb shell atrace --async_start -b 65536 -a com.mwbm.clearlist am wm gfx view dalvik res aidl binder_driver sched`, a cold start, then `atrace --async_stop` with the same arguments into a file (Perfetto's UI opens it, or Android Studio's System Trace); `StartupBenchmarks` writes a Perfetto trace for every iteration beside its results.
+**To trace on the emulator:** `adb shell am start -W -S ltd.mwbmpartners.clearlist/com.mwbm.clearlist.MainActivity` (TotalTime) on a release build, or `adb shell atrace --async_start -b 65536 -a ltd.mwbmpartners.clearlist am wm gfx view dalvik res aidl binder_driver sched`, a cold start, then `atrace --async_stop` with the same arguments into a file (Perfetto's UI opens it, or Android Studio's System Trace); `StartupBenchmarks` writes a Perfetto trace for every iteration beside its results.
 
 ## 5. Release smoke run (emulator)
 
