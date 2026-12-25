@@ -53,7 +53,7 @@ import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 
 /**
  * One item on a list (iOS `ItemRow`, ViewsComponentsItemRow.swift:16-230): the [CheckboxButton] first, then the
- * emoji if someone chose one, the name (struck through once collected, up to two lines) and at most one
+ * picture ([ItemPicture]), the name (struck through once collected, up to two lines) and at most one
  * [secondLine], then Compact's meta, the quantity pill and [assignControl]. Sizes and the checkbox's shape follow
  * the style. The user's own items carry a wash and a bar in the list's colour; an item a collaborator just
  * changed glows for a second.
@@ -62,6 +62,7 @@ import com.mwbm.clearlist.core.featureslogic.AssignablePerson
  *
  * @param listColorHex the list's `accentColorHex` (iOS uses "#8E8E93" for an item without a list).
  * @param emoji `ItemEmoji.shown(…)`: null unless a person chose one.
+ * @param drawing the picture for its name (`ItemIconLibrary.drawing`), shown where there is no [emoji].
  * @param quantityText "2 kg"; empty for one of something.
  * @param secondLine [ItemSecondLine.of].
  * @param detail a further line under it, wrapped (iOS `detailLine`): where else the item shows.
@@ -97,6 +98,7 @@ public fun ItemRow(
     isPending: Boolean = false,
     assignControl: @Composable RowScope.() -> Unit = {},
     detail: String? = null,
+    drawing: String? = null,
 ) {
     val words = if (labelledByRow) Modifier.semantics { hideFromAccessibility() } else Modifier
     val tokens = ClearlistTheme.tokens
@@ -115,10 +117,10 @@ public fun ItemRow(
         tween(CROSS_OUT_ANIMATION_MILLIS, easing = ClearlistEasing.EaseInOut),
         label = "item crossed out",
     )
-    val emojiAlpha by animateFloatAsState(
+    val pictureAlpha by animateFloatAsState(
         if (isChecked) 0.45f else fade,
         tween(ClearlistDurations.ITEM_CHECKED_FADE, easing = ClearlistEasing.EaseInOut),
-        label = "item emoji",
+        label = "item picture",
     )
     // A collaborator's change: the list colour at 22%, fading out over a second after 0.15 s.
     val glow = remember { Animatable(if (isNewFromCollaborator) COLLABORATOR_GLOW_ALPHA else 0f) }
@@ -162,13 +164,7 @@ public fun ItemRow(
         horizontalArrangement = Arrangement.spacedBy(row.spacing),
     ) {
         CheckboxButton(name, isChecked, base, onToggle, Modifier.testTag("item-toggle-$name"), isPending = isPending)
-        if (emoji != null) {
-            BasicText(
-                emoji,
-                Modifier.alpha(emojiAlpha).clearAndSetSemantics {},
-                style = AppFont.app(row.emojiSize),
-            )
-        }
+        if (emoji != null || drawing != null) ItemPicture(emoji, drawing, row.pictureSize, Modifier.alpha(pictureAlpha))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicText(

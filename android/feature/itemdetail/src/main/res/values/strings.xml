@@ -71,7 +71,6 @@
     <string name="item_unit">Unit</string>
     <string name="item_category">Category</string>
     <!-- Quoted, so the two spaces iOS puts between them stay two (ViewsItemDetailSheet.swift:459, :469, :476). -->
-    <string name="item_category_option">"%1$s  %2$s"</string>
     <string name="item_estimated_price">Estimated Price</string>
     <!-- iOS's placeholder is the same in every region (:474). -->
     <string name="item_price_placeholder" translatable="false">0.00</string>

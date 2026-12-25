@@ -80,6 +80,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
+import com.mwbm.clearlist.core.designsystem.component.NamedItemPicture
 import com.mwbm.clearlist.core.designsystem.component.PickerMenu
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
@@ -474,10 +475,7 @@ private fun ItemRow(
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) {
-            BasicText(item.emoji, style = appText(28f, SystemLabel.primary()), maxLines = 1)
-        }
-        Spacer(Modifier.width(12.dp))
+        NamedItemPicture(item.name, 30f, Modifier.padding(end = 12.dp), emoji = item.emoji, aisle = item.category)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(
                 item.name.ifEmpty { stringResource(R.string.review_new_item) },
@@ -620,7 +618,7 @@ private fun ItemEditor(
             EditorLabel(stringResource(R.string.review_category))
             val categories = AisleCategory.entries
             MenuPicker(
-                categories.map { stringResource(R.string.review_emoji_name, it.emoji, it.displayName) },
+                categories.map { it.displayName },
                 categories.indexOf(item.category),
                 SystemLabel.primary(),
                 leadingInset = 0.dp,

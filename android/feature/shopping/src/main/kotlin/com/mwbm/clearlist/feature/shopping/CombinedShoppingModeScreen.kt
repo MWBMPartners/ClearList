@@ -49,6 +49,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.rememberItemPictures
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -132,11 +133,18 @@ internal fun CombinedShoppingMode(
     }
     val name = content.singleListName ?: stringResource(R.string.combined_shopping_lists_combined, content.sourceLists.size)
     val remembered = state.rememberedEmoji
+    val pictures = rememberItemPictures()
     val row = { item: CombinedItem ->
+        // An emoji chosen on any of its lists, else the drawing.
+        val picture =
+            item.sources.firstOrNull()?.let { (first, list) ->
+                pictures.shown(item.shownEmoji(remembered), first.name, first.category, list.listType)
+            }
         ShoppingRowModel(
             key = item.id,
             name = item.name,
-            emoji = item.shownEmoji(remembered),
+            emoji = picture?.emoji,
+            drawing = picture?.drawing,
             subtitle = item.shoppingSubtitle,
             quantity = item.quantity,
             unit = item.unit,
@@ -145,8 +153,13 @@ internal fun CombinedShoppingMode(
         )
     }
     // Remembered: the summary's spring recomposes this every frame, and the rows don't change with it.
-    val sections = remember(content, remembered) { content.sections.map { section -> section.category to section.items.map(row) } }
-    val collected = remember(content, remembered) { content.collected.map(row) }
+    val sections =
+        remember(content, remembered, pictures) {
+            content.sections.map { section ->
+                section.category to section.items.map(row)
+            }
+        }
+    val collected = remember(content, remembered, pictures) { content.collected.map(row) }
     // The material blurs the shop under the summary (Android 12 and later; earlier ones draw only its wash).
     val blur by animateDpAsState(if (state.showsSummary) MATERIAL_BLUR else 0.dp, ClearlistMotion.iosSpring(0.4, 0.75), label = "material")
     val accent = ClearlistTheme.tokens.listBaseColor(content.accentColorHex)

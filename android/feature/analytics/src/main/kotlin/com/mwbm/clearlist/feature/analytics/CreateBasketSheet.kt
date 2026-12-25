@@ -59,6 +59,7 @@ import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.NamedItemPicture
 import com.mwbm.clearlist.core.designsystem.component.SheetBottomSpacer
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
@@ -305,7 +306,7 @@ private fun MatchRow(
             .testTag(BasketTags.match(key)),
     ) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(emoji, style = formBody(tokens.colors.text))
+            NamedItemPicture(key, 24f, emoji = emoji)
             BasicText(AnalyticsText.capitalized(key), style = formBody(tokens.colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Symbol("plus.circle.fill", formBody(tokens.colors.text).fontSize.value, tokens.brand)
@@ -339,7 +340,7 @@ private fun ChipsRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BasicText(item.emoji, style = formBody(colors.text))
+                    NamedItemPicture(item.displayName, 22f, emoji = item.emoji)
                     BasicText(name, style = appText(14f, colors.text, FontWeight.Medium), maxLines = 1)
                     RemoveButton(stringResource(R.string.basket_remove, name)) { onRemove(item.id) }
                 }

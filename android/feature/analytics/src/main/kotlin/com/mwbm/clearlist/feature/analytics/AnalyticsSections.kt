@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
+import com.mwbm.clearlist.core.designsystem.component.NamedItemPicture
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.tactile
@@ -363,7 +364,7 @@ internal fun SpendingSection(
                     // TalkBack reads the change as one phrase, the direction in words, in place of its number (iOS).
                     val label = stringResource(if (up) R.string.change_up else R.string.change_down, percent)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BasicText(change.emoji, style = appText(24f, colors.text))
+                        NamedItemPicture(change.name, 28f, emoji = change.emoji)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Line(AnalyticsText.capitalized(change.name), appText(15f, colors.text, FontWeight.Medium), maxLines = 2)
                             Line(
@@ -430,7 +431,7 @@ internal fun CategoriesSection(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(12.dp).background(hexColor(item.category.colorHex), CircleShape))
                             Line(
-                                "${item.category.emoji} ${item.category.displayName}",
+                                item.category.displayName,
                                 appText(14f, colors.text, FontWeight.Medium),
                                 Modifier.weight(1f),
                             )
@@ -566,7 +567,7 @@ private fun RankedRow(
             Modifier.width(20.dp),
             style = appText(14f, colors.textSecondary, FontWeight.Bold).copy(textAlign = TextAlign.Center),
         )
-        BasicText(emoji, style = appText(24f, colors.text))
+        NamedItemPicture(name, 28f, emoji = emoji)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Line(name, appText(15f, colors.text, FontWeight.Medium), maxLines = 2)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -735,7 +736,7 @@ private fun ItemHeader(
 ) {
     val colors = ClearlistTheme.colors
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicText(emoji, style = appText(32f, colors.text))
+        NamedItemPicture(name, 36f, emoji = emoji)
         Line(name, appText(18f, colors.text, FontWeight.Bold), Modifier.weight(1f), maxLines = 2)
     }
 }
@@ -1045,7 +1046,7 @@ private fun Leaderboard(items: List<Analytics.ItemNutrition>) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                BasicText(item.emoji, style = AppFont.app(AppTextStyle.TITLE2).copy(color = colors.text))
+                NamedItemPicture(item.name, 28f, emoji = item.emoji)
                 // The whole name, wrapped to two lines in the 80 pt card (iOS).
                 Line(item.name, caption(colors.text).copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = 2.dp), maxLines = 2)
                 Line(

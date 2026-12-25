@@ -78,6 +78,7 @@ import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.CrossOutFade
+import com.mwbm.clearlist.core.designsystem.component.ItemPicture
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
@@ -87,6 +88,7 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeToConfirmRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberHighContrastText
+import com.mwbm.clearlist.core.designsystem.component.rememberItemPictures
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
@@ -256,11 +258,15 @@ private fun ShoppingModeScaffold(
     // The list's colour as text (`ListColors.ink`): the base shade of a light list colour is 2.4–4.4:1 on white.
     val ink = ClearlistTheme.tokens.listColors(content.list.accentColorHex).ink
     val remembered = state.rememberedEmoji
+    val pictures = rememberItemPictures()
     val row = { item: ListItem ->
+        val chosen = ItemEmoji.shown(item.emoji, item.name, remembered)
+        val picture = pictures.shown(chosen, item.name, item.category, content.list.listType)
         ShoppingRowModel(
             key = item.id.toString(),
             name = item.name,
-            emoji = ItemEmoji.shown(item.emoji, item.name, remembered),
+            emoji = picture?.emoji,
+            drawing = picture?.drawing,
             subtitle = item.notes,
             quantity = item.quantity,
             unit = item.unit,
@@ -302,6 +308,8 @@ internal data class ShoppingRowModel(
     val name: String,
     /** An emoji someone chose for it, if any. */
     val emoji: String?,
+    /** Else the drawing for its name, if it has one. */
+    val drawing: String? = null,
     /** The line under the name: a solo item's notes, a merged row's lists. */
     val subtitle: String?,
     val quantity: Double,
@@ -582,15 +590,7 @@ private fun ShoppingRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (row.emoji != null) {
-            // Decorative, as iOS hides it from VoiceOver (ViewsShoppingModeView.swift:909): the name says what it is.
-            Box(
-                Modifier.width(52.dp).alpha(if (row.isChecked) 0.45f else fade).clearAndSetSemantics {},
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText(row.emoji, style = appText(40f, colors.text))
-            }
-        }
+        ItemPicture(row.emoji, row.drawing, 44f, Modifier.alpha(if (row.isChecked) 0.45f else fade))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // A collected name in the style's secondary text (UIKit's secondary label was 3.4:1 on the canvas).
             val name = appText(AppTextStyle.TITLE3, if (row.isChecked) colors.textSecondary else colors.text, FontWeight.Bold)

@@ -38,6 +38,7 @@ class AppSettingsTest {
             "clearlist.appStyle" to Row(AppStyle.NATIVE, StoredValue.Text::class),
             // ClearlistApp.swift:114, ViewsSettingsView.swift:20
             "clearlist.colorScheme" to Row(AppColorScheme.SYSTEM, StoredValue.Text::class),
+            "clearlist.itemPictures" to Row(true, StoredValue.Bool::class),
             // ViewsSettingsView.swift:21, ViewsNewListSheet.swift:46
             "clearlist.defaultAccentHex" to Row("", StoredValue.Text::class),
             // UtilitiesCurrency.swift:45, :58

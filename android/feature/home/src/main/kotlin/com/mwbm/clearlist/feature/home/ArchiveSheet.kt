@@ -79,6 +79,7 @@ import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.CrossOutFade
+import com.mwbm.clearlist.core.designsystem.component.ItemPicture
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
@@ -91,6 +92,7 @@ import com.mwbm.clearlist.core.designsystem.component.abbreviatedRelativeText
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.rememberHighContrastText
+import com.mwbm.clearlist.core.designsystem.component.rememberItemPictures
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.systemSheetBackground
 import com.mwbm.clearlist.core.designsystem.currentLocale
@@ -105,6 +107,7 @@ import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.model.ListType
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import com.mwbm.clearlist.feature.groups.R as GroupsR
@@ -561,7 +564,7 @@ private fun ArchivedListContent(
                     )
                 }
                 items(section.items, key = { it.id.toString() }, contentType = { "item" }) { item ->
-                    ArchivedItemRow(item, accent, remembered, state.currencyCode)
+                    ArchivedItemRow(item, list.listType, accent, remembered, state.currencyCode)
                 }
             }
         }
@@ -569,13 +572,14 @@ private fun ArchivedListContent(
 }
 
 /**
- * An item as the list was left (ViewsArchivedListDetailView.swift:133-184): its emoji (faded once collected), name
+ * An item as the list was left (ViewsArchivedListDetailView.swift:133-184): its picture (faded once collected), name
  * (struck through once collected), amount and price, and a circle or tick; on its aisle's colour at 5% (2% once
  * collected). TalkBack reads "Milk, 2 L, £1.50" and "Collected" or "Not collected"; nothing responds to taps.
  */
 @Composable
 private fun ArchivedItemRow(
     item: ListItem,
+    type: ListType,
     accent: Color,
     remembered: Map<String, String>,
     currencyCode: String,
@@ -608,9 +612,9 @@ private fun ArchivedItemRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ItemEmoji.shown(item.emoji, item.name, remembered)?.let { emoji ->
-            BasicText(emoji, Modifier.alpha(if (item.isChecked) 0.45f else fade), style = appText(22f, colors.text))
-        }
+        val emoji = ItemEmoji.shown(item.emoji, item.name, remembered)
+        val picture = rememberItemPictures().shown(emoji, item.name, item.category, type)
+        ItemPicture(picture?.emoji, picture?.drawing, 30f, Modifier.alpha(if (item.isChecked) 0.45f else fade))
         Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(
                 item.name,

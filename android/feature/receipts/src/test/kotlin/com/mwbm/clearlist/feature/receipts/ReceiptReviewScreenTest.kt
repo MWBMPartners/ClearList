@@ -175,11 +175,11 @@ class ReceiptReviewScreenTest {
         field("Free Range Eggs").performTextReplacement("Eggs")
         compose.waitForIdle()
         assertEquals(AisleCategory.DAIRY, form.items.first { it.id == eggs.id }.category)
-        compose.onNodeWithText("🥛 Dairy & Eggs").assert(hasRole(Role.DropdownList)).performClick()
-        compose.onNodeWithText("🧊 Frozen").performClick()
+        compose.onNodeWithText("Dairy & Eggs").assert(hasRole(Role.DropdownList)).performClick()
+        compose.onNodeWithText("Frozen").performClick()
         compose.waitForIdle()
         assertEquals(AisleCategory.FROZEN, form.items.first { it.id == eggs.id }.category)
-        compose.onNodeWithText("🧊 Frozen").assertIsDisplayed()
+        compose.onNodeWithText("Frozen").assertIsDisplayed()
     }
 
     @Test

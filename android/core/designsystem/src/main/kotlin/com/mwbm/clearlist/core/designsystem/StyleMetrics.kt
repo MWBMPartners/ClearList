@@ -162,7 +162,7 @@ public data class StyleMetrics(
                             },
                         spacing = if (compact) 10.dp else 12.dp,
                         verticalPadding = 2.dp,
-                        emojiSize = if (compact) 17f else 20f,
+                        pictureSize = if (compact) 24f else 30f,
                         name =
                             when (style) {
                                 ClearlistStyle.COMPACT -> TextToken(15f, FontWeight.Medium)
@@ -654,8 +654,8 @@ public data class ItemRowMetrics(
     public val minHeight: Dp,
     public val spacing: Dp,
     public val verticalPadding: Dp,
-    /** A chosen emoji's size; 45% opacity once collected. */
-    public val emojiSize: Float,
+    /** The picture's size ([ItemPicture][com.mwbm.clearlist.core.designsystem.component.ItemPicture]); 45% opacity once collected. */
+    public val pictureSize: Float,
     public val name: TextToken,
     public val quantity: TextToken,
 )

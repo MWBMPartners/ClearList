@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -45,7 +44,9 @@ import com.mwbm.clearlist.core.data.GrocerySplitRequest
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.LocalItemPictures
 import com.mwbm.clearlist.core.designsystem.component.LocalPageHex
+import com.mwbm.clearlist.core.designsystem.component.NamedItemPicture
 import com.mwbm.clearlist.core.designsystem.component.PageAction
 import com.mwbm.clearlist.core.designsystem.component.PageCard
 import com.mwbm.clearlist.core.designsystem.component.PageRow
@@ -290,7 +291,8 @@ private fun ItemsSection(
     val money = money(currencyCode)
     val sections = ReceiptDetail.sections(receipt)
     // Lines from the Smart Inbox have no pictures or shelves: no column of boxes, and no lone "Other".
-    val pictures = tokens.style != ClearlistStyle.LEDGER && receipt.items.any { it.emoji != "📦" }
+    val pictures =
+        LocalItemPictures.current.isOn && tokens.style != ClearlistStyle.LEDGER && receipt.items.any { it.emoji != "📦" }
     val shelves = sections.any { it.category != AisleCategory.OTHER }
     PageSection(
         stringResource(R.string.receipt_items_header),
@@ -305,7 +307,7 @@ private fun ItemsSection(
         for (section in sections) {
             if (shelves) {
                 BasicText(
-                    "${section.category.emoji} ${section.category.displayName}",
+                    section.category.displayName,
                     Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp).semantics { heading() },
                     style = appText(tokens.noteSize, colors.textSecondary, FontWeight.SemiBold),
                 )
@@ -322,7 +324,7 @@ private fun ItemsSection(
                         },
                     leading =
                         if (pictures) {
-                            { BasicText(item.emoji, Modifier.clearAndSetSemantics {}, style = appText(22f, colors.text)) }
+                            { NamedItemPicture(item.name, 26f, emoji = item.emoji, aisle = item.category) }
                         } else {
                             null
                         },
