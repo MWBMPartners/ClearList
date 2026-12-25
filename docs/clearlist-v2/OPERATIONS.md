@@ -1,6 +1,6 @@
 # ClearList V2: operations
 
-**V2's database changes are live since 25 December 2026** (`supabase/ROLLOUT.md`). The Smart Inbox's functions are V2's, with `destinations`, `universal` and `lanes:task` on for everyone. `assistant` isn't deployed, and `lists_menu` and the `purpose:` flags are off.
+**V2's database changes are live since 25 December 2026** (`supabase/ROLLOUT.md`). The Smart Inbox's functions are V2's, with `destinations`, `universal` and `lanes:task` on for everyone. Ask ClearList (`assistant`, `purpose:assistant`) is on for everyone who agrees. `purpose:lists` and `lists_menu` are off.
 
 ## Flags
 
@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | `clearlist.v2.shell` | On the device | Off | What V2 adds: asking, capture, projects, trip extras (the tabs, Home and Folders are everyone's: docs/groups/DESIGN.md D48) |
 | `clearlist.v2.startScreen` | On the device | `lists` | Which tab opens at launch in V2 |
-| `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the assistant reserve AI spending |
+| `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off; **on in production** since 25 December 2026 | Lets the assistant reserve AI spending |
 | `purpose:lists` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the setting "Learn what my lists are for" be offered and reserve AI spending |
 | `lists_menu` | Server, `clearlist_inbox_flags` | Off | Lets the general reading be made with the person's menu of lists, so it can say which one fits. Works only while `purpose:lists` and `universal` are on too |
 | `destinations` | Server, `clearlist_inbox_flags` | Off; **on in production** since 25 December 2026 | Lets people choose where a captured item is saved, stores each item's type, and stops a booking making a trip without asking |
@@ -30,7 +30,7 @@ Migration `20261224100000_ai_gateway_ledger.sql` adds a second feature, `assista
 **Changing an inbox prompt on purpose** makes `ai-inbox-wire.test.mjs` fail. Check the difference, then record it again with `AI_WIRE_UPDATE=1 node --test supabase/tests/ai-inbox-wire.test.mjs`.
 
 ## Ask ClearList
-The Edge function `assistant` and migration `20261227100000_assistant_records.sql` are built. Neither is deployed or applied. Every step below is the owner's (B2).
+The Edge function `assistant` and migration `20261227100000_assistant_records.sql` are live, and Ask is on for everyone, since 25 December 2026 at the owner's request. The steps below are how it was done.
 
 ### Order of release
 1. Settle B9 (privacy notice) and B15 (other members' words). Run the model evaluation (B1).

@@ -82,7 +82,17 @@
 >   when this was written: the scheduled run calls it only when something waits.
 > - Back: `select public.inbox_set_flag('<key>', 'off', '<operator>', '<reason>');` for each, then redeploy the previous worker
 >   (v8: `d0c2643b0` with `965b6c2d4` and `0a232d334`) if needed. The database can stay.
-> - **Not deployed:** `assistant` (Ask, and the lists the AI may see), and V2's small changes to `parse-receipt` and `trip-ai`.
+> - **Not deployed:** V2's small changes to `parse-receipt` and `trip-ai`.
+>
+> **Ask ClearList is live since 25 December 2026, 11:00 UTC** (the owner: "Yes deploy that too").
+> - The secret `ASSISTANT_APPROVAL_KEY` was made on the owner's Mac, set from a file outside the checkout, and the file removed;
+>   nobody has a copy, and a new one only cancels approvals and undos already given out.
+> - `assistant` v1 was deployed from `v2-dev` (functions as of `9ba52eeee`). It answers 401 without a session.
+> - The owner's limits of 23 December are set, and `purpose:assistant` is on for everyone. Each person still has to agree first.
+>   `ASSISTANT_SECOND_READING` is unset, so Haiku answers alone.
+> - Still off: `purpose:lists` and `lists_menu` (the AI seeing what lists are for). They need limits from the owner.
+> - The privacy page that covers Ask isn't published: GitHub billing blocks the website.
+> - Off again: `select public.inbox_set_flag('purpose:assistant', 'off', '<operator>', 'ask_off');`.
 >
 > **`20261221100000_inbox_smart_lanes` was applied on 25 December 2026.** Smart Inbox batch SL-1 (branch
 > `claude/inbox-smart-lanes`, 20 December 2026): task-based lanes. Which of the month's 10 instant and 30 overnight tasks an
@@ -103,7 +113,7 @@
 > phase 6 (branch `v2/meals`, 22 December 2026): recipes shared on a project, planned meals and cooking together. See
 > "Recipes, meals and cooking" below.
 >
-> **`20261227100000_assistant_records` was applied on 25 December 2026. The Edge function `assistant` is NOT deployed.**
+> **`20261227100000_assistant_records` was applied on 25 December 2026, and the Edge function `assistant` deployed.**
 > ClearList V2 step P5-1 (branch `v2/ask-server`, 22 December 2026): Ask ClearList's server half, off. See "Ask ClearList"
 > below.
 >
@@ -3208,7 +3218,7 @@ export tests.
 
 ## Ask ClearList (`20261227100000_assistant_records`, Edge function `assistant`)
 
-**Status: applied to production on 25 December 2026; the function is NOT deployed.** Written on 22 December 2026 for ClearList V2 step P5-1 (branch `v2/ask-server`;
+**Status: applied to production on 25 December 2026; the function is deployed and on since the same day.** Written on 22 December 2026 for ClearList V2 step P5-1 (branch `v2/ask-server`;
 contract `android/docs/API_CONTRACT.md` §17). It needs `20261224100000_ai_gateway_ledger`. Step A: it adds eight functions
 and no table, column, trigger or policy, and it changes nothing that exists.
 
