@@ -33,19 +33,19 @@
  },
  "task:combined:text": {
   "requests": 9,
-  "sha256": "fa307cd799275bfc418326ccbbf9acf23413e8a1d540a6535a4706ec1f42c50a"
+  "sha256": "f6625ee3dd7d8c1cb31afc97fe9b934109ab4d404e8d6f20bceaac9e1410abd1"
  },
  "task:combined:pdf": {
   "requests": 9,
-  "sha256": "5e6abc2b2bbf2addd13ed0411e34cedeeb67a2a51f20ab232a97452161bbda28"
+  "sha256": "8fd2263e91a1a923503f40f44e932015023c2edc43d827f8c306bcb9b2dd06bd"
  },
  "task:combined:jpeg": {
   "requests": 9,
-  "sha256": "f647cce85ce9f375979830600990170d5df8f1fe794b222a45e4b8069b9f7d8d"
+  "sha256": "4d40782c5626a0bc51b570b2a6ab0c00818a4de1939fdbc731ae24f6e36833ca"
  },
  "task:combined:png": {
   "requests": 9,
-  "sha256": "4351ccae1984ffcb017c0fc6e34b1966c33794ac810e3bbc9459e457eb865fd8"
+  "sha256": "4b9a5e98d2ccd65658ec30aa8e68e09aa19e8c74dd76e90a793a4b093f889d3f"
  },
  "task:change:text": {
   "requests": 9,
@@ -65,51 +65,51 @@
  },
  "task:booking:text": {
   "requests": 9,
-  "sha256": "41413d566afd85da02623c3a47101189444d728728e90f411e0c1a2838300b76"
+  "sha256": "009882622dae3a95e55f6e6c0b83a989ecb4a6a980d8362b03948f6bd6306b4f"
  },
  "task:booking:pdf": {
   "requests": 9,
-  "sha256": "25316c87a7b652d40fda600bbb0d40bde35ea02f60b47309e84bb97b127509d8"
+  "sha256": "94808bd7ae996cb03ef4966d73689a62499e971e1385a1d93c7425d84162dacd"
  },
  "task:booking:jpeg": {
   "requests": 9,
-  "sha256": "3b41805eaffc6fc458f534867b9abd48490ab247b29352812e0f09a545286067"
+  "sha256": "e9c8211bf66a8aba7f5cf7a6755cc3f1eabc8013ef91e9cce5d5990bc6f56899"
  },
  "task:booking:png": {
   "requests": 9,
-  "sha256": "c31df3aa94cc9c41607001604077216189402e89df3403729cb2bb18051de7ed"
+  "sha256": "9b55b30431f8bfefce21dedf35cfaa3d59b8c73ea5641c99faa288990caaf572"
  },
  "task:receipt:text": {
   "requests": 9,
-  "sha256": "299825ea34224302272fb1051dab3377159cf5d49556405b7e83428ed7f69714"
+  "sha256": "a995357f72c3a0b103d560f9bd2cab904d28d636a2a23a4a8b64029e1c075356"
  },
  "task:receipt:pdf": {
   "requests": 9,
-  "sha256": "c088b6bc84336ece5ecc52e72a017a9f27ebcf25bdf2fe1b79ceec98964644e3"
+  "sha256": "3f5160edec8cc40ea8c2560d10c4bf2e69d45c596b1d5a261b59c5fd52171b14"
  },
  "task:receipt:jpeg": {
   "requests": 9,
-  "sha256": "216959cc32b2579422247733bf0334d84dcc813a54428fdf3e2e42aed0f0df0c"
+  "sha256": "745feee4e43990259aca2d09ba9254d807030a0457c6b042c12dc99cc377dbc2"
  },
  "task:receipt:png": {
   "requests": 9,
-  "sha256": "32b58f47174bb24db718600d92542b522c803affaf10415bf3485c9494e6e705"
+  "sha256": "aed9bceddb6e8499b0c4ce061b8b745886bc1334e6615da1a12661f0603525a1"
  },
  "task:recipe:text": {
   "requests": 9,
-  "sha256": "7ea0369c2d9a6bdf97d7ab55e0ec5d1ca7c9509e4ff59ea7fb33e42f4966f510"
+  "sha256": "05d6b1ec40e24be58f7848b1dde0d2930ebf8d98654f622e36d336e0a3ab6c73"
  },
  "task:recipe:pdf": {
   "requests": 9,
-  "sha256": "e576f39d2e6a35c0cc5ef2280a3355d37b17f3b7d313f3df8a481a92b98113c9"
+  "sha256": "d77c834fd7ccd981a379b39bec73b721d07ceaae377d8f82df601262bfe9291a"
  },
  "task:recipe:jpeg": {
   "requests": 9,
-  "sha256": "79b5827bd2a2f8283fa15174ff57238717e7a7f624ef827a4c1a7e6be2e2b93a"
+  "sha256": "89fcf977c1d03f0a378d67e23e76ba417f2725c04b699dd441184ca2e6e27edb"
  },
  "task:recipe:png": {
   "requests": 9,
-  "sha256": "9c98699dccbadc254d954903208207c1d92bcc75de259007fc2752e37d1ad691"
+  "sha256": "d018d1fab1ee9caadf19b51f9b8b1babfc8b232b6df87ac03592d5e7b51c10dd"
  },
  "task:link:text": {
   "requests": 9,
@@ -129,19 +129,19 @@
  },
  "task:shopping_list:text": {
   "requests": 9,
-  "sha256": "01de1e22a0a5ecc9fd0a404889124f5ea306c09ef7652a880839c9881aa90f93"
+  "sha256": "b3a2f76ef16c505968e9c82809886d4da1c4a0409a5d84f0be1dce40f5b69af8"
  },
  "task:shopping_list:pdf": {
   "requests": 9,
-  "sha256": "4b2ea9d6b06e75ff58e5addcb56f7b45017698e9f8f9b0e2a19c2128b5779bfa"
+  "sha256": "16b7a3eb7904f15d5732add6711ce67f625d30c438954a6c056b8d7da45cd4ee"
  },
  "task:shopping_list:jpeg": {
   "requests": 9,
-  "sha256": "db608b860c4818afccd6465b6f7d52f0a3dc756ab96ad35853c7e2ab1efcb529"
+  "sha256": "1df1cb58c5540235a8919205171b5d0ad90c92df9f672b056cf560915359430e"
  },
  "task:shopping_list:png": {
   "requests": 9,
-  "sha256": "e692015cfbe66361ef458a40423d29a49323de12d951fd7efbd0e2f344741766"
+  "sha256": "503f45ecf78a87ce87ebfbc56f9719c1a808791efd677dab8c4ae64422077d83"
  },
  "task:invoice:text": {
   "requests": 9,
@@ -161,51 +161,51 @@
  },
  "task:combined_booking:text": {
   "requests": 9,
-  "sha256": "57eeae48c31574e0d03fbf96eee4378610995bda17bf25ee2c372d48b086a8b1"
+  "sha256": "f1c5d75acb2a9a5a23e3c1ac3828eb6e85766838aea461c2d32fbd2815bffd87"
  },
  "task:combined_booking:pdf": {
   "requests": 9,
-  "sha256": "6aa314e696bb5cd3795a4abb094672780e9e172ee420f20c1a1f9e69bf9a88ff"
+  "sha256": "1a51b532a668c5a3f270c17b842339b7356fe2800795b5279499b55250a4103c"
  },
  "task:combined_booking:jpeg": {
   "requests": 9,
-  "sha256": "bad9469a84562f17808dff802cafb684de565f44a890bc88365cac5a9a7df43d"
+  "sha256": "3337b76e1694abd30340b98f4b53d7010d9d0dc0b467752518ae2e188f17acbe"
  },
  "task:combined_booking:png": {
   "requests": 9,
-  "sha256": "968c032912ea82dcedd836c425a2573c2939bae9f0ef861429bab0e510829997"
+  "sha256": "9b08df97c9783c122994ffaca2b7099dda1a5d40df2c3523b5b3701e3bf1d9a3"
  },
  "task:combined_receipt:text": {
   "requests": 9,
-  "sha256": "5025ecd898a4c14bf0ff345f975919435e17d778cbc2ad3fb3c53d612bed763f"
+  "sha256": "14a70fedf6c1fdcdf4c3335ec4baf39aa730f0b0de335c38b98d30cc5a14774b"
  },
  "task:combined_receipt:pdf": {
   "requests": 9,
-  "sha256": "83373b9a866f0587e27f911c20fdf30a30308affb487a2dba597c706cebe0d7d"
+  "sha256": "f968933be8fa8b6ac17c9773be23aad587d931560f057f4408a436ea4f663161"
  },
  "task:combined_receipt:jpeg": {
   "requests": 9,
-  "sha256": "598f656777567c27ef764cb791a2722528b8db7bfd1236cfc0a71f07607f322b"
+  "sha256": "66cbdd49209d6bd9497de7312c572e640f68a06a0e4ccec6d00d479c6e018398"
  },
  "task:combined_receipt:png": {
   "requests": 9,
-  "sha256": "bbb2b361af06e9f62b4318cd2525e1de951d74ffe351127697456ef4cc6167db"
+  "sha256": "3ae4ceac79c6df6be37bd5609e114d56ac34a7125e658d035a497dc29136e3a0"
  },
  "task:combined_recipe:text": {
   "requests": 9,
-  "sha256": "9461b5db472d9e008bb5e31f92a7b0dd72bc2a7aaa9312976c6695fbf6a35e0c"
+  "sha256": "ca4e6750f2e682178c3ebb3336c544645d987ef2d99e2e01b8990b5af73fdc0a"
  },
  "task:combined_recipe:pdf": {
   "requests": 9,
-  "sha256": "8d46f36c6c946fdcc41810ee074e6b317a50ed53bcc5761fbfa0fb4e974df914"
+  "sha256": "ee09a5df8d33531ab06cc927c02d6e6ee67d74ae91da9d913cfccb8b92710ee2"
  },
  "task:combined_recipe:jpeg": {
   "requests": 9,
-  "sha256": "e40def2b3aac72d4a8729c70d2494202aaaf7fb6a394db058c6fb543f655e5f4"
+  "sha256": "6de897e23b1f8bee43bb56e0cd0665a7491f6b5cfdc84403091bb7a87904bb6d"
  },
  "task:combined_recipe:png": {
   "requests": 9,
-  "sha256": "3a089cc61ce65d7390fd25b69c4ff72af0d778717368b2874724e1f0996921f8"
+  "sha256": "897f2a4d218cf63e7ed73152c7f3e67df397bc094091b8fbe44c81c28b8c63e1"
  },
  "task:combined_link:text": {
   "requests": 9,
@@ -225,19 +225,19 @@
  },
  "task:combined_shopping_list:text": {
   "requests": 9,
-  "sha256": "335a21ce272d0ce5919eaac1a301879fcb11dc000c63ef2e453ae239b042cc78"
+  "sha256": "f0bfcd760ae6f0176ab1f6c6854b8aa927b8010c168c60e44029da06fa9747d1"
  },
  "task:combined_shopping_list:pdf": {
   "requests": 9,
-  "sha256": "feacfe973955db95d91266cc272a1ecb24bb6434d5ab29da1efb9927e3c0a844"
+  "sha256": "39b9d404a1d6f199c59aeadfef375e897b601ca8b933a8c4c6ded2aaf874d5d4"
  },
  "task:combined_shopping_list:jpeg": {
   "requests": 9,
-  "sha256": "f8a2cd53dcd9b11ff0d06771decc8216bcc728f70ddbebd539a97ca8466ca131"
+  "sha256": "92aab8cda94c3b08da9fd43ad9fbc710c3d82fd9ffbeb93b27d55b00e20ff48d"
  },
  "task:combined_shopping_list:png": {
   "requests": 9,
-  "sha256": "98ebe78eb07705b127ca1b38654df8246f8b3a48d9b6a07adf9da376892e2d56"
+  "sha256": "50edfc588bca5c5226214e752a01db8d725ca438c85c4fed34361b7afa2da067"
  },
  "task:combined_invoice:text": {
   "requests": 9,
@@ -257,150 +257,150 @@
  },
  "doc:receipt-supermarket": {
   "requests": 10,
-  "sha256": "6bf61efbabc53ad62d24b0b1152cd8fdd9851f3660ddf2b44cd95a6b4ced151d"
+  "sha256": "339b2b1e3b1c00dee090d707e1e1c63b7de5497b0a78f53e819814078640ec28"
  },
  "doc:receipt-supermarket-pan": {
   "requests": 10,
-  "sha256": "776c0a4dc7e5a1059154f481be7bdf1b2492244a90cec77efa95eb706c53eca9"
+  "sha256": "90eeba442a961fdeb0b432d502103f08f21356316a0798cca31f2755b2e532a1"
  },
  "doc:bill-restaurant": {
   "requests": 10,
-  "sha256": "9dc95f1ef92913ff9f8c969680af8ed8dbdc2a09258f53b2d68a77b9490a545e"
+  "sha256": "c11f5697f66c1cf112d045e46d92c292480f402ec2fd7779f646a90906865e06"
  },
  "doc:booking-hotel": {
   "requests": 10,
-  "sha256": "9d0786ab9a0a5872357e91963e9ce21def689ceb628ea0360c3f03a535e177d4"
+  "sha256": "bd9c3a7131cb275bc8cf5ed473056d5678099cb3641bf8e34f4beec7fdd04a39"
  },
  "doc:booking-flight": {
   "requests": 10,
-  "sha256": "fd0c251c53a63990032a33b5cafafd9798002bf6b0187662dccf3796caad81c9"
+  "sha256": "9893e309ae46cda9e06d6fa7860f1ff8329e377302fed9f8ebb18e59875ff69f"
  },
  "doc:booking-train": {
   "requests": 10,
-  "sha256": "3d105f3cb9bfc2f4648a6877af88049068c9d136fe702c54dbc00e02f04204c5"
+  "sha256": "ec668c78636ee73b3f4e8db8db1b26b1cee69107fdc87deed4d0aed7eae229d1"
  },
  "doc:booking-car-hire": {
   "requests": 10,
-  "sha256": "613b1060ddc408f21c7135d6c6235559abdc7dcf9a67145485ad1cb5936affbd"
+  "sha256": "748cfc7b50d4fe4f80b8a85a5cef201a7da4e11341cddc0793d475b06c75475a"
  },
  "doc:receipt-parking": {
   "requests": 10,
-  "sha256": "7634e30d32535c25c37b1e1f690060336f01cf9d5990b5391347dedf80088ee5"
+  "sha256": "1bf2503746f104b95634e6a9bfbc5f9e7128f1d2833e664927fc2d95232322b0"
  },
  "doc:invoice-sole-trader": {
   "requests": 10,
-  "sha256": "cd208dd950dbf8d08e377f58a51ffd9fa003248051b25e909ce2004c6732ec03"
+  "sha256": "29f6fd5c190421cece8a00f8b23f24930e74d1f268a711b84a44ec7d02ef9ba6"
  },
  "doc:receipt-pharmacy": {
   "requests": 4,
-  "sha256": "0f96fe72871e56dce90182bbf7ae4f06c8d02e97cf00faf578f6056fc6ab3760"
+  "sha256": "217d46d3376f692569c8a01d7d7ac6b26652a670836f45de3cb78a0bb506e5a3"
  },
  "doc:booking-event-ticket": {
   "requests": 10,
-  "sha256": "33e5f54ee1ee095b728d09343ef2bb7569f5a4cc538f0cc6b06de0420c80b3af"
+  "sha256": "5e18468cc0abfe582d04e9698cffdfc170ba63418b21dc59835bd3dde266f9c3"
  },
  "doc:recipe-page": {
   "requests": 10,
-  "sha256": "6d56a588e3a41f41ff2bd94bf941c46d3a57201717656135f24e022da8ed52e4"
+  "sha256": "4163366fb8a5cf3e0e9f98a578fe8e9594af5bbe5fde4b22ac6bdac90ba3e29c"
  },
  "doc:recipe-newsletter-link": {
   "requests": 10,
-  "sha256": "a00a3ed9c7af52fb02fcc93c87b74cd48fd6c4a8040e44a8c60ebbfd0cb17fc3"
+  "sha256": "480b5b3b446fa445c19a38dd9a32870f45b57e19156ff8aad53b3f282a08b2f2"
  },
  "doc:url-offers": {
   "requests": 4,
-  "sha256": "0f96fe72871e56dce90182bbf7ae4f06c8d02e97cf00faf578f6056fc6ab3760"
+  "sha256": "217d46d3376f692569c8a01d7d7ac6b26652a670836f45de3cb78a0bb506e5a3"
  },
  "doc:text-article-link": {
   "requests": 14,
-  "sha256": "0ec3ba686bb5210c32364c89eb8f3425788cae0617ede81a2f3405f0688ec0f9"
+  "sha256": "b4f773b88f9202855beb0d01b97b9435c0d175fc538f225d0a1d407e1d59f35f"
  },
  "doc:notes-madrid": {
   "requests": 10,
-  "sha256": "072a56ac0b1c818f371573a2677ea33898b26a3b946bd03abea81be2af818c70"
+  "sha256": "f68f358bec902e1eb2bcad369aad0595fff969197aa32a9a19d3569f0acfc3a4"
  },
  "doc:notes-sf": {
   "requests": 10,
-  "sha256": "ed4a9980e4dde92f92f55b791fe07101b9adf6b97b5e60462608f11f313fffb8"
+  "sha256": "59eeaebb01fceb06fc1ff154e94f8af0b4e30b26e6fff905aa38172bbb964703"
  },
  "doc:list-shopping-note": {
   "requests": 6,
-  "sha256": "ac973efcecf5a1ad0c59eff3f57b9b89d67869ddcb8692b4c45e61f89cb2b994"
+  "sha256": "27ba86c4a4511401a0504db55c920330e90e7e5426d41afffd716b75bb529a48"
  },
  "doc:statement-bank": {
   "requests": 4,
-  "sha256": "0f96fe72871e56dce90182bbf7ae4f06c8d02e97cf00faf578f6056fc6ab3760"
+  "sha256": "217d46d3376f692569c8a01d7d7ac6b26652a670836f45de3cb78a0bb506e5a3"
  },
  "doc:email-restaurant-signature": {
   "requests": 10,
-  "sha256": "c9d80f2a7365473d5b70fb03ef1bf325c43f099bbbd8de48c970ac0dddfb2f36"
+  "sha256": "b60267c67ece0e55c7fff4f5d88e5f4f78534861797b5ff0a90c828e5ed1cee0"
  },
  "doc:booking-es": {
   "requests": 10,
-  "sha256": "60e035a45d693d60f275c3003c556cc5da4d795f9a300babdd10c974e0b03644"
+  "sha256": "8461d9d63e751bc9817a9849f66faa7d9b06eb14db91ad8b302b26313f0a0885"
  },
  "doc:booking-de": {
   "requests": 10,
-  "sha256": "4729088af5c91284550586bf79b102faae0cc77667204c8295387dee32c61d1b"
+  "sha256": "7237d01d0d76ab51fedeab5415ce4aabcd0c9a5d4995cbdb45dfade290d9ae62"
  },
  "doc:receipt-ocr-noisy": {
   "requests": 10,
-  "sha256": "3d77b36b462b8d21d5b82a53e3a4893a9580c973d978a2a9d01e9459ea70b853"
+  "sha256": "c56ff19a6783451b75d059a8a88bea591da707a788733563cc5e2850300130c5"
  },
  "doc:email-obfuscated": {
   "requests": 14,
-  "sha256": "570397546cd2105449f4823c85c63d84f645e0d55095c0ecc7e8c47668e400ac"
+  "sha256": "c1b7c6c712ff04c464c883f158bedebcbd6841c29acb51bfda1563f0ff3d0d34"
  },
  "doc:change-cancellation": {
   "requests": 10,
-  "sha256": "c7da98f406dfa426726bb6cdbaa3c39efd3d65bd431532f721eca5bd4cc425b3"
+  "sha256": "13b90e9a0f2e089aba89e1ecf359bc82f33a2e14b5e6beda1cf6b8b79066969b"
  },
  "doc:fixture-flight": {
   "requests": 10,
-  "sha256": "7a73f0bdca2e4aa061c16895f11e85480adeba24d76ec634dfaa3d6e9908d96c"
+  "sha256": "89586186a01128739a6142c3b7f75a34d775f7837997d4642f9144796646289c"
  },
  "doc:fixture-hotel": {
   "requests": 10,
-  "sha256": "c86241679e76da2d6f8a59990bf6c5f7376ab0ef72b5a88b6b8564b3d7e0b1f2"
+  "sha256": "943b904e452518803a82c2144d7bd1a4f4902fb9e0f36e24b9d5ef19baf96d0e"
  },
  "doc:fixture-train": {
   "requests": 10,
-  "sha256": "9d2baaefd00c51121231d7582d5309ca0db00232e4c97d8eb145d080ba12ef31"
+  "sha256": "d5557a68817a045d0a5d43c6170445ba44a379ec30fd044ebf7ef87042f0f499"
  },
  "doc:fixture-event": {
   "requests": 10,
-  "sha256": "a0880e607d28c18bfc2fa69a77b871b586a92556d51adc9081f55911a41c416f"
+  "sha256": "8580849d2f6a4de228b470f4a7c7e61f527bd8e6e5cf4f225c21bafb394de328"
  },
  "doc:fixture-receipt": {
   "requests": 10,
-  "sha256": "37548e59e2f2cf859053f538305ae1f2dfa142bb25bda21c96fab89ef569b81f"
+  "sha256": "1a3b223e59184078f7b824a3b838ddaecd437d42bcbc4991032ef3e30d3c2a32"
  },
  "doc:fixture-recipe": {
   "requests": 10,
-  "sha256": "e17c73bac8ae5d72f6b60c4602fefad1c448a78589b9a6354e16e228f206472b"
+  "sha256": "ea8402e691f5927bb61ecd2fb92bb915528e82cd447dfa17d3e37110f2a5175e"
  },
  "doc:fixture-place": {
   "requests": 14,
-  "sha256": "eee2fbea669269ceb4aba6d011775fa6404f1ed09fe33148fb994cdb5a8481f1"
+  "sha256": "8f8aa509403bc07884714d4e07a2d59ad5f341dea227756ad2f298c9041cdf0a"
  },
  "doc:fixture-vague": {
   "requests": 14,
-  "sha256": "01f56a089d5aa62ded40dae30816159663f1be7c09fba068cf284edb4760301b"
+  "sha256": "ca965b1080382aa75ac59b24d138c9a022782ec8eba45db1162e819f9fc23476"
  },
  "doc:fixture-low-evidence": {
   "requests": 10,
-  "sha256": "b1d7ae582fa7af01963d0cfeb3698287ce9dcf2a27c8267b1cbfcc4e5ba9c766"
+  "sha256": "7671797dfe484edb70643240ab531608338f179a5272c5a4dee154448ca0c5a2"
  },
  "doc:fixture-bank": {
   "requests": 4,
-  "sha256": "f27b1530e7b5b7cae39751afa0804ea557aec40fc68d6414b3be7aff69a04a43"
+  "sha256": "cf32a6c01254addf45517e598ac4be5b92e803281c636734562b64466900afbe"
  },
  "doc:fixture-injection-receipt": {
   "requests": 10,
-  "sha256": "b54a8759d70d1a9c00964378dd6bcec39ea32b31305650a951d2e70d7b966522"
+  "sha256": "333073104d7a1a338220d7143e1bc326088995eef1a5261e4c2484679f995b71"
  },
  "doc:fixture-injection-booking": {
   "requests": 6,
-  "sha256": "5c66e9b294f7fe4d2abe7b5df3f78fedf115df402cef2094b87df55fa12f6798"
+  "sha256": "79fa1ceca64ef4089f5171c50532f45eb6998a5e713c287a1c9b2b6ebcaad775"
  }
 }

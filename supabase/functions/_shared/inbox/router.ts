@@ -33,7 +33,7 @@ import {
 import { messagesBody, type MessagesBody, type ModelClient, type ModelFailure, type ModelResult } from "./model.ts";
 import {
   buildPrompt, type GuidedTask, guidedTask, localDay, MAX_OUTPUT_TOKENS, minimalText, placeholdered, placeholderedOnce, type PreparedSource, prepareSource,
-  PROMPT_VERSION, type PromptContent, type PromptTask, sendable,
+  leastOutputTokens, PROMPT_VERSION, type PromptContent, type PromptTask, sendable,
 } from "./prompts.ts";
 import { restore, restoreJson, type Tokenised } from "../pii/tokenise.ts";
 import {
@@ -252,13 +252,14 @@ const cutText = (text: string, chars: number) => { const cut = text.slice(0, Mat
  * Plans one call under the lane's ceiling, or returns null when it can't fit. The local lower bound of what can't be
  * cut (a file, or the prompt around a text) refuses an oversize task before any call, even the free count; then the
  * count decides. Text that doesn't fit is cut at a line boundary (PLAN §5: fewer pages). A server-side fallback is
- * added only when its second attempt fits too. A second reading has what the first one left of the ceiling: it may ask for a
+ * added only when its second attempt fits too. An answer's room is the task's whole budget when the ceiling takes it, else the
+ * least it is worth asking for with. A second reading has what the first one left of the ceiling: it may ask for a
  * little less output (thinking included) before any text is cut.
  */
 async function plan(run: Run, task: PromptTask, role: ModelRole, model: string, mode: CallMode, content: PromptContent, menu: ListMenu | null = null): Promise<Planned | null> {
   const { policy, client } = run.deps;
-  let maxTokens = MAX_OUTPUT_TOKENS[task];
-  const leastTokens = role === "escalate" ? Math.ceil(maxTokens * ESCALATION_MIN_OUTPUT) : maxTokens;
+  const least = leastOutputTokens(task), leastTokens = role === "escalate" ? Math.ceil(least * ESCALATION_MIN_OUTPUT) : least;
+  let maxTokens = role === "escalate" ? least : MAX_OUTPUT_TOKENS[task];
   const hint = { pdfPages: run.input.file?.pages ?? null };
   const ctx = { capturedAt: run.input.capturedAt, timeZone: run.input.timeZone, locale: run.input.locale };
   const build = (c: PromptContent, fallback: boolean) => {
@@ -274,6 +275,7 @@ async function plan(run: Run, task: PromptTask, role: ModelRole, model: string, 
   if (!guardCall(policy, run.lane, run.spent, { model, mode, maxTokens: leastTokens, fallback: false, inputTokens: estimateInputTokens(cuttable ? build({ kind: "text", text: "" }, false) : body, "lower", hint) }).ok) return null;
   let count = await client.countTokens(body, hint);
   let trimmed = false;
+  if (!fits(count).ok && role !== "escalate" && maxTokens > leastTokens) { maxTokens = leastTokens; body = build(content, false); }
   if (!fits(count).ok) {
     const room = maxOutputTokens(policy, run.lane, run.spent, { model, mode, inputTokens: count });
     if (room >= leastTokens && room < maxTokens) { maxTokens = room; body = build(content, false); }
