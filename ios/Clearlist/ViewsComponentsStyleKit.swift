@@ -241,13 +241,15 @@ extension View {
 struct StyleSectionTitle: View {
     let title: String
     var detail: String?
+    /// Ledger's rule; false where a header has more than the title.
+    var hasRule = true
 
     var body: some View {
         let theme = Theme.current
         VStack(spacing: 0) {
             HStack(spacing: 5) {
                 Text(theme.capitalHeaders ? title.uppercased() : title)
-                    .font(font(theme))
+                    .appFont(size: theme.style == .ledger || theme.style == .compact ? 12 : 13, weight: weight(theme))
                     .tracking(tracking(theme))
                     .accessibilityLabel(title)
                 Spacer(minLength: 8)
@@ -256,8 +258,8 @@ struct StyleSectionTitle: View {
                 }
             }
             .foregroundStyle(theme.textSecondary)
-            .padding(.bottom, theme.style == .ledger ? 8 : 0)
-            if theme.style == .ledger {
+            .padding(.bottom, theme.style == .ledger && hasRule ? 8 : 0)
+            if theme.style == .ledger && hasRule {
                 Rectangle().fill(theme.rule).frame(height: 1)
             }
         }
@@ -265,13 +267,8 @@ struct StyleSectionTitle: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private func font(_ theme: Theme) -> Font {
-        switch theme.style {
-        case .native: return .app(size: 13)
-        case .ledger: return .app(size: 12, weight: .medium)
-        case .compact: return .app(size: 12, weight: .semibold)
-        case .tint, .soft: return .app(size: 13, weight: .semibold)
-        }
+    private func weight(_ theme: Theme) -> Font.Weight {
+        theme.style == .native ? .regular : theme.style == .ledger ? .medium : .semibold
     }
 
     private func tracking(_ theme: Theme) -> CGFloat {
@@ -300,12 +297,23 @@ struct ListMarker: View {
         if ListViewSafety.isAvailable(list, in: modelContext) { marker }
     }
 
-    @ViewBuilder private var marker: some View {
+    private var marker: some View {
+        ColorMarker(hex: list.accentColorHex, symbol: ListIcon.symbol(for: list.emoji, type: list.listType), size: size)
+    }
+}
+
+/// `ListMarker`'s look, for anything with a colour of its own.
+struct ColorMarker: View {
+    let hex: String
+    let symbol: String
+    var size: CGFloat = 30
+
+    var body: some View {
         let theme = Theme.current
-        let colors = theme.listColors(list.accentColorHex)
+        let colors = theme.listColors(hex)
         switch theme.style {
         case .native, .tint:
-            Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
+            Image(systemName: symbol)
                 .font(.app(size: size * 0.5, weight: .semibold))
                 .foregroundStyle(colors.onTile)
                 .frame(width: size, height: size)

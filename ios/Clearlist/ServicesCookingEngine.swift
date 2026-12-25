@@ -357,6 +357,22 @@ final class CookingEngine {
         save()
     }
 
+    /// Alone only: a step's timer from its beginning again, `minutes` long: once it has run out, or for another time the
+    /// step gives.
+    func restart(_ step: String, minutes: Int) async {
+        guard state?.isShared == false else { return }
+        state?.events.removeAll { $0.step == step }
+        setTimer(step, minutes: minutes)
+        await tap(.started, step: step)
+    }
+
+    /// Alone only: the step on screen.
+    func show(_ step: String) {
+        guard let state, !state.isShared, state.shown != step else { return }
+        self.state?.shown = step
+        save()
+    }
+
     // MARK: Syncing
 
     /// Sends what is queued and reads what others did. One at a time; a call made meanwhile runs again after.

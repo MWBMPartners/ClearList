@@ -49,6 +49,7 @@ final class RecipeUITests: UITestCase {
 
     @MainActor
     private func addToPlan(_ app: XCUIApplication) {
+        app.buttons["recipe-more"].firstMatch.tap()
         tap(app, "recipe-add-to-plan")
         let add = app.buttons["meal-add-save"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 5))
@@ -59,8 +60,9 @@ final class RecipeUITests: UITestCase {
     @MainActor
     private func openPlan(_ app: XCUIApplication) {
         app.navigationBars.buttons.element(boundBy: 0).tap()
+        // Under the recipes, once there is a plan.
         let plan = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "recipes-plan-")).firstMatch
-        XCTAssertTrue(plan.waitForExistence(timeout: 5))
+        app.reveal(plan)
         plan.tap()
         XCTAssertTrue(element(app, "plan-week").waitForExistence(timeout: 10))
     }
@@ -99,7 +101,15 @@ final class RecipeUITests: UITestCase {
         XCTAssertEqual(first.label, "400 g spaghetti", "Twice the servings, twice the spaghetti")
         capture("\(style): scaled recipe", app)
 
-        app.reveal(element(app, "recipe-add-to-plan"), above: true)
+        // The recipe's own things are added and taken away where they are, behind the pencil.
+        XCTAssertFalse(element(app, "recipe-form-add-ingredient").exists)
+        app.buttons["recipe-edit"].firstMatch.tap()
+        tap(app, "recipe-form-add-ingredient")
+        type(app, "recipe-form-ingredient-3", "1 lemon")
+        capture("\(style): editing the recipe", app)
+        tap(app, "recipe-form-save")
+        app.reveal(element(app, "recipe-ingredient-3"))
+
         addToPlan(app)
         openPlan(app)
         let meal = element(app, "plan-meal-\(name)")
@@ -118,6 +128,33 @@ final class RecipeUITests: UITestCase {
         app.reveal(list)
         XCTAssertTrue(list.exists, "The plan links its shopping list")
         capture("\(style): plan with its list", app)
+    }
+
+    /// What is likely at home waits in grey, unticked, until the person has looked and tapped it.
+    @MainActor
+    func testWhatIsLikelyAtHomeWaitsToBeChecked() {
+        let app = launch(["-ClearlistTour", "YES", "-ClearlistTourPage", "shopping"])
+        let apply = app.buttons["shopping-apply"].firstMatch
+        XCTAssertTrue(apply.waitForExistence(timeout: 30))
+        let spaghetti = element(app, "shopping-row-spaghetti")
+        XCTAssertTrue(spaghetti.waitForExistence(timeout: 5))
+        XCTAssertFalse(spaghetti.isSelected, "Bought three days ago, and it lasts fourteen")
+        XCTAssertTrue(element(app, "shopping-row-chopped tomatoes").isSelected)
+        XCTAssertEqual(apply.label, "Add 1 to Groceries")
+        spaghetti.tap()
+        XCTAssertTrue(spaghetti.isSelected)
+        XCTAssertEqual(apply.label, "Add 2 to Groceries")
+    }
+
+    /// Nothing is guessed about a kitchen nobody has bought for.
+    @MainActor
+    func testWhatsAtHomeSaysNothingUntilEnoughIsKnown() {
+        let app = launch([])
+        openLibrary(app)
+        makeRecipe(app, "Home \(UUID().uuidString.prefix(4))")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(element(app, "recipes-add").waitForExistence(timeout: 5))
+        XCTAssertFalse(element(app, "recipes-pantry").exists)
     }
 
     @MainActor
@@ -157,7 +194,7 @@ final class RecipeUITests: UITestCase {
             capture("\(look): recipe, lower", app)
             app.navigationBars.buttons.element(boundBy: 0).tap()
             let plan = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "recipes-plan-")).firstMatch
-            app.reveal(plan, above: true)
+            app.reveal(plan)
             plan.tap()
             XCTAssertTrue(element(app, "plan-week").waitForExistence(timeout: 10), look)
             capture("\(look): week", app)

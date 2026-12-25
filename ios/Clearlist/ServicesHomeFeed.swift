@@ -184,6 +184,11 @@ enum HomeFactsCollector {
     }
 
     private static func stock(in context: ModelContext, now: Date) -> [HomeStockFact] {
+        purchases(in: context, now: now).filter { $0.purchases.count >= StockEstimate.minDays }.sorted { $0.name < $1.name }
+    }
+
+    /// Everything ticked off a list lately, by name.
+    static func purchases(in context: ModelContext, now: Date) -> [HomeStockFact] {
         let cutoff = now.addingTimeInterval(-stockWindow)
         let descriptor = FetchDescriptor<PurchaseHistory>(predicate: #Predicate { $0.purchasedAt >= cutoff && $0.listName != nil })
         var facts: [String: HomeStockFact] = [:]
@@ -193,6 +198,6 @@ enum HomeFactsCollector {
             if let emoji = record.emoji, !emoji.isEmpty { fact.emoji = emoji }
             facts[record.itemName] = fact
         }
-        return facts.values.filter { $0.purchases.count >= StockEstimate.minDays }.sorted { $0.name < $1.name }
+        return Array(facts.values)
     }
 }
