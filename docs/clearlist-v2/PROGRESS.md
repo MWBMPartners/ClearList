@@ -7,7 +7,7 @@
 The owner asked for them. All 20 waiting migrations are in production; `supabase/ROLLOUT.md` has the record and the undo. Their phone had been
 refused that morning because the new columns weren't there. At 10:48 the owner also had V2's inbox reader and upload functions put live, and at
 10:49 its new features switched on for everyone: choosing where an item goes, saving any capture, and instant or overnight by type. Ask ClearList
-followed at 11:00, with the owner's limits.
+followed at 11:00, with the owner's limits, and then "Let the AI See My Lists", 30 readings a person a month.
 
 ## 25 December 2026, 09:36: the cards above the lists scroll away
 

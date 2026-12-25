@@ -90,7 +90,8 @@
 > - `assistant` v1 was deployed from `v2-dev` (functions as of `9ba52eeee`). It answers 401 without a session.
 > - The owner's limits of 23 December are set, and `purpose:assistant` is on for everyone. Each person still has to agree first.
 >   `ASSISTANT_SECOND_READING` is unset, so Haiku answers alone.
-> - Still off: `purpose:lists` and `lists_menu` (the AI seeing what lists are for). They need limits from the owner.
+> - "Let the AI See My Lists" followed at the owner's word ("allow 30"): `purpose:lists` and `lists_menu` on for everyone, 30 readings a
+>   person a month, 1p at most each, and 50p a day for everybody together (our number). Each person turns it on in Settings and agrees first.
 > - The privacy page that covers Ask isn't published: GitHub billing blocks the website.
 > - Off again: `select public.inbox_set_flag('purpose:assistant', 'off', '<operator>', 'ask_off');`.
 >

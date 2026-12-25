@@ -1,6 +1,6 @@
 # ClearList V2: operations
 
-**V2's database changes are live since 25 December 2026** (`supabase/ROLLOUT.md`). The Smart Inbox's functions are V2's, with `destinations`, `universal` and `lanes:task` on for everyone. Ask ClearList (`assistant`, `purpose:assistant`) is on for everyone who agrees. `purpose:lists` and `lists_menu` are off.
+**V2's database changes are live since 25 December 2026** (`supabase/ROLLOUT.md`). The Smart Inbox's functions are V2's, with `destinations`, `universal` and `lanes:task` on for everyone. Ask ClearList (`assistant`, `purpose:assistant`) is on for everyone who agrees. "Let the AI See My Lists" (`purpose:lists`, `lists_menu`) is on for everyone who turns it on in Settings, 30 readings a person a month.
 
 ## Flags
 
@@ -9,8 +9,8 @@
 | `clearlist.v2.shell` | On the device | Off | What V2 adds: asking, capture, projects, trip extras (the tabs, Home and Folders are everyone's: docs/groups/DESIGN.md D48) |
 | `clearlist.v2.startScreen` | On the device | `lists` | Which tab opens at launch in V2 |
 | `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off; **on in production** since 25 December 2026 | Lets the assistant reserve AI spending |
-| `purpose:lists` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the setting "Learn what my lists are for" be offered and reserve AI spending |
-| `lists_menu` | Server, `clearlist_inbox_flags` | Off | Lets the general reading be made with the person's menu of lists, so it can say which one fits. Works only while `purpose:lists` and `universal` are on too |
+| `purpose:lists` | Server, `clearlist_inbox_flags` | Absent, so off; **on in production** since 25 December 2026 | Lets the setting "Learn what my lists are for" be offered and reserve AI spending |
+| `lists_menu` | Server, `clearlist_inbox_flags` | Off; **on in production** since 25 December 2026 | Lets the general reading be made with the person's menu of lists, so it can say which one fits. Works only while `purpose:lists` and `universal` are on too |
 | `destinations` | Server, `clearlist_inbox_flags` | Off; **on in production** since 25 December 2026 | Lets people choose where a captured item is saved, stores each item's type, and stops a booking making a trip without asking |
 | `universal` | Server, `clearlist_inbox_flags` | Off; **on in production** since 25 December 2026 | Reads any capture in general terms, so it can be saved even when it is none of the six kinds. Works only while `destinations` is on too. How to apply, turn on and undo it: `supabase/ROLLOUT.md`, "Universal items" |
 
