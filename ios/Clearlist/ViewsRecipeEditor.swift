@@ -112,7 +112,7 @@ struct RecipeEditorSheet: View {
         Button(action: action) {
             Image(systemName: "minus.circle.fill").appFont(size: 20)
                 .symbolRenderingMode(.palette).foregroundStyle(.white, .red)
-                .frame(width: 30, height: 44, alignment: .leading)
+                .frame(minWidth: 30, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
