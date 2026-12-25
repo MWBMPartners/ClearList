@@ -15,7 +15,8 @@
  *    - no consent: the import is held as consent_held and no model is called;
  *    - no task left this month: the import is held as quota_held, but only once it needs the model. The task is reserved
  *      lazily (S1-15, 20261218120000): the deterministic route runs first, and the Meter reserves just before the first
- *      model request (inbox_reserve_for_job), so a JSON-LD recipe or a plain link never uses a task;
+ *      model request (inbox_reserve_for_job), so a JSON-LD recipe never uses a task, and a link, which is described when
+ *      one is free, gives it back uncounted;
  *    - the task's lane depends on what the import is (20261221100000, lane.ts): on the instant lane the reservation asks for
  *      the lane the import prefers, and one reserved overnight moves the job to tonight's batch (as a full lane's fallback
  *      does), so a receipt waits for the night and a booking change is read at once.
@@ -39,7 +40,7 @@ import { detailsOf } from "../_shared/inbox/details.ts";
 import { domainHint } from "../_shared/inbox/item-type.ts";
 import { knownProvider } from "../_shared/inbox/providers.ts";
 import { decideRules, scopesOf } from "../_shared/inbox/rules.ts";
-import { policyDomainOf } from "../_shared/inbox/adapter.ts";
+import { policyDomainOf, type ReceiptDraft } from "../_shared/inbox/adapter.ts";
 import { allocateIds, decide, type Decision, fromRoute, type PolicyInput } from "../_shared/inbox/policy.ts";
 import { PROMPT_VERSION } from "../_shared/inbox/prompts.ts";
 import {
@@ -48,6 +49,7 @@ import {
 import { type ChangeDraft, SCHEMA_VERSION, SCHEMAS } from "../_shared/inbox/schemas.ts";
 import { type ChangeRoute, type Extraction, type RouteResult, routeChange, routeImport } from "../_shared/inbox/router.ts";
 import { ALL_ADAPTERS, proposeBareLink, proposeKeptLines } from "../_shared/inbox/adapters/index.ts";
+import { proposeReceipt } from "../_shared/inbox/adapters/receipt.ts";
 import { describedBefore, describedRow, detailsForSaved, type General, generalFor, itemActions } from "./items.ts";
 import { allocateSiblings, hasAdapter, proposeActions, siblingRows, typedProposals, writeTypedDrafts } from "./domains.ts";
 import { type InboxStorage, StorageUnavailable } from "../_shared/inbox/storage.ts";
@@ -412,7 +414,10 @@ export async function prepare(job: Job, deps: WorkerDeps): Promise<Prepared> {
   const input = inputFor(loaded, { fileBase64, structured });
   const meter = new Meter(deps.client, store, loaded.task?.id ?? null, {
     consent, paused: loaded.ops.breaker_open ? "breaker_open" : loaded.flags.ai === true ? null : "ai_disabled", deadlineAt: deps.deadlineAt, now: deps.now,
-    reserve: () => store.reserveForJob(job, laneToAsk(job, input)), pausedDomains: pausedDomainsOf(loaded),
+    // A link is filed without a model; describing it waits for nothing and holds nothing up (router.ts `describedLink`).
+    reserve: input.kind !== "url" ? () => store.reserveForJob(job, laneToAsk(job, input))
+      : async () => { const r = await store.reserveIfFree(job); if (!r) throw new AiHeld("none_free"); return r; },
+    pausedDomains: pausedDomainsOf(loaded),
   });
   const general = await generalFor(job, loaded, store, input.knownNames, input.text);
   const routerDeps = {
@@ -525,11 +530,13 @@ function keptLines(route: RouteResult): ProposedAction | null {
 function extractionRowOf(route: RouteResult, reused: boolean): ExtractionRow | { reuse: true } | null {
   if (!route.extraction) return null;
   if (reused) return { reuse: true };
+  // What describing a link used is in the ledger; its row is the rules'.
+  const calls = route.extraction.kind === "model" ? route.calls : [];
   return {
     kind: route.extraction.kind, model: route.extraction.model, prompt_version: route.extraction.promptVersion,
     schema_version: route.extraction.schemaVersion, domain: route.extraction.domain, draft: route.extraction.draft ?? {},
     evidence: route.extraction.evidence, validation: route.extraction.validation,
-    tokens_in: route.calls.reduce((n, c) => n + c.inputTokens, 0), tokens_out: route.calls.reduce((n, c) => n + c.outputTokens, 0),
+    tokens_in: calls.reduce((n, c) => n + c.inputTokens, 0), tokens_out: calls.reduce((n, c) => n + c.outputTokens, 0),
     cost_micro_usd: route.extraction.kind === "model" ? route.costMicroUsd : 0,
   };
 }
@@ -772,11 +779,16 @@ export async function finalize(ctx: Context, routeIn: RouteResult, deps: WorkerD
   trace(deps, "validate");
   let route = routeIn;
   let action: ProposedAction | null = null;
-  // The actions after the first (a restaurant bill: its expense, then its draft split), S2-10.
+  // The actions after the first (a restaurant bill: its expense, its draft split, then its receipt), S2-10.
   let siblings: ProposedAction[] = [];
   const bare = reused ? null : bareLink(route, input);
   if (bare) { route = bare.route; action = bare.action; }
-  else if (route.status === "extracted" && route.extraction?.draft && hasAdapter(adapters, route.domain)) [action = null, ...siblings] = proposeActions(adapters, route.domain, route.extraction.draft, input);
+  else if (route.status === "extracted" && route.extraction?.draft && hasAdapter(adapters, route.domain)) {
+    const all = proposeActions(adapters, route.domain, route.extraction.draft, input);
+    // V2: every receipt goes to Receipts (the owner, 25 December 2026), a restaurant's too, beside what it can become in Bills.
+    const own = ctx.general && all.length && policyDomainOf(route.domain, route.extraction.draft) === "restaurant_split" ? proposeReceipt(route.extraction.draft as ReceiptDraft) : null;
+    [action = null, ...siblings] = own ? [...all, own] : all;
+  }
   const draft = route.extraction?.draft ?? null;
 
   // A rerun is decided on what the first run read: what this capture's own general reading said goes with the stored draft.

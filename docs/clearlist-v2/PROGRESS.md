@@ -2,6 +2,18 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 25 December 2026, night: receipts and recipes save themselves, and the inbox learns where the rest goes
+
+The owner's decision: receipts and recipes always go to Receipts and Recipes, with no tap; and no "Always Do This" after one item, because people have several lists of the same kind. The app learns what separates them and asks once it is sure.
+
+- **Receipts and recipes are saved by themselves,** when the app is open or next opened. One waits only if it may repeat something they have, if a figure on it couldn't be checked, or if its type is set to "Always ask".
+- **"Always Do This" is gone from V2** (V1 keeps it). The phone remembers, for each thing the person put somewhere, what it was, its wider kind (33 everyday groups in `kinds.txt`: clothes, plants, days out…), who makes or sells it, whom it is for and what one would keep it under. So "T-shirts from one shop go to Summer, from another to Gym" is told apart, and so is anything that isn't a link.
+- **From the second alike it suggests that list first. After five in a row, with none elsewhere, it asks:** "The last 5 went to Summer. ClearList can put the next ones there without asking." If some went elsewhere before, it takes eight. One correction and it asks again; "Not Now" waits for five more. All of it is on the phone, with no AI and no cost, and is listed in Learned Rules.
+- **Built, not live: a shared link is read by Haiku** (migration `20270112100000`, `inbox-worker`), so the phone knows what a page sells, by whom and for whom. A link never waits for it, and it isn't counted towards the monthly 40. About 0.05p a link, 0.21p at the most.
+- **Built, not live: a restaurant's bill is saved to Receipts as well** (`inbox-worker`). Until then it only offers an expense or a split.
+
+How good it is, on made-up and saved test data, not on real people: the suggested list was right 91.2% of the time when it suggested one (36% of 2,874 filings); what it then filed by itself was right 93% of the time over 470 test people. From a link's address alone the wider kind was right 85.2% of the time when given (94.1% of 187 links).
+
 ## 25 December 2026, evening: every item has a small outline picture
 
 The owner's request, for both phones. The look, chosen from samples: plain black outlines, white in dark mode, the same in all five styles.

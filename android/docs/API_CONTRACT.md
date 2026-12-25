@@ -2994,6 +2994,7 @@ Restaurant bills, invoices and shopping lists now produce three more Actions v1 
 - **`expense.create`:** `{new_ids: {bill, line}, title, spent_on, currency, amount_minor}`. A personal expense as Add Expense saves one: a closed bill, one line (`new_ids.line`) for `amount_minor` (1 to 1,000,000,000), only "You" in it, on the day `spent_on` (YYYY-MM-DD). `title` is the restaurant or supplier (1 to 200 characters).
 - **`bill.draft_split`:** `{new_ids: {bill, lines[]}, merchant, billed_on?, currency, lines: [{name, quantity?, total_minor}], service_minor?, tip_minor?, tax_minor?, discount_minor?, total_minor?}`. An open personal bill the person shares out, as Split a Bill makes one from a scan: one line per `new_ids.lines[i]` (1 to 200; `quantity` a whole number 1 to 999), the printed extras (`tax_minor` is tax added on top only) and the printed total, each 0 to 1,000,000,000.
 - **They are alternatives.** A restaurant receipt proposes both (ordinal 0 and 1) with the same `new_ids.bill`: show them as one choice, apply the one picked, and dismiss the other with `inbox_decide`. If a bill already exists under `new_ids.bill` that this action's marker doesn't explain, the other alternative made it: dismiss this one, never acknowledge it. Derive the "You" participant's id from `new_ids.bill` as Add Expense does, so devices agree.
+- **A restaurant's bill is a receipt too (V2; not in production yet).** While the general reading is on (§19.4), a third action follows those two: `receipt.create`, `policy: "review"`, with ids of its own, when the bill prints a merchant, a date, a currency and a total. It isn't one of the alternatives: V2 apps save it to Receipts by themselves (§19.9), and the choice between the other two stays open.
 - **`list.add_items`:** `{new_ids: {items[]}, items: [{name, quantity?, unit?}], list_hint?}`. Up to 100 items for the list the person picks (`list_hint` only suggests one; `quantity` more than 0 and at most 9999, `unit` up to 20 characters, kept as free text like `list_items.unit`). Skip an item already on that list (name compared without case or accents), and acknowledge only the ids inserted.
 - **Review:** `expense.create` and `bill.draft_split` are always `policy: "review"` (the server can't write them `auto`); `list.add_items` is reviewed too.
 - **Not for the app:** typed drafts (`budget.expense`, `place.save`, `reminder.suggest`) are kept on the server behind the flags `domain:budget`, `domain:places` and `domain:invoices` and are never delivered or applied. `inbox_state` never lists them, and an action of those kinds can't be approved.
@@ -3772,7 +3773,7 @@ On each **import**:
 | Field | Meaning |
 | --- | --- |
 | `origin` | null, or `{kind, id}` (19.8): the list or item the capture was started from, exactly as the device said it. **It is not checked.** Use it to put that list first, after checking on the phone that the person can still add to it. It never gives access |
-| `understanding` | null when the item wasn't read this way (its own markup or plain rules settled it, it is sensitive, the reading is off) or its text has been deleted. Since 23 December 2026 a capture that plain rules sent straight to a reader has one beside the reader's proposal too, on the instant lane, when it could be made |
+| `understanding` | null when the item wasn't read this way (its own markup or plain rules settled it, it is sensitive, the reading is off) or its text has been deleted. Since 23 December 2026 a capture that plain rules sent straight to a reader has one beside the reader's proposal too, on the instant lane, when it could be made. A shared **link** has one as well from migration `20270112100000_inbox_link_described` (not in production yet), overnight too: its page's title, site, description, brand, category and price are read, never its address's query. A link never waits for it, so be ready for a link without one. The title of a `list.add_link` falls back to the title the phone shared with it when the page can't be read |
 
 ```json
 {"helper": null,
@@ -3878,6 +3879,16 @@ The ingest envelope takes one more optional key, `origin`: `{"kind": "list"|"gro
 - A `queued` import whose `last_error` is `ai_paused` waits because reading is stopped for everyone (the breaker, the provider's account, the `ai` flag or a product-wide cap). It is kept and read when reading starts again; the person has nothing to do. Both phones show "Waiting: Reading Is Paused" for it (OWNER REVIEW) and "Queued" otherwise.
 - The code means nothing on any other status, and a client that doesn't know it shows "Queued" as before.
 - After the provider turned the account away, one capture every 20 minutes is let through as a probe; its answer starts reading again with no step by anyone (20270104100000). No client sees or sends anything for it.
+
+### 19.9 What V2 apps save without asking
+
+Decided on the phone; nothing on the wire says it. `receipt.create` and `recipe.create` are applied as soon as the app sees them, and
+`item.save`, `list.add_link`, `list.add_items` and `trip.add_plans` when the person said yes to filing things like them. Both only while
+nothing holds the action back: its state is `proposed`, `question` is null, `field_flags` is empty, `possible_amendment` and
+`suggestion_only` aren't true, `policy_reasons` has none of `possible_duplicate`, `possible_amendment`, `validation_failed`, `conflict`,
+`user_edited`, `rule_conflict`, `rule_dismiss`, `sensitive`, `external_action`, `shared_target` and `domain_paused`, and its type isn't set
+to `ask` or `suggest`. iOS `UtilitiesInboxSelfFiling.swift`, Android `InboxSelfFiling.kt`. What is learned from the person's own filing is
+kept on the phone; both apps run `supabase/tests/filing-pattern-vectors.json`.
 
 ## 20. Lists the AI may see (V2, off)
 

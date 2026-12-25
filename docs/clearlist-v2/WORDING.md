@@ -820,11 +820,11 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 ### Inbox: settings (Smart Inbox)
 
 - [ ] "Let ClearList Read What You Send?" — consent title [ViewsInboxSettingsSection.swift:29]
-- [ ] "ClearList sends what you share with Smart Inbox to Anthropic, our AI provider, to read and sort it. We remove the personal details we can, but some may still be shared, including any health or other sensitive details. Nothing is filed until you confirm it, unless you turn on automatic filing. By agreeing, you consent to this. You can change this in Settings." [ViewsInboxSettingsSection.swift:30]
+- [ ] "ClearList sends what you share with Smart Inbox to Anthropic, our AI provider, to read and sort it. We remove the personal details we can, but some may still be shared, including any health or other sensitive details. Receipts and recipes are saved in their own sections, and things you've told ClearList to file by itself go where you said. Nothing else is filed until you confirm it, unless you turn on automatic filing. By agreeing, you consent to this. You can change this in Settings." — consent; **changed 25 December:** the sentence about receipts, recipes and things filed by themselves [ViewsInboxSettingsSection.swift:30]
 - [ ] "Reading" — picker label [ViewsInboxSettingsSection.swift:51]
 - [ ] "Automatic" [ViewsInboxSettingsSection.swift:52]
 - [ ] "Overnight" [ViewsInboxSettingsSection.swift:53]
-- [ ] "Things you send to ClearList are read and proposed for you to confirm. Automatic filing only covers low-risk items, and you can undo any of it." — footer, Smart Filing on [ViewsInboxSettingsSection.swift:125]
+- [ ] "Receipts and recipes are saved in their own sections. The rest is proposed for you to confirm, until you tell ClearList to file things like it by itself. You can undo any of it." — footer, Smart Filing on; **changed 25 December** [ViewsInboxSettingsSection.swift:125]
 - [ ] "Send a booking, receipt, recipe or link to ClearList and have it filed for you. Off by default." — footer, Smart Filing off [ViewsInboxSettingsSection.swift:126]
 - [ ] "Forget What You've Learned" [ViewsInboxAutonomy.swift:33]
 - [ ] "Forgotten" — after forgetting [ViewsInboxAutonomy.swift:33]
@@ -837,15 +837,29 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 - [ ] "Suggest" [UtilitiesInboxDestination.swift:306]
 - [ ] "File by itself" [UtilitiesInboxDestination.swift:307]
 - [ ] "Not set" [UtilitiesInboxDestination.swift:308]
-- [ ] "A level is a limit, not a switch. “File by itself” only happens when automatic filing is on and every check passes. Events, table bookings, shared places, changes and cancellations always ask." [UtilitiesInboxDestination.swift:312]
+- [ ] "Receipts and recipes are saved in their own sections by themselves, unless you choose “Always ask”. Things you said yes to filing by themselves go to their list, unless their type is set to “Always ask” or “Suggest”. For the rest, a level is a limit, not a switch. “File by itself” only happens when automatic filing is on and every check passes. Events, table bookings, shared places, changes and cancellations always ask." — **changed 25 December:** the first two sentences [UtilitiesInboxDestination.swift:315]
+
+### Filing by itself: the question, and what was agreed (25 December)
+
+- [ ] "File These by Itself?" — title of the question in the inbox [ViewsInboxLearned.swift:135]
+- [ ] "The last {number} went to {list}. ClearList can put the next ones there without asking." [ViewsInboxLearned.swift:116]
+- [ ] "Other people see this list." [ViewsInboxLearned.swift:117]
+- [ ] "Yes, File Them" / "Not Now" [ViewsInboxLearned.swift:123]
+- [ ] "ClearList files these by itself now" / "ClearList keeps asking" — VoiceOver [ViewsInboxLearned.swift:148]
+- [ ] "Filed by Itself This Week" [ViewsInboxSheet.swift:259]
+- [ ] "You said yes to: {what}" — under something it filed [ViewsInboxSheet.swift:255]
+- [ ] "Filed by Itself" — Learned Rules [ViewsFilingRules.swift:44]
+- [ ] "You said yes to these. Remove one, or put something it filed elsewhere, and ClearList asks again. Kept only on this iPhone." [ViewsFilingRules.swift:46]
+- [ ] "Ask again about {what}" — VoiceOver [ViewsFilingRules.swift:39]
+- [ ] "These rules only suggest while automatic filing is off." [ViewsInboxRulesView.swift:63]
 
 ### Learned Rules screen: what ClearList has learned
 
 - [ ] "Let ClearList File by Itself" — switch, where learned rules can't be stopped on their own [ViewsInboxLearned.swift:34]
 - [ ] "Let Learned Rules File by Themselves" [ViewsInboxLearned.swift:34]
-- [ ] "Anything a learned rule would file waits for you. ClearList may still file other bookings, receipts and recipes by itself when every check passes. Places you usually choose are still suggested." — learned filing off, other filing on [UtilitiesInboxLearned.swift:121]
-- [ ] "ClearList may file a booking, receipt or recipe by itself when every check passes. These always wait for you: events, table bookings, shared places, changes, cancellations, payments, links, sensitive items and anything unclear." — filing on [UtilitiesInboxLearned.swift:124]
-- [ ] "Nothing files by itself, whatever ClearList has learned. Every item waits for you to approve it. Places you usually choose are still suggested." — filing off [UtilitiesInboxLearned.swift:125]
+- [ ] "Anything a learned rule would file waits for you. ClearList may still file other bookings, receipts, recipes and things you said yes to by itself. Places you usually choose are still suggested." — learned filing off, other filing on [UtilitiesInboxLearned.swift:121]
+- [ ] "ClearList may file a booking, receipt or recipe by itself when every check passes. These wait for you unless you said yes to filing things like them: events, table bookings, shared places, changes, cancellations, payments, links, sensitive items and anything unclear." — filing on [UtilitiesInboxLearned.swift:124]
+- [ ] "Receipts, recipes and things you said yes to are filed by themselves. Everything else waits for you to approve it. Places you usually choose are still suggested." — filing off [UtilitiesInboxLearned.swift:125]
 - [ ] "Places You Usually Choose" [ViewsInboxLearned.swift:83]
 - [ ] "Kept only on this iPhone. They are suggested, never filed without you." [ViewsInboxLearned.swift:85]
 - [ ] "{type} from {provider}" — name of a learned rule [UtilitiesInboxLearned.swift:110]

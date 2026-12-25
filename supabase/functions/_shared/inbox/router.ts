@@ -13,7 +13,8 @@
 //      item is never sent on.
 // With the general reading on (V2 UNI, `RouterDeps.understand`), 3 to 5 become: rules that settle the domain still lead
 // straight to its reader; anything else gets one general reading, which describes the capture and may name one reader (or print
-// the reference of a booking saved before, which names the booking reader); a reader that finds nothing leaves the description. Two calls at most. See "the general reading" below.
+// the reference of a booking saved before, which names the booking reader); a reader that finds nothing leaves the description. Two calls at most. A link that 1 settled is described as well, from what
+// its page says of itself. See "the general reading" below.
 // Everything the model returns is validated (schemas.ts) and stays a draft: the router calls no tool, writes nothing
 // and logs nothing. S1-08 calls `routeImport` on the instant lane, and `routeOvernight` then `resumeOvernight` around
 // a Message Batches round trip on the overnight lane.
@@ -22,6 +23,7 @@ import {
   type AdapterRegistry, type BookingKind, type DomainDraft, type EvidenceMap, type ExtractDomain, type ExtractionInput, type Flag,
   type InboxDomain, type SensitiveClass, SLICE_DOMAINS, type Validated, type Validation,
 } from "./adapter.ts";
+import { pageLines } from "./adapters/link.ts";
 import { type Classification, classifyByRules, readClassification, ruleGuess, scanSensitive, sensitiveGate } from "./classify.ts";
 import { type ListMenu, withMenu } from "../ai/choice.ts";
 import { MENU_SCHEMA } from "../ai/menu.ts";
@@ -482,7 +484,7 @@ export async function routeImport(input: ExtractionInput, deps: RouterDeps): Pro
   const run = open(input, deps, "instant");
   if (!("source" in run)) return run;
   const det = deterministic(run);
-  if (det) return det;
+  if (det) return describedLink(run, det);
   if (deps.understand) return generalImport(run, deps.understand);
   let c = await classify(run);
   if (!c.ok) return c.result;
@@ -566,7 +568,7 @@ export async function routeOvernight(input: ExtractionInput, deps: RouterDeps): 
   const run = open(input, deps, "overnight");
   if (!("source" in run)) return { kind: "done", result: run };
   const det = deterministic(run);
-  if (det) return { kind: "done", result: det };
+  if (det) return { kind: "done", result: await describedLink(run, det) };
   if (deps.understand) return generalOvernight(run, deps.understand);
   let c = await classify(run);
   if (!c.ok) return { kind: "done", result: c.result };
@@ -764,6 +766,24 @@ async function alsoDescribed(run: Run, g: GeneralReading, content: PromptContent
   try { read = await readGeneral(run, told, content, null); } catch (e) { if (!heldBack(e) && !paused(e)) throw e; return again(run, drafted); }
   if ("status" in read) return read.sensitive ? read : again(run, drafted);
   return read.u.subjects.length ? described(again(run, drafted), read) : again(run, drafted);
+}
+
+/** A link, with what its page is about: the rules have only a title and an address, and one shop's links are for many lists. One
+ *  small call, on either lane, that counts as no task. The link is filed the same without it. */
+async function describedLink(run: Run, link: RouteResult): Promise<RouteResult> {
+  const g = run.deps.understand, text = g && !g.forItem && link.domain === "link" && !link.sensitive ? pageLines(run.input) : null;
+  const page = text === null ? null : open({ ...run.input, title: null, text }, run.deps, run.lane);
+  if (!g || !page || !("source" in page)) return link;
+  const content = sensitiveGate(page.source.text, page.pii.text) ? null : extractionContent(page);
+  if (!content) return link;
+  try {
+    const read = await alsoDescribed(page, g, content, link);
+    return read.sensitive ? again(page, link) : read;
+  } catch (e) {
+    // No agreement: the whole capture is held for that later on, as it always was.
+    if ((e as { name?: unknown } | null)?.name !== "ConsentHeld") throw e;
+    return link;
+  }
 }
 
 /** `result` again, with every call made since. */

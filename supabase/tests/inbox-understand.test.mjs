@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { DESTINATIONS_FLAG, L, UNIVERSAL_FLAG, viewer } from "./inbox-fixture.mjs";
 import { rpc } from "./inbox-v1-wire.mjs";
-import { envelope, flightLd, other, owner, pageWith, textItem, textOf, workerFixture } from "./inbox-worker-harness.mjs";
+import { envelope, flightLd, other, owner, pageWith, textItem, textOf, urlItem, workerFixture } from "./inbox-worker-harness.mjs";
 import { detailParts } from "../functions/_shared/inbox/facts.ts";
 import { cannedMessage, emptyReply } from "../functions/_shared/inbox/model.ts";
 import { INSTRUCTION_PATTERN, instruction, placeholdered, prepareSource, SYSTEM_PROMPTS } from "../functions/_shared/inbox/prompts.ts";
@@ -644,6 +644,82 @@ test("what needs no model is as before: a page's own markup and a bare link", ()
   assert.deepEqual([(await w.actions(flight.import_id)).map((a) => a.kind), (await w.actions(bare.import_id)).map((a) => a.kind)], [["trip.add_plans"], ["list.add_link"]]);
   assert.deepEqual(asked, []);
 }));
+
+const TEE = "https://www.harbour-pine.example/p/ribbed-tee";
+const TEE_PAGE = pageWith([{ "@type": "Product", name: "Ribbed T-Shirt", brand: { "@type": "Brand", name: "Harbour & Pine" }, category: "Clothing > Tops",
+  audience: { "@type": "PeopleAudience", suggestedGender: "https://schema.org/Female" }, offers: [{ "@type": "Offer", price: "24.00", priceCurrency: "GBP" }] }],
+{ title: "Ribbed T-Shirt | Harbour & Pine", description: "A soft ribbed tee.", site_name: "Harbour & Pine" });
+const tee = () => subject({ title: "Ribbed T-Shirt", type: "T-shirt", concepts: ["clothes"], fields: [field("Brand", "Harbour & Pine", "Harbour & Pine")] });
+
+test("a link is filed as before, and said to be what its page says; nothing is counted", async () => {
+  for (const lane of ["instant", "overnight"]) {
+    await withWorld({ understand: reply([tee()], { helper: "link" }) }, async ({ w, asked, v2, understood, sent }) => {
+      w.pages.set(TEE, TEE_PAGE);
+      const e = await w.submitUrl(owner, TEE, { lane });
+      await (lane === "instant" ? w.run() : w.submitNight());
+      const [a, more] = await w.actions(e.import_id);
+      assert.deepEqual([a.kind, a.state, a.payload.title, more], ["list.add_link", "proposed", "Ribbed T-Shirt | Harbour & Pine", undefined]);
+      assert.deepEqual([asked, w.model.submits.length], [["understand"], 0], "one call, made now on either lane");
+      for (const said of ["Brand: Harbour & Pine", "Category: Clothing > Tops", "For: Female", "Price: 24.00 GBP", "Description: A soft ribbed tee."]) assert.ok(sent().includes(said), said);
+      assert.equal((await understood())[0].understanding.subjects[0].facts.type, "T-shirt");
+      const row = (await v2()).imports.find((i) => i.id === e.import_id);
+      assert.equal(row.understanding.subjects[0].facts.fields[0].text, "Harbour & Pine");
+      const task = await w.taskOf(e.import_id);
+      assert.deepEqual([task.state, task.release_reason, Number(task.cost_micro_usd) > 0], ["released", "not_charged", true]);
+      assert.equal((await w.extractions(e.import_id))[0].kind, "det");
+    });
+  }
+});
+
+test("a link never waits for its description: no task left, AI off, no money, a failure, a refusal or a private page", async () => {
+  const cases = {
+    "none left": (w) => w.service("UPDATE clearlist_plan_tiers SET monthly_tasks = 0, instant_tasks = 0, overnight_tasks = 0"),
+    "only the other lane": (w) => w.service("UPDATE clearlist_plan_tiers SET instant_tasks = 0"),
+    "no money": (w) => w.service("UPDATE clearlist_inbox_ops SET global_daily_cap_pence = 0"),
+    "AI stopped": (w) => w.service("UPDATE clearlist_inbox_ops SET breaker_open = true, breaker_reason = 'operator'"),
+    "older database": (w) => w.db.query("DROP FUNCTION public.inbox_reserve_if_free(uuid, uuid)"),
+  };
+  for (const [why, stop] of Object.entries(cases)) {
+    await withWorld({ understand: reply([tee()]) }, async ({ w, asked, imp, understood }) => {
+      w.pages.set(TEE, TEE_PAGE);
+      await stop(w);
+      const e = await w.submitUrl(owner, TEE);
+      await w.run();
+      assert.deepEqual([(await w.actions(e.import_id)).map((a) => a.payload.title), (await imp(e.import_id)).status, asked, await understood()],
+        [["Ribbed T-Shirt | Harbour & Pine"], "needs_review", [], []], why);
+      const task = await w.taskOf(e.import_id);
+      assert.ok(!task || (task.state === "released" && Number(task.cost_micro_usd) === 0), why);
+    });
+  }
+  for (const [why, answer, page] of [["failed", { status: 529 }], ["private", reply([tee()], { sensitive: "health" })], ["nothing", reply([])],
+    ["not sent", reply([tee()]), pageWith([], { title: "Your account statement", description: "Sort code 12-34-56 Account number 12345678 Opening balance £120.00" })]]) {
+    await withWorld({ understand: answer }, async ({ w, asked, imp, understood }) => {
+      w.pages.set(TEE, page ?? TEE_PAGE);
+      const e = await w.submitUrl(owner, TEE);
+      await w.run();
+      assert.deepEqual([(await w.actions(e.import_id)).map((a) => a.kind), (await imp(e.import_id)).status, asked.length, await understood()],
+        [["list.add_link"], "needs_review", page ? 0 : 1, []], why);
+    });
+  }
+  // Without the person's agreement nothing is sent, and the capture is held as it always was.
+  await withWorld({ understand: reply([tee()]) }, async ({ w, asked, imp }) => {
+    w.pages.set(TEE, TEE_PAGE);
+    const e = await w.submitUrl(owner, TEE);
+    await w.run();
+    assert.deepEqual([asked, (await imp(e.import_id)).status], [[], "consent_held"]);
+  }, { consent: false });
+});
+
+test("a shop that turns the server away: the title the phone sent is used, and an address is no title", async () => {
+  for (const [title, expected] of [["Ribbed T-Shirt | Harbour & Pine", "Ribbed T-Shirt | Harbour & Pine"], [TEE, undefined], ["", undefined]]) {
+    await withWorld({ understand: reply([tee()]) }, async ({ w, asked }) => {
+      const e = await w.submitItem(owner, { ...urlItem(TEE), ...(title ? { title } : {}) });
+      await w.run();
+      const [a] = await w.actions(e.import_id);
+      assert.deepEqual([a.kind, a.payload.title, asked.length], ["list.add_link", expected, expected ? 1 : 0]);
+    });
+  }
+});
 
 test("the same thing again reuses the stored answer; another person's never; a new version reads again", () => withWorld({ understand: reply([thing()]) }, async ({ w, asked }) => {
   const first = await w.submitText(owner, THING);

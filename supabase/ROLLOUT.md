@@ -554,6 +554,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20270109100000_ai_feature_month_cap
 #   20270110100000_ai_list_renamed
 #   20270111100000_recipe_pictures
+#   20270112100000_inbox_link_described
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -2963,6 +2964,26 @@ ALTER TABLE public.clearlist_ai_feature_limits DROP COLUMN monthly_total_cap_pen
 ```
 
 Then `supabase migration repair --status reverted 20270109100000 --linked`.
+
+## A shared link is described (`20270112100000_inbox_link_described`)
+
+**Status: NOT applied, and the `inbox-worker` that uses it is not deployed. Both need the owner's yes.** One function,
+`inbox_reserve_if_free(uuid, uuid)`, for the service role only: it takes an AI task when one is free now, and otherwise changes nothing,
+so a link is filed whether or not it can be described. No table, no column, no flag.
+
+1. Apply the file.
+2. Deploy `inbox-worker` of the same commit. Before the file is applied that worker files links as it always did, with no description.
+
+What it costs: one Haiku reading for each link, about 3,300 tokens in and a few hundred out (about 0.05p); at the most 0.21p. It isn't
+counted towards the person's monthly readings; the daily and monthly money caps count it. Turn it off with the general reading
+(`universal`), or by deploying the `inbox-worker` before it.
+
+```sql
+-- undo: a shared link is described
+DROP FUNCTION IF EXISTS public.inbox_reserve_if_free(uuid, uuid);
+```
+
+Then `supabase migration repair --status reverted 20270112100000 --linked`. Evidence: `supabase/tests/inbox-understand.test.mjs`.
 
 ## Reading a recipe from its pictures (`20270111100000_recipe_pictures`)
 

@@ -197,6 +197,12 @@ export class WorkerStore {
       throw e;
     }
   }
+  /** The job's task when one is free in its own lane, else null and nothing has changed: for a call the import can do without. A
+   *  database without the function (20270112100000) has none free. */
+  async reserveIfFree(job: Pick<Job, "job_id" | "lease_token">): Promise<Reservation | null> {
+    try { return await this.call<Reservation | null>("inbox_reserve_if_free", { p_job: job.job_id, p_token: job.lease_token }); }
+    catch (e) { if (e instanceof StoreError && (e.code === "PGRST202" || e.code === "42883")) return null; throw e; }
+  }
   /** The owner's entities known by any of [refs] (CONTRACT §15). */
   async reconcileLookup(owner: string, importId: string, refs: RefKey[]): Promise<EntityView[]> {
     return (await this.call<EntityView[] | null>("inbox_reconcile_lookup", { p_owner: owner, p_import: importId, p_refs: refs })) ?? [];

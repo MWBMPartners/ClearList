@@ -1,12 +1,13 @@
 // The link adapter: a shared link becomes a `list.add_link` action (docs/universal-inbox/PLAN.md §7, §8). A place
 // (JSON-LD FoodEstablishment, TouristAttraction or LocalBusiness) is the same action plus a typed `place.save` draft
 // behind flag `domain:places`, because no saved-places module exists (A§3). Deterministic first: the title and
-// description from the safe fetcher's page metadata, no model. When the page can't be read, `proposeBareLink` keeps the
-// URL alone: no paywall or login bypass, no guessed title (ACCEPTANCE §2.12). Pure: no network, no model, no logs.
+// description from the safe fetcher's page metadata, no model. When the page can't be read, the title the phone shared
+// with the link stands, else `proposeBareLink` keeps the URL alone: no paywall or login bypass, no guessed title
+// (ACCEPTANCE §2.12). `pageLines` is what the general reading is given of it. Pure: no network, no model, no logs.
 
 import type { DomainAdapter, ExtractionInput, LinkDraft, ProposedAction, TypedDraftProposal } from "../adapter.ts";
 import { PLACE_CATEGORIES, type PlaceCategory, type PlaceSaveTypedDraft, validateTypedDraft } from "../contract.ts";
-import { addressOf, clean, jsonLdNodes, typesOf } from "./jsonld.ts";
+import { addressOf, clean, isDict, jsonLdNodes, moneyOf, typesOf } from "./jsonld.ts";
 
 export const PLACES_FLAG = "domain:places";
 export type PlaceSaveDraft = {
@@ -58,6 +59,30 @@ function validHttp(url: string | null | undefined): url is string {
   try { return ["http:", "https:"].includes(new URL(url).protocol); } catch { return false; }
 }
 
+/** The page's own title, else the one the phone sent with the link (many shops turn a server away), unless that is an address or
+ *  there is text to read instead. */
+const titleOf = (input: ExtractionInput): string =>
+  str(input.structured?.meta?.title, 500) || (input.text ? "" : [str(input.title, 500)].filter((t) => !/^\S*:\/\/\S*$/u.test(t)).join(""));
+
+/**
+ * What a link's page says of itself, a line each, for the general reading: its title, site and description, and of what it
+ * sells the name, who makes it, its sort, whom it is for and the price. Null when it says nothing but an address.
+ */
+export function pageLines(input: ExtractionInput): string | null {
+  const nodes = jsonLdNodes(input.structured?.jsonLd);
+  const product = nodes.find((n) => typesOf(n).some((t) => t === "Product" || t === "ProductGroup") && str(n.name));
+  const named = (v: unknown) => str(isDict(v) ? v.name : [v].flat()[0], 200);
+  const audience = isDict(product?.audience) ? product.audience : {}, offer = [product?.offers].flat().find(isDict);
+  const price = offer ? moneyOf(offer) ?? moneyOf({ price: offer.lowPrice, priceCurrency: offer.priceCurrency }) : null;
+  const lines = ([
+    ["Title", titleOf(input)], ["Site", str(input.structured?.meta?.site_name, 200)], ["Description", str(input.structured?.meta?.description, 1000)],
+    ["Product", str(product?.name)], ["Brand", named(product?.brand)], ["Category", named(product?.category)],
+    ["For", str(audience.audienceType ?? audience.suggestedGender ?? audience.name, 100).replace(/^.*[/#]/u, "")],
+    ["Price", price ? `${price.amount} ${price.currency}` : ""],
+  ] as const).flatMap(([label, value]) => value ? [`${label}: ${value}`] : []);
+  return lines.length ? lines.join("\n") : null;
+}
+
 export function proposeLink(draft: LinkDraft, _input?: ExtractionInput): ProposedAction | null {
   if (!validHttp(draft.url)) return null;
   const title = (draft.title ?? draft.place?.name ?? "").slice(0, 500);
@@ -83,7 +108,7 @@ export const linkAdapter: DomainAdapter<"link"> = {
   deterministic(input) {
     if (input.kind !== "url" || !validHttp(input.url)) return null;
     const place = placeNode(input);
-    const title = str(input.structured?.meta?.title, 500), description = str(input.structured?.meta?.description, 500);
+    const title = titleOf(input), description = str(input.structured?.meta?.description, 500);
     const lines: string[] = [];
     const blank = { name: "", address: "", city: "", country: "" };
     let kind: "link" | "place" = "link";

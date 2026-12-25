@@ -793,6 +793,10 @@ SERVICE_RPCS.push(...BREAKER_PROBE_SERVICE_RPCS);
 export const SAVED_BEFORE_VERSION = "20270106100000";
 export const SAVED_BEFORE_SERVICE_RPCS = ["inbox_worker_saved(uuid,uuid)"];
 SERVICE_RPCS.push(...SAVED_BEFORE_SERVICE_RPCS);
+/** 20270112100000_inbox_link_described: a task for the call a link can do without (EXECUTE to service_role only). */
+export const LINK_DESCRIBED_VERSION = "20270112100000";
+export const LINK_DESCRIBED_SERVICE_RPCS = ["inbox_reserve_if_free(uuid,uuid)"];
+SERVICE_RPCS.push(...LINK_DESCRIBED_SERVICE_RPCS);
 /** 20270107100000_list_about: a third feature on the ledger, 'lists' (docs/clearlist-v2/ARCHITECTURE.md A12). It widens the gateway
  *  file's checks and edits clearlist_ai_reserve, so a database without that file leaves it out too. */
 export const LIST_ABOUT_VERSION = "20270107100000";

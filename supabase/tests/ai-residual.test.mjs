@@ -74,7 +74,8 @@ const result = (payload, model = HAIKU_FIRST.extract) => ({ ok: true, reply: { m
 test("a batch submitted before the deploy is read after it, and charged as usual", async () => {
   const { deps } = night();
   const step = await routeOvernight(input(NIGHT), deps);
-  assert.deepEqual({ ...step.state, pii: null }, { ...V1_STATE, pii: null });
+  // A reply may be longer since 25 December (a long receipt was cut off), so the most a call can cost is more than V1 kept.
+  assert.deepEqual({ ...step.state, pii: null }, { ...V1_STATE, pii: null, worstMicroUsd: 1068 });
   assert.notEqual(step.state.pii, V1_STATE.pii, "today's text is another one");
   for (const state of [V1_STATE, step.state]) {
     const done = await resumeOvernight(input(NIGHT), JSON.parse(JSON.stringify(state)), result(DRAFT), deps);

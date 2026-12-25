@@ -11,6 +11,7 @@ import { localDay, prepareSource, SYSTEM_PROMPTS } from "../functions/_shared/in
 import { routeImport } from "../functions/_shared/inbox/router.ts";
 import { SCHEMAS, validateDraft } from "../functions/_shared/inbox/schemas.ts";
 import { readIcs } from "../functions/_shared/ics.ts";
+import { DESTINATIONS_FLAG, UNIVERSAL_FLAG } from "./inbox-fixture.mjs";
 import { other, owner, pageWith, workerFixture } from "./inbox-worker-harness.mjs";
 
 // Smart Inbox, the adapters for the remaining domains (S2-10; docs/universal-inbox/PLAN.md §7, PARSERS.md, CONTRACT.md
@@ -471,6 +472,29 @@ test("the worker stores a due invoice's reminder and a shop receipt's budget ent
     assert.equal(rows[0].payload.new_ids.bill, rows[1].payload.new_ids.bill, "one bill id; only one of the two can be applied");
     assert.equal((await draftRows(w, meal.import_id)).length, 0);
     assert.equal((await w.importRow(meal.import_id)).status, "needs_review");
+  } finally { await w.db.close(); }
+});
+
+test("in V2 a restaurant bill is a receipt as well: its own ids, and what it can become in Bills is still theirs to choose", async () => {
+  const simulator = (body) => {
+    const task = Object.entries(SCHEMAS).find(([, s]) => s === body.output_config.format.schema)?.[0];
+    const answer = task === "understand" ? { sensitive: "none", helper: "receipt", subjects: [] } : task === "receipt" ? benchReplies.extract.restaurant : null;
+    return cannedMessage(body, answer ?? emptyReply(body.output_config.format.schema));
+  };
+  const w = await workerFixture({ simulator });
+  try {
+    for (const flag of [DESTINATIONS_FLAG, UNIVERSAL_FLAG]) await w.enable(flag);
+    const meal = await w.submitText(owner, restaurantText);
+    await w.run();
+    const rows = await w.actions(meal.import_id);
+    assert.deepEqual(rows.map((a) => [a.ordinal, a.kind, a.state, a.policy]),
+      [[0, "expense.create", "proposed", "review"], [1, "bill.draft_split", "proposed", "review"], [2, "receipt.create", "proposed", "review"]]);
+    const { payload } = rows[2];
+    assert.deepEqual([payload.merchant, payload.purchased_on, payload.currency, payload.total_minor, payload.items.length], ["The Copper Pot Bistro", "2026-11-27", "GBP", 5280, 4]);
+    assert.ok(payload.new_ids.receipt && payload.new_ids.bill === undefined, "saving it takes nothing from the other two");
+    assert.deepEqual(rows[2].match.policy_reasons, rows[0].match.policy_reasons);
+    // What the phone reads before it saves a receipt without asking (InboxSelfFiling).
+    for (const hold of ["possible_duplicate", "possible_amendment", "validation_failed", "conflict", "shared_target"]) assert.ok(!rows[2].match.policy_reasons.includes(hold), hold);
   } finally { await w.db.close(); }
 });
 
