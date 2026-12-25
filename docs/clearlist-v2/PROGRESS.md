@@ -2,6 +2,38 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 25 December 2026, 09:13: Android's folders and the clean-up are in V2
+
+- **One branch now.** The clean-up (`v2-dev`) has everything V2 has, Android's folders included, and is merged into V2. The owner's decision of 24 December: merge it once it is shown to work.
+- **The clean-up:** the same app with less code. 5,010 lines fewer in all, tests included. Nothing a person sees was meant to change; what was found on the way and does change something is listed next.
+- **Deleting a receipt could close all of Insights,** not just the receipt's page (1.67 in [IOS_RECOMMENDED_CHANGES.md](../IOS_RECOMMENDED_CHANGES.md)). The page asked to close up to three times. Failed on both
+  iOS versions in the full pass; with only the first ask counting (`@DismissOnce`), 5 of 5 on each. Android was never affected.
+- **A list opened by a link, a widget, a notification or Siri could stay unseen** behind Lists, with the tab bar gone, until the next request (1.68). In V2 since 23 December, 16:19 (`c8217b49d`, the fix for Back from inside a
+  list); the store's app never had it. The split view was told its column through a closure and misses some changes it reads that way; it now reads the page's own state (`ReportedColumn`). Every other tab bar and page stack
+  was checked: none is fed that way. The new test opens a list by link three times in the open app and once with the app closed; it fails on the old code on both iOS versions. Found because pictures taken while timing a list
+  showed Lists instead. No screen test had opened a list by link before.
+- **Android could stop answering when a setting was changed** while its main thread was busy: the write waited for the thread that was waiting for it. Writes now have a thread of their own and keep their order; two tests,
+  each shown to fail without its half of the fix. Found as a test that never ended.
+- **An invite link could be lost as it opened the app (Android, V1 too).** The invite and the time it was kept were two writes, and the app looks for a waiting invite as it comes to the front. A look between the two took the
+  new invite for an expired one and dropped it. They are now changed and read as one (`StoredInvite`); its test fails on the old code. Found because a test failed in two of four full checks, always at the same step.
+  The iPhone writes both at once, so it can't happen there.
+- **Quick Add at the largest text (Android):** the list picker has its own line, so the prompt isn't cut through.
+- **Tests put right, no change to the app:** three looked for something hidden under a bar (a list's row under the bottom bar among the lists earlier tests leave, the calendar's arrow under New List's title), one tapped before the
+  keyboard had come up, one typed into the search field of the page underneath, one waited for a title iOS hides during a search. A server test compared two times that can fall in the same millisecond.
+- **Two pages joined the style tour:** Private Lists and a list's own AI setting. With the two that were there, looked at in five styles, light and dark, at the largest text and right to left.
+- **Two checks didn't build** since a rule moved to a file missing from their lists: `check-homefeed.sh` (107 cases pass now) and the comparison of the two phones' rules (`ios/scripts/parity`).
+- **The comparison, 283,000 random cases:** one real difference, a sign or a detail with a mark that joins the space after it; the iPhone now splits words as Android does. 78 more are times exactly an hour apart in cases with Havana,
+  where Apple's and Java's time-zone data disagree (known since 22 December); they are now counted apart, so the check can pass.
+- **CodeQL found two lines:** a pattern in the server's personal-data check that could be slow on long text (it only ever sees 18 characters; the new one gives the same answer on 2,015,539 made-up strings), and a replacement
+  that did nothing in a test tool.
+- **[ACCEPTANCE.md](ACCEPTANCE.md) and [WORDING.md](WORDING.md) are up to date:** every line of the first checked against the recorded runs; every line number in the second moved to where the words are now.
+- **Shown on this code:** every iPhone unit test, 2,965 of 2,965 on iOS 26.5 and on iOS 27.2. Every iPhone screen test on both: 256 passed and 3 failed on 27.2, 253 passed and 6 failed on 26.5, six different tests in all,
+  each passing since on both versions (the receipt and calendar tests five times in a row). All 2,741 server tests, Android's whole check (12,173 tests, 34 skipped), the Watch app's 93, the website's 64, the two phones' rules on 283,000 random cases, the Release build for a phone, both
+  Watch builds, and CodeQL with nothing found. All 78 pages opened with the simulator's full stack: the most any needs is 496 KB of a phone's 1 MB. Opening a list by link kept the main thread busy 482 and 613 ms
+  in a test build, in two of three openings; the sampler missed the third. Pictures show the list open each time.
+- **Not shown:** four screen tests skip on these two phones (an iPhone Duo's bars, the wide layout). `scripts/release-check.sh` was not run as one command; every part of it ran on its own. The two one-line changes to how the iPhone splits words came after the screen tests; the unit tests, the rules' own checks and the comparison ran on them. The link fix (1.68) came last: on it ran every iPhone unit test, the Release build, Android's tests that quote the iPhone's code, and on both
+  versions the screen tests that open a list or go Back (`BackFromInsideUITests`, `FoldersUITests`, `ListAboutUITests`, journey A, and five in `V2ShellUITests` and `FoldLayoutUITests`), not the whole screen pass again. Nothing on a real device. Nothing deployed.
+
 ## 24 December 2026, 22:31: folders, the same layout for everyone, and Lists keeps itself tidy (iPhone)
 
 The owner's requests of the evening; the decisions are D45–D49 in [docs/groups/DESIGN.md](../groups/DESIGN.md) §10.
