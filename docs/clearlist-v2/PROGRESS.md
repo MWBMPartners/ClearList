@@ -2,6 +2,18 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 25 December 2026, afternoon: recipes from their pictures, new lists from the inbox, and a Receipts section
+
+The owner's requests after trying V2. On both phones unless it says otherwise. **The server parts are written and tested but not live: they need the owner's yes.**
+
+- **A recipe captured through the Smart Inbox is offered to Recipes,** not to a list. The reader knew it was a recipe; the step after it treated every photo as a thing to keep on a list.
+- **A recipe is read from its pictures, all of them.** "From Photos or a File" takes up to 6 pictures or a PDF, in the order the person puts them in. With their agreement, Haiku reads them together and fills in the name, servings, times, ingredients and steps; the person checks it before anything is saved. Without it, or offline, the phone reads the words itself as before, now over every page. New: migration `20270111100000`, `assistant`'s `recipe` operations and the AI feature `recipes` with its own agreement, limits and switch.
+- **A new list from the Smart Inbox.** When none of the person's lists fit, the card suggests a new one by name, marked as a suggestion; one tap makes it and saves there. The picker always offers "New List…".
+- **What someone has decided on leaves the inbox 24 hours later,** Undo with it. What was filed without asking stays its week.
+- **Receipts have a section of their own,** beside Recipes on Lists: by month with each month's total, and a search over everything a receipt says (shop, items, date, amounts, card, address, notes).
+- **"Add or ask anything" answers from receipts** on the phone, with no AI and nothing sent: "tesco receipt", "how much did I spend on milk in November", "when did I last buy batteries". It shows the shop, date, every line, the totals and the notes. No photo is kept, so none is shown. The reader is one file with 106 shared cases (`ReceiptSearchVectors.json`).
+- **Not built:** Ask ClearList's AI doesn't see receipts. A question the phone can't answer from them goes to Ask as before, without them.
+
 ## 25 December 2026, 13:27: the Smart Inbox reads everything straight away
 
 Two of the owner's photos sat at "Queued": sorting into instant and overnight by type (`lanes:task`, on since 10:49) had put them in the

@@ -19,6 +19,8 @@ final class AskHome {
     private(set) var status: AskStatus?
     var card: AskCommandCard?
     var session: AskSession?
+    /// Receipts, open over Home.
+    var receipts: ReceiptsOpening?
     private var openRequest: UUID?
     /// The account that the status, the card and the sheet belong to.
     private var scope: String?
@@ -44,6 +46,7 @@ final class AskHome {
             status = nil
             card = nil
             session = nil
+            receipts = nil
             openRequest = nil
         }
         self.scope = scope
@@ -70,6 +73,10 @@ final class AskHome {
         }
         let input = actions.commandInput(text, defaultListID: list.id)
         let outcome = NativeCommand.read(input)
+        if AskRouting.mayBeReceipts(outcome), let found = AskReceipts(actions: actions).result(for: text, askAvailable: available) {
+            show(found, for: text)
+            return true
+        }
         switch AskRouting.route(text, outcome, askAvailable: available) {
         case .add:
             return spoken ? addPlain(ItemNameSplitting.names(in: text), to: list, actions: actions)
@@ -81,6 +88,24 @@ final class AskHome {
             offerAsItem(text, outcome)
         }
         return true
+    }
+
+    /// The Ask button: what the person's own receipts answer needs no AI.
+    func askFirst(_ text: String, actions: AskActions) -> Bool {
+        if let found = AskReceipts(actions: actions).result(for: text, askAvailable: true), !found.opens {
+            show(found, for: text)
+            return true
+        }
+        return ask(text, actions: actions)
+    }
+
+    private func show(_ found: AskReceipts.Found, for text: String) {
+        var next = found.card
+        next.text = text
+        next.buttons.append(.init(title: "Add as Item", press: .addAsItem))
+        show(next)
+        // Only what is seen changes, and Done undoes it: it just opens.
+        if found.opens { receipts = ReceiptsOpening() }
     }
 
     /// Quick add, as it has always worked (F3 §1: a typed amount), with an Undo.
@@ -183,6 +208,7 @@ final class AskHome {
 struct AskCommandCardView: View {
     let card: AskCommandCard
     let onPress: (AskCommandCard.Press) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let theme = Theme.current
@@ -206,13 +232,11 @@ struct AskCommandCardView: View {
                 .accessibilityLabel("Close")
             }
             ForEach(Array(card.rows.enumerated()), id: \.offset) { _, row in
-                if let listID = row.listID {
-                    Button { onPress(.open(listID)) } label: {
-                        rowText(row.text, theme).frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                if let press = row.listID.map({ AskCommandCard.Press.open($0) }) ?? row.receiptID.map({ .receipts(ReceiptsOpening(receipt: $0)) }) {
+                    Button { onPress(press) } label: { line(row, theme).frame(minHeight: 44).contentShape(Rectangle()) }
+                        .buttonStyle(.plain)
                 } else {
-                    rowText(row.text, theme)
+                    line(row, theme)
                 }
             }
             AskFlow {
@@ -221,6 +245,7 @@ struct AskCommandCardView: View {
                         .accessibilityIdentifier("ask-card-\(button.title)")
                 }
             }
+            .padding(.top, card.rows.isEmpty ? 0 : 6)
         }
         .padding(.leading, 14)
         .padding(.trailing, 6)
@@ -229,6 +254,23 @@ struct AskCommandCardView: View {
         .styledCard()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ask-card")
+    }
+
+    /// An amount stands at the end of its line, as on a receipt; under it at the largest text sizes.
+    @ViewBuilder
+    private func line(_ row: AskCommandCard.Row, _ theme: Theme) -> some View {
+        if let amount = row.amount {
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+            layout {
+                rowText(row.text, theme)
+                Text(amount).appNumberFont(size: 14, weight: .semibold).foregroundStyle(theme.text)
+            }
+            .padding(.trailing, 8)
+            .accessibilityElement(children: .combine)
+        } else {
+            rowText(row.text, theme)
+        }
     }
 
     private func rowText(_ text: String, _ theme: Theme) -> some View {

@@ -156,7 +156,27 @@ private struct StyleTourHost: View {
         case "recipe-edit": sheet { RecipeEditorSheet(recipe: s.recipe, base: s.recipe.document ?? RecipeDocument()) }
         case "pantry": pushed { PantryView() }
         case "recipe-import": sheet { RecipeImportFlow(way: .text) }
+        case "recipe-import-pages": sheet { RecipeImportFlow(way: .photo, pages: s.pages) }
         case "recipe-import-list": sheet { RecipeImportSheet(list: s.groceries, recipe: Self.parsed) }
+
+        case "receipts": sheet { ReceiptsSheet() }
+        case "receipt": sheet { ReceiptsSheet(opening: ReceiptsOpening(receipt: s.receipt.id)) }
+        // What Home's bar says of them.
+        case "receipts-answers":
+            pushed {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        ForEach(["last Corner Shop receipt", "Tesco receipts", "how much did I spend on milk", "when did I last buy batteries"], id: \.self) {
+                            if let found = AskReceipts(actions: AskActions(context: modelContext)).result(for: $0, askAvailable: false) {
+                                AskCommandCardView(card: found.card) { _ in }
+                            }
+                        }
+                    }
+                    .padding(16)
+                }
+                .styledCanvas()
+            }
+        case "receipts-search": sheet { ReceiptsSheet(opening: ReceiptsOpening(search: "milk")) }
 
         case "meal-plan": pushed { ListDestination(list: s.mealPlan) { _ in } }
         case "meal-add": sheet { AddMealSheet(plan: s.mealPlan) }
@@ -231,6 +251,8 @@ private struct StyleTourHost: View {
     private struct Seeded {
         var groceries, project, wasProject, mealPlan: ClearList
         var recipe: Recipe
+        var receipt: Receipt
+        var pages: RecipePages
         var trip: ClearList?
         var museum: ListItem?
         var bookingChange: BookingChangeRequest?
@@ -292,6 +314,35 @@ private struct StyleTourHost: View {
             RecipeLibrary.add(document, in: modelContext)?.tags = tags
         }
 
+        // Receipts over two months, made up.
+        var receipts: [Receipt] = []
+        for (store, ago, payment, lines) in [
+            ("Corner Shop", 2, "Visa", [("Semi Skimmed Milk", AisleCategory.dairy, 2, 1.55), ("Bananas Loose", .produce, 6, 0.18), ("AA Batteries", .household, 1, 6.75)]),
+            ("Tesco Express", 9, "Apple Pay", [("Semi Skimmed Milk", .dairy, 1, 1.45), ("Free Range Eggs", .dairy, 1, 2.75), ("Wholemeal Bread", .bakery, 2, 1.35)]),
+            ("Garden Centre", 34, "Cash", [("Terracotta Pot", .other, 3, 4.50)]),
+            ("Tesco Express", 41, "Visa", [("Salmon Fillets", .meatSeafood, 2, 4.50), ("Milk Chocolate", .snacks, 1, 1.50)]),
+        ] {
+            let total = lines.reduce(0) { $0 + Double($1.2) * $1.3 }
+            let receipt = Receipt(storeName: store, receiptDate: Date(timeIntervalSinceNow: -Double(ago) * 86_400), total: total,
+                                  storeAddress: ago == 2 ? "1 Test Street, Testville" : nil, subtotal: ago == 2 ? total - 1.12 : nil, tax: ago == 2 ? 1.12 : nil,
+                                  paymentMethod: payment, isFullyVerified: ago == 2, notes: ago == 2 ? "Batteries are for the smoke alarm." : nil)
+            modelContext.insert(receipt)
+            for (name, category, quantity, price) in lines {
+                let item = ReceiptItem(name: name, emoji: ago == 41 ? "📦" : category.emoji, category: category, quantity: quantity, unitPrice: price)
+                modelContext.insert(item)
+                item.receipt = receipt
+            }
+            receipts.append(receipt)
+        }
+        let pages = RecipePages()
+        pages.add(["Test Tomato Pasta\n\n200 g spaghetti\n400 g tomatoes\n1 clove garlic", "Method\n\n1. Simmer the sauce.\n2. Boil the spaghetti."].compactMap { words in
+            RecipePages.page(UIGraphicsImageRenderer(size: CGSize(width: 300, height: 420)).image { drawing in
+                UIColor.white.setFill()
+                drawing.fill(CGRect(x: 0, y: 0, width: 300, height: 420))
+                (words as NSString).draw(in: CGRect(x: 24, y: 24, width: 252, height: 372), withAttributes: [.font: UIFont.systemFont(ofSize: 22), .foregroundColor: UIColor.black])
+            })
+        })
+
         let project = ProjectEdits.create(name: "Summer party", type: .general, date: Date(timeIntervalSinceNow: 12 * 86_400),
                                           budget: nil, in: modelContext)
         for (index, name) in ["Book the hall", "Order the cake", "Send invites"].enumerated() {
@@ -321,7 +372,7 @@ private struct StyleTourHost: View {
         }
         try? modelContext.save()
 
-        var seeded = Seeded(groceries: groceries, project: project, wasProject: wasProject, mealPlan: mealPlan, recipe: recipe)
+        var seeded = Seeded(groceries: groceries, project: project, wasProject: wasProject, mealPlan: mealPlan, recipe: recipe, receipt: receipts[0], pages: pages)
         seeded.trip = all.first { $0.name == UITestTripSeed.tripName && $0.parentListID == nil }
         let items = (try? modelContext.fetch(FetchDescriptor<ListItem>())) ?? []
         seeded.museum = items.first { $0.name == "British Museum" }

@@ -228,11 +228,13 @@ nonisolated enum InboxDestinationText {
     }
 
     /// Where something goes, in one line. `name` is the list, group, project or trip's.
-    static func title(_ destination: Destination, name: String?, newTripName: String? = nil) -> String {
+    static func title(_ destination: Destination, name: String?, newTripName: String? = nil, newListName: String? = nil) -> String {
         var parts: [String] = []
         if destination.calendar { parts.append("Phone calendar") } // OWNER REVIEW.
         if destination.kind == "newTrip" {
             parts.append(newTripName.map { "New trip \u{201C}\($0)\u{201D}" } ?? "New trip")
+        } else if destination.kind == "newList" {
+            parts.append(newList(newListName))
         } else if destination.kind == "keep" {
             parts.append(name ?? "Kept for later") // OWNER REVIEW.
         } else if destination.kind != nil {
@@ -240,6 +242,10 @@ nonisolated enum InboxDestinationText {
         }
         return parts.joined(separator: " and ")
     }
+
+    // OWNER REVIEW.
+    static func newList(_ name: String?) -> String { name.map { "New list \u{201C}\($0)\u{201D}" } ?? "New list" }
+    static let noneFits = "None of your lists fit this."
 
     static func reason(_ suggestion: DestinationSuggestion, shape: ShapeResult?) -> String {
         switch suggestion.reason {

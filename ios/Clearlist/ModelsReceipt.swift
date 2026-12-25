@@ -91,6 +91,13 @@ extension Receipt {
 
     var itemCount: Int { uniqueItems.count }
 
+    /// As the page lists them: shelf by shelf, then by name (a stored relationship keeps no order).
+    var orderedItems: [ReceiptItem] {
+        let shelves = AisleCategory.allCases
+        return uniqueItems.map { (shelves.firstIndex(of: $0.category) ?? shelves.count, $0) }
+            .sorted { ($0.0, $0.1.name) < ($1.0, $1.1.name) }.map(\.1)
+    }
+
     var storeEmoji: String {
         let lower = storeName.lowercased()
         if lower.contains("tesco")      { return "🏪" }

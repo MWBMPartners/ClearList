@@ -553,6 +553,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20270108100000_ai_lists
 #   20270109100000_ai_feature_month_cap
 #   20270110100000_ai_list_renamed
+#   20270111100000_recipe_pictures
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```

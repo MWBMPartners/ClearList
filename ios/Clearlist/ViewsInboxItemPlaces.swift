@@ -4,11 +4,12 @@
 //
 //  Where a thing of any kind can be saved (ClearList V2 A12, UNI-03): the places that fit, best first, each with why,
 //  from `DestinationSuggest`; every other place; and "Keep for Later". One tap saves. Only what the rules would
-//  preselect is marked as suggested; otherwise the person is asked. Words are OWNER REVIEW. Android: `InboxItemViews.kt`.
+//  preselect is marked as suggested; otherwise the person is asked. Where none of the lists fits, a new one is suggested
+//  by name (`InboxChooserView`'s card), and one can always be made. Words are OWNER REVIEW. Android: `InboxItemViews.kt`.
 //
 //  Identifiers (`<id>` is the lower-case action id): `inbox-suggestion-<id>` (the preselected place's mark),
 //  `inbox-save-to-<id>` (the first place), `inbox-place-<id>-<list id>` (the rest), `inbox-change-<id>` (Show all),
-//  `inbox-keep-<id>`, `inbox-asked-again-<id>`.
+//  `inbox-new-list-<id>`, `inbox-keep-<id>`, `inbox-asked-again-<id>`.
 //
 
 import SwiftUI
@@ -24,6 +25,10 @@ struct InboxItemPlacesView: View {
 
     @State private var model: InboxChoiceModel?
     @State private var showsAll = false
+    /// A list to make is suggested, or a place was picked: that card stands alone, the other places behind "Change…".
+    @State private var isCard = false
+    @State private var picked: Destination?
+    @State private var namesList = false
 
     /// Places offered before "Show all" when nothing is suggested.
     private static let shown = 6
@@ -34,7 +39,7 @@ struct InboxItemPlacesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let model {
-                if let again = action.handedBack {
+                if !isCard, let again = action.handedBack {
                     Text(InboxDestinationText.askedAgain(again.reason))
                         .appFont(size: 13)
                         .foregroundStyle(Color.warningText)
@@ -45,21 +50,53 @@ struct InboxItemPlacesView: View {
             }
         }
         .disabled(working)
-        .task(id: "\(action.version) \(store.levels.count) \(store.learningRevision)") { model = InboxChoiceModel.make(action: action, store: store, details: nil) }
+        .task(id: "\(action.version) \(store.levels.count) \(store.learningRevision)") {
+            let made = InboxChoiceModel.make(action: action, store: store, details: nil)
+            model = made
+            // It stays once shown: the list, once made, is no longer a new one.
+            if made.newListName != nil { isCard = true }
+        }
+        .sheet(isPresented: $namesList) {
+            if let model {
+                InboxDestinationPicker(model: model, start: InboxChoiceModel.newList) { destination, name in
+                    let place = name.map { Destination(calendar: false, kind: "list", id: store.makeList(named: $0, isGrocery: false).uuidString.lowercased()) }
+                        ?? destination
+                    (picked, isCard) = (place, true)
+                    save(place)
+                }
+            }
+        }
     }
 
     @ViewBuilder
     private func rows(_ model: InboxChoiceModel) -> some View {
+        Text("Save to")
+            .appFont(size: 15, weight: .semibold)
+            .accessibilityAddTraits(.isHeader)
+        if unnamed { note("Give it a name first.") }
+        if isCard {
+            InboxChooserView(action: action, store: store, details: nil, ruleNote: nil, start: picked, working: $working,
+                             correction: correction, finished: finished) { EmptyView() }
+                .disabled(unnamed)
+        } else {
+            places(model)
+        }
+        Button(action: keep) {
+            row(symbol: "tray.and.arrow.down", name: String(localized: "Keep for Later"),
+                why: String(localized: "A private list for things with no other home"), marked: false)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("inbox-keep-\(id)")
+    }
+
+    @ViewBuilder
+    private func places(_ model: InboxChoiceModel) -> some View {
         let places = DestinationSuggest.eligible(model.containers)
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let suggested = model.suggestions.filter { suggestion in places.contains { $0.id == suggestion.id } }
         let others = places.filter { place in !suggested.contains { $0.id == place.id } }
         let visible = showsAll ? others : suggested.isEmpty ? Array(others.prefix(Self.shown)) : []
 
-        Text("Save to")
-            .appFont(size: 15, weight: .semibold)
-            .accessibilityAddTraits(.isHeader)
-        if unnamed { note("Give it a name first.") }
         if model.check?.match == "close" { note("Both of these fit. Which one?") }
         ForEach(Array(suggested.enumerated()), id: \.element.id) { index, suggestion in
             place(name: model.title(suggestion.destination), why: why(suggestion, model),
@@ -78,12 +115,13 @@ struct InboxItemPlacesView: View {
             .buttonStyle(.borderless)
             .accessibilityIdentifier("inbox-change-\(id)")
         }
-        Button(action: keep) {
-            row(symbol: "tray.and.arrow.down", name: String(localized: "Keep for Later"),
-                why: String(localized: "A private list for things with no other home"), marked: false)
+        // Beside the whole list of places: none may fit.
+        if showsAll || suggested.isEmpty || others.isEmpty {
+            Button { namesList = true } label: { row(symbol: "plus.circle", name: String(localized: "New List…"), why: nil, marked: false) }
+                .buttonStyle(.plain)
+                .disabled(unnamed)
+                .accessibilityIdentifier("inbox-new-list-\(id)")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("inbox-keep-\(id)")
     }
 
     private func note(_ words: LocalizedStringKey) -> some View {

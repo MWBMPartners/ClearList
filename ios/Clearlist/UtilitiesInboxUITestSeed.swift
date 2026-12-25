@@ -16,6 +16,9 @@
 //  two-night stay, answers `inbox_state_v2` and the choice calls (§15), and puts a list "Days Out" on the device.
 //  `-clearlist.uiTestSeedRepeats YES` adds three more concerts from the same sender, for what is learned from choices.
 //
+//  `-clearlist.uiTestSeedNewThing YES` adds a sourdough starter, which no list fits and the reading would keep under
+//  "baking" (`newThingAction`).
+//
 //  `-clearlist.uiTestSeedInboxFailsOnceEmpty YES`: the first look at the server after the last item has gone fails, as
 //  with no connection; the next one works.
 //
@@ -34,6 +37,9 @@ import SwiftUI
 enum UITestInboxSeed {
     static let launchKey = "clearlist.uiTestSeedInbox"
     static let nothingFoundKey = "clearlist.uiTestSeedInboxNothingFound"
+    static let newThingKey = "clearlist.uiTestSeedNewThing"
+    static let newThingImport = UUID(uuidString: "11111111-0000-4000-8000-000000000005")!
+    static let newThingAction = UUID(uuidString: "11111111-0000-4000-8000-0000000000a5")!
     static let failsOnceKey = "clearlist.uiTestSeedInboxFailsOnceEmpty"
     static let scope = "uitest-inbox"
 
@@ -219,6 +225,16 @@ final class FakeInboxServer: InboxTransport {
                                              "import_id": booking.importID.uuidString.lowercased(), "ordinal": 0,
                                              "kind": "trip.add_plans", "payload": booking.payload, "apply": booking.apply,
                                              "policy": "review", "state": "proposed", "version": 1, "created_at": now]
+            }
+            if UserDefaults.standard.bool(forKey: UITestInboxSeed.newThingKey) {
+                let id = UITestInboxSeed.newThingImport, action = UITestInboxSeed.newThingAction
+                let now = ISO8601DateFormatter().string(from: Date())
+                imports[id] = ["id": id.uuidString.lowercased(), "channel": "ios_share", "kind": "file", "status": "needs_review",
+                               "source": ["title": "Photo.jpg"], "captured_at": now, "created_at": now,
+                               "understanding": ["subjects": [["belongs": ["baking", "bread"]]]]]
+                actions[action] = ["id": action.uuidString.lowercased(), "import_id": id.uuidString.lowercased(), "ordinal": 0, "kind": "item.save",
+                                   "payload": ["new_ids": ["item": "22222222-0000-4000-8000-000000000051"], "title": "Sourdough starter"],
+                                   "policy": "review", "state": "proposed", "version": 1, "created_at": now]
             }
             return
         }

@@ -777,6 +777,7 @@ struct SettingsView: View {
                 Button {
                     if let id = supabase.currentUserId { AIScanNotice.forget(accountID: id) }
                     aiChoiceRemembered = AIScanNotice.isRemembered(accountID: supabase.currentUserId)
+                    Task { try? await AskHome.client()?.recipeConsent(version: nil) }
                 } label: {
                     Label("Forget AI Scan Choice", systemImage: "sparkles")
                 }

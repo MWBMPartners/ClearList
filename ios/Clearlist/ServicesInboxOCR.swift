@@ -94,7 +94,7 @@ nonisolated enum InboxOCR {
     }
 
     /// One page as a white-backed bitmap whose longest side is `scannedPageLongestSide` pixels.
-    private static func renderedPage(_ page: PDFPage?) -> CGImage? {
+    static func renderedPage(_ page: PDFPage?) -> CGImage? {
         autoreleasepool {
             guard let page else { return nil }
             let box = page.bounds(for: .mediaBox)
@@ -147,19 +147,23 @@ nonisolated enum InboxOCR {
 
     // MARK: Images
 
+    /// An upright copy of at most `longestSide` px, made with ImageIO: the full image is never decoded.
+    static func copy(ofImageAt url: URL, longestSide: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: longestSide,
+        ] as CFDictionary)
+    }
+
     /// For the share extension and App Intents (DV-03): one photo, read on the calling thread. A copy of at most
     /// `InboxReadPolicy.longestSide` px is made with ImageIO (the full image is never decoded), then Vision reads it, accurate.
     /// Nil when the copy can't be made, nothing is read, or `budget` runs out (the request is cancelled).
     static func recognizeForExtension(imageAt url: URL, budget: TimeInterval = InboxReadPolicy.budget, blocks: Bool = false) -> String? {
         let deadline = Date().addingTimeInterval(budget)
         return autoreleasepool { () -> String? in
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: InboxReadPolicy.longestSide,
-            ]
-            guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+            guard let image = copy(ofImageAt: url, longestSide: InboxReadPolicy.longestSide) else { return nil }
             guard Date() < deadline else { return nil }
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
