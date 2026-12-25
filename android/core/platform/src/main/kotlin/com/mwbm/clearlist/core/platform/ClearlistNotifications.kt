@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import com.mwbm.clearlist.core.data.SharedListPush
 import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
+import com.mwbm.clearlist.core.featureslogic.CookAlert
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.ReminderAct
 import com.mwbm.clearlist.core.featureslogic.SnoozeChoice
@@ -146,12 +147,12 @@ public object ClearlistNotifications {
     }
 
     /**
-     * "Cooking timer" / "A timer is up. Check the food." (iOS `CookingEngine.arm`), named [id]: it names no recipe and no
-     * step. Its tap opens cooking; nothing when the app may not post.
+     * [alert], saying which step's timer is up (iOS `CookingEngine.arm`), tagged with its id. Its tap opens cooking;
+     * nothing when the app may not post.
      */
     public fun postCookingTimer(
         context: Context,
-        id: String,
+        alert: CookAlert,
         /** "Done" for its step, without opening the app. */
         done: PendingIntent? = null,
     ) {
@@ -162,8 +163,8 @@ public object ClearlistNotifications {
             NotificationCompat
                 .Builder(context, COOKING_TIMERS)
                 .setSmallIcon(R.drawable.ic_stat_clearlist)
-                .setContentTitle(context.getString(R.string.cooking_alert_title))
-                .setContentText(context.getString(R.string.cooking_alert_body))
+                .setContentTitle(alert.title)
+                .setContentText(alert.body)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
@@ -174,7 +175,7 @@ public object ClearlistNotifications {
                     tap?.let { addAction(0, context.getString(R.string.cooking_now_next_step), it) }
                 }.build()
         try {
-            NotificationManagerCompat.from(context).notify(id, COOKING_NOTIFICATION, notification)
+            NotificationManagerCompat.from(context).notify(alert.id, COOKING_NOTIFICATION, notification)
         } catch (_: SecurityException) {
             // The permission went between the check and the post.
         }

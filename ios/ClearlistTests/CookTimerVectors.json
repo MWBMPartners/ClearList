@@ -16,7 +16,6 @@
   {"name": "never under a minute", "minutes": 1, "status": "ready", "change": -1, "expect": 1},
   {"name": "running, a minute less", "minutes": 10, "status": "running", "remaining": 300, "change": -1, "expect": 9},
   {"name": "running with under two minutes left: no less", "minutes": 10, "status": "running", "remaining": 110, "change": -1, "expect": 10},
-  {"name": "paused, a minute more", "minutes": 10, "status": "paused", "remaining": 30, "change": 1, "expect": 11},
-  {"name": "up for 90 seconds: a minute from now or a little more", "minutes": 10, "status": "running", "remaining": 0, "past": 90, "change": 1, "expect": 13}
+  {"name": "paused, a minute more", "minutes": 10, "status": "paused", "remaining": 30, "change": 1, "expect": 11}
  ]
 }

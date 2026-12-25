@@ -25,6 +25,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.InPlacePrompts
 import com.mwbm.clearlist.core.designsystem.component.LocalPromptWindow
+import com.mwbm.clearlist.core.featureslogic.CookAlert
 import com.mwbm.clearlist.core.featureslogic.CookClock
 import com.mwbm.clearlist.core.featureslogic.CookPayload
 import com.mwbm.clearlist.core.featureslogic.CookPlan
@@ -69,7 +70,7 @@ class CookingScreensTest {
                 armed.remove(id)
             }
 
-            override fun post(id: String) = Unit
+            override fun post(alert: CookAlert) = Unit
         }
 
     private val noServer =
