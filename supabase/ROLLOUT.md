@@ -2963,6 +2963,50 @@ ALTER TABLE public.clearlist_ai_feature_limits DROP COLUMN monthly_total_cap_pen
 
 Then `supabase migration repair --status reverted 20270109100000 --linked`.
 
+## Reading a recipe from its pictures (`20270111100000_recipe_pictures`)
+
+**Not applied to production yet.** The recipe page's "From Photos" (`docs/clearlist-v2/ARCHITECTURE.md` A6; `android/docs/API_CONTRACT.md` §21).
+No table and no column: the AI ledger and the consent record accept a fourth feature, `recipes`. It needs
+`20270107100000_list_about`. V1 never calls the three `recipe` ops. As applied it can spend nothing: the flag `purpose:recipes`
+is absent, every limit of `recipes` is 0, and nobody has agreed.
+
+1. Apply the file.
+2. Deploy the `assistant` function of the same commit. An older one answers `invalid_request` to the new ops, and the phones
+   then read the pictures on the device, as before.
+3. Set the limits and the flag, as `docs/clearlist-v2/OPERATIONS.md` says ("Recipe pictures").
+
+Turn it off: `select public.inbox_set_flag('purpose:recipes', 'off', 'operator', 'recipes_off');`. The phones read on the device.
+Undo, only while nobody has used it (`supabase/tests/v2-rollback.test.mjs` runs it as written; no save is needed). It comes out
+before reading the lists does:
+
+```sql
+-- undo: recipe pictures
+DO $undo$
+DECLARE d text := pg_get_functiondef('public.clearlist_ai_reserve(uuid, text, text, text)'::regprocedure);
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.clearlist_ai_consents WHERE feature = 'recipes') OR EXISTS (SELECT 1 FROM public.clearlist_ai_tasks WHERE feature = 'recipes')
+     OR EXISTS (SELECT 1 FROM public.clearlist_ai_spend WHERE feature = 'recipes') THEN
+    RAISE EXCEPTION 'Somebody has used it: turn it off instead';
+  END IF;
+  IF position($a$IF p_feature IN ('assistant', 'lists', 'recipes') THEN$a$ IN d) = 0 THEN
+    RAISE EXCEPTION 'clearlist_ai_reserve has changed: undo it by hand';
+  END IF;
+  EXECUTE replace(d, $a$IF p_feature IN ('assistant', 'lists', 'recipes') THEN$a$, $a$IF p_feature IN ('assistant', 'lists') THEN$a$);
+  DELETE FROM public.clearlist_inbox_flags WHERE key = 'purpose:recipes';
+  DELETE FROM public.clearlist_ai_feature_limits WHERE feature = 'recipes';
+  ALTER TABLE public.clearlist_ai_tasks DROP CONSTRAINT clearlist_ai_tasks_feature_values,
+    ADD CONSTRAINT clearlist_ai_tasks_feature_values CHECK (feature IN ('inbox', 'assistant', 'lists'));
+  ALTER TABLE public.clearlist_ai_spend DROP CONSTRAINT clearlist_ai_spend_feature_values,
+    ADD CONSTRAINT clearlist_ai_spend_feature_values CHECK (feature IN ('inbox', 'assistant', 'lists'));
+  ALTER TABLE public.clearlist_ai_feature_limits DROP CONSTRAINT clearlist_ai_feature_limits_feature_values,
+    ADD CONSTRAINT clearlist_ai_feature_limits_feature_values CHECK (feature IN ('assistant', 'lists'));
+  ALTER TABLE public.clearlist_ai_consents DROP CONSTRAINT clearlist_ai_consents_feature_values,
+    ADD CONSTRAINT clearlist_ai_consents_feature_values CHECK (feature IN ('assistant', 'lists'));
+END $undo$;
+```
+
+Then `supabase migration repair --status reverted 20270111100000 --linked`. Evidence: `supabase/tests/recipe-pictures.test.mjs`.
+
 ## A renamed list is locked again (`20270110100000_ai_list_renamed`)
 
 **Applied to production on 25 December 2026.** One trigger on `grocery_lists`, its function and one index. When somebody else renames a shared

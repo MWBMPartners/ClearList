@@ -4008,3 +4008,37 @@ A subject of `understanding` (§19.4) may have `choice`, beside `belongs`:
 - Server: the locks and the menu (id, name, kind, words, shared), readable by the server only. Both are in §12's export (`ai_list_locks`, `ai_list_menu`) and go with the account. The menu also goes when the agreement is withdrawn, after 90 days, and with "Delete Smart Inbox Data" (`inbox_delete_my_data`), which keeps the locks; send the menu again after it if the switch is still on.
 - To the AI provider, inside the one general reading: codes with each list's name, kind and words. Never an id. Say that they may be shared; never promise that names or details are removed first.
 - `lists_private` and `lists_menu` make no AI call and use none of the person's readings.
+
+## 21. A recipe from its pictures (V2, off)
+
+Edge function `assistant`, migration `20270111100000_recipe_pictures`; NOT deployed, NOT applied. The recipe page sends 1 to 6 pictures of one recipe; Haiku reads the pictures themselves and answers with the recipe, which fills the editor. Nothing is saved by the server, and nothing by the app until Save. It has its own switch (`purpose:recipes`), limits, consent and use record (feature `recipes`). V1 never calls these ops.
+
+| `op` | Other keys | Answer (200, all with `v: 1`) |
+|---|---|---|
+| `recipe_status` | none | `available`, `consent`, `consent_version`, as `status` (§17.1) |
+| `recipe_consent` | `version`: `1`, or `null` to withdraw | as `recipe_status` |
+| `recipe` | `unit`, `pictures` | `recipe` |
+
+```json
+{ "op": "recipe", "unit": "<uuid>", "pictures": ["<base64 JPEG>", "<base64 JPEG>"] }
+```
+```json
+{ "v": 1, "recipe": { "title": "Leek and potato pie", "title_printed": true, "servings": 2, "prep_minutes": 15, "cook_minutes": 40,
+  "ingredients": ["2 leeks, sliced", "400 g potatoes"], "steps": ["Get started. Heat the oven to 200°C.", "Fry the leeks for 8 minutes."], "unclear": false } }
+```
+
+- `pictures`: the pages or sides in order, each padded base64 of a JPEG (`/9j/`), at most 1,500,000 characters each and 6,500,000 together. Longest side 2,000 px. The app gives each picture at most the smaller of 1,000,000 bytes and 4,800,000 bytes divided by how many there are.
+- `unit` is this request. It is answered, and counted, at most once. The answer isn't stored: if only the reply was lost, ask again with a new one.
+- `title_printed` false: no picture shows the dish's name, and `title` (which may be empty) is a suggestion; the editor says so. `servings`, `prep_minutes` and `cook_minutes` are whole numbers or null. At most 200 ingredients of 500 characters and 100 steps of 4,000. `unclear`: something couldn't be read and was left out.
+- Refusals are §17.6's: `ask_unavailable`, `consent_required`, `limit_reached`, `rate_limited`, `paused`, `cannot_send`, `no_answer` (no recipe in the pictures too), `try_again`, `already_answered`, `in_progress`, `invalid_request`, `too_large`, `body_too_large`. The server makes one call and never repeats it. A refusal isn't counted.
+
+**In the app:**
+
+- Ask for `recipe_status` when the page opens. Not available, signed out, an older server or no network: the pages are read on the device, as before, all of them joined in order.
+- The AI scan notice (`AIScanNotice`, "Read with AI") is shown before the first reading, with the words for recipes, unless this account has already continued past its current version; then `recipe_consent` with `consent_version` is sent when `consent` is false. "Use On-Device" reads on the device. "Forget AI Scan Choice" in Settings also sends `recipe_consent`, `version: null`.
+- Every picture is planned and painted first (`docs/gdpr/IMAGE_REDACTION.md`; `mode: "redact-plan"`), as a receipt's is. The plan's digest isn't sent here. A page with no text at all is left out; when no page has any, nothing is sent and the app says so. When a page can't be painted, none is sent and the device reads them.
+- Any refusal or failure falls back to the device's own reading, with one line that says so. The pages stay, so the person can try again.
+
+## 22. A new list from the Smart Inbox (V2; no server change)
+
+"Save To" offers a new list. The app makes the list on the device first, then sends the ordinary choice, `kind: "list"` with its id: the server takes a list it hasn't seen yet (`checked: false`, §15). A second try uses the same list, never another. For `item.save` with no suggested place, the first of the reading's `belongs` names the list that is suggested; one tap makes it and saves there.

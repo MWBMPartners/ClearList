@@ -796,6 +796,9 @@ SERVICE_RPCS.push(...SAVED_BEFORE_SERVICE_RPCS);
 /** 20270107100000_list_about: a third feature on the ledger, 'lists' (docs/clearlist-v2/ARCHITECTURE.md A12). It widens the gateway
  *  file's checks and edits clearlist_ai_reserve, so a database without that file leaves it out too. */
 export const LIST_ABOUT_VERSION = "20270107100000";
+/** 20270111100000_recipe_pictures: a fourth feature, 'recipes'. It edits what the file above made, so a database without that
+ *  leaves it out too. */
+export const RECIPE_PICTURES_VERSION = "20270111100000";
 /** 20270108100000_ai_lists: the lists the AI may see. It builds on the file above, so a database without that leaves it out too. */
 export const AI_LISTS_VERSION = "20270108100000";
 /** The worker's (EXECUTE to service_role only). */

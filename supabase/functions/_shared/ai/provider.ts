@@ -15,7 +15,7 @@ export type ModelCall = {
   maxTokens: number;
   system: string;
   schema: unknown;
-  /** In the order the model reads them; `text` is already placeholdered. */
+  /** In the order the model reads them; `text` is already placeholdered, or a picture's base64 JPEG. */
   parts: { class: ContentClass; text: string }[];
   /** The fixed text that follows the content. */
   instruction: string;

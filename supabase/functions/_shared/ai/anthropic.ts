@@ -166,12 +166,12 @@ export type LiveOptions = { apiKey: string; fetch: typeof fetch };
 /** The live client, behind the egress check. */
 export const anthropicClient = (options: LiveOptions, purposeOf: (body: MessagesBody) => unknown): ModelClient => guarded(liveClient(options), purposeOf);
 
-/** The Messages body of a gateway call: each part a labelled document, then the fixed instruction. */
+/** The Messages body of a gateway call: each part a labelled document, or a picture, then the fixed instruction. */
 export function callBody(call: ModelCall): MessagesBody {
-  const documents = call.parts.map((p) => ({
-    type: "document", source: { type: "text", media_type: "text/plain", data: p.text }, title: CONTENT[p.class].title, context: CONTENT[p.class].context,
-  }));
-  return messagesBody({ system: call.system, messages: [{ role: "user", content: [...documents, { type: "text", text: call.instruction }] }] }, call.schema, call.model, call.maxTokens, false);
+  const content = call.parts.map((p) => CONTENT[p.class].kind === "image"
+    ? { type: "image", source: { type: "base64", media_type: "image/jpeg", data: p.text } }
+    : { type: "document", source: { type: "text", media_type: "text/plain", data: p.text }, title: CONTENT[p.class].title, context: CONTENT[p.class].context });
+  return messagesBody({ system: call.system, messages: [{ role: "user", content: [...content, { type: "text", text: call.instruction }] }] }, call.schema, call.model, call.maxTokens, false);
 }
 
 /** The gateway's adapter over a client factory (`anthropicClient`, or mock.ts's stand-in), which puts the check on. */

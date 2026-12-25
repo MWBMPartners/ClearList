@@ -164,6 +164,15 @@ Optional, off by default and with a consent of its own (feature `lists`). The pe
 - **What is stored:** on the server, the ledger's counts and costs and when the person agreed. No name and no word. On the phone, the words, with the list's id and the name they were read under. They are in Download My Data (the file from this device), and go at sign-out, with the account, and with "Delete Smart Inbox Data".
 - **Evidence:** `supabase/tests/lists-about.test.mjs`, `ios/ClearlistTests/ListAboutTests.swift`.
 
+## A recipe's pictures
+Off until the person continues past the AI scan notice, with a consent of its own on the server (feature `recipes`). "Forget AI Scan Choice" in Settings withdraws it.
+
+- **What goes:** one to six pictures the person chose or took for one recipe, painted over first as a receipt's are (`docs/gdpr/IMAGE_REDACTION.md`), as JPEGs without metadata. No name, list, id or date. The notice says details we miss may still be shared.
+- **What the painting does to a recipe:** on made-up cards it hid the address, the e-mail address, the phone numbers and a surname in a brand ("Dr Oetker"), and no amount, time or step.
+- **What comes back** is data for the editor: a name, servings, times, ingredients and steps, cleaned and cut to size. Nothing is saved until Save. Allergen and nutrition text is left out, so the app never repeats it as if it had checked it.
+- **What is stored:** the ledger's counts and costs, and when the person agreed. No picture and no recipe, on the server or in a log.
+- **Evidence:** `supabase/tests/recipe-pictures.test.mjs`.
+
 ## The lists the AI may see
 Optional, off by default (`docs/clearlist-v2/AI_LISTS.md`; `android/docs/API_CONTRACT.md` §20). It needs an agreement to version 2 of the `lists` notice. Wording: say that list names and a few words about them may be shared with Anthropic, and that continuing means agreeing. Never say that anything is removed first.
 
