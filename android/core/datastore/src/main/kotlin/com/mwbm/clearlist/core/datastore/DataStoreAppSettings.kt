@@ -16,8 +16,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.StoredValue
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +29,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.ContinuationInterceptor
 
 /** Where the app's DataStore files live, and which of them backups may carry. */
 public object DataStoreFiles {
@@ -74,17 +74,23 @@ public object DataStoreFiles {
 public class DataStoreAppSettings private constructor(
     private val backedUp: SettingsFile,
     private val device: SettingsFile,
-    private val storage: CoroutineContext,
 ) : AppSettings {
     private class SettingsFile(
         val dataStore: DataStore<Preferences>,
         initial: Preferences,
+        storage: CoroutineDispatcher,
     ) {
         /** What reads see: the file's values by key name. Changed only after a write reaches the disk. */
         val values = MutableStateFlow(initial.byName())
 
         /** One write at a time, so the newest saved values are always the ones kept. */
         val writing = Mutex()
+
+        /**
+         * Where writes run, and queue for [writing] in the order they were asked for. Not on the caller's thread: a write
+         * that needed it would keep the others waiting for as long as that thread is busy.
+         */
+        val writer = storage.limitedParallelism(1)
     }
 
     private fun fileOf(setting: AppSetting<*>): SettingsFile = if (setting.backedUp) backedUp else device
@@ -125,9 +131,7 @@ public class DataStoreAppSettings private constructor(
         change: (MutablePreferences) -> Unit,
     ) {
         val file = fileOf(setting)
-        // On the storage threads from start to finish: a write that needed its caller's thread would keep the others
-        // waiting for as long as that thread is busy.
-        withContext(storage) {
+        withContext(file.writer) {
             file.writing.withLock {
                 val saved = file.dataStore.edit(change)
                 file.values.value = saved.byName()
@@ -156,16 +160,17 @@ public class DataStoreAppSettings private constructor(
             scope: CoroutineScope,
         ): DataStoreAppSettings {
             directory.mkdirs()
+            val storage = scope.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
 
             suspend fun file(name: String): SettingsFile {
                 val dataStore = DataStoreFiles.preferences(directory, name, scope)
-                return SettingsFile(dataStore, dataStore.data.first())
+                return SettingsFile(dataStore, dataStore.data.first(), storage)
             }
             // Both at once (M14c): the start-up waits for the slower read, not for one after the other.
             return coroutineScope {
                 val settings = async { file(FILE_NAME) }
                 val device = async { file(DEVICE_FILE_NAME) }
-                DataStoreAppSettings(settings.await(), device.await(), scope.coroutineContext.minusKey(Job))
+                DataStoreAppSettings(settings.await(), device.await())
             }
         }
     }

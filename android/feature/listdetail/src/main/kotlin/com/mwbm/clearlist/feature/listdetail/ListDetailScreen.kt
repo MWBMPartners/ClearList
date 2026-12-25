@@ -1518,14 +1518,11 @@ private fun MoreMenu(
                 val makeTrip = actions.onMakeTrip
                 if (makeTrip != null &&
                     !content.isReadOnly &&
-                    !list.isTemplate &&
                     !list.isArchived &&
                     !list.isPermanent &&
                     list.recurrence == RecurrenceFrequency.OFF &&
-                    list.canShapeTree &&
-                    !list.isTripNode &&
-                    // The server refuses a trip in a folder it shares (D46).
-                    !(list.isGrouped && list.isSharedRemotely)
+                    list.canBecomeTrip &&
+                    !list.isTripNode
                 ) {
                     add(
                         MenuEntry(

@@ -155,6 +155,9 @@ public data class ClearList(
      */
     val canShapeTree: Boolean get() = !isSharedRemotely || shareRole == ShareRole.OWNER
 
+    /** Whether "Make This a Trip" can turn it into one: the server refuses a trip in a folder it shares (D46). */
+    val canBecomeTrip: Boolean get() = canShapeTree && !isTemplate && !(isSharedRemotely && groupId != null)
+
     /**
      * An everyday list: not archived, and not below a trip (ModelsTrip.swift:47-51). Every surface that lists lists outside
      * the trip screens (Home, widgets, the watch, App Actions, reminders, pickers) uses this, not [isArchived] alone: a

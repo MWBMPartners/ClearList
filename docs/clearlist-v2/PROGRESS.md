@@ -2,7 +2,7 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
-## 24 December 2026, 22:35: folders, the same layout for everyone, and Lists keeps itself tidy (iPhone)
+## 24 December 2026, 22:31: folders, the same layout for everyone, and Lists keeps itself tidy (iPhone)
 
 The owner's requests of the evening; the decisions are D45–D49 in [docs/groups/DESIGN.md](../groups/DESIGN.md) §10.
 
@@ -16,11 +16,10 @@ The owner's requests of the evening; the decisions are D45–D49 in [docs/groups
 - **Test helpers:** opening a row could fail as it slid away, and a row behind the bottom bar passed for one that could be tapped. Both are put right for every test.
 - **A folder's page has its own menu** (rename, colour, people, archive, leave, delete), so none of it needs a long press on the Folders tab.
 - **Shown:** all 2,963 iPhone unit tests pass on iOS 26.5 and 27.2, and `FoldersUITests` pass on both, with pictures in all five styles.
-  Of the other screen tests run, 45 of 46 passed on iOS 26.5, and 30 of 34 on 27.2, where `V2ShellUITests` is still to finish.
-  On 27.2 three ran past five minutes on an overloaded Mac with every screen opening, and Scan Bill in a list's menu missed its tap once. On 26.5 an empty list's bobbing icon kept a test waiting once.
-  The last two, repeated three times each on 26.5, all passed.
+  In the other screen tests run, 27.2 had one failure (Scan Bill in a list's menu missed its tap; 3 of 3 since, with the test's tap made surer) and three that ran past five minutes on an overloaded Mac with every
+  screen opening; on 26.5 an empty list's bobbing icon kept one test waiting (3 of 3 alone).
   The whole pass on both versions comes once Android is in.
-- **Next:** the same on Android (`v2/folders-android`), then the whole pass again.
+- **Next:** the same on Android, then the whole pass again (the entry above).
 
 ## 24 December 2026, 10:50: a pushed page could freeze the app: the cause found, and fixed at no cost at start-up
 

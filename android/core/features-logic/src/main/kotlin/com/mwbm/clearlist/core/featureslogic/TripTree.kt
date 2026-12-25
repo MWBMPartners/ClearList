@@ -217,7 +217,7 @@ public object TripTreeEdits {
         now: Instant = Instant.now(),
         fallback: ZoneId = ZoneId.systemDefault(),
     ): ClearList? {
-        if (!list.canShapeTree || list.isTemplate) return null
+        if (!list.canBecomeTrip) return null
         val zone = TripTree.zone(list, listOf(list), fallback)
 
         fun noon(date: Instant?): Instant? = date?.let { TripTime.noon(TripTime.localDate(it, zone), zone) }

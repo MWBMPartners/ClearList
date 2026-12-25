@@ -124,6 +124,17 @@ class DataStoreAppSettingsTest {
     ) = assertEquals(setting.key, other(setting), settings[setting])
 
     @Test
+    fun `changes made one after another are kept in that order`() =
+        runBlocking {
+            val settings = open()
+            repeat(200) {
+                for (style in AppStyle.entries) launch { settings.set(AppSetting.APP_STYLE, style) }
+                coroutineContext.job.children.forEach { it.join() }
+                assertEquals("round $it", AppStyle.entries.last(), settings[AppSetting.APP_STYLE])
+            }
+        }
+
+    @Test
     fun `a change whose caller's thread is busy doesn't hold up the next one`() =
         runBlocking {
             val settings = open()

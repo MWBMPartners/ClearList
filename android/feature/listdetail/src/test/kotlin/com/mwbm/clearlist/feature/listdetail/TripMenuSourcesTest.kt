@@ -30,7 +30,7 @@ class TripMenuSourcesTest {
         assertTrue("tag = \"list-make-trip\"" in android && "tag = \"list-add-to-trip\"" in android)
         // The rule: personal lists and the owner's shared lists that aren't templates, archived, permanent or recurring.
         assertTrue(
-            "!isReadOnlyShare && !list.isTemplate && !list.isArchived && !list.isPermanent && list.recurrenceFrequency == 0" in screen,
+            "!isReadOnlyShare && !list.isArchived && !list.isPermanent && list.recurrenceFrequency == 0" in screen,
         )
         assertTrue("private var addToTripShown: Bool { !list.isSharedRemotely }" in screen)
     }

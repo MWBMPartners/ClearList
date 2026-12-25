@@ -139,6 +139,10 @@ class TripTreeTest {
         assertFalse(plain.isTripNode)
         assertTrue(TripTreeEdits.makeTrip(plain)!!.isItinerary)
         assertNull(TripTreeEdits.makeTrip(ClearList(name = "Packing", isTemplate = true)))
+        // The server refuses a trip in a folder it shares (D46; iOS `aListInASharedFolderIsNotMadeATrip`).
+        val shared = ClearList(name = "Shop", isSharedRemotely = true, shareRole = ShareRole.OWNER)
+        assertTrue(TripTreeEdits.makeTrip(shared)!!.isItinerary)
+        assertNull(TripTreeEdits.makeTrip(shared.copy(groupId = UUID.randomUUID())))
     }
 
     /** iOS `movingInNeedsAPersonalChildlessListOfTheSameOwner` (TripTreeTests.swift:113-151). */
