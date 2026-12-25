@@ -2966,7 +2966,7 @@ Then `supabase migration repair --status reverted 20270109100000 --linked`.
 
 ## Reading a recipe from its pictures (`20270111100000_recipe_pictures`)
 
-**Not applied to production yet.** The recipe page's "From Photos" (`docs/clearlist-v2/ARCHITECTURE.md` A6; `android/docs/API_CONTRACT.md` §21).
+**Status: applied to production on 25 December 2026 (19:19 UTC); the function is deployed and reading is on since the same minute, with OPERATIONS.md's limits.** The recipe page's "From Photos" (`docs/clearlist-v2/ARCHITECTURE.md` A6; `android/docs/API_CONTRACT.md` §21).
 No table and no column: the AI ledger and the consent record accept a fourth feature, `recipes`. It needs
 `20270107100000_list_about`. V1 never calls the three `recipe` ops. As applied it can spend nothing: the flag `purpose:recipes`
 is absent, every limit of `recipes` is 0, and nobody has agreed.

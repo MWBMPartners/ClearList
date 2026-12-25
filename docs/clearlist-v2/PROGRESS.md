@@ -22,7 +22,7 @@ at the first guess 65% of the time and within two guesses 71%; a random 240 of t
 
 ## 25 December 2026, afternoon: recipes from their pictures, new lists from the inbox, and a Receipts section
 
-The owner's requests after trying V2. On both phones unless it says otherwise. **The server parts are written and tested but not live: they need the owner's yes.**
+The owner's requests after trying V2. On both phones unless it says otherwise. **The server parts went live the same evening, 19:19 UTC, with the owner's yes:** migration `20270111100000`, `inbox-worker` and `assistant` from `1c0e9c72b` (every live file compared with the repository), and `purpose:recipes` on: 30 recipes a person a month, 1p at most each, £2 a day and £5 a month for everybody together. Neither the new recipe reading nor the changed inbox reader has been tried with the real Haiku yet.
 
 - **A recipe captured through the Smart Inbox is offered to Recipes,** not to a list. The reader knew it was a recipe; the step after it treated every photo as a thing to keep on a list.
 - **A recipe is read from its pictures, all of them.** "From Photos or a File" takes up to 6 pictures or a PDF, in the order the person puts them in. With their agreement, Haiku reads them together and fills in the name, servings, times, ingredients and steps; the person checks it before anything is saved. Without it, or offline, the phone reads the words itself as before, now over every page. New: migration `20270111100000`, `assistant`'s `recipe` operations and the AI feature `recipes` with its own agreement, limits and switch.

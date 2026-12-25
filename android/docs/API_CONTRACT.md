@@ -4010,9 +4010,9 @@ A subject of `understanding` (§19.4) may have `choice`, beside `belongs`:
 - To the AI provider, inside the one general reading: codes with each list's name, kind and words. Never an id. Say that they may be shared; never promise that names or details are removed first.
 - `lists_private` and `lists_menu` make no AI call and use none of the person's readings.
 
-## 21. A recipe from its pictures (V2, off)
+## 21. A recipe from its pictures (V2)
 
-Edge function `assistant`, migration `20270111100000_recipe_pictures`; NOT deployed, NOT applied. The recipe page sends 1 to 6 pictures of one recipe; Haiku reads the pictures themselves and answers with the recipe, which fills the editor. Nothing is saved by the server, and nothing by the app until Save. It has its own switch (`purpose:recipes`), limits, consent and use record (feature `recipes`). V1 never calls these ops.
+Edge function `assistant`, migration `20270111100000_recipe_pictures`; live and on in production since 25 December 2026. The recipe page sends 1 to 6 pictures of one recipe; Haiku reads the pictures themselves and answers with the recipe, which fills the editor. Nothing is saved by the server, and nothing by the app until Save. It has its own switch (`purpose:recipes`), limits, consent and use record (feature `recipes`). V1 never calls these ops.
 
 | `op` | Other keys | Answer (200, all with `v: 1`) |
 |---|---|---|

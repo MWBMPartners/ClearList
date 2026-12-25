@@ -10,7 +10,7 @@
 | `clearlist.v2.startScreen` | On the device | `lists` | Which tab opens at launch in V2 |
 | `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off; **on in production** since 25 December 2026 | Lets the assistant reserve AI spending |
 | `purpose:lists` | Server, `clearlist_inbox_flags` | Absent, so off; **on in production** since 25 December 2026 | Lets the setting "Learn what my lists are for" be offered and reserve AI spending |
-| `purpose:recipes` | Server, `clearlist_inbox_flags` | Absent, so off | Lets a recipe be read from its pictures ("Recipe pictures" below) |
+| `purpose:recipes` | Server, `clearlist_inbox_flags` | Absent, so off; **on in production** since 25 December 2026 | Lets a recipe be read from its pictures ("Recipe pictures" below) |
 | `lists_menu` | Server, `clearlist_inbox_flags` | Off; **on in production** since 25 December 2026 | Lets the general reading be made with the person's menu of lists, so it can say which one fits. Works only while `purpose:lists` and `universal` are on too |
 | `destinations` | Server, `clearlist_inbox_flags` | Off; **on in production** since 25 December 2026 | Lets people choose where a captured item is saved, stores each item's type, and stops a booking making a trip without asking |
 | `universal` | Server, `clearlist_inbox_flags` | Off; **on in production** since 25 December 2026 | Reads any capture in general terms, so it can be saved even when it is none of the six kinds. Works only while `destinations` is on too. How to apply, turn on and undo it: `supabase/ROLLOUT.md`, "Universal items" |
@@ -84,7 +84,7 @@ SELECT public.inbox_set_flag('purpose:lists', 'beta', 'operator', 'lists_beta');
 `MONTHLY` times 1p may not exceed `SPEND`. `PER_MINUTE` should be at least 5, so that somebody with 50 lists is read in one go. It spends from the same daily and monthly caps as the inbox. **Turn it off** with `'off'`: the phones keep the words they have and ask for no more. The daily cost report counts it; `clearlist_ai_report` doesn't show it as a purpose of its own yet.
 
 ## Recipe pictures
-A recipe read from up to six pictures of it. Migration `20270111100000_recipe_pictures.sql` and the `assistant` function; how to apply and undo it: `supabase/ROLLOUT.md`, "Reading a recipe from its pictures". One Haiku call a recipe. By the price list, one with two pages costs about 0.12p; six full pages with the longest answer are priced at 0.7p before they are sent. Not measured with the real model yet. The numbers proposed to the owner (30 recipes a person a month, £5 a month for everybody together):
+A recipe read from up to six pictures of it. Migration `20270111100000_recipe_pictures.sql` and the `assistant` function; how to apply and undo it: `supabase/ROLLOUT.md`, "Reading a recipe from its pictures". One Haiku call a recipe. By the price list, one with two pages costs about 0.12p; six full pages with the longest answer are priced at 0.7p before they are sent. Not measured with the real model yet. Live and on since 25 December 2026, with the numbers the owner agreed (30 recipes a person a month, £5 a month for everybody together):
 
 ```sql
 UPDATE public.clearlist_ai_feature_limits SET monthly_tasks = 30, task_ceiling_pence = 1, monthly_spend_cap_pence = 30,
