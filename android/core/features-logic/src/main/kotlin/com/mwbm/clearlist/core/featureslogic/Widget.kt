@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.featureslogic
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
@@ -47,6 +48,8 @@ public data class WidgetItemSnapshot(
     /** The item this row shows, when it is one shown in several lists ([SameItem]). */
     val sameItem: String? = null,
     val dueAt: Instant? = null,
+    /** The item's drawing where it has no emoji ([ItemIconLibrary.drawing]). */
+    val drawing: String? = null,
 ) {
     /** "" for one of something, else "2 kg" (iOS `quantityText`). */
     public fun quantityText(locale: Locale = Locale.getDefault()): String = QuantityFormat.text(quantity, unit, locale)
@@ -193,6 +196,8 @@ public object WidgetSnapshots {
         nativeGroceryListId: String,
         actor: ((ClearList) -> ItemActor)? = null,
         me: String? = null,
+        drawing: (String, AisleCategory, ListType) -> String? = { _, _, _ -> null },
+        pictures: Boolean = true,
     ): WidgetData =
         build(
             lists.filter { !it.isGroup },
@@ -203,6 +208,8 @@ public object WidgetSnapshots {
             GroupLogic.folders(visibleGroups(lists, accountScope)),
             actor ?: { list -> listActor(list, me?.lowercase()) },
             me?.lowercase(),
+            drawing,
+            pictures,
         )
 
     /**
@@ -259,6 +266,8 @@ public object WidgetSnapshots {
         folders: Map<UUID, ClearList>,
         actorOf: (ClearList) -> ItemActor,
         me: String?,
+        drawingOf: (String, AisleCategory, ListType) -> String?,
+        pictures: Boolean,
     ): WidgetData {
         val priced = SameItem.withItemAmounts(items)
         val snapshots =
@@ -281,11 +290,13 @@ public object WidgetSnapshots {
                         ListDetail.orderedItems(listItems).filter { !it.isCrossedOut }.map { item ->
                             val pending = item.isTickPending
                             val mine = pending && me != null && item.tickPendingBy?.lowercase() == me
+                            val emoji = if (pictures) ItemEmoji.shown(item.emoji, item.name, remembered) else null
                             WidgetItemSnapshot(
                                 id = item.id.toString(),
                                 sameItem = item.sameItemId?.toString(),
                                 name = item.name,
-                                emoji = ItemEmoji.shown(item.emoji, item.name, remembered).orEmpty(),
+                                emoji = emoji.orEmpty(),
+                                drawing = if (pictures && emoji == null) drawingOf(item.name, item.category, list.listType) else null,
                                 quantity = ServerBounds.quantity(item.quantity),
                                 unit = item.unit,
                                 isChecked = item.isChecked,

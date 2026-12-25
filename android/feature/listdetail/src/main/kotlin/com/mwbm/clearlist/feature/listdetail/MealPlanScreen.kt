@@ -1,14 +1,24 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,27 +27,47 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.ContextMenu
+import com.mwbm.clearlist.core.designsystem.component.LocalPageHex
 import com.mwbm.clearlist.core.designsystem.component.MenuEntry
+import com.mwbm.clearlist.core.designsystem.component.PageAction
+import com.mwbm.clearlist.core.designsystem.component.PageChevron
+import com.mwbm.clearlist.core.designsystem.component.PageNote
+import com.mwbm.clearlist.core.designsystem.component.PageRow
+import com.mwbm.clearlist.core.designsystem.component.PageRows
+import com.mwbm.clearlist.core.designsystem.component.PageScreen
+import com.mwbm.clearlist.core.designsystem.component.PageSection
+import com.mwbm.clearlist.core.designsystem.component.PageTitle
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
-import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.bodySize
+import com.mwbm.clearlist.core.designsystem.component.isLargeText
+import com.mwbm.clearlist.core.designsystem.component.pageColors
+import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.MealShopping
+import com.mwbm.clearlist.core.featureslogic.MealWeek
+import com.mwbm.clearlist.core.featureslogic.RecipeHue
+import com.mwbm.clearlist.core.model.ClearList
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /** What the plan page's buttons do. */
@@ -188,152 +218,239 @@ internal fun MealPlanContent(
     kitchen: KitchenUi = KitchenUi(),
     onOpenRecipe: (UUID) -> Unit = {},
 ) {
-    val colors = ClearlistTheme.colors
+    PageScreen(
+        modifier.testTag("meal-plan-page"),
+        bar = { PlanBar(ui.plan, actions) },
+    ) {
+        CompositionLocalProvider(LocalPageHex provides ui.plan.accentColorHex) {
+            Week(ui, actions)
+            PageRows(
+                ui.days,
+                hex = { day ->
+                    ui.meals.firstOrNull { it.meal.meal.date == day && it.meal.meal.link != null }?.let { RecipeHue.hex(it.title) }
+                },
+            ) { day -> DayRow(day, ui, actions) }
+            Shopping(ui, actions)
+            KitchenSections(kitchen, onOpenRecipe)
+        }
+    }
+}
+
+@Composable
+private fun PlanBar(
+    plan: ClearList,
+    actions: PlanActions,
+) {
     val more = stringResource(R.string.project_more)
     val details = stringResource(R.string.plan_details)
     val edit = stringResource(R.string.project_edit)
     val share = stringResource(R.string.project_share)
     val asList = stringResource(R.string.project_open_list)
     var menu by remember { mutableStateOf(false) }
-    val weekTitle =
-        stringResource(R.string.plan_week_to, dayText(ui.days.first(), "dMMM"), dayText(ui.days.last(), "dMMM"))
-    RecipeScaffold(
-        "${ui.plan.emoji} ${ui.plan.name}",
-        "meal-plan-page",
-        actions.onBack,
-        modifier,
-        actions = {
-            Box {
-                StyleIconButton("ellipsis.circle", more, { menu = true }, Modifier.testTag("plan-more"))
-                ContextMenu(
-                    menu,
-                    onDismiss = { menu = false },
-                    entries =
-                        listOfNotNull(
-                            MenuEntry(details, "checklist", tag = "plan-details", onClick = actions.onDetails),
-                            MenuEntry(edit, "pencil", tag = "plan-edit", onClick = actions.onEdit).takeIf { !ui.plan.isSharedViewer },
-                            MenuEntry(share, "person.2", tag = "plan-share", onClick = actions.onShare),
-                            MenuEntry(asList, "list.bullet", tag = "plan-open-list", onClick = actions.onOpenAsList),
-                        ),
-                )
-            }
-        },
-    ) {
-        ui.failure?.let { item(key = "failure") { BasicText(it, style = appText(13f, WarningText.color())) } }
-        item(key = "week") {
-            RecipeCard {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    StyleIconButton(
-                        "chevron.backward",
-                        stringResource(R.string.plan_previous),
-                        { actions.onWeek(-1) },
-                        Modifier.testTag("plan-previous"),
-                    )
-                    BasicText(
-                        weekTitle,
-                        Modifier.weight(1f).semantics { heading() }.testTag("plan-week"),
-                        style = appText(17f, colors.text, FontWeight.SemiBold).copy(textAlign = TextAlign.Center),
-                    )
-                    StyleIconButton(
-                        "chevron.forward",
-                        stringResource(R.string.plan_next),
-                        { actions.onWeek(1) },
-                        Modifier.testTag("plan-next"),
-                    )
-                }
-                if (ui.today !in ui.days) {
-                    RecipeLink(stringResource(R.string.plan_this_week), actions.onThisWeek, Modifier.testTag("plan-today"))
-                }
-            }
-        }
-        // A button for each time of day with something to cook today: its dishes are cooked to be ready together.
-        for (slot in MealShopping.Slot.entries.filter { slot -> ui.cookToday.any { it.meal.meal.slot == slot } }) {
-            item(key = "cook-${slot.id}") {
-                RecipeAction(
-                    if (slot == MealShopping.Slot.OTHER) {
-                        stringResource(R.string.plan_cook_meal)
-                    } else {
-                        stringResource(R.string.plan_cook_slot, slotTitle(slot))
-                    },
-                    "frying.pan",
-                    { actions.onCookToday(slot) },
-                    Modifier.testTag("plan-cook-${slot.id}"),
-                    enabled = !ui.opening,
-                )
-            }
-        }
-        ui.cookingProblem?.let { problem ->
-            item(key = "cooking-problem") {
-                BasicText(
-                    stringResource(
-                        when (problem) {
-                            CookingProblem.NOTHING_TO_FOLLOW -> R.string.plan_cook_nothing
-                            CookingProblem.LEFT_OUT -> R.string.plan_cook_left_out
-                        },
+    RecipeBar("${plan.emoji} ${plan.name}", "meal-plan-page", actions.onBack) {
+        StyleIconButton(
+            "chevron.backward",
+            stringResource(R.string.plan_previous),
+            { actions.onWeek(-1) },
+            Modifier.testTag("plan-previous"),
+        )
+        StyleIconButton("chevron.forward", stringResource(R.string.plan_next), { actions.onWeek(1) }, Modifier.testTag("plan-next"))
+        Box {
+            StyleIconButton("ellipsis", more, { menu = true }, Modifier.testTag("plan-more"))
+            ContextMenu(
+                menu,
+                onDismiss = { menu = false },
+                entries =
+                    listOfNotNull(
+                        MenuEntry(details, "checklist", tag = "plan-details", onClick = actions.onDetails),
+                        MenuEntry(edit, "pencil", tag = "plan-edit", onClick = actions.onEdit).takeIf { !plan.isSharedViewer },
+                        MenuEntry(share, "person.2", tag = "plan-share", onClick = actions.onShare),
+                        MenuEntry(asList, "list.bullet", tag = "plan-open-list", onClick = actions.onOpenAsList),
                     ),
-                    Modifier.testTag("plan-cooking-problem"),
-                    style = appText(13f, WarningText.color()),
-                )
-            }
-        }
-        for (day in ui.days) {
-            val meals = ui.meals.filter { it.meal.meal.date == day }
-            item(key = "day-$day") {
-                // One title: a header's detail text grows far past its title at large text sizes.
-                val title = mealDayTitle(day)
-                StyleSectionTitle(
-                    if (day == ui.today) stringResource(R.string.plan_today, title) else title,
-                    Modifier.padding(top = 8.dp),
-                )
-            }
-            items(meals, key = { "meal-${it.id}" }) { meal -> MealRow(meal, ui.canEdit, actions) }
-            if (ui.canEdit) {
-                item(key = "add-$day") {
-                    val spoken = stringResource(R.string.plan_add_on, mealDayTitle(day))
-                    RecipeLink(
-                        stringResource(R.string.plan_add_meal),
-                        { actions.onAdd(day) },
-                        Modifier.semanticsLabel(spoken).testTag("plan-add-$day"),
-                    )
-                }
-            } else if (meals.isEmpty()) {
-                item(key = "none-$day") {
-                    BasicText(
-                        stringResource(R.string.plan_nothing),
-                        Modifier.heightIn(min = 32.dp),
-                        style = recipeSecondary(),
-                    )
-                }
-            }
-        }
-        item(key = "shopping-title") { StyleSectionTitle(stringResource(R.string.plan_shopping), Modifier.padding(top = 8.dp)) }
-        items(ui.shoppingLists, key = { "list-${it.id}" }) { list ->
-            RecipeRow(
-                list.name,
-                null,
-                { actions.onOpenList(list.id) },
-                Modifier.testTag("plan-shopping-list-${list.name}"),
-                symbol = "cart",
             )
         }
-        if (!ui.plan.isSharedViewer) {
-            item(key = "shopping") {
-                RecipeAction(
-                    stringResource(if (ui.shoppingLists.isEmpty()) R.string.plan_make_list else R.string.plan_update_list),
-                    "cart.badge.plus",
-                    actions.onShopping,
-                    Modifier.testTag("plan-shopping"),
-                    enabled = ui.meals.any { it.meal.meal.link != null && !it.meal.item.isChecked },
-                )
-            }
-        }
-        if (ui.meals.all { it.meal.meal.link == null }) {
-            item(key = "shopping-hint") { BasicText(stringResource(R.string.plan_shopping_hint), style = recipeSecondary()) }
-        }
-        kitchenSections(kitchen, onOpenRecipe)
     }
 }
 
+/** "This Week" and its dates, the way back to it, and what went wrong. */
+@Composable
+private fun Week(
+    ui: PlanUi,
+    actions: PlanActions,
+) {
+    val first = dayText(ui.days.first(), "dMMM")
+    val today = MealWeek.date(ui.today)
+    // Today's place counted from the shown week's first day: 0..6 is this week.
+    val since = MealWeek.date(ui.days.first())?.let { start -> today?.let { ChronoUnit.DAYS.between(start, it) } } ?: 0
+    val away = Math.floorDiv(since, DAYS_A_WEEK)
+    val title =
+        when (away) {
+            0L -> stringResource(R.string.plan_this_week)
+            -1L -> stringResource(R.string.plan_next_week)
+            1L -> stringResource(R.string.plan_last_week)
+            else -> stringResource(R.string.plan_week_of, first)
+        }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        CompositionLocalProvider(LocalPageHex provides null) {
+            PageTitle(
+                title,
+                Modifier.testTag("plan-week"),
+                detail = stringResource(R.string.plan_week_to, first, dayText(ui.days.last(), "dMMM")),
+            )
+        }
+        if (away != 0L) {
+            Box(
+                Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = actions.onThisWeek).testTag("plan-today"),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                BasicText(stringResource(R.string.plan_back), style = appText(15f, pageColors().accent, FontWeight.SemiBold))
+            }
+        }
+        ui.failure?.let { PageNote(it, warning = true) }
+        ui.cookingProblem?.let { problem ->
+            val words =
+                when (problem) {
+                    CookingProblem.NOTHING_TO_FOLLOW -> R.string.plan_cook_nothing
+                    CookingProblem.LEFT_OUT -> R.string.plan_cook_left_out
+                }
+            PageNote(stringResource(words), Modifier.testTag("plan-cooking-problem"), warning = true)
+        }
+    }
+}
+
+private const val DAYS_A_WEEK = 7L
+
+/** A day's date, its meals (each with "Cook" when today's) and the way to add one. */
+@Composable
+private fun DayRow(
+    day: String,
+    ui: PlanUi,
+    actions: PlanActions,
+) {
+    val tokens = ClearlistTheme.tokens
+    val meals = ui.meals.filter { it.meal.meal.date == day }
+    val height = if (tokens.style == ClearlistStyle.COMPACT) 48.dp else 62.dp
+    val pad = Modifier.fillMaxWidth().heightIn(min = height).padding(vertical = 6.dp)
+    val mealsColumn: @Composable (Modifier) -> Unit = { column ->
+        Column(column) {
+            if (meals.isEmpty()) {
+                Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
+                    BasicText(stringResource(R.string.plan_nothing), style = appText(tokens.bodySize, tokens.colors.textSecondary))
+                }
+            }
+            for (meal in meals) {
+                // The meal and "Cook" side by side while they fit.
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MealRow(meal, ui.canEdit, actions)
+                    val slot = meal.meal.meal.slot
+                    if (day == ui.today && ui.cookToday.firstOrNull { it.meal.meal.slot == slot }?.id == meal.id) {
+                        CookButton(slot, !ui.opening) { actions.onCookToday(slot) }
+                    }
+                }
+            }
+        }
+    }
+    if (isLargeText()) {
+        Column(pad, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            DayDate(day, day == ui.today)
+            mealsColumn(Modifier.fillMaxWidth())
+            if (ui.canEdit) AddButton(day, meals.isEmpty(), actions)
+        }
+    } else {
+        Row(pad, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            DayDate(day, day == ui.today)
+            mealsColumn(Modifier.weight(1f))
+            if (ui.canEdit) AddButton(day, meals.isEmpty(), actions)
+        }
+    }
+}
+
+/** "Fri" over "25"; today in the accent. */
+@Composable
+private fun DayDate(
+    day: String,
+    isToday: Boolean,
+) {
+    val tokens = ClearlistTheme.tokens
+    val ledger = tokens.style == ClearlistStyle.LEDGER
+    val ink = if (isToday) pageColors(LocalPageHex.current).accent else tokens.colors.textSecondary
+    val (size, weight) =
+        when (tokens.style) {
+            ClearlistStyle.LEDGER -> 28f to FontWeight.Light
+            ClearlistStyle.COMPACT -> 15f to FontWeight.Bold
+            else -> 20f to FontWeight.Bold
+        }
+    val title = mealDayTitle(day)
+    val spoken = if (isToday) stringResource(R.string.plan_today, title) else title
+    Column(
+        Modifier.widthIn(min = 38.dp).clearAndSetSemantics {
+            contentDescription = spoken
+            heading()
+        },
+        horizontalAlignment = if (ledger) Alignment.Start else Alignment.CenterHorizontally,
+    ) {
+        BasicText(dayText(day, "EEE"), style = appText(12f, ink, FontWeight.SemiBold))
+        BasicText(dayText(day, "d"), style = AppFont.appNumber(size, weight).copy(color = ink))
+    }
+}
+
+@Composable
+private fun CookButton(
+    slot: MealShopping.Slot,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    val shape = RoundedCornerShape(tokens.metrics.fieldRadius)
+    val spoken =
+        if (slot == MealShopping.Slot.OTHER) {
+            stringResource(R.string.plan_cook_today_meal)
+        } else {
+            stringResource(R.string.plan_cook_today_slot, slotTitle(slot).lowercase())
+        }
+    Box(
+        Modifier
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .background(tokens.colors.cta, shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = spoken }
+            .testTag("plan-cook-${slot.id}")
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            stringResource(R.string.plan_cook),
+            Modifier.clearAndSetSemantics {},
+            style = appText(15f, tokens.colors.onCta, FontWeight.SemiBold),
+        )
+    }
+}
+
+@Composable
+private fun AddButton(
+    day: String,
+    empty: Boolean,
+    actions: PlanActions,
+) {
+    val spoken = stringResource(R.string.plan_add_on, mealDayTitle(day))
+    Box(
+        Modifier
+            .size(44.dp)
+            .clickable(role = Role.Button) { actions.onAdd(day) }
+            .semantics { contentDescription = spoken }
+            .testTag("plan-add-$day"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Symbol("plus", 18f, if (empty) pageColors().accent else ClearlistTheme.colors.textTertiary)
+    }
+}
+
+/** A meal: a tap opens it, and a long press offers what else can be done with it. */
 @Composable
 private fun MealRow(
     meal: PlanMeal,
@@ -341,41 +458,85 @@ private fun MealRow(
     actions: PlanActions,
 ) {
     val planned = meal.meal.meal
-    val servings = planned.servings?.let { pluralStringResource(R.plurals.plan_servings, it, it) }
+    val servings = planned.servings?.let { stringResource(R.string.plan_serves, it) }
     val cook =
         meal.cook?.let {
             if (it.isMe) stringResource(R.string.plan_you_cook) else stringResource(R.string.plan_cooks, it.displayName)
         }
     val eaten = stringResource(R.string.plan_eaten).takeIf { meal.meal.item.isChecked }
-    val detail = listOfNotNull(slotTitle(planned.slot), servings, cook, eaten).joinToString(" · ")
+    val detail = listOfNotNull(slotTitle(planned.slot), servings, cook, eaten).joinToString(", ")
     val start = stringResource(R.string.recipe_start_cooking)
-    val change = stringResource(R.string.plan_change)
     val earlier = stringResource(R.string.plan_earlier)
     val later = stringResource(R.string.plan_later)
     val remove = stringResource(R.string.plan_remove_menu)
     var menu by remember { mutableStateOf(false) }
-    RecipeRow(meal.title, detail, { actions.onOpenMeal(meal.id) }, Modifier.testTag("plan-meal-${meal.title}")) {
-        if (canEdit) {
-            Box {
-                StyleIconButton(
-                    "ellipsis",
-                    stringResource(R.string.plan_more_for, meal.title),
-                    { menu = true },
-                    Modifier.testTag("plan-meal-menu-${meal.title}"),
+    val entries =
+        listOfNotNull(MenuEntry(start, "frying.pan") { actions.onCookMeal(meal.id) }.takeIf { meal.canCook }) +
+            if (canEdit) {
+                listOf(
+                    MenuEntry(earlier, "arrow.up") { actions.onMoveDay(meal.id, -1) },
+                    MenuEntry(later, "arrow.down") { actions.onMoveDay(meal.id, 1) },
+                    MenuEntry(remove, "trash", destructive = true) { actions.onRemove(meal.id) },
                 )
-                ContextMenu(
-                    menu,
-                    onDismiss = { menu = false },
-                    entries =
-                        listOfNotNull(
-                            MenuEntry(start, "frying.pan") { actions.onCookMeal(meal.id) }.takeIf { meal.canCook },
-                            MenuEntry(change, "pencil") { actions.onOpenMeal(meal.id) },
-                            MenuEntry(earlier, "arrow.up") { actions.onMoveDay(meal.id, -1) },
-                            MenuEntry(later, "arrow.down") { actions.onMoveDay(meal.id, 1) },
-                            MenuEntry(remove, "trash", destructive = true) { actions.onRemove(meal.id) },
-                        ),
-                )
+            } else {
+                emptyList()
             }
+    // As wide as its words, so "Cook" can stand beside it.
+    Box(Modifier.width(IntrinsicSize.Max).padding(end = 8.dp)) {
+        CompositionLocalProvider(LocalPageHex provides planned.link?.let { RecipeHue.hex(meal.title) }) {
+            PageRow(
+                meal.title,
+                Modifier
+                    .combinedClickable(
+                        role = Role.Button,
+                        onLongClickLabel = stringResource(R.string.project_more),
+                        onLongClick = { menu = true }.takeIf { entries.isNotEmpty() },
+                    ) { actions.onOpenMeal(meal.id) }
+                    .testTag("plan-meal-${meal.title}"),
+                detail = detail,
+                quiet = meal.meal.item.isChecked,
+            )
+        }
+        ContextMenu(menu, onDismiss = { menu = false }, entries = entries)
+    }
+}
+
+@Composable
+private fun Shopping(
+    ui: PlanUi,
+    actions: PlanActions,
+) {
+    if (ui.shoppingLists.isEmpty() && ui.plan.isSharedViewer) return
+    val tokens = ClearlistTheme.tokens
+    val hasRecipes = ui.meals.any { it.meal.meal.link != null }
+    PageSection(
+        stringResource(R.string.plan_shopping),
+        note = stringResource(R.string.plan_shopping_hint).takeIf { !hasRecipes },
+    ) {
+        for (list in ui.shoppingLists) {
+            PageRow(
+                list.name,
+                Modifier
+                    .clickable(role = Role.Button) { actions.onOpenList(list.id) }
+                    .semantics(mergeDescendants = true) {}
+                    .testTag("plan-shopping-list-${list.name}"),
+                detail =
+                    if (list.left == 0) {
+                        stringResource(R.string.plan_nothing_left)
+                    } else {
+                        pluralStringResource(R.plurals.plan_to_buy, list.left, list.left)
+                    },
+                leading = { Symbol("cart", tokens.bodySize, pageColors().accent) },
+            ) { PageChevron() }
+        }
+        if (!ui.plan.isSharedViewer) {
+            PageAction(
+                stringResource(if (ui.shoppingLists.isEmpty()) R.string.plan_make_list else R.string.plan_update_list),
+                "cart.badge.plus",
+                actions.onShopping,
+                Modifier.testTag("plan-shopping"),
+                enabled = ui.meals.any { it.meal.meal.link != null && !it.meal.item.isChecked },
+            )
         }
     }
 }

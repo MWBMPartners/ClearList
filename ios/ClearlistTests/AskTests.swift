@@ -5,7 +5,7 @@ import Testing
 
 /// A stand-in for the `assistant` function: it answers by op and keeps every body it was sent.
 @MainActor
-private final class StubAsk: AskTransport {
+final class StubAsk: AskTransport {
     var bodies: [[String: Any]] = []
     var replies: [String: [(Int, [String: Any])]] = [:]
     var offline = false

@@ -1,6 +1,6 @@
 # ClearList V2: operations
 
-**Nothing from V2 is deployed.**
+**V2's database changes are live since 25 December 2026** (`supabase/ROLLOUT.md`). The Smart Inbox's functions are V2's, with `destinations` and `universal` on for everyone. `lanes:task` is off: all 40 readings a month are instant, at most 1.5p each. Ask ClearList (`assistant`, `purpose:assistant`) is on for everyone who agrees. "Let the AI See My Lists" (`purpose:lists`, `lists_menu`) is on for everyone who turns it on in Settings, 30 readings a person a month.
 
 ## Flags
 
@@ -8,11 +8,12 @@
 | --- | --- | --- | --- |
 | `clearlist.v2.shell` | On the device | Off | What V2 adds: asking, capture, projects, trip extras (the tabs, Home and Folders are everyone's: docs/groups/DESIGN.md D48) |
 | `clearlist.v2.startScreen` | On the device | `lists` | Which tab opens at launch in V2 |
-| `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the assistant reserve AI spending |
-| `purpose:lists` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the setting "Learn what my lists are for" be offered and reserve AI spending |
-| `lists_menu` | Server, `clearlist_inbox_flags` | Off | Lets the general reading be made with the person's menu of lists, so it can say which one fits. Works only while `purpose:lists` and `universal` are on too |
-| `destinations` | Server, `clearlist_inbox_flags` | Off | Lets people choose where a captured item is saved, stores each item's type, and stops a booking making a trip without asking |
-| `universal` | Server, `clearlist_inbox_flags` | Off | Reads any capture in general terms, so it can be saved even when it is none of the six kinds. Works only while `destinations` is on too. How to apply, turn on and undo it: `supabase/ROLLOUT.md`, "Universal items" |
+| `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off; **on in production** since 25 December 2026 | Lets the assistant reserve AI spending |
+| `purpose:lists` | Server, `clearlist_inbox_flags` | Absent, so off; **on in production** since 25 December 2026 | Lets the setting "Learn what my lists are for" be offered and reserve AI spending |
+| `purpose:recipes` | Server, `clearlist_inbox_flags` | Absent, so off; **on in production** since 25 December 2026 | Lets a recipe be read from its pictures ("Recipe pictures" below) |
+| `lists_menu` | Server, `clearlist_inbox_flags` | Off; **on in production** since 25 December 2026 | Lets the general reading be made with the person's menu of lists, so it can say which one fits. Works only while `purpose:lists` and `universal` are on too |
+| `destinations` | Server, `clearlist_inbox_flags` | Off; **on in production** since 25 December 2026 | Lets people choose where a captured item is saved, stores each item's type, and stops a booking making a trip without asking |
+| `universal` | Server, `clearlist_inbox_flags` | Off; **on in production** since 25 December 2026 | Reads any capture in general terms, so it can be saved even when it is none of the six kinds. Works only while `destinations` is on too. How to apply, turn on and undo it: `supabase/ROLLOUT.md`, "Universal items" |
 
 Server flags are added with the features that need them, and refuse by default.
 
@@ -30,7 +31,7 @@ Migration `20261224100000_ai_gateway_ledger.sql` adds a second feature, `assista
 **Changing an inbox prompt on purpose** makes `ai-inbox-wire.test.mjs` fail. Check the difference, then record it again with `AI_WIRE_UPDATE=1 node --test supabase/tests/ai-inbox-wire.test.mjs`.
 
 ## Ask ClearList
-The Edge function `assistant` and migration `20261227100000_assistant_records.sql` are built. Neither is deployed or applied. Every step below is the owner's (B2).
+The Edge function `assistant` and migration `20261227100000_assistant_records.sql` are live, and Ask is on for everyone, since 25 December 2026 at the owner's request. The steps below are how it was done.
 
 ### Order of release
 1. Settle B9 (privacy notice) and B15 (other members' words). Run the model evaluation (B1).
@@ -81,6 +82,17 @@ SELECT public.inbox_set_flag('purpose:lists', 'beta', 'operator', 'lists_beta');
 ```
 
 `MONTHLY` times 1p may not exceed `SPEND`. `PER_MINUTE` should be at least 5, so that somebody with 50 lists is read in one go. It spends from the same daily and monthly caps as the inbox. **Turn it off** with `'off'`: the phones keep the words they have and ask for no more. The daily cost report counts it; `clearlist_ai_report` doesn't show it as a purpose of its own yet.
+
+## Recipe pictures
+A recipe read from up to six pictures of it. Migration `20270111100000_recipe_pictures.sql` and the `assistant` function; how to apply and undo it: `supabase/ROLLOUT.md`, "Reading a recipe from its pictures". One Haiku call a recipe. By the price list, one with two pages costs about 0.12p; six full pages with the longest answer are priced at 0.7p before they are sent. Not measured with the real model yet. Live and on since 25 December 2026, with the numbers the owner agreed (30 recipes a person a month, £5 a month for everybody together):
+
+```sql
+UPDATE public.clearlist_ai_feature_limits SET monthly_tasks = 30, task_ceiling_pence = 1, monthly_spend_cap_pence = 30,
+  daily_cap_pence = 200, monthly_total_cap_pence = 500, max_concurrent = 1, tasks_per_minute = 5, calls_per_task = 1 WHERE feature = 'recipes';
+SELECT public.inbox_set_flag('purpose:recipes', 'on', 'operator', 'recipes_on');
+```
+
+It spends from the same daily and monthly caps as the rest of the AI. **Turn it off** with `'off'`: the phones read the pictures themselves.
 
 ## The menu of lists
 Migration `20270108100000_ai_lists.sql`, the `assistant` function and `inbox-worker`; how to apply and undo it: `supabase/ROLLOUT.md`, "Lists the AI may see". For somebody who agreed to version 2 of the notice, the one general reading also gets a short menu of the lists they left open, and says which one fits. No extra call is made.

@@ -9,6 +9,8 @@ import com.mwbm.clearlist.core.model.NutriScore
 import com.mwbm.clearlist.core.model.NutritionCache
 import java.text.Normalizer
 import java.time.Instant
+import java.time.YearMonth
+import java.time.ZoneId
 import java.util.UUID
 
 /** The Receipts screen's sort menu, with its SF Symbols (iOS `ReceiptSort`, ViewsReceiptsHistoryView.swift:303-327). */
@@ -30,23 +32,21 @@ public enum class ReceiptSort(
 /** The Receipts screen (iOS `ReceiptsHistoryView`): the receipts a search finds, in the chosen order, and this month's summary. */
 public object ReceiptsHistory {
     /**
-     * iOS `filteredReceipts` (:27-44): with a query, the receipts whose store or any line's name contains it,
-     * ignoring case (the query as typed, lower-cased); then sorted. A total that isn't finite sorts as zero.
+     * iOS `shown` (ViewsReceiptsHistoryView.swift): with a query, the receipts that say every word of it anywhere
+     * ([ReceiptSearch.matches]); then sorted. A total that isn't finite sorts as zero. [texts] holds what each says
+     * ([ReceiptSearch.text]), read once and kept: a search looks at it on every key.
      */
     public fun filtered(
         receipts: List<Receipt>,
         query: String,
         sort: ReceiptSort,
+        texts: Map<UUID, String> = emptyMap(),
     ): List<Receipt> {
         val found =
             if (query.isEmpty()) {
                 receipts
             } else {
-                val q = AnalyticsText.fold(query)
-                receipts.filter { receipt ->
-                    AnalyticsText.containsFolded(receipt.storeName, q) ||
-                        receipt.uniqueItems.any { AnalyticsText.containsFolded(it.name, q) }
-                }
+                receipts.filter { ReceiptSearch.matches(query, texts[it.id] ?: ReceiptSearch.text(it.record())) }
             }
         return when (sort) {
             ReceiptSort.DATE_NEWEST -> found.sortedByDescending { it.receiptDate }
@@ -54,6 +54,34 @@ public object ReceiptsHistory {
             ReceiptSort.TOTAL_HIGHEST -> found.sortedByDescending(Receipt::sortAmount)
             ReceiptSort.TOTAL_LOWEST -> found.sortedBy(Receipt::sortAmount)
         }
+    }
+
+    /** A month's receipts together while they are in the order of their days; one run of them by total. */
+    public data class Run(
+        /** Null when they are by total. */
+        val month: YearMonth?,
+        val receipts: List<Receipt>,
+    ) {
+        val total: Double get() = CurrencyFormat.sum(receipts.map { it.total })
+    }
+
+    public fun runs(
+        shown: List<Receipt>,
+        sort: ReceiptSort,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<Run> {
+        if (sort != ReceiptSort.DATE_NEWEST && sort != ReceiptSort.DATE_OLDEST) return listOf(Run(null, shown))
+        val runs = mutableListOf<Run>()
+        for (receipt in shown) {
+            val month = YearMonth.from(receipt.receiptDate.atZone(zone))
+            val last = runs.lastOrNull()
+            if (last?.month == month) {
+                runs[runs.lastIndex] = Run(month, last.receipts + receipt)
+            } else {
+                runs += Run(month, listOf(receipt))
+            }
+        }
+        return runs
     }
 
     /** "This Month": its receipts' total and count; [average] is per trip, null without any (:128-166). */

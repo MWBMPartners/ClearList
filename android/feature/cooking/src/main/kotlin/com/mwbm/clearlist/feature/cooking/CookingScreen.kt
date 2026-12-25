@@ -5,21 +5,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -40,26 +38,40 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.mwbm.clearlist.core.data.cooking.CookingNotice
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.LocalPageHex
+import com.mwbm.clearlist.core.designsystem.component.PageButton
+import com.mwbm.clearlist.core.designsystem.component.PageCard
+import com.mwbm.clearlist.core.designsystem.component.PageRow
+import com.mwbm.clearlist.core.designsystem.component.PageScreen
 import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
+import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.cardFill
+import com.mwbm.clearlist.core.designsystem.component.cardInset
+import com.mwbm.clearlist.core.designsystem.component.isLargeText
+import com.mwbm.clearlist.core.designsystem.component.pageCard
+import com.mwbm.clearlist.core.designsystem.component.pageColors
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.CookPayload
 import com.mwbm.clearlist.core.featureslogic.CookPlan
 import com.mwbm.clearlist.core.featureslogic.CookReply
 import com.mwbm.clearlist.core.featureslogic.CookSessionState
 import com.mwbm.clearlist.core.featureslogic.CookingTimes
+import com.mwbm.clearlist.core.featureslogic.RecipeHue
 import com.mwbm.clearlist.core.platform.AskForNotifications
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -74,7 +86,10 @@ internal class CookingActions(
     val dismissNotice: () -> Unit,
 )
 
-/** The session's screen: it ticks, keeps the phone awake and follows the shared session while it is shown. */
+/**
+ * The session's screen, one step at a time or with the schedule: it ticks, keeps the phone awake and follows the shared
+ * session while it is shown. [onEnded] when it has ended; [onSetTime] as [CookingStepsPage] takes it.
+ */
 @Composable
 internal fun CookingSession(
     viewModel: CookingViewModel,
@@ -83,6 +98,8 @@ internal fun CookingSession(
     notice: CookingNotice?,
     isAnother: Boolean,
     onClose: () -> Unit,
+    onEnded: () -> Unit,
+    onSetTime: (() -> Unit)?,
 ) {
     var now by remember(state.anchor) { mutableLongStateOf(viewModel.now) }
     LaunchedEffect(state.anchor) {
@@ -100,9 +117,30 @@ internal fun CookingSession(
     if (project != null) Following(viewModel, project, state.sessionId)
     var ask by remember { mutableStateOf(false) }
     AskForNotifications(ask)
+    val at = maxOf(now, viewModel.now)
+    val tap: (CookPlan.EventKind, String) -> Boolean = { kind, step -> viewModel.tap(kind, step).also { if (it) ask = true } }
+    if (state.isStepByStep) {
+        CookingStepsPage(
+            state = state,
+            now = at,
+            isAnother = isAnother,
+            onClose = onClose,
+            onSetTime = onSetTime,
+            onRanOut = viewModel::ranOut,
+            actions =
+                StepActions(
+                    show = viewModel::show,
+                    tap = { kind, step -> tap(kind, step) },
+                    setTimer = viewModel::setTimer,
+                    restart = { step, minutes -> if (viewModel.restart(step, minutes)) ask = true },
+                    end = { viewModel.end(onEnded) },
+                ),
+        )
+        return
+    }
     CookingPage(
         state = state,
-        now = maxOf(now, viewModel.now),
+        now = at,
         isOffline = isOffline,
         notice = notice,
         isAnother = isAnother,
@@ -110,9 +148,9 @@ internal fun CookingSession(
         onRanOut = viewModel::ranOut,
         actions =
             CookingActions(
-                tap = { kind, step -> viewModel.tap(kind, step).also { if (it) ask = true } },
+                tap = tap,
                 setServingTime = viewModel::setServingTime,
-                end = { viewModel.end(onClose) },
+                end = { viewModel.end(onEnded) },
                 leave = {
                     viewModel.leave()
                     onClose()
@@ -159,7 +197,6 @@ private fun Following(
 
 private const val TICK_MILLIS = 1_000L
 private const val REFRESH_MILLIS = 30_000L
-private const val LARGE_FONT = 1.5f
 
 private data class Action(
     val title: Int,
@@ -322,7 +359,11 @@ internal fun CookingPage(
     val current = focus?.let(session.states::get)
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val large = LocalDensity.current.fontScale >= LARGE_FONT
+    val large = isLargeText()
+    val hex =
+        state.payload.dishes
+            .firstOrNull()
+            ?.let { RecipeHue.hex(it.title) }
 
     // Said once, when a timer runs out. One already out when the screen opened was announced by its alert.
     val overdue =
@@ -365,60 +406,65 @@ internal fun CookingPage(
         }
     }
 
-    Column(Modifier.fillMaxSize().testTag("cooking-screen"), horizontalAlignment = Alignment.CenterHorizontally) {
-        CookingTopBar(
-            stringResource(if (state.isShared) R.string.cooking_title_together else R.string.cooking_title),
-            onClose,
-        ) {
-            MoreMenu(
-                state,
-                hasPicked = picked != null,
-                onServingTime = { serving = state.payload.serveAt },
-                onShowCurrent = { picked = null },
-                onEnd = { confirmEnd = true },
-                onLeave = actions.leave,
-            )
-        }
-        Column(
-            Modifier
-                .weight(1f)
-                .widthIn(max = 720.dp)
-                .fillMaxWidth()
-                .verticalScroll(scroll)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Banners(session, isOffline, isAnother)
-            if (showsAllDone) {
-                CookingCard(Modifier.testTag("cooking-current")) {
-                    CookingText(stringResource(R.string.cooking_all_done), 24f, weight = FontWeight.SemiBold)
+    CompositionLocalProvider(LocalPageHex provides hex) {
+        PageScreen(
+            Modifier.testTag("cooking-screen"),
+            scroll = scroll,
+            bar = {
+                CookingTopBar(
+                    stringResource(if (state.isShared) R.string.cooking_title_together else R.string.cooking_title),
+                    onClose,
+                ) {
+                    MoreMenu(
+                        state,
+                        hasPicked = picked != null,
+                        onServingTime = { serving = state.payload.serveAt },
+                        onShowCurrent = { picked = null },
+                        onEnd = { confirmEnd = true },
+                        onLeave = actions.leave,
+                    )
                 }
-            } else if (step != null && current != null) {
-                CurrentCard(session, step, current)
-                val secondary = actions(state, step, current).secondary
-                if (large && secondary != null) {
-                    val title = stringResource(secondary.title)
-                    CookingButton(title, { perform(secondary, title, step, current) }, Modifier.testTag("cooking-secondary"))
-                }
-                NextCard(session, after = step.id)
-            }
-            Undo(session) { tap(CookPlan.EventKind.REOPENED, it) }
-            Timers(session, except = focus) { picked = it }
-            if (state.isShared) {
-                Everyone(session)
-                CookingText(stringResource(R.string.cooking_seen_by_all), 12f, secondary = true)
-            }
-            AllSteps(
-                session,
-                onShow = {
-                    picked = it
-                    scope.launch { scroll.scrollTo(0) }
+            },
+            foot =
+                if (state.canTap && !showsAllDone && step != null && current != null) {
+                    { BottomBar(actions(state, step, current), large) { action, title -> perform(action, title, step, current) } }
+                } else {
+                    null
                 },
-                perform = ::perform,
-            )
-        }
-        if (state.canTap && !showsAllDone && step != null && current != null) {
-            BottomBar(actions(state, step, current), large) { action, title -> perform(action, title, step, current) }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Banners(session, isOffline, isAnother)
+                if (showsAllDone) {
+                    Card(current = true, Modifier.testTag("cooking-current")) {
+                        BasicText(
+                            stringResource(R.string.cooking_all_done),
+                            style = appText(24f, ClearlistTheme.colors.text, FontWeight.SemiBold),
+                        )
+                    }
+                } else if (step != null && current != null) {
+                    CurrentCard(session, step, current)
+                    val secondary = actions(state, step, current).secondary
+                    if (large && secondary != null) {
+                        val title = stringResource(secondary.title)
+                        PageButton(title, { perform(secondary, title, step, current) }, Modifier.testTag("cooking-secondary"))
+                    }
+                    NextCard(session, after = step.id)
+                }
+                Undo(session) { tap(CookPlan.EventKind.REOPENED, it) }
+                Timers(session, except = focus) { picked = it }
+                if (state.isShared) {
+                    Everyone(session)
+                    Small(stringResource(R.string.cooking_seen_by_all), 12f)
+                }
+                AllSteps(
+                    session,
+                    onShow = {
+                        picked = it
+                        scope.launch { scroll.scrollTo(0) }
+                    },
+                    perform = ::perform,
+                )
+            }
         }
     }
 
@@ -436,23 +482,7 @@ internal fun CookingPage(
         ) { PromptMessage(asked.message) }
     }
     if (confirmEnd) {
-        val everyone = state.isShared && state.canTap
-        Prompt(
-            stringResource(if (everyone) R.string.cooking_end_for_all_question else R.string.cooking_end_question),
-            onDismiss = { confirmEnd = false },
-            buttons = {
-                PromptButton(stringResource(R.string.cooking_cancel), { confirmEnd = false }, bold = true)
-                PromptButton(
-                    stringResource(if (everyone) R.string.cooking_end_for_all else R.string.cooking_end),
-                    {
-                        confirmEnd = false
-                        actions.end()
-                    },
-                    Modifier.testTag("cooking-end-confirm"),
-                    color = WarningText.color(),
-                )
-            },
-        ) { PromptMessage(stringResource(R.string.cooking_end_message)) }
+        EndPrompt(state.isShared && state.canTap, onDismiss = { confirmEnd = false }, onEnd = actions.end)
     }
     serving?.let { time ->
         Prompt(
@@ -476,6 +506,66 @@ internal fun CookingPage(
     }
 }
 
+/** "End cooking?", for [everyone] on a shared session. */
+@Composable
+internal fun EndPrompt(
+    everyone: Boolean,
+    onDismiss: () -> Unit,
+    onEnd: () -> Unit,
+) {
+    Prompt(
+        stringResource(if (everyone) R.string.cooking_end_for_all_question else R.string.cooking_end_question),
+        onDismiss = onDismiss,
+        buttons = {
+            PromptButton(stringResource(R.string.cooking_cancel), onDismiss, bold = true)
+            PromptButton(
+                stringResource(if (everyone) R.string.cooking_end_for_all else R.string.cooking_end),
+                {
+                    onDismiss()
+                    onEnd()
+                },
+                Modifier.testTag("cooking-end-confirm"),
+                color = WarningText.color(),
+            )
+        },
+    ) { PromptMessage(stringResource(R.string.cooking_end_message)) }
+}
+
+@Composable
+private fun Small(
+    text: String,
+    size: Float,
+    modifier: Modifier = Modifier,
+) {
+    BasicText(text, modifier, style = appText(size, ClearlistTheme.colors.textSecondary))
+}
+
+/** A card of this page (iOS `card`): the step in hand takes Tint's wash, and Ledger rules the others off. */
+@Composable
+private fun Card(
+    current: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    val fill = if (current && tokens.style == ClearlistStyle.TINT) pageColors().wash else tokens.cardFill
+    Column(modifier.fillMaxWidth().pageCard(fill)) {
+        Column(
+            Modifier.padding(horizontal = tokens.cardInset, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = content,
+        )
+        if (!current && tokens.style == ClearlistStyle.LEDGER) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(tokens.colors.separator))
+        }
+    }
+}
+
+@Composable
+private fun Heading(title: String) {
+    StyleSectionTitle(title, Modifier.padding(top = 10.dp))
+}
+
 @Composable
 private fun Banners(
     session: Session,
@@ -484,18 +574,37 @@ private fun Banners(
 ) {
     val state = session.state
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val banner = Modifier.testTag("cooking-banner")
-        if (isAnother) CookingNote(stringResource(R.string.cooking_another), "info.circle", banner)
+        if (isAnother) Banner(stringResource(R.string.cooking_another), "info.circle")
         if (state.isShared && isOffline) {
             val message = if (state.canTap) R.string.cooking_offline else R.string.cooking_offline_watching
-            CookingNote(stringResource(message), "wifi.slash", banner, warning = true)
+            Banner(stringResource(message), "wifi.slash", warning = true)
         }
-        if (state.isShared && !state.canTap) CookingNote(stringResource(R.string.cooking_watching), "eye", banner)
+        if (state.isShared && !state.canTap) Banner(stringResource(R.string.cooking_watching), "eye")
         if (state.isScheduled) {
             val serving = session.words.day(state.payload.serveAt, session.now)
-            CookingText(stringResource(R.string.cooking_serving_at, serving), 15f, weight = FontWeight.SemiBold)
-            session.behind()?.let { CookingNote(it, "exclamationmark.triangle", banner, warning = true) }
+            BasicText(
+                stringResource(R.string.cooking_serving_at, serving),
+                style = appText(15f, ClearlistTheme.colors.text, FontWeight.SemiBold),
+            )
+            session.behind()?.let { Banner(it, "exclamationmark.triangle", warning = true) }
         }
+    }
+}
+
+/** A line with its symbol: offline, watching, running late. */
+@Composable
+private fun Banner(
+    text: String,
+    symbol: String,
+    warning: Boolean = false,
+) {
+    val color = if (warning) WarningText.color() else ClearlistTheme.colors.textSecondary
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.testTag("cooking-banner"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Symbol(symbol, 14f, color)
+        BasicText(text, style = appText(14f, color))
     }
 }
 
@@ -506,18 +615,22 @@ private fun CurrentCard(
     now: CookPlan.StepState,
 ) {
     val state = session.state
-    CookingCard {
+    Card(current = true) {
         if (state.payload.dishes.size > 1) {
             BasicText(
                 state.payload.dishTitle(step.dish),
                 style = appText(14f, ClearlistTheme.colors.accent, FontWeight.SemiBold),
             )
         }
-        CookingText(step.text, 26f, Modifier.testTag("cooking-current"), weight = FontWeight.SemiBold)
+        BasicText(
+            step.text,
+            Modifier.testTag("cooking-current"),
+            style = appText(26f, ClearlistTheme.colors.text, FontWeight.SemiBold),
+        )
         if (state.isTimed(step.id) && (now.status == CookPlan.Status.RUNNING || now.status == CookPlan.Status.PAUSED)) {
             Timer(session.words, now, 48f)
         }
-        CookingText(session.detail(step, now), 14f, secondary = true)
+        Small(session.detail(step, now), 14f)
     }
 }
 
@@ -556,13 +669,18 @@ private fun NextCard(
 ) {
     val id = session.state.upNext(after, session.live, session.plan) ?: return
     val step = session.steps[id] ?: return
-    CookingCard(Modifier.semantics(mergeDescendants = true) {}.testTag("cooking-next")) {
-        CookingHeading(stringResource(R.string.cooking_next))
-        CookingText(step.text, 17f)
-        val start = session.planned(id)?.start
-        if (session.state.isScheduled && start != null) {
-            val time = session.words.day(start, session.now)
-            CookingText(stringResource(R.string.cooking_planned_for, time), 13f, secondary = true)
+    val start = session.planned(id)?.start?.takeIf { session.state.isScheduled }
+    Column(
+        Modifier.semantics(mergeDescendants = true) {}.testTag("cooking-next"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Heading(stringResource(R.string.cooking_next))
+        PageCard {
+            PageRow(
+                step.text,
+                detail = start?.let { stringResource(R.string.cooking_planned_for, session.words.day(it, session.now)) },
+                prose = true,
+            )
         }
     }
 }
@@ -582,12 +700,24 @@ private fun Undo(
     if (last == null || last.kind != CookPlan.EventKind.FINISHED) return
     if (session.states[last.step]?.status != CookPlan.Status.DONE) return
     val step = session.steps[last.step] ?: return
-    CookingTextButton(
-        stringResource(R.string.cooking_undo_done, step.text),
-        { onUndo(step.id) },
-        Modifier.fillMaxWidth().testTag("cooking-undo"),
-        symbol = "arrow.uturn.backward",
-    )
+    val accent = ClearlistTheme.colors.accent
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .testTag("cooking-undo")
+            .clickable(role = Role.Button) { onUndo(step.id) }
+            .heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol("arrow.uturn.backward", 14f, accent)
+        BasicText(
+            stringResource(R.string.cooking_undo_done, step.text),
+            style = appText(14f, accent),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable
@@ -603,16 +733,19 @@ private fun Timers(
                 session.state.isTimed(it.id)
         }
     if (others.isEmpty()) return
-    CookingHeading(stringResource(R.string.cooking_timers))
+    Heading(stringResource(R.string.cooking_timers))
     val hint = stringResource(R.string.cooking_shows_step)
     for (now in others) {
         val step = session.steps[now.id] ?: continue
-        CookingCard(Modifier.clickable(onClickLabel = hint, role = Role.Button) { onPick(now.id) }) {
-            CookingText(step.text, 15f)
+        Card(current = false, Modifier.clickable(onClickLabel = hint, role = Role.Button) { onPick(now.id) }) {
+            BasicText(
+                step.text,
+                style = appText(15f, ClearlistTheme.colors.text),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             Timer(session.words, now, 28f)
-            if (now.status == CookPlan.Status.PAUSED) {
-                CookingText(stringResource(R.string.cooking_paused), 13f, secondary = true)
-            }
+            if (now.status == CookPlan.Status.PAUSED) Small(stringResource(R.string.cooking_paused), 13f)
         }
     }
 }
@@ -620,8 +753,8 @@ private fun Timers(
 @Composable
 private fun Everyone(session: Session) {
     val state = session.state
-    CookingHeading(stringResource(R.string.cooking_everyone))
-    CookingCard {
+    Heading(stringResource(R.string.cooking_everyone))
+    Card(current = false) {
         for (cook in session.live.cooks) {
             val gone = cook.id in state.offProject || cook.id.startsWith(CookReply.GONE)
             val done = session.live.steps.count { it.status == CookPlan.Status.DONE && it.by == cook.id }
@@ -634,8 +767,11 @@ private fun Everyone(session: Session) {
                             ?: stringResource(R.string.cooking_nothing_in_hand)
                 }
             Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-                CookingText(session.words.name(state, cook.id), 15f, weight = FontWeight.SemiBold)
-                CookingText("$doing · ${stringResource(R.string.cooking_done_count, done)}", 13f, secondary = true)
+                BasicText(
+                    session.words.name(state, cook.id),
+                    style = appText(15f, ClearlistTheme.colors.text, FontWeight.SemiBold),
+                )
+                Small("$doing · ${stringResource(R.string.cooking_done_count, done)}", 13f)
             }
         }
     }
@@ -658,11 +794,10 @@ private fun AllSteps(
 ) {
     val done = session.live.steps.count { it.status == CookPlan.Status.DONE }
     val colors = ClearlistTheme.colors
-    CookingHeading(stringResource(R.string.cooking_all_steps, done, session.live.steps.size))
-    CookingCard {
+    Heading(stringResource(R.string.cooking_all_steps, done, session.live.steps.size))
+    PageCard {
         session.state.payload.steps.forEachIndexed { number, step ->
             val now = session.states[step.id] ?: return@forEachIndexed
-            if (number > 0) HorizontalDivider(color = colors.separator)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier
@@ -676,9 +811,9 @@ private fun AllSteps(
                 ) {
                     val tint = if (now.status == CookPlan.Status.DONE) colors.accent else colors.textSecondary
                     Symbol(symbol(now.status), 17f, tint)
-                    Column {
-                        CookingText(step.text, 15f)
-                        CookingText(session.detail(step, now), 12f, secondary = true)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BasicText(step.text, style = appText(15f, colors.text))
+                        Small(session.detail(step, now), 12f)
                     }
                 }
                 if (session.state.canTap) StepMenu(number, actions(session.state, step, now)) { a, t -> perform(a, t, step, now) }
@@ -694,13 +829,18 @@ private fun StepMenu(
     perform: (Action, String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.cooking_actions_for, number + 1)
     Box {
-        StyleIconButton(
-            "ellipsis.circle",
-            stringResource(R.string.cooking_actions_for, number + 1),
-            { open = true },
-            Modifier.testTag("cooking-step-menu-$number"),
-        )
+        Box(
+            Modifier
+                .testTag("cooking-step-menu-$number")
+                .size(44.dp)
+                .clickable(role = Role.Button) { open = true }
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Symbol("ellipsis", 17f, ClearlistTheme.colors.accent)
+        }
         DropdownMenu(open, { open = false }, containerColor = ClearlistTheme.colors.surface) {
             for (action in listOfNotNull(actions.primary, actions.secondary)) {
                 val title = stringResource(action.title)
@@ -714,7 +854,7 @@ private fun StepMenu(
 }
 
 @Composable
-private fun MenuLine(
+internal fun MenuLine(
     title: String,
     symbol: String?,
     modifier: Modifier = Modifier,
@@ -729,6 +869,28 @@ private fun MenuLine(
     )
 }
 
+/** The page's "More options"; [lines] is handed what closes the menu before a line acts. */
+@Composable
+internal fun CookingMenu(lines: @Composable (close: (() -> Unit) -> () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        StyleIconButton(
+            "ellipsis",
+            stringResource(R.string.cooking_more),
+            { open = true },
+            Modifier.testTag("cooking-more"),
+        )
+        DropdownMenu(open, { open = false }, containerColor = ClearlistTheme.colors.surface) {
+            lines { then ->
+                {
+                    open = false
+                    then()
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MoreMenu(
     state: CookSessionState,
@@ -738,40 +900,25 @@ private fun MoreMenu(
     onEnd: () -> Unit,
     onLeave: () -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
-
-    fun close(then: () -> Unit): () -> Unit =
-        {
-            open = false
-            then()
-        }
     // Alone and with nothing picked, a viewer would have an empty menu; cooking alone can always end.
     if (!state.canTap && !state.isShared && !hasPicked) return
-    Box {
-        StyleIconButton(
-            "ellipsis.circle",
-            stringResource(R.string.cooking_more),
-            { open = true },
-            Modifier.testTag("cooking-more"),
-        )
-        DropdownMenu(open, { open = false }, containerColor = ClearlistTheme.colors.surface) {
-            if (state.isScheduled && !state.isShared) {
-                MenuLine(stringResource(R.string.cooking_serving_menu), "clock", onClick = close(onServingTime))
-            }
-            if (hasPicked) {
-                MenuLine(stringResource(R.string.cooking_show_current), "arrow.up.to.line", onClick = close(onShowCurrent))
-            }
-            if (state.canTap) {
-                MenuLine(
-                    stringResource(if (state.isShared) R.string.cooking_end_for_all else R.string.cooking_end),
-                    "xmark.circle",
-                    Modifier.testTag("cooking-end"),
-                    close(onEnd),
-                )
-            }
-            if (state.isShared) {
-                MenuLine(stringResource(R.string.cooking_leave), "iphone.slash", onClick = close(onLeave))
-            }
+    CookingMenu { close ->
+        if (state.isScheduled && !state.isShared) {
+            MenuLine(stringResource(R.string.cooking_serving_menu), "clock", onClick = close(onServingTime))
+        }
+        if (hasPicked) {
+            MenuLine(stringResource(R.string.cooking_show_current), "arrow.up.to.line", onClick = close(onShowCurrent))
+        }
+        if (state.canTap) {
+            MenuLine(
+                stringResource(if (state.isShared) R.string.cooking_end_for_all else R.string.cooking_end),
+                "xmark.circle",
+                Modifier.testTag("cooking-end"),
+                close(onEnd),
+            )
+        }
+        if (state.isShared) {
+            MenuLine(stringResource(R.string.cooking_leave), "iphone.slash", onClick = close(onLeave))
         }
     }
 }
@@ -784,26 +931,13 @@ private fun BottomBar(
     perform: (Action, String) -> Unit,
 ) {
     val pinned = actions.primary ?: actions.secondary ?: return
-    Row(
-        Modifier
-            .widthIn(max = 720.dp)
-            .fillMaxWidth()
-            .background(ClearlistTheme.colors.canvas)
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         val secondary = actions.secondary
         if (!large && actions.primary != null && secondary != null) {
             val title = stringResource(secondary.title)
-            Box(Modifier.weight(1f)) {
-                CookingButton(title, { perform(secondary, title) }, Modifier.testTag("cooking-secondary"))
-            }
+            PageButton(title, { perform(secondary, title) }, Modifier.weight(1f).testTag("cooking-secondary"))
         }
         val title = stringResource(pinned.title)
-        Box(Modifier.weight(1f)) {
-            CookingButton(title, { perform(pinned, title) }, Modifier.testTag("cooking-primary"), primary = true)
-        }
+        PageButton(title, { perform(pinned, title) }, Modifier.weight(1f).testTag("cooking-primary"), primary = true)
     }
 }

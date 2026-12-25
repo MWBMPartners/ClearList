@@ -442,6 +442,14 @@ class StringResourcesTest {
                 "list_unlock_sensitive" to "It looks like it is about health, identity, bank or legal matters. ",
                 "purpose_note_seen_everyone" to " Everyone on the list can read it.",
                 "lists_about_limit" to " This month's readings are used up. The rest are read later.",
+                // The recipe pages. iOS joins the count of recipes and what you can cook, two sentences of the editor's note,
+                // and "Remove" with the row's name.
+                "recipes_count_ready" to ", \\(ready) you can likely cook now",
+                "editor_details_footer" to "People on a shared plan see dietary and allergen notes only if you choose to share them.",
+                "editor_remove_ingredient" to "\"Remove \\(label)\"",
+                "editor_remove_step" to "\"Remove \\(label)\"",
+                "import_text_footer" to "Paste the whole recipe. It's read on this device; nothing is sent. ",
+                "import_remove_page" to "\"Remove \\(label)\"",
                 "lists_about_paused" to " AI reading is paused. ClearList tries again another day.",
                 "lists_about_unavailable" to " Reading isn't available just now.",
                 "lists_about_failed" to " Some lists couldn't be read. ClearList tries again another day.",
@@ -477,14 +485,18 @@ class StringResourcesTest {
                 "list_private_footer" to
                     "A private list's name and items are left out when the AI suggests a list. " +
                     "It still gets suggestions from what you file there, worked out on this iPhone.",
-                // iOS joins the estimate's two sentences with +, and lists the names inside the interpolation.
-                "kitchen_estimate_detail" to "ingredients have a price on your receipts, one of each as last paid. ",
+                // iOS joins the estimate's two sentences, broken mid-sentence, with +, and lists the names inside the interpolation.
+                "kitchen_about" to "PageNote(\"About \\(",
+                "kitchen_estimate_detail" to "price on your receipts, one of each as last paid. Oldest price from ",
                 "kitchen_uses" to "Uses more of the \\(shared.formatted",
                 // Cooking writes these around a count, a list of names or two pieces of equipment (UtilitiesCookSession.swift:470,
                 // ViewsCookingEntry.swift:340, ViewsCookingScreen.swift:366).
                 "cooking_sharing_one" to "steps need the \\(name) and there",
                 "cooking_sharing_many" to "steps need the \\(name) and there",
                 "cooking_cooks" to "\"Cooking: \" + cooks",
+                // A timer strip read aloud: its step's name, paused or not, and the time left.
+                "cooking_strip" to "\"\\(row.name), \\(row.now.status == .paused",
+                "cooking_strip_paused" to "\"\\(row.name), \\(row.now.status == .paused",
                 "cooking_and" to "joined(separator: \" and \")",
                 // The trip hub: iOS builds these counts from a word pair (UtilitiesTripHubText.swift:226-270).
                 "trip_copy_plans" to "\"plan\", \"plans\"",
@@ -553,9 +565,20 @@ class StringResourcesTest {
                 "checkbox_action_uncollect" to "\"Double-tap to uncollect\"",
                 // VoiceOver's hints, worded to follow TalkBack's "Double-tap to" (M14a).
                 "archive_row_hint" to ".accessibilityHint(\"Shows the list's items\")",
+                // Answers from the receipts: iOS puts them together from these pieces.
+                "ask_receipts_none" to "\"No receipts\\(about)\"",
+                "ask_receipts_spent" to "\"\\(total.asCurrency) spent\\(about)\"",
+                "ask_receipts_bought" to "\"Bought\\(about)\"",
+                "ask_receipts_at" to "\" at \\(quoted(question.store))\"",
+                "ask_receipts_on" to "? \"on\" : \"for\"",
+                "ask_receipts_for" to "? \"on\" : \"for\"",
+                "ask_receipts_when" to "\" \\(${'$'}0.words)\"",
+                "ask_receipts_paid" to "(\"Paid with\", receipt.paymentMethod)",
+                "ask_receipts_address" to "(\"Address\", receipt.storeAddress)",
+                "ask_receipts_notes" to "(\"Notes\", receipt.notes)",
                 // A receipt's card as one line (FL2-S7): iOS interpolates the verified tail, TalkBack takes it whole.
                 "receipt_spoken" to
-                    "\\(receipt.storeName), \\(receipt.receiptDate.formatted(date: .long, time: .omitted)), \\(receipt.itemCount) item, " +
+                    "\\(receipt.storeName), \\(receipt.receiptDate.formatted(date: .long, time: .omitted)), \\(items(receipt)), " +
                     "\\(receipt.total.asCurrency)",
                 "receipt_spoken_verified" to "\\(receipt.isFullyVerified ? \", verified\" : \"\")",
                 "receipt_shows_hint" to ".accessibilityHint(\"Shows the receipt\")",

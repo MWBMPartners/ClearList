@@ -5,6 +5,7 @@
 import { menuOf } from "../_shared/ai/choice.ts";
 import { MENU_KEY } from "../_shared/ai/menu.ts";
 import { POLICY_VERSION } from "../_shared/ai/purposes.ts";
+import { suggestedItems } from "../_shared/inbox/adapters/recipe.ts";
 import type { InboxActionPayload } from "../_shared/inbox/contract.ts";
 import { validateActionPayload } from "../_shared/inbox/contract.ts";
 import { detailParts, type ItemFacts } from "../_shared/inbox/facts.ts";
@@ -95,9 +96,28 @@ const NOTE = { ...matchRecord({ outcome: "none", matches: [], excluded: [], conf
 const usable = (item: string) => (part: string, held: { id: string }) =>
   validateActionPayload("item.set_details", { new_ids: {}, target: { item, checked: true }, parts: [{ part, new: { id: held.id }, old: held }] }).ok;
 
+/** What the general reading calls a recipe, when no reader made one of it: kept with the person's recipes all the same, never on a
+ *  list they have to pick. Its ingredients and the longer texts it was described with; the rest is for the person to add. */
+function recipeOf(u: Understanding | null, g: General, loaded: Loaded, reasons: string[], newUuid: () => string): ActionRow | null {
+  const [subject, more] = u?.subjects ?? [], url = loaded.import.url;
+  if (g.item || u?.helper !== "recipe" || more || !subject?.title) return null;
+  const texts = (subject.facts.fields ?? []).flatMap((f) => f.kind === "text" ? [f] : []);
+  const listed = (label: string) => /ingr[eé]d|zutat/iu.test(label);
+  const ingredients = texts.filter((f) => listed(f.label)).flatMap((f) => f.text.split(/[\n;•]|,\s+/u)).map((line) => line.trim()).filter(Boolean);
+  const steps = texts.filter((f) => !listed(f.label) && f.text.length > 60).map((f) => f.text), suggested = suggestedItems(ingredients);
+  const prior = loaded.actions.find((a) => a.ordinal === 0 && a.kind === "recipe.create")?.payload.new_ids;
+  const valid = validateActionPayload("recipe.create", {
+    new_ids: { recipe: isObject(prior) && typeof prior.recipe === "string" ? prior.recipe : newUuid() }, title: subject.title,
+    ...(url ? { source_url: url } : {}), ingredients, steps, ...(suggested.length ? { suggested_items: suggested } : {}),
+  });
+  return valid.ok ? { ordinal: 0, kind: "recipe.create", payload: valid.value as InboxActionPayload, match: { ...NOTE, policy_reasons: reasons }, question: null, policy: "review", state: "proposed" } : null;
+}
+
 /** The proposals for what was understood, or for a capture nobody could name (`u` null, or no subjects): always for review. A
  *  rerun gives the same ids. Empty when a payload doesn't pass the contract. */
 export function itemActions(u: Understanding | null, g: General, loaded: Loaded, reasons: string[], newUuid: () => string): ActionRow[] {
+  const recipe = recipeOf(u, g, loaded, reasons, newUuid);
+  if (recipe) return [recipe];
   const subjects = Math.max(1, u?.subjects.length ?? 0), importId = loaded.import.id;
   const rows: ActionRow[] = [];
   for (let i = 0; i < subjects; i++) {

@@ -342,6 +342,18 @@ public sealed class AskFailure : Exception() {
     }
 }
 
+/** A recipe read from its pictures (§21). [titlePrinted] false: no picture showed the name, and [title] is a suggestion. */
+public data class ReadRecipe(
+    val title: String,
+    val titlePrinted: Boolean,
+    val servings: Int?,
+    val prepMinutes: Int?,
+    val cookMinutes: Int?,
+    val ingredients: List<String>,
+    val steps: List<String>,
+    val unclear: Boolean,
+)
+
 // The client
 
 public class AskClient(
@@ -577,7 +589,48 @@ public class AskClient(
             }.toMap()
     }
 
+    // A recipe from its pictures (§21)
+
+    public suspend fun recipeStatus(): AskStatus = readStatus(call(buildJsonObject { put("op", "recipe_status") }))
+
+    /** [version]: the notice's, or null to withdraw. */
+    public suspend fun recipeConsent(version: Int?): AskStatus =
+        readStatus(
+            call(
+                buildJsonObject {
+                    put("op", "recipe_consent")
+                    put("version", version?.let(::JsonPrimitive) ?: JsonNull)
+                },
+            ),
+        )
+
+    /** [pictures]: the pages in order, each a painted JPEG in base64. One request, never repeated here: `unit` is new each time. */
+    public suspend fun recipe(pictures: List<String>): ReadRecipe {
+        val json =
+            call(
+                buildJsonObject {
+                    put("op", "recipe")
+                    put("unit", UUID.randomUUID().toString())
+                    putJsonArray("pictures") { pictures.forEach { add(it) } }
+                },
+                RECIPE_TIMEOUT,
+            )
+        val recipe = json["recipe"] as? JsonObject ?: throw AskFailure.Rejected
+        return ReadRecipe(
+            title = recipe["title"].string ?: throw AskFailure.Rejected,
+            titlePrinted = recipe["title_printed"].bool ?: throw AskFailure.Rejected,
+            servings = recipe["servings"].int,
+            prepMinutes = recipe["prep_minutes"].int,
+            cookMinutes = recipe["cook_minutes"].int,
+            ingredients = (recipe["ingredients"] as? JsonArray ?: throw AskFailure.Rejected).strings,
+            steps = (recipe["steps"] as? JsonArray ?: throw AskFailure.Rejected).strings,
+            unclear = recipe["unclear"].bool ?: false,
+        )
+    }
+
     public companion object {
+        public val RECIPE_TIMEOUT: Duration = 120.seconds
+
         /** A model's answer takes longer than the rest. */
         public val ASK_TIMEOUT: Duration = 75.seconds
         public val TIMEOUT: Duration = 30.seconds

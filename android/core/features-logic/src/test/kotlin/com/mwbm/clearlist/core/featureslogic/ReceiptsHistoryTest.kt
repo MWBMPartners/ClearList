@@ -61,8 +61,9 @@ class ReceiptsHistoryTest {
         assertEquals(listOf(tesco), ReceiptsHistory.filtered(all, "express", ReceiptSort.DATE_NEWEST))
         assertEquals(listOf(cafe), ReceiptsHistory.filtered(all, "café", ReceiptSort.DATE_NEWEST))
         assertEquals(listOf(cafe), ReceiptsHistory.filtered(all, "flat", ReceiptSort.DATE_NEWEST))
-        // As typed: iOS doesn't trim the query.
-        assertEquals(emptyList(), ReceiptsHistory.filtered(all, "milk ", ReceiptSort.DATE_NEWEST))
+        // Word by word, anywhere on the receipt (iOS `ReceiptSearch.matches`): a space typed after one narrows nothing.
+        assertEquals(listOf(tesco), ReceiptsHistory.filtered(all, "milk ", ReceiptSort.DATE_NEWEST))
+        assertEquals(emptyList(), ReceiptsHistory.filtered(all, "milk flat", ReceiptSort.DATE_NEWEST))
     }
 
     /** The order menu; a total that isn't finite sorts as zero (ReceiptHistoryTests `totalSortTreatsNonFiniteTotalsAsZero`). */

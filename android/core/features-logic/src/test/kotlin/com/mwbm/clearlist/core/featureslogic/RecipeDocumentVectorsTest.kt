@@ -12,7 +12,7 @@ import kotlin.test.assertNull
 
 /**
  * Every case of iOS's ClearlistTests/RecipeDocumentVectors.json, which iOS runs in `check-recipe-document.sh`, through
- * `RecipeDocument`, `RecipeReading` and `RecipeCooking`.
+ * `RecipeDocument` and `RecipeReading`.
  */
 class RecipeDocumentVectorsTest {
     private val root = RecipeVectorFile(IosSources.read("ClearlistTests/RecipeDocumentVectors.json"))
@@ -137,41 +137,6 @@ class RecipeDocumentVectorsTest {
             assertEquals(c.text("error"), refused?.id, name)
             val expected = (c as RecipeJson.Obj)["expect"]
             if (expected != null) assertSame(expected, written(doc), name)
-        }
-    }
-
-    @Test
-    fun `dishes become cooking steps or questions`() {
-        for (c in root.cases("cooking", 3)) {
-            val name = c.text("case")
-            val dishes = c.items("dishes").map { RecipeCooking.Dish(it.text("key")!!, document(it["doc"])) }
-            val outcome = RecipeCooking.steps(dishes)
-
-            fun strings(values: List<String>) = RecipeJson.Arr(values.map { RecipeJson.Str(it) })
-            val steps =
-                outcome.steps.map {
-                    obj(
-                        "id" to string(it.id),
-                        "dish" to string(it.dish),
-                        "minutes" to int(it.minutes),
-                        "handsOn" to RecipeJson.Bool(it.handsOn),
-                        "after" to strings(it.after),
-                        "equipment" to strings(it.equipment),
-                    )
-                }
-            val questions =
-                outcome.questions.map { q ->
-                    val times = q.suggestions.map { RecipeJson.Arr(listOf(int(it.low), int(it.high))) }
-                    RecipeJson.Arr(
-                        listOf(RecipeJson.Str(q.dish), string(q.step) ?: RecipeJson.Null, RecipeJson.Str(q.kind.id), RecipeJson.Arr(times)),
-                    )
-                }
-            assertSame(c["expect"], obj("steps" to RecipeJson.Arr(steps), "questions" to RecipeJson.Arr(questions)), name)
-            if (outcome.steps.isNotEmpty()) {
-                val input =
-                    CookPlan.Input(outcome.steps, listOf("A"), 1_000_000, 0, mapOf("oven" to 1, "hob" to 4))
-                assertNull(CookPlan.validate(input), name)
-            }
         }
     }
 

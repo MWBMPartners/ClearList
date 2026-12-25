@@ -232,7 +232,7 @@ class BasketTrackerScreenTest : LondonTest() {
     fun `the search shows what it finds, and Cancel closes with nothing saved`() {
         form = CreateBasketForm(searchText = "mi")
         showCreate()
-        compose.onNodeWithTag(BasketTags.match("milk")).assert(hasText("🥛") and hasText("Milk"))
+        compose.onNodeWithTag(BasketTags.match("milk")).assert(hasText("Milk"))
         compose.onNodeWithTag(BasketTags.CANCEL).performClick()
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()

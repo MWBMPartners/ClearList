@@ -4,7 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { DEFAULT_MODEL_CONFIG, SMALL_MODEL, STRONG_MODEL } from "../functions/_shared/inbox/cost.ts";
 import { cannedMessage, createModelClient, messagesBody, requestKey } from "../functions/_shared/inbox/model.ts";
-import { buildPrompt, MAX_OUTPUT_TOKENS, minimalText, placeholdered, prepareSource } from "../functions/_shared/inbox/prompts.ts";
+import { buildPrompt, leastOutputTokens, MAX_OUTPUT_TOKENS, minimalText, placeholdered, prepareSource } from "../functions/_shared/inbox/prompts.ts";
 import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
 
 const dir = new URL("./inbox-fixtures/", import.meta.url);
@@ -29,13 +29,13 @@ export async function fixture(id, over = {}) {
 }
 
 /** The request the router sends for `task` on `input`, untrimmed (fallbacks don't change a recording's key): its text
- *  placeholdered as the router does it (G-D1). */
+ *  placeholdered as the router does it (G-D1). Sonnet's largest answer doesn't fit the ceiling, so it is asked for the least. */
 export function bodyFor(input, task, model = SONNET) {
   const source = prepareSource(input);
   const pii = placeholdered(source, input.knownNames);
   const content = task === "classify" ? { kind: "text", text: minimalText(source, pii) } : { kind: "text", text: pii.text };
   const ctx = { capturedAt: input.capturedAt, timeZone: input.timeZone, locale: input.locale };
-  return messagesBody(buildPrompt(task, content, ctx), SCHEMAS[task], model, MAX_OUTPUT_TOKENS[task], false);
+  return messagesBody(buildPrompt(task, content, ctx), SCHEMAS[task], model, model === SONNET ? leastOutputTokens(task) : MAX_OUTPUT_TOKENS[task], false);
 }
 
 /** Recordings for [{input, task, model?, payload} | {input, task, model?, canned}]. */

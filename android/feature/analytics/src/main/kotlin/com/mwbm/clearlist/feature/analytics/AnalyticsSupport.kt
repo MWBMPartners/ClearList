@@ -191,6 +191,17 @@ internal class AnalyticsDates(
 
     fun long(at: Instant): String = longDate.format(at)
 
+    /** `.complete`: with its weekday. */
+    fun full(at: Instant): String =
+        DateTimeFormatter
+            .ofLocalizedDate(FormatStyle.FULL)
+            .withLocale(locale)
+            .withZone(zone)
+            .format(at)
+
+    /** `.dateTime.month(.wide).year()`: "October 2026". */
+    fun monthYear(at: Instant): String = skeleton("MMMMy", at)
+
     /** `.dateTime.month(.abbreviated).day()`. */
     fun monthDay(at: Instant): String = skeleton("MMMd", at)
 

@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- ClearList V2's cooking timers (P6-5). The alert names no recipe and no step. -->
-    <!-- UtilitiesCookSession.swift:417 -->
-    <string name="cooking_alert_title">Cooking timer</string>
-    <!-- UtilitiesCookSession.swift:418 -->
-    <string name="cooking_alert_body">A timer is up. Check the food.</string>
+    <!-- ClearList V2's cooking timers (P6-5). An alert's words name its step, so CookAlertText builds them. -->
     <!-- Android's notification channel: iOS has no per-kind notification settings. OWNER REVIEW. -->
     <string name="channel_cooking_timers">Cooking timers</string>
-    <string name="channel_cooking_timers_description">When a cooking timer is up. It never names a recipe or a step.</string>
+    <string name="channel_cooking_timers_description">When a cooking timer is up, and which step it was for.</string>
     <!-- The step in hand as an ongoing notification (ClearList V2 G9; iOS CookingLiveActivity, CookingGlance). -->
     <string name="channel_cooking_now">Cooking now</string>
     <string name="channel_cooking_now_description">The step you are on and its timer while you cook.</string>

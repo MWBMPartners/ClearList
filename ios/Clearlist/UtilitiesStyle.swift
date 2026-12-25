@@ -374,7 +374,8 @@ struct AdaptiveButtons<Content: View>: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: spacing) { content }
-            VStack(alignment: .leading, spacing: spacing) { content }
+            // At their full height: squeezed, a long label was cut short and the buttons ran over each other.
+            VStack(alignment: .leading, spacing: spacing) { content }.fixedSize(horizontal: false, vertical: true)
         }
     }
 }

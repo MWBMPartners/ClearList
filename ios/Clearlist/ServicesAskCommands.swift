@@ -25,6 +25,8 @@ struct AskCommandCard {
         case share(UUID)
         case balances(UUID)
         case lists, groups
+        /// Receipts, searched for these words, or one of them (`ServicesAskReceipts`).
+        case receipts(ReceiptsOpening)
         case dismiss
     }
 
@@ -37,6 +39,9 @@ struct AskCommandCard {
     struct Row {
         let text: String
         var listID: UUID? = nil
+        /// An amount, at the other end of the line.
+        var amount: String? = nil
+        var receiptID: UUID? = nil
     }
 
     var title: String

@@ -148,11 +148,9 @@ private struct ArchivedItemRow: View {
         let fade = RowFade.opacity(isCrossedOut: item.isCrossedOut, highContrast: reduceTransparency || contrast == .increased)
         let details = ArchivedListDetailView.details(of: item)
         HStack(spacing: 12) {
-            if let emoji = ItemEmoji.shown(for: item) {
-                Text(emoji)
-                    .font(.app(.title2))
+            if let picture = ItemPicture.shown(for: item) {
+                ItemPictureView(picture, size: 30)
                     .opacity(item.isChecked ? 0.45 : fade)
-                    .accessibilityHidden(true)
             }
 
             VStack(alignment: .leading, spacing: 2) {

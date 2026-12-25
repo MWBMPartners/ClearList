@@ -43,6 +43,7 @@ import com.mwbm.clearlist.core.data.BuiltInNames
 import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.data.detailBuiltIns
 import com.mwbm.clearlist.core.data.inbox.ITEM_SAVE_KIND
+import com.mwbm.clearlist.core.data.inbox.InboxChoiceModel
 import com.mwbm.clearlist.core.data.inbox.InboxChoiceOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxDetailPart
 import com.mwbm.clearlist.core.data.inbox.InboxDetailRules
@@ -68,6 +69,7 @@ import com.mwbm.clearlist.core.designsystem.component.detailWords
 import com.mwbm.clearlist.core.designsystem.component.detailWriting
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.Destination
+import com.mwbm.clearlist.core.featureslogic.DestinationContainer
 import com.mwbm.clearlist.core.featureslogic.DestinationLearning
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
 import com.mwbm.clearlist.core.featureslogic.ItemDetailsLayout
@@ -227,7 +229,10 @@ private fun SaveProposal(
     var note by rememberSaveable(action.id) { mutableStateOf(save.note.orEmpty()) }
     var showAll by rememberSaveable(action.id) { mutableStateOf(false) }
     var model by remember(action.id) { mutableStateOf<InboxSaveModel?>(null) }
-    LaunchedEffect(host, action.id) { model = host.saveModel(action) }
+    var madeLists by remember(action.id) { mutableStateOf(0) }
+    var showPicker by remember { mutableStateOf(false) }
+    var pickNewList by remember { mutableStateOf(false) }
+    LaunchedEffect(host, action.id, madeLists) { model = host.saveModel(action) }
     val read = remember(action.payload) { ItemFacts.read(save.facts.toString()) }
     val proposed = (read as? ItemFacts.Reading.Facts)?.facts
     // What the person changed; a part taken out is absent, a value retyped is theirs.
@@ -293,6 +298,26 @@ private fun SaveProposal(
         }
     }
 
+    // As the other items' cards do (§22): the list is made, stays the picked place and is chosen as any other.
+    fun make(listName: String) {
+        if (!canChoose || ui.working || name.isBlank()) return
+        ui.working = true
+        scope.launch {
+            val list = host.makeList(listName, grocery = false)
+            ui.working = false
+            if (list == null) return@launch
+            val destination = Destination(false, "list", list)
+            ui.picked[action.id] = InboxPicked(destination)
+            madeLists++
+            choose(destination, false)
+        }
+    }
+
+    fun pick(newList: Boolean) {
+        pickNewList = newList
+        showPicker = true
+    }
+
     CapturePlaceRow(action, save.itemId, host)
     model?.missing?.takeIf { it.isNotEmpty() }?.let {
         Note(stringResource(R.string.item_action_not_shown, it.joinToString(", ")))
@@ -301,8 +326,53 @@ private fun SaveProposal(
 
     Heading(stringResource(R.string.item_action_save_to))
     if (name.isBlank()) BasicText(stringResource(R.string.item_action_name_first), style = appText(13f, colors.textSecondary))
-    val suggested = model?.suggestions.orEmpty()
-    if (model?.close == true) BasicText(stringResource(R.string.item_action_close), style = appText(13f, colors.textSecondary))
+    val picked = ui.picked[action.id]?.destination
+    val newList = model?.newList?.takeIf { picked == null }
+    // A list to make, or the one already picked, stands alone: the other places are behind Change….
+    val carded = picked != null || newList != null
+    if (carded) {
+        val id = action.id.lowercase()
+        val title =
+            if (newList != null) {
+                stringResource(R.string.inbox_new_list_suggested, newList)
+            } else {
+                places.firstOrNull { it.id == picked?.id }?.name.orEmpty()
+            }
+        SuggestionCard(id, picked == null, title, newList?.let { stringResource(R.string.inbox_none_fit) }, null)
+        Buttons {
+            val enabled = canChoose && !ui.working && name.isNotBlank()
+            PillButton(
+                stringResource(if (newList != null) R.string.inbox_make_new_list else R.string.inbox_save),
+                prominent = picked != null,
+                enabled = enabled,
+                tag = inboxSaveToTag(id),
+                minHeight = MinTouch,
+                label =
+                    if (newList != null) {
+                        stringResource(R.string.inbox_make_new_list_to, newList)
+                    } else {
+                        stringResource(R.string.inbox_save_to, title)
+                    },
+                onClick = {
+                    if (newList != null) {
+                        make(newList)
+                    } else if (picked != null) {
+                        choose(picked, places.isTrip(picked.id))
+                    }
+                },
+            )
+            PillButton(
+                stringResource(R.string.inbox_change),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxChangeTag(id),
+                minHeight = MinTouch,
+                onClick = { pick(false) },
+            )
+        }
+    }
+    val suggested = if (carded) emptyList() else model?.suggestions.orEmpty()
+    if (!carded && model?.close == true) BasicText(stringResource(R.string.item_action_close), style = appText(13f, colors.textSecondary))
     suggested.forEachIndexed { index, suggestion ->
         val place = places.firstOrNull { it.id == suggestion.id } ?: return@forEachIndexed
         val marked = index == 0 && model?.preselect == true
@@ -310,7 +380,7 @@ private fun SaveProposal(
             choose(suggestion.destination, place.kind == "trip")
         }
     }
-    val others = places.filter { place -> suggested.none { it.id == place.id } }
+    val others = if (carded) emptyList() else places.filter { place -> suggested.none { it.id == place.id } }
     if (showAll || suggested.isEmpty()) {
         for (place in if (showAll) others else others.take(PLACES_SHOWN)) {
             PlaceRow(place.name, null, InboxItemTags.placeTag(place.id)) {
@@ -324,13 +394,48 @@ private fun SaveProposal(
     if (!showAll && (others.size > PLACES_SHOWN || (suggested.isNotEmpty() && others.isNotEmpty()))) {
         PillChip(stringResource(R.string.item_action_more), { showAll = true }, Modifier.heightIn(min = MinTouch))
     }
+    // Beside the whole list of places: none may fit.
+    if (!carded && (showAll || suggested.isEmpty() || others.isEmpty())) {
+        PlaceRow(stringResource(R.string.inbox_new_list), null, inboxNewListTag(action.id.lowercase())) { pick(true) }
+    }
     PlaceRow(
         keptName,
         stringResource(R.string.item_action_kept_why),
         InboxItemTags.KEEP,
     ) { choose(Destination(false, "keep", null), false) }
     DismissButton(action, ui, onDismiss)
+    val loaded = model
+    if (showPicker && loaded != null) {
+        InboxDestinationPickerSheet(
+            InboxChoiceModel(
+                details = null,
+                dated = false,
+                containers = loaded.places,
+                level = null,
+                calendarAvailable = false,
+                newTripName = null,
+                shape = null,
+                suggestions = loaded.suggestions,
+                preselect = false,
+                takesTrips = true,
+            ),
+            start = if (pickNewList) Destination(false, "newList", null) else picked,
+            onSave = { destination ->
+                showPicker = false
+                ui.picked[action.id] = InboxPicked(destination)
+                choose(destination, loaded.places.isTrip(destination.id))
+            },
+            onDismiss = { showPicker = false },
+            newName = loaded.newList,
+            onMake = { listName, _ ->
+                showPicker = false
+                make(listName)
+            },
+        )
+    }
 }
+
+private fun List<DestinationContainer>.isTrip(id: String?): Boolean = any { it.id == id && it.kind == "trip" }
 
 @Composable
 private fun TextBox(

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -144,7 +145,7 @@ class ReceiptReviewFlowTest {
         compose.openInsights()
         waitFor { compose.onAllNodesWithTag("analytics-section-overview").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Receipts").performClick()
-        waitFor { shows("No Receipts Yet") }
+        waitFor { compose.onAllNodesWithContentDescription("No receipts yet").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Scan Receipt").performClick()
         waitFor { shows("Add Receipt") }
         compose.onNodeWithText("Upload Screenshot or Photo").performClick()

@@ -2,11 +2,13 @@
 //  ViewsRecipeEditor.swift
 //  Clearlist
 //
-//  A new or changed recipe (ClearList V2 Phase 6). Whatever filled it (typing, a link, pasted text, a photo), nothing is
-//  saved until the person taps Save. Words are OWNER REVIEW.
+//  A new or changed recipe (ClearList V2 Phase 6), laid out as its page is: each section is added to, taken from and put
+//  in order where it stands (the owner, 25 December 2026). Whatever filled it (typing, a link, pasted text, a photo),
+//  nothing is saved until the person taps Save. Words are OWNER REVIEW.
 //
-//  Identifiers: `recipe-form-title`, `recipe-form-servings`, `recipe-form-prep`, `recipe-form-cook`,
-//  `recipe-form-ingredient-<n>`, `recipe-form-add-ingredient`, `recipe-form-step-<n>`, `recipe-form-add-step`,
+//  Identifiers: `recipe-form-note`, `recipe-form-title`, `recipe-form-servings`, `recipe-form-prep`, `recipe-form-cook`,
+//  `recipe-form-ingredient-<n>`, `recipe-form-add-ingredient`, `recipe-form-step-<n>`, `recipe-form-step-timer-<n>`,
+//  `recipe-form-step-minutes-<n>`, `recipe-form-add-step`, `recipe-form-remove-ingredient-<n>`, `recipe-form-remove-step-<n>`,
 //  `recipe-form-step-same-<n>`, `recipe-form-step-after-<n>`, `recipe-form-step-after-<n>-<m>`,
 //  `recipe-form-step-suggestion-<n>`, `recipe-form-step-move-notice`, `recipe-form-tags`, `recipe-form-dietary`, `recipe-form-notes`, `recipe-form-save`, `recipe-form-cancel`.
 //
@@ -18,6 +20,8 @@ struct RecipeEditorSheet: View {
     /// The recipe being edited; nil makes one.
     let recipe: Recipe?
     let base: RecipeDocument
+    /// What to know about how it was filled in.
+    var note: String?
     var onSave: (Recipe) -> Void = { _ in }
 
     @Environment(\.modelContext) private var modelContext
@@ -29,11 +33,18 @@ struct RecipeEditorSheet: View {
     @State private var choosing: UUID?
     /// Why a step couldn't be moved, and which.
     @State private var moveNotice: (step: UUID, text: String)?
+    /// The step whose timer and other details are open.
+    @State private var opened: UUID?
+    @State private var ingredientMover = RowMover()
+    @State private var stepMover = RowMover()
+    /// The row being typed in.
+    @FocusState private var typing: UUID?
 
-    init(recipe: Recipe? = nil, base: RecipeDocument = RecipeDocument(), form: RecipeForm? = nil,
+    init(recipe: Recipe? = nil, base: RecipeDocument = RecipeDocument(), form: RecipeForm? = nil, note: String? = nil,
          onSave: @escaping (Recipe) -> Void = { _ in }) {
         self.recipe = recipe
         self.base = base
+        self.note = note
         self.onSave = onSave
         var start = form ?? RecipeForm(base, tags: recipe?.tags ?? [], notes: recipe?.notes ?? "")
         if recipe == nil && form == nil && base.ingredients.isEmpty {
@@ -46,39 +57,28 @@ struct RecipeEditorSheet: View {
     var body: some View {
         let theme = Theme.current
         NavigationStack {
-            List {
-                if let errorText {
-                    Section { Text(errorText).appFont(size: 13).foregroundStyle(Color.warningText) }.styledRow()
-                }
-                Section {
+            PageScroll {
+                if let errorText { PageNote(errorText, isWarning: true) }
+                if let note { PageNote(note).accessibilityIdentifier("recipe-form-note") }
+                PageCard {
                     TextField("Recipe title", text: $form.title, axis: .vertical)
-                        .appFont(size: 17).frame(minHeight: 44)
+                        .appFont(size: theme.style == .compact ? 18 : 21, weight: theme.style == .ledger ? .regular : .bold)
+                        .padding(.vertical, 12)
+                        .frame(minHeight: 52)
                         .accessibilityIdentifier("recipe-form-title")
-                    number("Servings", $form.servings, "recipe-form-servings")
-                    number("Preparation, minutes", $form.prepMinutes, "recipe-form-prep")
-                    number("Cooking, minutes", $form.cookMinutes, "recipe-form-cook")
                 }
-                .styledRow()
-                ingredients(theme)
+                ingredients
                 steps(theme)
-                Section {
-                    TextField("Tags, separated by commas", text: $form.tags, axis: .vertical)
-                        .frame(minHeight: 44).accessibilityIdentifier("recipe-form-tags")
-                    TextField("Your notes", text: $form.notes, axis: .vertical)
-                        .frame(minHeight: 44).accessibilityIdentifier("recipe-form-notes")
-                } footer: {
-                    Text("Tags can be a cuisine or a kind of meal. Only you see your tags and notes.").sectionNote()
+                PageSection("Details", note: "Tags can be a cuisine or a kind of meal. Only you see your tags and notes. "
+                    + "People on a shared plan see dietary and allergen notes only if you choose to share them.") {
+                    number("Serves", $form.servings, "recipe-form-servings")
+                    number("Minutes to prepare", $form.prepMinutes, "recipe-form-prep")
+                    number("Minutes to cook", $form.cookMinutes, "recipe-form-cook")
+                    words("Tags, separated by commas", $form.tags, "recipe-form-tags")
+                    words("Your notes", $form.notes, "recipe-form-notes")
+                    words("Dietary and allergen notes, one a line", $form.dietary, "recipe-form-dietary")
                 }
-                .styledRow()
-                Section {
-                    TextField("Dietary and allergen notes, one a line", text: $form.dietary, axis: .vertical)
-                        .frame(minHeight: 44).accessibilityIdentifier("recipe-form-dietary")
-                } footer: {
-                    Text("People on a shared plan see these only if you choose to share them.").sectionNote()
-                }
-                .styledRow()
             }
-            .styledList()
             .navigationTitle(recipe == nil ? "New Recipe" : "Edit Recipe")
             .inlineTitle()
             .sheetButtons("Save", disabled: form.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -89,106 +89,147 @@ struct RecipeEditorSheet: View {
         .interactiveDismissDisabled()
     }
 
-    private func number(_ label: String, _ text: Binding<String>, _ identifier: String) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack {
-                Text(label).fixedSize()
-                Spacer(minLength: 8)
-                numberField(label, text, identifier).multilineTextAlignment(.trailing).frame(minWidth: 80)
-            }
-            VStack(alignment: .leading) {
-                Text(label)
-                numberField(label, text, identifier)
-            }
-        }
-        .appFont(size: 16)
-        .frame(minHeight: 44)
-    }
-
-    private func numberField(_ label: String, _ text: Binding<String>, _ identifier: String) -> some View {
-        TextField("Optional", text: text)
-            .numberKeyboard()
-            .accessibilityLabel(label)
+    private func words(_ prompt: String, _ text: Binding<String>, _ identifier: String) -> some View {
+        TextField(prompt, text: text, axis: .vertical)
+            .appFont(size: Theme.current.bodySize)
+            .padding(.vertical, 12)
+            .frame(minHeight: 48)
             .accessibilityIdentifier(identifier)
     }
 
-    private func ingredients(_ theme: Theme) -> some View {
-        Section {
+    private func number(_ label: String, _ text: Binding<String>, _ identifier: String, prompt: String = "Optional") -> some View {
+        PageField(label) {
+            TextField(prompt, text: text)
+                .numberKeyboard()
+                .multilineTextAlignment(.trailing)
+                .appNumberFont(size: Theme.current.bodySize)
+                .frame(minWidth: 80, minHeight: 44)
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityLabel(label)
+                .accessibilityIdentifier(identifier)
+        }
+    }
+
+    // MARK: Rows added, taken away and moved where they stand
+
+    private var ingredients: some View {
+        PageSection("Ingredients") {
             ForEach($form.ingredients) { $line in
                 let index = form.ingredients.firstIndex { $0.id == line.id } ?? 0
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                HStack(spacing: 4) {
+                    RowRemove(label: "ingredient \(index + 1)") {
+                        withAnimation { form.ingredients.removeAll { $0.id == line.id } }
+                    }
+                    .accessibilityIdentifier("recipe-form-remove-ingredient-\(index + 1)")
                     TextField("e.g. 200 g flour", text: $line.text, axis: .vertical)
+                        .appFont(size: Theme.current.bodySize)
+                        .focused($typing, equals: line.id)
                         .accessibilityLabel("Ingredient \(index + 1)")
                         .accessibilityIdentifier("recipe-form-ingredient-\(index + 1)")
-                    rowMenu("Ingredient \(index + 1)", index: index, count: form.ingredients.count,
-                            move: { form.ingredients.swapAt(index, $0) }, remove: { form.ingredients.remove(at: index) })
+                    RowGrip(label: "ingredient \(index + 1)", id: line.id, mover: ingredientMover, ids: { form.ingredients.map(\.id) }) {
+                        form.ingredients.swapAt($0, $1)
+                        return true
+                    }
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: 48)
+                .movable(line.id, by: ingredientMover)
             }
-            Button { form.ingredients.append(.init()) } label: { Label("Add Ingredient", systemImage: "plus") }
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("recipe-form-add-ingredient")
-        } header: {
-            StyleSectionTitle(title: "Ingredients")
+            PageAction("Add Ingredient", symbol: "plus") {
+                let line = RecipeForm.Line()
+                form.ingredients.append(line)
+                typing = line.id
+            }
+            .accessibilityIdentifier("recipe-form-add-ingredient")
         }
-        .styledRow()
     }
 
     private func steps(_ theme: Theme) -> some View {
-        Section {
+        PageSection("Method") {
             ForEach($form.steps) { $step in
                 let index = form.steps.firstIndex { $0.id == step.id } ?? 0
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 4) {
+                        RowRemove(label: "step \(index + 1)") {
+                            withAnimation { form.setSteps(StepOrder.removing(form.stepRows, index)) }
+                            moveNotice = nil
+                        }
+                        .accessibilityIdentifier("recipe-form-remove-step-\(index + 1)")
                         TextField("Step \(index + 1)", text: $step.text, axis: .vertical)
+                            .appFont(size: theme.bodySize)
+                            .focused($typing, equals: step.id)
                             .accessibilityIdentifier("recipe-form-step-\(index + 1)")
-                        rowMenu("Step \(index + 1)", index: index, count: form.steps.count,
-                                move: { moveStep(from: index, to: $0) },
-                                remove: { form.setSteps(StepOrder.removing(form.stepRows, index)); moveNotice = nil })
+                        timerButton(step, index, theme)
+                        RowGrip(label: "step \(index + 1)", id: step.id, mover: stepMover, ids: { form.steps.map(\.id) }, move: moveStep)
                     }
-                    .frame(minHeight: 44)
                     if let moveNotice, moveNotice.step == step.id {
-                        Text(moveNotice.text).appFont(size: 13).foregroundStyle(Color.warningText)
-                            .accessibilityIdentifier("recipe-form-step-move-notice")
+                        PageNote(moveNotice.text, isWarning: true).accessibilityIdentifier("recipe-form-step-move-notice")
                     }
-                    number("Minutes", $step.minutes, "recipe-form-step-minutes-\(index + 1)")
-                    Picker("Someone needed", selection: $step.handsOn) {
-                        Text("Not said").tag(Bool?.none)
-                        Text("Yes").tag(Bool?.some(true))
-                        Text("No, it waits").tag(Bool?.some(false))
-                    }
-                    .frame(minHeight: 44)
-                    TextField("Equipment, e.g. oven", text: $step.equipment)
-                        .frame(minHeight: 44)
-                        .accessibilityLabel("Equipment for step \(index + 1)")
-                    if index > 0 { order(step.id, index, theme) }
+                    if opened == step.id { details($step, index, theme) }
                 }
-                .appFont(size: 16)
+                .padding(.vertical, 2)
+                .frame(minHeight: 48)
+                .movable(step.id, by: stepMover)
             }
-            .onMove { from, to in
-                guard let first = from.first else { return }
-                moveStep(from: first, to: to > first ? to - 1 : to)
+            PageAction("Add Step", symbol: "plus") {
+                let step = RecipeForm.Step()
+                form.steps.append(step)
+                typing = step.id
             }
-            Button { form.steps.append(.init()) } label: { Label("Add Step", systemImage: "plus") }
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("recipe-form-add-step")
-        } header: {
-            StyleSectionTitle(title: "Method")
+            .accessibilityIdentifier("recipe-form-add-step")
         }
-        .styledRow()
+    }
+
+    /// "10 min", from the step's own time or else its words; "+ Timer" without either. Opens the step's details.
+    private func timerButton(_ step: RecipeForm.Step, _ index: Int, _ theme: Theme) -> some View {
+        let minutes = Int(step.minutes) ?? CookPayload.timers(step.text).first
+        return Button { withAnimation { opened = opened == step.id ? nil : step.id } } label: {
+            Group {
+                if let minutes { PageTag(RecipeLineText.time(minutes)) } else {
+                    Text("+ Timer").appFont(size: 13, weight: .semibold).foregroundStyle(theme.textSecondary).fixedSize()
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(minutes.map { "Timer for step \(index + 1), \(CookingText.duration(Int64($0) * 60))" } ?? "Add a timer to step \(index + 1)")
+        .accessibilityValue(opened == step.id ? "Open" : "Closed")
+        .accessibilityIdentifier("recipe-form-step-timer-\(index + 1)")
+    }
+
+    private func details(_ step: Binding<RecipeForm.Step>, _ index: Int, _ theme: Theme) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            number("Timer, minutes", step.minutes, "recipe-form-step-minutes-\(index + 1)",
+                   prompt: CookPayload.timers(step.wrappedValue.text).first.map(String.init) ?? "None")
+            PageField("Someone needed") {
+                Picker("Someone needed", selection: step.handsOn) {
+                    Text("Not said").tag(Bool?.none)
+                    Text("Yes").tag(Bool?.some(true))
+                    Text("No, it waits").tag(Bool?.some(false))
+                }
+                .labelsHidden()
+            }
+            words("Equipment, e.g. oven", step.equipment, "recipe-form-step-equipment-\(index + 1)")
+                .accessibilityLabel("Equipment for step \(index + 1)")
+            if index > 0 { order(step.wrappedValue.id, index, theme) }
+        }
+        .padding(.leading, 34)
+        .padding(.bottom, 8)
     }
 
     /// Refused when it would put a step above one it starts after: what was chosen is never changed to make room.
-    private func moveStep(from: Int, to: Int) {
+    private func moveStep(from: Int, to: Int) -> Bool {
         let rows = form.stepRows
         if let blocked = StepOrder.blocked(rows, from: from, to: to) {
             let text = StepOrderText.blocked(later: blocked.later + 1, earlier: blocked.earlier + 1)
+            if moveNotice?.text != text { AccessibilityNotification.Announcement(text).post() }
             moveNotice = (rows[from].id, text)
-            AccessibilityNotification.Announcement(text).post()
-        } else if let moved = StepOrder.moved(rows, from: from, to: to) {
-            form.setSteps(moved)
-            moveNotice = nil
+            return false
         }
+        guard let moved = StepOrder.moved(rows, from: from, to: to) else { return false }
+        form.setSteps(moved)
+        moveNotice = nil
+        return true
     }
 
     private func order(_ id: UUID, _ index: Int, _ theme: Theme) -> some View {
@@ -199,6 +240,7 @@ struct RecipeEditorSheet: View {
         let done = StepOrder.before(rows, index)
         let open = choosing == id
         return VStack(alignment: .leading, spacing: 4) {
+            PageLine()
             Toggle(StepOrderText.sideBySide(with: index), isOn: Binding(
                 get: { StepOrder.isSideBySide(form.stepRows, index) },
                 set: { form.setSteps(StepOrder.settingSideBySide(form.stepRows, index, $0)); moveNotice = nil }))
@@ -216,7 +258,7 @@ struct RecipeEditorSheet: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
             .accessibilityValue(open ? "Open" : "Closed")
             .accessibilityIdentifier("recipe-form-step-after-\(index + 1)")
             if open {
@@ -224,10 +266,8 @@ struct RecipeEditorSheet: View {
                     let ticked = waits.contains(rows[other].id)
                     let through = !ticked && done.contains(rows[other].id)
                     Button { form.setSteps(StepOrder.toggled(form.stepRows, index, rows[other].id)); moveNotice = nil } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Image(systemName: ticked ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(ticked ? theme.accent : theme.textTertiary)
-                                .accessibilityHidden(true)
+                        HStack(spacing: 12) {
+                            PageTick(isOn: ticked)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(stepName(other)).foregroundStyle(theme.text).lineLimit(3)
                                 if through {
@@ -239,7 +279,7 @@ struct RecipeEditorSheet: View {
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
                     .accessibilityAddTraits(ticked ? .isSelected : [])
                     .accessibilityIdentifier("recipe-form-step-after-\(index + 1)-\(other + 1)")
                 }
@@ -248,7 +288,7 @@ struct RecipeEditorSheet: View {
                         form.setSteps(StepOrder.settingSideBySide(form.stepRows, index, false))
                         moveNotice = nil
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
                     .foregroundStyle(theme.accent)
                     .frame(minHeight: 44)
                 }
@@ -261,7 +301,7 @@ struct RecipeEditorSheet: View {
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
                 .foregroundStyle(theme.accent)
                 .accessibilityIdentifier("recipe-form-step-suggestion-\(index + 1)")
             }
@@ -272,18 +312,6 @@ struct RecipeEditorSheet: View {
     private func stepName(_ index: Int) -> String {
         let text = form.steps[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? "Step \(index + 1)" : "\(index + 1). \(text)"
-    }
-
-    private func rowMenu(_ label: String, index: Int, count: Int, move: @escaping (Int) -> Void, remove: @escaping () -> Void) -> some View {
-        Menu {
-            if index > 0 { Button { move(index - 1) } label: { Label("Move Up", systemImage: "arrow.up") } }
-            if index < count - 1 { Button { move(index + 1) } label: { Label("Move Down", systemImage: "arrow.down") } }
-            Button(role: .destructive) { remove() } label: { Label("Remove", systemImage: "minus.circle") }
-        } label: {
-            Image(systemName: "ellipsis").foregroundStyle(Theme.current.textTertiary).frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel("More for \(label)")
     }
 
     private func save() {

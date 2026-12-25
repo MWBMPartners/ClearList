@@ -4,7 +4,8 @@
 //
 //  The way into cooking (ClearList V2; BRIEF §2.7). The recipe page and the plan page open it with
 //  `.cookingCover($request)`; V2 only, which is the caller's to check. It shows what is already being cooked, joins the
-//  project's running session, offers the person's recipes, or reviews the plan before starting. Words are OWNER REVIEW.
+//  project's running session, offers the person's recipes, or goes straight to the first step. Cooking together, or for a
+//  set time, is planned first. Words are OWNER REVIEW.
 //
 //  Identifiers: `cooking-close`, `cooking-choose-<title>`, `cooking-serve-at`, `cooking-start`, `cooking-minutes-<n>`,
 //  `cooking-hands-<n>`, `cooking-suggest-<n>`, `cooking-bar`.
@@ -19,6 +20,8 @@ struct CookingRequest: Identifiable {
     var dishes: [CookingDish] = []
     /// The project being cooked for. A shared one is cooked together.
     var plan: ClearList? = nil
+    /// To be ready at a time, so a schedule comes first.
+    var atSetTime = false
 }
 
 extension CookingDish {
@@ -55,11 +58,10 @@ struct CookingEntry: View {
     @ObservedObject private var supabase = SupabaseManager.shared
     private let engine = CookingEngine.shared
 
-    @State private var chosen: [CookingDish] = []
+    /// Asked for from the first step's menu.
+    @State private var isPlanning = false
     @State private var isJoining = false
     @State private var errorText: String?
-
-    private var dishes: [CookingDish] { chosen.isEmpty ? request.dishes : chosen }
 
     /// The project, when it is one several people cook from.
     private var shared: ClearList? {
@@ -89,28 +91,35 @@ struct CookingEntry: View {
     }
 
     @ViewBuilder private var content: some View {
-        if engine.state != nil {
+        if let state = engine.state {
             // Read now: once it has ended there is nothing to compare with.
             let another = isAnother
-            CookingScreen(isAnother: another) { if !another { close() } }
-        } else if let notice = engine.notice {
-            ContentUnavailableView {
-                Label("Cooking Stopped", systemImage: "frying.pan")
-            } description: {
-                Text(notice)
-            } actions: {
-                Button("Close") { close() }
-                    .prominentButton()
+            let ended = { if another { start(request.dishes) } else { close() } }
+            if state.isStepByStep {
+                CookingSteps(isAnother: another, schedule: another || request.dishes.isEmpty ? nil : { isPlanning = true; engine.leave() }, ended: ended)
+            } else {
+                CookingScreen(isAnother: another, ended: ended)
             }
-            .navigationTitle("Cooking")
+        } else if let notice = engine.notice {
+            PageScroll { PageTitle("Cooking Stopped", detail: notice) }
+                .pageFoot { PageButton(title: "Close", isPrimary: true) { close() } }
+                .navigationTitle("Cooking")
         } else if isJoining {
             ProgressView("Looking for a session").frame(maxWidth: .infinity, maxHeight: .infinity)
                 .navigationTitle("Cooking")
-        } else if dishes.isEmpty {
-            CookingChooser { chosen = [$0] }
+        } else if request.dishes.isEmpty {
+            CookingChooser { engine.startAlone(.stepByStep([$0])) }
+        } else if needsPlan {
+            CookingReview(dishes: request.dishes, plan: shared, errorText: errorText)
         } else {
-            CookingReview(dishes: dishes, plan: shared, errorText: errorText)
+            Color.clear
         }
+    }
+
+    private var needsPlan: Bool { request.atSetTime || isPlanning || shared != nil }
+
+    private func start(_ dishes: [CookingDish]) {
+        if engine.state == nil, !dishes.isEmpty, !needsPlan { engine.startAlone(.stepByStep(dishes)) }
     }
 
     private func close() {
@@ -120,6 +129,7 @@ struct CookingEntry: View {
 
     private func open() async {
         engine.restore()
+        start(request.dishes)
         guard engine.state == nil, let plan = shared, let me = supabase.currentUserId else { return }
         isJoining = true
         defer { isJoining = false }
@@ -163,28 +173,20 @@ private struct CookingChooser: View {
     var body: some View {
         Group {
             if recipes.isEmpty {
-                ContentUnavailableView("No Recipes", systemImage: "book.closed",
-                                       description: Text("Save a recipe first, then start cooking it from here."))
+                PageScroll { PageTitle("No recipes yet", detail: "Save a recipe first, then start cooking it from here.") }
             } else {
-                List {
-                    Section {
-                        ForEach(recipes) { recipe in
-                            Button {
-                                if let dish = CookingDish(recipe: recipe) { choose(dish) }
-                            } label: {
-                                Text(recipe.name).appFont(size: 16).foregroundStyle(Theme.current.text)
-                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("cooking-choose-\(recipe.name)")
+                PageScroll {
+                    PageTitle("What are you cooking?")
+                    PageRows(items: recipes, hex: { RecipeHue.hex($0.name) }) { recipe in
+                        Button { if let dish = CookingDish(recipe: recipe) { choose(dish) } } label: {
+                            PageRow(title: recipe.name) {
+                                if Theme.current.style != .ledger { ColorMarker(hex: RecipeHue.hex(recipe.name), symbol: "fork.knife", size: 34) }
+                            } trailing: { PageChevron() }
                         }
-                    } header: {
-                        StyleSectionTitle(title: "Choose a recipe")
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("cooking-choose-\(recipe.name)")
                     }
-                    .styledRow()
                 }
-                .styledList()
             }
         }
         .navigationTitle(CookingText.start)
@@ -276,93 +278,69 @@ private struct CookingReview: View {
     var body: some View {
         let theme = Theme.current
         let draft = draft
-        List {
-            if let message = startError ?? errorText {
-                Section { Text(message).appFont(size: 15).foregroundStyle(Color.warningText) }.styledRow()
-            }
-            whatSection(draft, theme)
-            if plan != nil { togetherSection(theme) }
+        PageScroll {
+            if let message = startError ?? errorText { PageNote(message, isWarning: true) }
+            what(draft, theme)
+            if plan != nil { together(theme) }
             if draft.plan == nil, !draft.payload.steps.isEmpty {
-                Section {
-                    Text(draft.problem == nil ? CookingText.noSchedule : CookingText.badPlan)
-                        .appFont(size: 15).foregroundStyle(theme.text)
-                    if let problem = draft.problem { Text(problem).appFont(size: 13).foregroundStyle(theme.textSecondary) }
+                VStack(spacing: 4) {
+                    PageNote(draft.problem == nil ? CookingText.noSchedule : CookingText.badPlan)
+                    if let problem = draft.problem { PageNote(problem) }
                 }
-                .styledRow()
             }
             questionSection(theme)
-            equipmentSection(draft, theme)
+            equipmentSection(draft)
             orderSection(draft, theme)
         }
-        .styledList()
-        .navigationTitle("Plan")
-        .safeAreaInset(edge: .bottom, spacing: 0) { startBar(draft) }
+        .environment(\.pageHex, dishes.first.map { RecipeHue.hex($0.document.title) })
+        .navigationTitle("Cook for a Set Time")
+        .pageFoot { startBar(draft) }
         .task { if let plan { try? await SharedListSyncEngine.shared.refreshMembers(listID: plan.id) } }
     }
 
-    private func whatSection(_ draft: Draft, _ theme: Theme) -> some View {
-        Section {
-            ForEach(draft.payload.dishes, id: \.key) { dish in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(dish.title).appFont(size: 17, weight: .semibold).foregroundStyle(theme.text)
-                    if let servings = dish.servings {
-                        Text(servings == 1 ? "1 serving" : "\(servings) servings").appFont(size: 13).foregroundStyle(theme.textSecondary)
+    @ViewBuilder private func what(_ draft: Draft, _ theme: Theme) -> some View {
+        PageTitle(draft.payload.dishes.map(\.title).joined(separator: ", "),
+                  detail: draft.payload.dishes.count == 1 ? draft.payload.dishes[0].servings.map { "Serves \($0)" } : nil)
+        if let plan = draft.plan {
+            VStack(alignment: .leading, spacing: 8) {
+                PageCard {
+                    PageField("Serve at") {
+                        DatePicker("Serve at", selection: Binding(
+                            get: { Date(timeIntervalSince1970: TimeInterval(draft.payload.serveAt)) },
+                            set: { serveAt = $0 }), in: opened...opened.addingTimeInterval(6 * 86_400))
+                            .labelsHidden()
+                            .accessibilityIdentifier("cooking-serve-at")
                     }
+                    PageField("Start at") { Text(time(plan.start)).appNumberFont(size: theme.bodySize, weight: .semibold).foregroundStyle(theme.text) }
                 }
-                .accessibilityElement(children: .combine)
-            }
-            if let plan = draft.plan {
-                DatePicker("Serve at", selection: Binding(
-                    get: { Date(timeIntervalSince1970: TimeInterval(draft.payload.serveAt)) },
-                    set: { serveAt = $0 }), in: opened...opened.addingTimeInterval(6 * 86_400))
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("cooking-serve-at")
-                if serveAt == nil {
-                    Text("Suggested: the soonest this plan allows.").appFont(size: 13).foregroundStyle(theme.textSecondary)
-                }
-                LabeledContent("Start at", value: time(plan.start)).appFont(size: 15)
                 if plan.lateBy > 0 {
-                    Label("That's too soon. The plan ends \(CookingText.duration(plan.lateBy)) after it.",
-                          systemImage: "exclamationmark.triangle")
-                        .appFont(size: 14).foregroundStyle(Color.warningText)
+                    PageNote("That's too soon. The plan ends \(CookingText.duration(plan.lateBy)) after it.", isWarning: true)
+                } else if serveAt == nil {
+                    PageNote("Suggested: the soonest this plan allows.")
                 }
             }
         }
-        .styledRow()
     }
 
-    private func togetherSection(_ theme: Theme) -> some View {
-        Section {
-            Text(CookingText.seenByAll).appFont(size: 14).foregroundStyle(theme.text)
+    private func together(_ theme: Theme) -> some View {
+        VStack(spacing: 4) {
+            PageNote(CookingText.seenByAll)
             if let plan {
                 let names = CookingPeople.names(of: plan)
-                Text("Cooking: " + cooks.map { $0 == supabase.currentUserId?.lowercased() ? CookingText.you : names[$0] ?? CookingText.someone }
+                PageNote("Cooking: " + cooks.map { $0 == supabase.currentUserId?.lowercased() ? CookingText.you : names[$0] ?? CookingText.someone }
                     .joined(separator: ", "))
-                    .appFont(size: 14).foregroundStyle(theme.textSecondary)
             }
         }
-        .styledRow()
     }
 
     @ViewBuilder private func questionSection(_ theme: Theme) -> some View {
-        let empty = dishes.filter { $0.document.steps.isEmpty }
-        if !empty.isEmpty {
-            Section {
-                ForEach(Array(empty.enumerated()), id: \.offset) { _, dish in
-                    Text("\(dish.document.title) has no steps.").appFont(size: 15)
-                }
-            }
-            .styledRow()
+        ForEach(Array(dishes.filter { $0.document.steps.isEmpty }.enumerated()), id: \.offset) { _, dish in
+            PageNote("\(dish.document.title) has no steps.")
         }
         if !questions.isEmpty {
-            Section {
+            PageSection("For a schedule", note: "For this time only. Your recipe isn't changed.") {
                 ForEach(questions) { question in questionRow(question, theme) }
-            } header: {
-                StyleSectionTitle(title: "For a schedule")
-            } footer: {
-                Text("For this time only. Your recipe isn't changed.").sectionNote()
             }
-            .styledRow()
         }
     }
 
@@ -377,21 +355,23 @@ private struct CookingReview: View {
             dishes[question.dish].document.steps[question.step] = changed
         }
         return VStack(alignment: .leading, spacing: 8) {
-            Text(step.text).appFont(size: 15).foregroundStyle(theme.text).lineLimit(4)
-            HStack {
-                Text("Minutes").appFont(size: 14).foregroundStyle(theme.textSecondary)
+            Text(step.text).appFont(size: theme.bodySize).foregroundStyle(theme.text).lineLimit(4)
+            PageField("Minutes") {
                 TextField("Minutes", value: Binding(get: { step.minutes }, set: { value in
                     answer { $0.minutes = value.flatMap { (1...CookPlan.maxMinutes).contains($0) ? $0 : nil } }
                 }), format: .number)
                     .numberKeyboard()
                     .multilineTextAlignment(.trailing)
-                    .frame(minHeight: 44)
+                    .appNumberFont(size: theme.bodySize)
+                    .frame(minWidth: 80, minHeight: 44)
+                    .fixedSize(horizontal: true, vertical: false)
                     .accessibilityIdentifier("cooking-minutes-\(question.number)")
             }
             if step.minutes == nil, let suggestion {
-                Button("Use \(CookingText.duration(Int64(suggestion.high) * 60))") { answer { $0.minutes = suggestion.high } }
-                    .buttonStyle(.bordered).tint(theme.accent)
-                    .frame(minHeight: 44)
+                Button { answer { $0.minutes = suggestion.high } } label: {
+                    PageTag("Use \(CookingText.duration(Int64(suggestion.high) * 60))").frame(minHeight: 44).contentShape(Rectangle())
+                }
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier("cooking-suggest-\(question.number)")
             }
             Picker("Needs someone there", selection: Binding(get: { step.handsOn }, set: { value in answer { $0.handsOn = value } })) {
@@ -401,25 +381,19 @@ private struct CookingReview: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("cooking-hands-\(question.number)")
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 12)
     }
 
-    @ViewBuilder private func equipmentSection(_ draft: Draft, _ theme: Theme) -> some View {
+    @ViewBuilder private func equipmentSection(_ draft: Draft) -> some View {
         if draft.plan != nil, !draft.payload.equipment.isEmpty {
-            Section {
+            PageSection("What you have", note: CookingText.sharing(draft.payload).first) {
                 ForEach(draft.payload.equipment.keys.sorted(), id: \.self) { name in
                     let count = draft.payload.equipment[name, default: 0]
-                    Stepper("\(name.capitalized): \(count)", value: Binding(get: { count }, set: { equipment[name] = $0 }), in: 1...10)
-                        .styledStepper()
-                        .frame(minHeight: 44)
+                    PageField(name.capitalized) {
+                        PageStepper(text: "\(count)", identifier: "cooking-have-\(name)", value: Binding(get: { count }, set: { equipment[name] = $0 }), range: 1...10)
+                    }
                 }
-                ForEach(CookingText.sharing(draft.payload), id: \.self) { line in
-                    Label(line, systemImage: "arrow.triangle.swap").appFont(size: 13).foregroundStyle(theme.textSecondary)
-                }
-            } header: {
-                StyleSectionTitle(title: "What you have")
             }
-            .styledRow()
         }
     }
 
@@ -430,22 +404,16 @@ private struct CookingReview: View {
                 let a = starts[$0.element.id] ?? 0, b = starts[$1.element.id] ?? 0
                 return a != b ? a < b : $0.offset < $1.offset
             }.map(\.element)
-            Section {
+            PageSection("In this order") {
                 ForEach(ordered) { step in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(step.text).appFont(size: 15).foregroundStyle(theme.text)
-                        let detail = [starts[step.id].map(time), step.minutes.map { CookingText.duration(Int64($0) * 60) },
-                                      step.handsOn == false ? "Waiting" : nil,
-                                      draft.payload.dishes.count > 1 ? draft.payload.dishTitle(step.dish) : nil]
-                            .compactMap { $0 }.joined(separator: " · ")
-                        if !detail.isEmpty { Text(detail).appFont(size: 12).foregroundStyle(theme.textSecondary) }
+                    let detail = [step.minutes.map { CookingText.duration(Int64($0) * 60) }, step.handsOn == false ? "Waiting" : nil,
+                                  draft.payload.dishes.count > 1 ? draft.payload.dishTitle(step.dish) : nil].compactMap { $0 }.joined(separator: " · ")
+                    PageRow(step.text, detail: detail.isEmpty ? nil : detail) {
+                        if let start = starts[step.id] { Text(time(start)).appNumberFont(size: 14).foregroundStyle(theme.textSecondary) }
                     }
                     .accessibilityElement(children: .combine)
                 }
-            } header: {
-                StyleSectionTitle(title: "In this order")
             }
-            .styledRow()
         }
     }
 
@@ -461,20 +429,16 @@ private struct CookingReview: View {
                 Text(CookingText.watching).appFont(size: 14).foregroundStyle(Theme.current.textSecondary)
                     .multilineTextAlignment(.center)
             } else {
-                CookingButton(title: title, isPrimary: true) { start(draft, together: together) }
+                PageButton(title: title, isPrimary: true) { start(draft, together: together) }
                     .disabled(draft.payload.steps.isEmpty || isStarting)
                     .accessibilityIdentifier("cooking-start")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity)
-        .background(Theme.current.canvas)
     }
 
     private func start(_ draft: Draft, together: Bool) {
         engine.restore()
-        var payload = draft.payload
+        var payload = draft.plan == nil ? CookPayload.stepByStep(dishes) : draft.payload
         // A suggested time that has passed while the plan was read.
         if draft.plan != nil && serveAt == nil {
             payload.serveAt = max(payload.serveAt, engine.wall)
@@ -503,30 +467,6 @@ private struct CookingReview: View {
     }
 }
 
-/// Cooking's big buttons: at least 52 points high, and their words wrap.
-struct CookingButton: View {
-    let title: String
-    var isPrimary = false
-    let action: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        let theme = Theme.current
-        Button(action: action) {
-            Text(title)
-                .appFont(size: 18, weight: .semibold)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(isPrimary ? theme.onCTA : theme.accent)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .bigButtonShape(fill: isPrimary ? theme.cta : nil)
-                .opacity(isEnabled ? 1 : 0.4)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 // MARK: - The way back
 
 /// Shown above the tabs while something is cooking.
@@ -538,19 +478,24 @@ struct CookingBar: View {
         if let state = engine.state {
             let theme = Theme.current
             Button(action: open) {
-                HStack(spacing: 8) {
-                    Image(systemName: "frying.pan")
-                    Text("Cooking \(state.payload.dishes.map(\.title).joined(separator: ", "))").lineLimit(1)
+                HStack(spacing: 10) {
+                    Image(systemName: "frying.pan").foregroundStyle(theme.accent)
+                    Text("Cooking \(state.payload.dishes.map(\.title).joined(separator: ", "))").lineLimit(1).foregroundStyle(theme.text)
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.forward")
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        if let left = nextTimer(state) {
+                            Text(left > 0 ? CookingText.clock(left) : "Time's up").monospacedDigit()
+                                .foregroundStyle(left > 0 ? theme.text : Color.warningText)
+                        }
+                    }
+                    PageChevron()
                 }
-                .appFont(size: 15, weight: .medium)
-                .foregroundStyle(theme.accent)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 44)
+                .appFont(size: 15, weight: .semibold)
+                .padding(.horizontal, theme.pageInset)
+                .frame(minHeight: 48)
                 .frame(maxWidth: .infinity)
                 .background(theme.surface)
-                .overlay(alignment: .bottom) { Rectangle().fill(theme.separator).frame(height: 1) }
+                .overlay(alignment: .bottom) { Rectangle().fill(theme.rule).frame(height: 1) }
                 .contentShape(Rectangle())
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
@@ -558,5 +503,11 @@ struct CookingBar: View {
             .accessibilityLabel("Back to cooking")
             .accessibilityIdentifier("cooking-bar")
         }
+    }
+
+    /// Seconds left on the running timer that ends first.
+    private func nextTimer(_ state: CookSessionState) -> Int64? {
+        state.live(plan: state.plan, now: engine.now).steps.filter { $0.status == .running && state.isTimed($0.id) }
+            .map { $0.overdue ? 0 : $0.remaining ?? 0 }.min()
     }
 }

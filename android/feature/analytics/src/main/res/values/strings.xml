@@ -162,21 +162,21 @@
     <string name="sort_highest">Highest Total</string>
     <string name="sort_lowest">Lowest Total</string>
     <string name="receipts_this_month">This Month</string>
-    <plurals name="receipts_trips">
-        <item quantity="one">%1$d shop</item>
-        <item quantity="other">%1$d shops</item>
+    <plurals name="receipts_average">
+        <item quantity="one">%1$d shop, %2$s on average</item>
+        <item quantity="other">%1$d shops, %2$s on average</item>
     </plurals>
-    <string name="receipts_avg_per_shop">%1$s average per shop</string>
+    <string name="receipts_none_so_far">No receipts so far</string>
+    <string name="receipts_one_shop">1 shop</string>
     <!-- Receipts' empty state (ViewsReceiptsHistoryView.swift:230-240, a ContentUnavailableView). -->
-    <string name="receipts_empty_title">No Receipts Yet</string>
-    <string name="receipts_empty_message">Scan your first receipt to start tracking your spending.</string>
+    <string name="receipts_empty_title">No receipts yet</string>
+    <string name="receipts_empty_message">ClearList keeps what a receipt says: the shop, the date, each item and its price. It doesn’t keep the photo.</string>
     <!-- "1 item", "2 items" (ViewsReceiptsHistoryView.swift:285, ViewsReceiptDetailView.swift:281). -->
     <plurals name="receipt_items">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
-    <string name="receipt_dot" translatable="false">·</string>
-    <!-- A receipt's card as one line, with its hint (ViewsReceiptsHistoryView.swift:292-295). -->
+    <!-- A receipt's card as one line, with its hint (ViewsReceiptsHistoryView.swift:230). -->
     <string name="receipt_spoken">%1$s, %2$s, %3$s, %4$s</string>
     <string name="receipt_spoken_verified">%1$s, %2$s, %3$s, %4$s, verified</string>
     <!-- Follows TalkBack's own "Double-tap to", so iOS's "Shows the receipt" (ViewsReceiptsHistoryView.swift:302) reads "show the receipt". -->
@@ -186,6 +186,13 @@
     <string name="receipts_no_results_message">Try a different store or item.</string>
     <!-- The verified seal's name, as VoiceOver reads it (ViewsReceiptsHistoryView.swift:286, ViewsReceiptDetailView.swift:216). -->
     <string name="receipt_verified">Verified</string>
+    <!-- A receipt's page: what each fact under the shop's name is, and a receipt with no lines (ViewsReceiptDetailView.swift:213-232). -->
+    <string name="receipt_paid_with">Paid with</string>
+    <string name="receipt_address">Address</string>
+    <string name="receipt_shopper">Shopped by</string>
+    <string name="receipt_estimated_points">Estimated points</string>
+    <string name="receipt_points_fact">~%1$s %2$s (~%3$s)</string>
+    <string name="receipt_no_items">No items were read from it</string>
     <!-- Android only: the back button, which UIKit's navigation bar labels "Back" itself. -->
     <string name="back">Back</string>
 
@@ -194,9 +201,6 @@
     <!-- Android only: the share button's label, which VoiceOver reads from ShareLink's symbol itself. -->
     <string name="receipt_share">Share</string>
     <!-- A receipt (ViewsReceiptDetailView.swift:106-568). -->
-    <string name="receipt_shopped_by">Shopped by %1$s</string>
-    <string name="receipt_points">~%1$s %2$s</string>
-    <string name="receipt_points_value">(~%1$s)</string>
     <!-- Section headers in Title Case; the screen shows them in capitals (`.textCase(.uppercase)`, :278, :351, :403). -->
     <string name="receipt_items_header">Items</string>
     <string name="receipt_quantity">%1$d × %2$s</string>

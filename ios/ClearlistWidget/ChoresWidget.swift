@@ -278,7 +278,7 @@ private struct ApprovalRow: View {
         HStack(spacing: 8) {
             Link(destination: reviewURL(row.list)) {
                 HStack(spacing: 6) {
-                    Text(item.emoji).font(.system(size: look.pt(16, compact: 14))).privacySensitive(hide)
+                    WidgetItemPicture(item: item, look: look, size: look.pt(16, compact: 14)).privacySensitive(hide)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(item.name).font(look.font(look.pt(13, compact: 12), weight: .medium)).foregroundStyle(look.text)
                             .lineLimit(1).privacySensitive(hide)
@@ -384,7 +384,7 @@ private struct ChoreRow: View {
             }
             Link(destination: row.list.deepLink) {
                 HStack(spacing: 6) {
-                    Text(item.emoji).font(.system(size: look.pt(14, compact: 12))).privacySensitive(hide)
+                    WidgetItemPicture(item: item, look: look, size: look.pt(14, compact: 12)).privacySensitive(hide)
                     Text(item.name).font(look.font(look.pt(13, compact: 12))).foregroundStyle(look.text)
                         .lineLimit(1).privacySensitive(hide)
                     Spacer(minLength: 4)
@@ -447,9 +447,10 @@ extension ChoresModel {
             return item
         }
         // More than the two the shared sample holds, so the large widget shows its header button.
-        var extra = WidgetItemSnapshot(id: "8", name: "Wipe the table", emoji: "🧽", quantity: 1, unit: "each", isChecked: false,
+        var extra = WidgetItemSnapshot(id: "8", name: "Wipe the table", emoji: "", quantity: 1, unit: "each", isChecked: false,
                                        isPending: true, tick: "pending")
         extra.pendingBy = "Sam"; extra.pendingAt = base.addingTimeInterval(600)
+        extra.drawing = WidgetItemSnapshot.sampleDrawings[extra.name]
         list.items.append(extra)
         var first = list.items[1]
         first.isPending = true; first.pendingBy = "Alex"; first.pendingAt = base.addingTimeInterval(300)

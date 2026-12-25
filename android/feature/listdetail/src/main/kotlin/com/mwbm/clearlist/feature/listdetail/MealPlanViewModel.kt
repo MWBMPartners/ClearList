@@ -70,7 +70,7 @@ internal data class PlanUi(
     /** The meals of those days, in order. */
     val meals: List<PlanMeal>,
     val people: List<AssignablePerson>,
-    val shoppingLists: List<ClearList>,
+    val shoppingLists: List<PlanList>,
     val canEdit: Boolean,
     val failure: String? = null,
     /** Today's uneaten meals that can be cooked, whichever week is shown. */
@@ -80,6 +80,13 @@ internal data class PlanUi(
     val cookingProblem: CookingProblem? = null,
     /** Every meal still in the plan, shown this week or not: an opened one that isn't here was removed. */
     val mealIds: Set<UUID> = emptySet(),
+)
+
+/** One of the plan's shopping lists, and how many things on it are still to buy. */
+internal data class PlanList(
+    val id: UUID,
+    val name: String,
+    val left: Int,
 )
 
 /** Why cooking didn't open with every meal asked for. */
@@ -187,7 +194,12 @@ public class MealPlanViewModel
                     today = today,
                     meals = planned.filter { it.meal.meal.date in days },
                     people = assignable,
-                    shoppingLists = shopping.mapNotNull { id -> lists.firstOrNull { it.id == id && !it.isArchived } },
+                    shoppingLists =
+                        shopping.mapNotNull { id ->
+                            lists.firstOrNull { it.id == id && !it.isArchived }?.let { list ->
+                                PlanList(list.id, list.name, items[list.key].orEmpty().count { !it.isChecked })
+                            }
+                        },
                     canEdit = planner.canEdit(plan),
                     failure = shown.failure,
                     cookToday = planned.filter { it.meal.meal.date == today && !it.meal.item.isChecked && it.canCook },

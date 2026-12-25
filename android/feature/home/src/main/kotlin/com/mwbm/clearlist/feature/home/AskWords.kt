@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.home
 
 import android.content.Context
 import android.text.format.DateFormat
+import com.mwbm.clearlist.core.featureslogic.AskDate
 import com.mwbm.clearlist.core.featureslogic.AskDay
 import com.mwbm.clearlist.core.featureslogic.AskMoment
 import com.mwbm.clearlist.core.featureslogic.AskNames
@@ -45,6 +46,7 @@ private fun askArgument(
         is AskDay -> askDay(context, value.wire, value.long)
         is AskTime -> askTime(context, value.wire)
         is AskMoment -> askMoment(context, value.instant, value.withTime)
+        is AskDate -> format(context, "dMMMMyyyy", Date.from(value.instant), TimeZone.getTimeZone(ZoneId.systemDefault()))
         is AskNames -> askNames(context, if (value.quoted) value.names.map { context.getString(R.string.ask_quoted, it) } else value.names)
         is List<*> -> askNames(context, value.map { askArgument(context, checkNotNull(it)) as String })
         else -> value.toString()
@@ -315,6 +317,31 @@ private fun askResource(word: AskWord): Int =
         AskWord.REFUSE_PAY -> R.string.ask_refuse_pay
         AskWord.REFUSE_MESSAGE -> R.string.ask_refuse_message
         AskWord.REFUSE_READ_ONLY -> R.string.ask_refuse_read_only
+        AskWord.RECEIPTS_OPENED -> R.string.ask_receipts_opened
+        AskWord.RECEIPTS_NONE -> R.string.ask_receipts_none
+        AskWord.RECEIPTS_COUNT -> R.plurals.ask_receipts_count
+        AskWord.RECEIPTS_SPENT -> R.string.ask_receipts_spent
+        AskWord.RECEIPTS_BOUGHT -> R.string.ask_receipts_bought
+        AskWord.RECEIPTS_AT -> R.string.ask_receipts_at
+        AskWord.RECEIPTS_ON -> R.string.ask_receipts_on
+        AskWord.RECEIPTS_FOR -> R.string.ask_receipts_for
+        AskWord.RECEIPTS_WHEN -> R.string.ask_receipts_when
+        AskWord.RECEIPTS_ON_ONE -> R.string.ask_receipts_on_one
+        AskWord.RECEIPTS_ADDED_UP -> R.plurals.ask_receipts_added_up
+        AskWord.RECEIPTS_FROM -> R.plurals.ask_receipts_from
+        AskWord.RECEIPTS_QUANTITY -> R.string.ask_receipts_quantity
+        AskWord.RECEIPTS_SUBTOTAL -> R.string.ask_receipts_subtotal
+        AskWord.RECEIPTS_TAX -> R.string.ask_receipts_tax
+        AskWord.RECEIPTS_TOTAL -> R.string.ask_receipts_total
+        AskWord.RECEIPTS_PAID -> R.string.ask_receipts_paid
+        AskWord.RECEIPTS_ADDRESS -> R.string.ask_receipts_address
+        AskWord.RECEIPTS_NOTES -> R.string.ask_receipts_notes
+        AskWord.RECEIPTS_SHOP_DAY -> R.string.ask_receipts_shop_day
+        AskWord.RECEIPTS_PRICE -> R.string.ask_receipts_price
+        AskWord.RECEIPTS_LAST_BOUGHT -> R.string.ask_receipts_last_bought
+        AskWord.RECEIPTS_IT_COST -> R.string.ask_receipts_it_cost
+        AskWord.OPEN_RECEIPTS -> R.string.ask_open_receipts
+        AskWord.OPEN_RECEIPT -> R.string.ask_open_receipt
         AskWord.BOOKING_NOW_ON -> R.string.ask_booking_now_on
         AskWord.BOOKING_OTHERS_SEE -> R.string.ask_booking_others_see
         AskWord.BOOKING_OTHERS_SEE_WITH -> R.string.ask_booking_others_see_with

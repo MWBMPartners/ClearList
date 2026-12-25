@@ -446,6 +446,19 @@ test("a reply that isn't the schema is rejected whole, by field allowlist", () =
 
 // ---------------------------------------------------------------- escalation
 
+test("a long page has room for its answer: Haiku's is 4,000 tokens, and a dearer model gets the least that fits the ceiling", async () => {
+  const lines = Array.from({ length: 90 }, (_, i) => `${i + 1} tbsp of spice number ${i + 1}, ground`);
+  const text = ["Ninety spice stew", "Ingredients", ...lines, "Method", "Stir it all in the oven dish", "Serves 4"].join("\n");
+  const input = { ...await fixture("recipe"), text };
+  const answer = { title: "Ninety spice stew", servings: { value: 4, quote: "Serves 4" }, ingredients: lines, steps: ["Stir it all in the oven dish"] };
+  for (const [model, room] of [[HAIKU, 4000], [SONNET, 1500]]) for (const guided of [false, true]) {
+    const client = spy(createModelClient({ mode: "simulated", simulator: simulator(guided ? { combined_recipe: { domain: "recipe", booking_kind: "none", sensitive: "none", recipe: answer } } : { recipe: answer }) }));
+    const r = await routeImport(guided ? { ...input, text: text.replace("Ingredients\n", "").replace("Method\n", "").replace(" in the oven dish", "") } : input, deps(client, { models: { classify: model, extract: model, escalate: null } }));
+    assert.equal(client.sends[0].max_tokens, room, `${model} ${guided}`);
+    if (!guided) assert.deepEqual([r.status, r.extraction.draft.ingredients.length], ["extracted", 90]);
+  }
+});
+
 test("escalation: a validation failure on Haiku escalates once to Sonnet, within the ceiling", async (t) => {
   await noFetch(t);
   const wrong = structuredClone(REPLIES.receipt);

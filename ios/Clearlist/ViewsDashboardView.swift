@@ -103,6 +103,7 @@ struct DashboardView: View, Equatable {
         }
         .stage { $0
             .sheet(item: $balancesList) { BalancesView(scope: .list($0)) }
+            .sheet(item: $ask.receipts) { ReceiptsSheet(opening: $0) }
             .sheet(item: $cookAgain) { recipe in
                 NavigationStack {
                     RecipePage(subject: .mine(recipe))
@@ -251,8 +252,9 @@ struct DashboardView: View, Equatable {
             // OWNER REVIEW.
             CompactQuickAdd(lists: writable, targetID: $quickAddListID, fallback: fallback, prompt: isV2 ? "Add or ask anything…" : "Quick add…",
                             fieldLabel: isV2 ? "Add or ask anything" : nil,
-                            onAsk: ask.available ? { ask.ask($0, actions: actions) } : nil, dictates: true,
-                            onAddSpoken: { submit($0, to: $1, spoken: true) }, capture: isV2 ? capture : nil) { submit($0, to: $1) }
+                            onAsk: ask.available ? { ask.askFirst($0, actions: actions) } : nil, dictates: true,
+                            onAddSpoken: { submit($0, to: $1, spoken: true) }, capture: isV2 ? capture : nil,
+                            keepsTyping: { ask.keepsTyping }) { submit($0, to: $1) }
             if let card = ask.card {
                 AskCommandCardView(card: card) { press($0, writable: writable, fallback: fallback) }
             }
@@ -290,6 +292,7 @@ struct DashboardView: View, Equatable {
         case .balances(let id): balancesList = list(id)
         case .lists: selectedTab = .lists
         case .groups: selectedTab = .groups
+        case .receipts(let opening): ask.receipts = opening
         case .dismiss: ask.card = nil
         }
         refresh()

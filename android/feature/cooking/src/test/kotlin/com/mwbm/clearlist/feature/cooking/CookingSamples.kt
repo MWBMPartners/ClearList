@@ -50,6 +50,38 @@ internal object CookingSamples {
             ),
         )
 
+    /** Words with their own times, as a saved recipe has them: what step by step cooks from. */
+    val soup =
+        CookingDish(
+            RecipeDocument(
+                title = "Tomato soup",
+                steps =
+                    listOf(
+                        "Chop the onion and garlic.",
+                        "Simmer the tomatoes for 10 minutes.",
+                        "Blend until smooth.",
+                        "Simmer for 12 to 15 minutes, stirring.",
+                        "Season and serve.",
+                    ).mapIndexed { index, text -> RecipeDocument.Step(id = "s${index + 1}", text = text) },
+            ),
+        )
+
+    fun stepByStep(
+        shown: String = "a/s2",
+        events: List<CookEvent> = emptyList(),
+    ): CookSessionState {
+        val payload = CookPayload.stepByStep(listOf(soup))
+        return CookSessionState(
+            payload = payload,
+            startedAt = NOW,
+            cooks = listOf("me"),
+            me = "me",
+            anchor = CookAnchor(NOW, CookClock(NOW, 0, "a")),
+            events = events,
+            shown = shown,
+        )
+    }
+
     fun draft(
         dishes: List<CookingDish> = listOf(pasta),
         cooks: List<String> = listOf("me"),

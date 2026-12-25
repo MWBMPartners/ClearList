@@ -115,6 +115,7 @@ import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
 import com.mwbm.clearlist.core.designsystem.component.ClearlistTimePickerDialog
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
+import com.mwbm.clearlist.core.designsystem.component.ItemPicture
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
@@ -123,12 +124,14 @@ import com.mwbm.clearlist.core.designsystem.component.PickerMenu
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.ShownPicture
 import com.mwbm.clearlist.core.designsystem.component.SmartCapture
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.accentDatePickerColors
 import com.mwbm.clearlist.core.designsystem.component.accentTimePickerColors
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberItemPictures
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
 import com.mwbm.clearlist.core.designsystem.component.systemText
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
@@ -396,7 +399,9 @@ private fun ItemDetailContent(
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        Header(item, state.shownEmoji, accent, readOnly, onPickEmoji, actions.setName, startsRenaming)
+        val pictures = rememberItemPictures()
+        val picture = state.list?.let { pictures.shown(state.shownEmoji, item.name, item.category, it.listType) }
+        Header(item, picture, accent, readOnly, onPickEmoji, actions.setName, startsRenaming)
         PhotoSection(state.photo, accent, readOnly, actions.addPhoto, actions.removePhoto)
         // Not disabled for a view-only copy, which can still open and copy a link (iOS :100-102).
         LinkSection(
@@ -466,7 +471,7 @@ private fun ItemDetailContent(
 @Composable
 private fun Header(
     item: ListItem,
-    emoji: String?,
+    picture: ShownPicture?,
     accent: Color,
     readOnly: Boolean,
     onPickEmoji: () -> Unit,
@@ -474,6 +479,7 @@ private fun Header(
     startsRenaming: Boolean,
 ) {
     val tokens = ClearlistTheme.tokens
+    val emoji = picture?.emoji
     val label = stringResource(if (emoji == null) R.string.item_add_emoji else R.string.item_change_emoji)
     val none = stringResource(R.string.item_emoji_none)
     Column(
@@ -481,33 +487,36 @@ private fun Header(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            Modifier
-                .testTag(ITEM_EMOJI_TAG)
-                .clickable(enabled = !readOnly, interactionSource = null, indication = null, role = Role.Button, onClick = onPickEmoji)
-                .clearAndSetSemantics {
-                    contentDescription = label
-                    stateDescription = emoji ?: none
-                    role = Role.Button
-                    if (readOnly) disabled() else onClick { true.also { onPickEmoji() } }
-                },
-        ) {
-            Box(
-                Modifier.size(76.dp).background(accent.copy(alpha = 0.12f), RoundedCornerShape(20.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (emoji != null) {
-                    BasicText(emoji, style = appText(52f, tokens.colors.text))
-                } else {
-                    Symbol("face.smiling", 30f, accent)
-                }
-            }
+        // Its picture; a tap chooses an emoji instead.
+        if (picture != null) {
             Box(
                 Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(4.dp, 4.dp)
-                    .background(tokens.colors.surface, CircleShape),
-            ) { Symbol(if (emoji == null) "plus.circle.fill" else "pencil.circle.fill", 20f, accent) }
+                    .testTag(ITEM_EMOJI_TAG)
+                    .clickable(enabled = !readOnly, interactionSource = null, indication = null, role = Role.Button, onClick = onPickEmoji)
+                    .clearAndSetSemantics {
+                        contentDescription = label
+                        stateDescription = emoji ?: none
+                        role = Role.Button
+                        if (readOnly) disabled() else onClick { true.also { onPickEmoji() } }
+                    },
+            ) {
+                Box(
+                    Modifier.size(76.dp).background(accent.copy(alpha = 0.12f), RoundedCornerShape(20.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (emoji != null) {
+                        BasicText(emoji, style = appText(52f, tokens.colors.text))
+                    } else {
+                        ItemPicture(null, picture.drawing, 54f)
+                    }
+                }
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(4.dp, 4.dp)
+                        .background(tokens.colors.surface, CircleShape),
+                ) { Symbol(if (emoji == null) "plus.circle.fill" else "pencil.circle.fill", 20f, accent) }
+            }
         }
         NameField(item.name, readOnly, accent, startsRenaming, onNameChange)
     }
@@ -702,10 +711,9 @@ private fun DetailsSection(
             ) { actions.setUnit(units[it].tag) }
             Divider()
             val categories = AisleCategory.entries
-            val categoryOption = R.string.item_category_option
             PickerRow(
                 stringResource(R.string.item_category),
-                categories.map { stringResource(categoryOption, it.emoji, it.displayName) },
+                categories.map { it.displayName },
                 selectedIndex = categories.indexOf(item.category),
                 enabled = !readOnly,
             ) { actions.setCategory(categories[it]) }

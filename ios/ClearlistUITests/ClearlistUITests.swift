@@ -956,7 +956,8 @@ final class ClearlistUITests: PortraitUITestCase {
         search.tap()
         search.typeText("zzzqqq")
         XCTAssertTrue(app.staticTexts["No Results for \u{201C}zzzqqq\u{201D}"].waitForExistence(timeout: 5))
-        XCTAssertTrue(superstore.waitForNonExistence(timeout: 5))
+        // By its own name: the shop is also on the Buy Again card, on Lists behind.
+        XCTAssertTrue(app.descendants(matching: .any)["receipt-row-UI Test Superstore"].waitForNonExistence(timeout: 5))
     }
 
     /// One tap opens the detail, and back returns to the history it came from.

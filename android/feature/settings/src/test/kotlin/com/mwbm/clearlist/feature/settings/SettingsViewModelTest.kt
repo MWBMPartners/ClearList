@@ -33,6 +33,7 @@ import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.UnassignedListsBackup
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomHomeCardsStore
@@ -57,6 +58,8 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.AccountDeletionAttempt
 import com.mwbm.clearlist.core.network.AnthropicKeyStore
+import com.mwbm.clearlist.core.network.AskClient
+import com.mwbm.clearlist.core.network.AskClients
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DisplayNames
 import com.mwbm.clearlist.core.network.ErrorText
@@ -227,6 +230,7 @@ class SettingsViewModelTest {
         deletion: AccountDeletionAttempt? = null,
         settings: AppSettings? = null,
         anthropicKeys: AnthropicKeyStore = keys,
+        asks: AskClients = AskClients { null },
     ): Screen {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val store = settings ?: DataStoreAppSettings.open(directory, storeScope)
@@ -270,6 +274,8 @@ class SettingsViewModelTest {
                         },
                         UnassignedListsBackup(auth, lists, { backups++ }, backgroundScope),
                         TravelDetectionService(calendar, trips, { Instant.parse("2026-10-30T12:00:00Z") }) { ZoneOffset.UTC },
+                        V2Switch(store, isOffered = true),
+                        asks,
                     )
                 }
             }
@@ -318,6 +324,7 @@ class SettingsViewModelTest {
             assertEquals(ListType.GROCERY, state.defaultListType)
             assertEquals(
                 mapOf(
+                    AppSetting.ITEM_PICTURES to true,
                     AppSetting.SHAKE_ENABLED to true,
                     AppSetting.KEEP_SCREEN_ON to true,
                     AppSetting.AI_ENABLED to false,
@@ -368,6 +375,7 @@ class SettingsViewModelTest {
                     "clearlist.defaultAccentHex" to "#FF6B6B",
                     "clearlist.currencyCode" to "EUR",
                     "clearlist.defaultListType" to "todo",
+                    "clearlist.itemPictures" to false,
                     "clearlist.shakeEnabled" to false,
                     "clearlist.keepScreenOn" to false,
                     "clearlist.ai.enabled" to true,
@@ -941,6 +949,22 @@ class SettingsViewModelTest {
             screen.vm.forgetAiChoice()
             assertFalse(screen.state.receiptAi.aiChoiceRemembered)
             assertTrue("the notice shows again before the next scan", AiScanNotice.needed(screen.auth.accountScope, aiNotice))
+        }
+
+    @Test
+    fun `Forget AI Scan Choice also withdraws the server's agreement to read recipes`() =
+        runTest {
+            val sent = mutableListOf<String>()
+            val client =
+                AskClient { body, _ ->
+                    sent += body.toString()
+                    HttpResponse(200, """{"v":1,"available":true,"consent":false,"consent_version":1}""")
+                }
+            val screen = screen(signedIn = true, settings = InMemoryAppSettings(), asks = AskClients { client })
+            runCurrent()
+            screen.vm.forgetAiChoice()
+            runCurrent()
+            assertEquals(listOf("""{"op":"recipe_consent","version":null}"""), sent)
         }
 
     @Test

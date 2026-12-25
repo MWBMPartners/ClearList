@@ -397,6 +397,7 @@ private fun appearanceSection(
             { position ->
                 FormRow(position, vertical = SEGMENT_ROW_PADDING) { LightDarkPicker(state.colorScheme, actions.setColorScheme) }
             },
+            switchRow(state, actions, AppSetting.ITEM_PICTURES, { stringResource(R.string.settings_item_pictures) }),
             { position ->
                 FormRow(position, vertical = STACK_ROW_PADDING) { AccentSwatches(state.defaultAccentHex, actions.setDefaultAccent) }
             },

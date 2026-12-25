@@ -170,6 +170,7 @@ export function conforms(value: unknown, schema: Schema, path = "$"): { code: Is
     case "string": return typeof value === "string" && (!Array.isArray(schema.enum) || schema.enum.includes(value)) ? null : { code: "shape", path };
     case "number": return typeof value === "number" && Number.isFinite(value) ? null : { code: "shape", path };
     case "integer": return typeof value === "number" && Number.isSafeInteger(value) ? null : { code: "shape", path };
+    case "boolean": return typeof value === "boolean" ? null : { code: "shape", path };
     case "null": return value === null ? null : { code: "shape", path };
     default: return { code: "shape", path };
   }

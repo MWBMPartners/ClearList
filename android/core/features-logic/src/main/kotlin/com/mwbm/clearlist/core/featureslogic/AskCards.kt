@@ -75,6 +75,12 @@ public object AskRouting {
         return words.size > 2 && first in openers
     }
 
+    /** Nothing else understood it, so it may be about the person's receipts ([ReceiptSearch]). */
+    public fun mayBeReceipts(outcome: NativeCommand.Outcome): Boolean =
+        outcome is NativeCommand.Outcome.NotUnderstood &&
+            outcome.reason !in
+            listOf(NativeCommand.Reason.ALREADY_SO, NativeCommand.Reason.EMPTY, NativeCommand.Reason.TOO_LONG)
+
     /** With no Ask, whatever isn't understood is added, so quick add works as it always did. */
     public fun route(
         text: String,

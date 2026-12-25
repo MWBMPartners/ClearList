@@ -11,10 +11,16 @@ import { ledgerOver } from "../_shared/ai/ledger.ts";
 import { approvalToken, boundsOf, checkApproval, idempotencyKey, MAX_PROPOSALS, only, type Proposal, readProposal, readUndo, rebound, type Step, type Undo, undoToken } from "../_shared/ai/proposals.ts";
 import { aboutLists, LIST_KINDS, LIST_LIMITS, type ListToRead, mayRead, readMenu } from "../_shared/ai/lists.ts";
 import { PURPOSES } from "../_shared/ai/purposes.ts";
+import { RECIPE_PICTURES } from "../_shared/ai/recipe-pages.ts";
+import { readPictures, recipeFrom } from "../_shared/ai/recipes.ts";
 import { current, isUuid, namesIn, type PersonRpc, resolve } from "./records.ts";
 
-export const MAX_BODY_BYTES = 262_144;
-const FEATURE = "assistant", LISTS = "lists", PURPOSE = "assistant.command";
+/** The most a request may be, and the most one with a recipe's pictures may be. */
+export const MAX_BODY_BYTES = 262_144, MAX_PICTURES_BYTES = RECIPE_PICTURES.chars + 1_024;
+const FEATURE = "assistant", LISTS = "lists", RECIPES = "recipes", PURPOSE = "assistant.command";
+/** The feature an op's status and consent are for. */
+const STATUS_OF: Readonly<Record<string, string>> = { status: FEATURE, lists_status: LISTS, recipe_status: RECIPES };
+const CONSENT_TO: Readonly<Record<string, string>> = { consent: FEATURE, lists_consent: LISTS, recipe_consent: RECIPES };
 /** The notice that covers the menu (API_CONTRACT §20); version 1 covers `lists` alone. */
 const MENU_NOTICE = 2, MAX_LOCKS_SET = 200;
 
@@ -127,7 +133,7 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
   async function statusOf(user: string, feature: string): Promise<Status> {
     const s = await service("clearlist_ai_feature_status", { p_user: user, p_feature: feature });
     if (!isObject(s) || typeof s.available !== "boolean" || typeof s.consent !== "boolean" || typeof s.consent_version !== "number" || typeof s.rate_limited !== "boolean") throw new Error("Invalid status");
-    return { available: (feature === LISTS ? deps.providers !== null : configured) && s.available, consent: s.consent, consent_version: s.consent_version, rate_limited: s.rate_limited };
+    return { available: (feature === FEATURE ? configured : deps.providers !== null) && s.available, consent: s.consent, consent_version: s.consent_version, rate_limited: s.rate_limited };
   }
   /** Asking and approving need Ask to be on and the person's consent, and asking a place in the minute: looked at each time,
    *  before anything is read. Null when they hold. The ledger checks all of it again before a call. */
@@ -138,6 +144,7 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
     return asking && s.rate_limited ? refused("rate_limited", 60) : null;
   }
   async function status(user: string, feature: string): Promise<Response> {
+    if (feature === LISTS) return await listsStatus(user);
     const { available, consent, consent_version } = await statusOf(user, feature);
     return json({ v: 1, available, consent, consent_version });
   }
@@ -220,9 +227,19 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
       const outcome = await aboutLists(read.map((r) => r.list), body.unit, body.locale, { userId: user.userId, knownNames },
         { ledger: ledgerOver(service), providers: deps.providers!, now: deps.now, log: (line) => console.log(JSON.stringify({ fn: "assistant", ...line })) });
       if (!outcome.ok) return refused(outcome.error, outcome.retryAfterS);
-      read.forEach(({ id }, i) => words.set(id, outcome.words[i]));
+      read.forEach(({ id }, i) => words.set(id, outcome.value[i]));
     }
     return json({ v: 1, lists: asked.map(({ id }) => words.has(id) ? { id, words: words.get(id) } : { id, skipped: skipped.get(id) }) });
+  }
+
+  /** The recipe in the person's pictures (API_CONTRACT §21), for them to check: nothing is saved here. */
+  async function recipe(user: string, body: Record<string, unknown>): Promise<Response> {
+    const pictures = readPictures(body.pictures);
+    if (pictures === "too_large") return refused("too_large", null);
+    if (pictures === "invalid" || !isUuid(body.unit)) return invalid();
+    const outcome = await recipeFrom(pictures, body.unit, user,
+      { ledger: ledgerOver(service), providers: deps.providers!, now: deps.now, log: (line) => console.log(JSON.stringify({ fn: "assistant", ...line })) });
+    return outcome.ok ? json({ v: 1, recipe: outcome.value }) : refused(outcome.error, outcome.retryAfterS);
   }
 
   /** The proposal with the records it names as they are now, or null when one can't be seen. */
@@ -280,19 +297,21 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
     let jwt = "";
     const user = await authenticate(req, (token) => { jwt = token; return jwtUserWithNames(deps.client, token); });
     if (user instanceof Response) return user;
-    const body = await readObject(req, MAX_BODY_BYTES);
+    const body = await readObject(req, MAX_PICTURES_BYTES);
     if (body instanceof Response) return body;
+    // Only a recipe's pictures are that long.
+    if (body.op !== "recipe" && new TextEncoder().encode(JSON.stringify(body)).length > MAX_BODY_BYTES) return fail(413, "body_too_large", "Request body too large");
     let own: ReturnType<AssistantDeps["person"]> | undefined;
     const person = over({ rpc: (fn, args) => (own ??= deps.person(jwt)).rpc(fn, args) });
     try {
-      if (body.op === "status" && only(body, ["op"])) return await status(user.id, FEATURE);
-      if (body.op === "lists_status" && only(body, ["op"])) return await listsStatus(user.id);
-      if ((body.op === "consent" || body.op === "lists_consent") && only(body, ["op", "version"]) && (body.version === null || Number.isSafeInteger(body.version))) {
-        const feature = body.op === "consent" ? FEATURE : LISTS;
+      const op = typeof body.op === "string" ? body.op : "";
+      if (Object.hasOwn(STATUS_OF, op) && only(body, ["op"])) return await status(user.id, STATUS_OF[op]);
+      if (Object.hasOwn(CONSENT_TO, op) && only(body, ["op", "version"]) && (body.version === null || Number.isSafeInteger(body.version))) {
+        const feature = CONSENT_TO[op];
         // Agreeing needs the feature to be there. Taking it back never does.
         if (body.version !== null && !(await statusOf(user.id, feature)).available) return unavailable();
         await service("clearlist_ai_set_consent", { p_user: user.id, p_feature: feature, p_version: body.version });
-        return feature === LISTS ? await listsStatus(user.id) : await status(user.id, feature);
+        return await status(user.id, feature);
       }
       if (body.op === "undo" && only(body, ["op", "undo"])) return await undo(user.id, person, body);
       if (body.op === "lists_private" && only(body, ["op", "set"])) return await setLocks(user.id, body);
@@ -300,6 +319,7 @@ export function createAssistantHandler(deps: AssistantDeps): (req: Request) => P
       if (body.op === "lists" && only(body, ["op", "unit", "locale", "lists"])) {
         return await closed(user.id, true, LISTS) ?? await lists({ userId: user.id, names: user.knownNames }, person, body);
       }
+      if (op === "recipe" && only(body, ["op", "unit", "pictures"])) return await closed(user.id, true, RECIPES) ?? await recipe(user.id, body);
       const run = body.op === "ask" && only(body, ["op", "request", "picked"]) ? () => answer({ userId: user.id, names: user.knownNames }, person, body)
         : body.op === "revise" && only(body, ["op", "requestId", "index", "proposal", "timeZone"]) ? () => revise(user.id, person, body)
         : body.op === "approve" && only(body, ["op", "requestId", "index", "proposal", "token", "timeZone"]) ? () => approve(user.id, person, body) : null;

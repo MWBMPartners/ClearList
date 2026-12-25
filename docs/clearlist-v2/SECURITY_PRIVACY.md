@@ -9,8 +9,8 @@ This is a working record. It is not a compliance certificate, and no independent
 | 1 Shell | None. The Home feed, its preferences and its use counts stay on the device | None |
 | 2 Projects | Shared projects and their links, to the existing backend | Supabase, as for shared lists |
 | 3 AI boundary | Nothing new yet. The inbox sends the same bytes as before, except where V1 let a card, an email address or an IBAN through (below). The assistant is built and switched off (step 5) | Anthropic, as for the inbox |
-| 5 Ask ClearList | The question, and the records shown to the person first. Built, off, not deployed | Anthropic, once the owner turns it on and the person agrees |
-| Addendum: what each list is for | Only when the person turns it on: each of their lists' names and up to 12 of its item names, once. For a shared list, only the items they added. Built, off, not deployed | Anthropic, once the owner turns it on and the person agrees |
+| 5 Ask ClearList | The question, and the records shown to the person first. Live since 25 December 2026 | Anthropic, once the person agrees |
+| Addendum: what each list is for | Only when the person turns it on: each of their lists' names and up to 12 of its item names, once. For a shared list, only the items they added. Live since 25 December 2026, off for each person until they turn it on | Anthropic, once the person agrees |
 | 6 Recipes, meals, cooking | A recipe, once its author puts it on a shared plan; planned meals; a cooking session's plan, cooks and taps | Supabase, as for shared lists. Nothing goes to Anthropic |
 | 7 Trips | A trip's number of travellers and its draft of where to stay (places, dates, prices the person typed); a booking's cancel-by date. For a shared trip, everyone on it reads them. What a confirmation said stays with the person who added it | Supabase, as for shared lists. Nothing new goes to Anthropic |
 | Addendum: anything, with details | A capture's picture or words, as the inbox sends them today. Coordinates are never sent, and a photo's hidden location is blanked before it is stored | Supabase, then Anthropic, as for the inbox |
@@ -163,6 +163,15 @@ Optional, off by default and with a consent of its own (feature `lists`). The pe
 - **What comes back** is data: up to 6 short words for each list. Links, markup, numbers and placeholders are dropped, and an answer about a list that wasn't asked about is refused whole. The words can only help order and offer lists; they can't choose one.
 - **What is stored:** on the server, the ledger's counts and costs and when the person agreed. No name and no word. On the phone, the words, with the list's id and the name they were read under. They are in Download My Data (the file from this device), and go at sign-out, with the account, and with "Delete Smart Inbox Data".
 - **Evidence:** `supabase/tests/lists-about.test.mjs`, `ios/ClearlistTests/ListAboutTests.swift`.
+
+## A recipe's pictures
+Off until the person continues past the AI scan notice, with a consent of its own on the server (feature `recipes`). "Forget AI Scan Choice" in Settings withdraws it.
+
+- **What goes:** one to six pictures the person chose or took for one recipe, painted over first as a receipt's are (`docs/gdpr/IMAGE_REDACTION.md`), as JPEGs without metadata. No name, list, id or date. The notice says details we miss may still be shared.
+- **What the painting does to a recipe:** on made-up cards it hid the address, the e-mail address, the phone numbers and a surname in a brand ("Dr Oetker"), and no amount, time or step.
+- **What comes back** is data for the editor: a name, servings, times, ingredients and steps, cleaned and cut to size. Nothing is saved until Save. Allergen and nutrition text is left out, so the app never repeats it as if it had checked it.
+- **What is stored:** the ledger's counts and costs, and when the person agreed. No picture and no recipe, on the server or in a log.
+- **Evidence:** `supabase/tests/recipe-pictures.test.mjs`.
 
 ## The lists the AI may see
 Optional, off by default (`docs/clearlist-v2/AI_LISTS.md`; `android/docs/API_CONTRACT.md` §20). It needs an agreement to version 2 of the `lists` notice. Wording: say that list names and a few words about them may be shared with Anthropic, and that continuing means agreeing. Never say that anything is removed first.

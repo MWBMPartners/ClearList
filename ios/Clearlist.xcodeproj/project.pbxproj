@@ -249,6 +249,7 @@
 				UtilitiesCurrency.swift,
 				UtilitiesDeepLinkRoute.swift,
 				UtilitiesExtensions.swift,
+				UtilitiesItemIcon.swift,
 				UtilitiesStyleCore.swift,
 				UtilitiesStyleTokens.swift,
 				UtilitiesWidgetModels.swift,

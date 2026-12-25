@@ -1,5 +1,8 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.catalog.graphemeCount
+import com.mwbm.clearlist.core.catalog.graphemePrefix
+import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.model.Recipe
 import com.mwbm.clearlist.core.sync.jsonObjectOf
 import com.mwbm.clearlist.core.sync.string
@@ -20,7 +23,7 @@ import java.util.UUID
  * Cooking and Cooking together (ClearList V2 P6-4, P6-5; docs/clearlist-v2/ARCHITECTURE.md A6): what a session holds and
  * what follows from it. The plan and the taps are all that is kept; where each step stands is always [CookPlan] replaying
  * them with a time passed in. The wire is docs/API_CONTRACT.md §16.6. A port of iOS UtilitiesCookSession.swift; its words
- * are the screens' strings. Nothing here reads a clock or sends anything.
+ * are the screens' strings, except a timer's alert ([CookAlertText]). Nothing here reads a clock or sends anything.
  */
 
 // What is cooked
@@ -64,6 +67,8 @@ public data class CookingRequest(
     public val planId: UUID? = null,
     /** Tells one opening from the next. */
     public val id: UUID = UUID.randomUUID(),
+    /** Ask for a serving time first, rather than cooking step by step. */
+    public val atSetTime: Boolean = false,
 )
 
 /**
@@ -155,6 +160,23 @@ public data class CookPayload(
             }
             return CookPayload(serveAt = serveAt, equipment = suggestedEquipment(steps), dishes = made, steps = steps)
         }
+
+        /**
+         * Cooking step by step: nothing to fill in first and no schedule. Each step has its recipe's time, else the first
+         * its words give, as a timer that waits for a tap.
+         */
+        public fun stepByStep(dishes: List<CookingDish>): CookPayload {
+            val made = make(dishes)
+            return made.copy(steps = made.steps.map { it.copy(minutes = it.minutes ?: timers(it.text).firstOrNull(), handsOn = null) })
+        }
+
+        /** The times a step's words give, in minutes, longest end of a range, each once. */
+        public fun timers(text: String): List<Int> =
+            RecipeReading
+                .durations(text)
+                .map { it.high }
+                .filter { it in 1..CookPlan.MAX_MINUTES }
+                .distinct()
 
         public fun key(number: Int): String = ('a' + number % 26).toString()
 
@@ -274,11 +296,16 @@ public data class CookSessionState(
     public val anchor: CookAnchor,
     /** When the server's session ends by itself; null alone. */
     public val expiresAt: Long? = null,
+    /** The step on screen, cooking alone without a schedule. */
+    public val shown: String? = null,
 ) {
     public val isShared: Boolean get() = projectId != null
 
     /** False: a step has no time or the steps can't be put in order, so they are only listed and ticked off. */
     public val isScheduled: Boolean get() = payload.isComplete && CookPlan.validate(input) == null
+
+    /** Cooking alone with no serving time: one step at a time, at the cook's own pace. */
+    public val isStepByStep: Boolean get() = !isShared && !isScheduled
 
     /**
      * What [CookPlan] is given. Without a schedule, the missing answers are stand-ins that are never shown: no timer is
@@ -355,12 +382,29 @@ public data class CookSessionState(
             .sorted()
     }
 
+    /**
+     * How long [step]'s timer is once made [changedBy] minutes longer or shorter. One already started keeps at least a
+     * minute to go.
+     */
+    public fun timer(
+        step: CookPlan.StepState,
+        changedBy: Int,
+    ): Int {
+        val minutes = payload.steps.firstOrNull { it.id == step.id }?.minutes ?: 0
+        var change = changedBy.toLong()
+        if (change < 0 && (step.status == CookPlan.Status.RUNNING || step.status == CookPlan.Status.PAUSED)) {
+            change = -minOf(-change, maxOf(0L, (step.remaining ?: 0L) - 60) / 60)
+        }
+        return (minutes + change).coerceIn(1L, CookPlan.MAX_MINUTES.toLong()).toInt()
+    }
+
     /** The step to show large: the one picked, else what this cook has in hand or should do next, else whatever is open. */
     public fun focus(
         live: CookPlan.Live,
         picked: String?,
     ): String? {
         if (picked != null && payload.steps.any { it.id == picked }) return picked
+        if (isStepByStep && shown != null && payload.steps.any { it.id == shown }) return shown
         val mine = live.cooks.firstOrNull { it.id == me }
         (mine?.current ?: mine?.next ?: live.readyWaiting.firstOrNull())?.let { return it }
         // Something to do before someone else's timer.
@@ -402,14 +446,31 @@ public data class CookSessionState(
 
 // Notifications
 
-/** A timer's alert. It names no recipe and no step (the Lock Screen), and says only that time is up. */
+/** A timer's alert. It says which timer it was, as the cook may be on another step by then. */
 public data class CookAlert(
     public val id: String,
     public val seconds: Long,
+    public val title: String,
+    public val body: String,
 ) {
     public companion object {
         public const val PREFIX: String = "clearlist.cook."
         public const val MAX: Int = 20
+
+        /** [step]'s alert, [seconds] from now; null for a step the session doesn't have. */
+        public fun of(
+            state: CookSessionState,
+            step: String,
+            seconds: Long,
+        ): CookAlert? {
+            val held = state.payload.steps.firstOrNull { it.id == step } ?: return null
+            return CookAlert(
+                id = PREFIX + held.id,
+                seconds = seconds,
+                title = "Time's up: ${CookAlertText.label(held.text, held.minutes)}",
+                body = CookAlertText.body(state.payload.dishTitle(held.dish)),
+            )
+        }
 
         /** The alerts that should be pending: one for each running timer with time left. None for someone only watching. */
         public fun wanted(
@@ -421,10 +482,52 @@ public data class CookAlert(
                 .live(state.plan, now)
                 .steps
                 .filter { it.status == CookPlan.Status.RUNNING && state.isTimed(it.id) && (it.remaining ?: 0) > 0 }
-                .map { CookAlert(PREFIX + it.id, it.remaining ?: 0) }
+                .mapNotNull { of(state, it.id, it.remaining ?: 0) }
                 .sortedWith(compareBy<CookAlert> { it.seconds }.thenBy { it.id })
                 .take(MAX)
         }
+    }
+}
+
+/** An alert's words, as iOS writes them (`CookingText.alertBody` and `label`, UtilitiesCookSession.swift). */
+public object CookAlertText {
+    public const val MAX_LABEL: Int = 60
+
+    private val JOINING =
+        setOf("for", "about", "around", "another", "a", "further", "at", "least", "up", "to", "roughly", "approximately", "over", "and")
+    private val LEADING = setOf("after", "in", "within", "every")
+
+    public fun body(dish: String): String = if (dish.isEmpty()) "Check the food." else "$dish. Check the food."
+
+    /**
+     * What a timer is for, short enough for an alert: the step's words up to the time they give, without it ("Simmer the
+     * sauce" from "Simmer the sauce for 10 minutes, then stir"). The sentence whose time is [minutes], else the first.
+     */
+    public fun label(
+        text: String,
+        minutes: Int?,
+    ): String {
+        val sentences = text.split('.', '!', '?', '\n').map(SwiftText::trimmedOfSpaces).filter { it.isNotEmpty() }
+
+        fun time(sentence: String) = RecipeReading.durations(sentence).firstOrNull { it.high == minutes }
+        val timed = sentences.firstOrNull { time(it) != null }
+        var label = timed ?: sentences.firstOrNull() ?: SwiftText.trimmed(text)
+        val found = timed?.let(::time)?.let { label.indexOf(it.text) } ?: -1
+        if (found >= 0) {
+            val words =
+                label
+                    .substring(0, found)
+                    .split(' ')
+                    .filter { it.isNotEmpty() }
+                    .dropLastWhile { SwiftText.lowercased(it) in JOINING }
+            // "After 5 minutes, add the garlic" says nothing before the time.
+            if (words.size > 1 || words.firstOrNull()?.let { SwiftText.lowercased(it) !in LEADING } == true) {
+                label = words.joinToString(" ")
+            }
+        }
+        label = label.trimEnd(',', ';', ':', ' ')
+        if (label.graphemeCount() <= MAX_LABEL) return label
+        return label.graphemePrefix(MAX_LABEL).substringBeforeLast(' ') + "…"
     }
 }
 
@@ -607,7 +710,8 @@ public fun CookSessionState.wallTime(time: Long): Long = time - anchor.time + an
 
 /**
  * The one step the notification and the watch show (iOS `CookingGlance.make`): the step in hand and its timer, and no more
- * of the recipe. Null when nothing is cooking or every step is done.
+ * of the recipe. Cooking step by step, a running timer comes first, the one that ends soonest: it is what a phone put
+ * down is waiting for. Null when nothing is cooking or every step is done.
  */
 public fun CookingGlance.Companion.make(
     state: CookSessionState?,
@@ -615,11 +719,20 @@ public fun CookingGlance.Companion.make(
 ): CookingGlance? {
     if (state == null || state.isExpired(now)) return null
     val live = state.live(state.plan, now)
-    if (live.steps.all { it.status == CookPlan.Status.DONE }) return null
-    val focus = state.focus(live, null) ?: return null
+    val open = live.steps.filter { it.status != CookPlan.Status.DONE }
+    val timer =
+        if (state.isStepByStep) {
+            open
+                .filter { it.status == CookPlan.Status.RUNNING && state.isTimed(it.id) }
+                .minWithOrNull(compareBy({ it.remaining ?: 0 }, { it.id }))
+        } else {
+            null
+        }
+    val shown = state.focus(live, null)?.takeIf { id -> open.any { it.id == id } }
+    val focus = timer?.id ?: shown ?: open.firstOrNull()?.id ?: return null
     val number = state.payload.steps.indexOfFirst { it.id == focus }
     val step = live.steps.firstOrNull { it.id == focus } ?: return null
-    if (number < 0 || step.status == CookPlan.Status.DONE) return null
+    if (number < 0) return null
     val status =
         when (step.status) {
             CookPlan.Status.RUNNING -> CookingGlance.Status.RUNNING

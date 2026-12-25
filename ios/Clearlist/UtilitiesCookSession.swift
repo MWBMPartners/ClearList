@@ -71,6 +71,23 @@ nonisolated struct CookPayload: Codable, Hashable, Sendable {
         return result
     }
 
+    /// Cooking step by step: nothing to fill in first and no schedule. Each step has its recipe's time, else the first its
+    /// words give, as a timer that waits for a tap.
+    static func stepByStep(_ dishes: [CookingDish]) -> CookPayload {
+        var result = make(dishes)
+        for index in result.steps.indices {
+            result.steps[index].minutes = result.steps[index].minutes ?? timers(result.steps[index].text).first
+            result.steps[index].handsOn = nil
+        }
+        return result
+    }
+
+    /// The times a step's words give, in minutes, longest end of a range, each once.
+    static func timers(_ text: String) -> [Int] {
+        var seen: Set<Int> = []
+        return RecipeReading.durations(text).map(\.high).filter { (1...CookPlan.maxMinutes).contains($0) && seen.insert($0).inserted }
+    }
+
     static func key(_ number: Int) -> String { String(UnicodeScalar(UInt8(97 + number % 26))) }
 
     /// One of each thing named, four hob rings, and never fewer than one step needs. A suggestion the person can change.
@@ -191,10 +208,14 @@ nonisolated struct CookSessionState: Codable, Hashable, Sendable {
     var anchor: CookAnchor
     /// When the server's session ends by itself; nil alone.
     var expiresAt: Int64? = nil
+    /// Alone, step by step: the step on screen, so that closing the app doesn't lose the place.
+    var shown: String? = nil
 
     var isShared: Bool { projectID != nil }
     /// False: a step has no time or the steps can't be put in order, so they are only listed and ticked off.
     var isScheduled: Bool { payload.isComplete && CookPlan.validate(input) == nil }
+    /// Alone, one step after another, at the cook's own pace.
+    var isStepByStep: Bool { !isShared && !isScheduled }
 
     /// What `CookPlan` is given. Without a schedule, the missing answers are stand-ins that are never shown: no timer is
     /// offered for such a step (`isTimed`) and nothing is planned.
@@ -270,9 +291,20 @@ nonisolated struct CookSessionState: Codable, Hashable, Sendable {
         }.sorted()
     }
 
+    /// How long `step`'s timer is once made `change` minutes longer or shorter. One already started keeps at least a minute
+    /// to go.
+    func timer(_ step: CookPlan.StepState, changedBy change: Int) -> Int {
+        let minutes = payload.steps.first { $0.id == step.id }?.minutes ?? 0
+        let isStarted = step.status == .running || step.status == .paused
+        let change = isStarted ? max(change, -Int(max(0, (step.remaining ?? 0) - 60) / 60)) : change
+        return min(max(1, minutes + change), CookPlan.maxMinutes)
+    }
+
     /// The step to show large: the one picked, else what this cook has in hand or should do next, else whatever is open.
     func focus(live: CookPlan.Live, picked: String?) -> String? {
-        if let picked, payload.steps.contains(where: { $0.id == picked }) { return picked }
+        for step in [picked, isStepByStep ? shown : nil] {
+            if let step, payload.steps.contains(where: { $0.id == step }) { return step }
+        }
         let mine = live.cooks.first { $0.id == me }
         if let step = mine?.current ?? mine?.next ?? live.readyWaiting.first { return step }
         // Something to do before someone else's timer.
@@ -294,10 +326,12 @@ nonisolated struct CookSessionState: Codable, Hashable, Sendable {
 
 // MARK: - Notifications
 
-/// A timer's alert. It names no recipe and no step (the Lock Screen), and says only that time is up.
+/// A timer's alert. It says which timer it was (the owner, 25 December 2026), as the cook may be on another step by then.
 nonisolated struct CookAlert: Hashable, Sendable {
     let id: String
     let seconds: Int64
+    let title: String
+    let body: String
 
     static let prefix = "clearlist.cook."
     static let max = 20
@@ -307,7 +341,13 @@ nonisolated struct CookAlert: Hashable, Sendable {
         guard let state, state.canTap, !state.isExpired(now: now) else { return [] }
         return state.live(plan: state.plan, now: now).steps
             .filter { $0.status == .running && state.isTimed($0.id) && ($0.remaining ?? 0) > 0 }
-            .map { CookAlert(id: prefix + $0.id, seconds: $0.remaining ?? 0) }
+            .compactMap { now in
+                state.payload.steps.first { $0.id == now.id }.map { step in
+                    CookAlert(id: prefix + step.id, seconds: now.remaining ?? 0,
+                              title: "Time's up: \(CookingText.label(step.text, minutes: step.minutes))",
+                              body: CookingText.alertBody(state.payload.dishTitle(step.dish)))
+                }
+            }
             .sorted { $0.seconds != $1.seconds ? $0.seconds < $1.seconds : $0.id < $1.id }
             .prefix(max).map { $0 }
     }
@@ -414,8 +454,6 @@ nonisolated enum CookingText {
     static let endForAll = "End for Everyone"
     static let you = "You"
     static let someone = "Someone"
-    static let alertTitle = "Cooking timer"
-    static let alertBody = "A timer is up. Check the food."
     static let timeUp = "Time's up. Check the food."
     static let allDone = "Every step is marked done."
     static let seenByAll = "Everyone on this project sees the steps and ingredients."
@@ -427,6 +465,33 @@ nonisolated enum CookingText {
     static let ended = "This cooking session has ended."
     static let noSchedule = "Some steps have no time, so there is no schedule. You can still cook step by step."
     static let badPlan = "These steps can't be put into a schedule. You can still cook step by step."
+
+    static func alertBody(_ dish: String) -> String { dish.isEmpty ? "Check the food." : "\(dish). Check the food." }
+
+    static let maxLabel = 60
+
+    /// What a timer is for, short enough for an alert: the step's words up to the time they give, without it ("Simmer the
+    /// sauce" from "Simmer the sauce for 10 minutes, then stir"). The sentence whose time is `minutes`, else the first.
+    static func label(_ text: String, minutes: Int?) -> String {
+        let sentences = text.split(whereSeparator: { ".!?\n".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let timed = sentences.first { sentence in RecipeReading.durations(sentence).contains { $0.high == minutes } }
+        var label = timed ?? sentences.first ?? text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if timed != nil, let time = RecipeReading.durations(label).first(where: { $0.high == minutes }), let found = label.range(of: time.text) {
+            var words = label[..<found.lowerBound].split(separator: " ").map(String.init)
+            while let last = words.last, joining.contains(last.lowercased()) { words.removeLast() }
+            // "After 5 minutes, add the garlic" says nothing before the time.
+            if words.count > 1 || words.first.map({ !["after", "in", "within", "every"].contains($0.lowercased()) }) == true {
+                label = words.joined(separator: " ")
+            }
+        }
+        while let last = label.last, ",;: ".contains(last) { label.removeLast() }
+        guard label.count > maxLabel else { return label }
+        let cut = label.prefix(maxLabel)
+        return (cut.lastIndex(of: " ").map { String(cut[..<$0]) } ?? String(cut)) + "…"
+    }
+
+    private static let joining: Set<String> = ["for", "about", "around", "another", "a", "further", "at", "least", "up", "to", "roughly",
+                                               "approximately", "over", "and"]
 
     static func status(_ status: CookPlan.Status) -> String {
         switch status {

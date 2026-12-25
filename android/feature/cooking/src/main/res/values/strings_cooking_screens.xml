@@ -110,18 +110,13 @@
     <!-- ViewsCookingEntry.swift:108. OWNER REVIEW -->
     <string name="cooking_looking">Looking for a session</string>
     <!-- ViewsCookingEntry.swift:167. OWNER REVIEW -->
-    <string name="cooking_no_recipes">No Recipes</string>
+    <string name="cooking_no_recipes">No recipes yet</string>
     <!-- ViewsCookingEntry.swift:168. OWNER REVIEW -->
     <string name="cooking_no_recipes_body">Save a recipe first, then start cooking it from here.</string>
     <!-- ViewsCookingEntry.swift:184. OWNER REVIEW -->
-    <string name="cooking_choose">Choose a recipe</string>
+    <string name="cooking_choose">What are you cooking?</string>
     <!-- ViewsCookingEntry.swift:299. OWNER REVIEW -->
-    <string name="cooking_plan_title">Plan</string>
-    <!-- ViewsCookingEntry.swift:310. OWNER REVIEW -->
-    <plurals name="cooking_servings">
-        <item quantity="one">%1$d serving</item>
-        <item quantity="other">%1$d servings</item>
-    </plurals>
+    <string name="cooking_plan_title">Cook for a Set Time</string>
     <!-- ViewsCookingEntry.swift:316. OWNER REVIEW -->
     <string name="cooking_serve_at">Serve at</string>
     <!-- ViewsCookingEntry.swift:322. OWNER REVIEW -->
@@ -150,8 +145,6 @@
     <string name="cooking_just_waiting">Just waiting</string>
     <!-- ViewsCookingEntry.swift:424. OWNER REVIEW -->
     <string name="cooking_what_you_have">What you have</string>
-    <!-- ViewsCookingEntry.swift:415. OWNER REVIEW -->
-    <string name="cooking_equipment_count">%1$s: %2$d</string>
     <!-- ViewsCookingEntry.swift:450. OWNER REVIEW -->
     <string name="cooking_in_this_order">In this order</string>
     <!-- ViewsCookingEntry.swift:442. OWNER REVIEW -->
@@ -249,4 +242,50 @@
     <string name="cooking_leave">Stop on This Phone</string>
     <!-- ViewsCookingScreen.swift:539. OWNER REVIEW -->
     <string name="cooking_more">More options</string>
+    <!-- ViewsCookingSteps.swift:116. OWNER REVIEW -->
+    <string name="cooking_step_of" tools:ignore="PluralsCandidate">Step %1$d of %2$d</string>
+    <!-- ViewsCookingSteps.swift:161. OWNER REVIEW -->
+    <string name="cooking_times_up">Time\'s up</string>
+    <!-- ViewsCookingSteps.swift:83. OWNER REVIEW -->
+    <string name="cooking_times_up_for">Time\'s up: %1$s</string>
+    <!-- ViewsCookingSteps.swift:206. OWNER REVIEW -->
+    <string name="cooking_add_timer">Add a Timer</string>
+    <!-- ViewsCookingSteps.swift:358. OWNER REVIEW -->
+    <string name="cooking_next_step">Next Step</string>
+    <!-- ViewsCookingSteps.swift:354. OWNER REVIEW -->
+    <string name="cooking_step_back">Back</string>
+    <!-- ViewsCookingSteps.swift:358. OWNER REVIEW -->
+    <string name="cooking_finish">Finish</string>
+    <!-- ViewsCookingSteps.swift:266. OWNER REVIEW -->
+    <string name="cooking_one_more">1 More Minute</string>
+    <!-- ViewsCookingSteps.swift:274. OWNER REVIEW -->
+    <string name="cooking_minute_less">One minute less</string>
+    <!-- ViewsCookingSteps.swift:289. OWNER REVIEW -->
+    <string name="cooking_minute_more">One minute more</string>
+    <!-- ViewsCookingSteps.swift:281. OWNER REVIEW -->
+    <string name="cooking_start_for">Start %1$s Timer</string>
+    <!-- ViewsCookingSteps.swift:93. OWNER REVIEW -->
+    <string name="cooking_still_running">A timer is still running</string>
+    <!-- ViewsCookingSteps.swift:97. OWNER REVIEW -->
+    <string name="cooking_time_left">%1$s: %2$s left</string>
+    <!-- ViewsCookingSteps.swift:94. OWNER REVIEW -->
+    <string name="cooking_finish_anyway">Finish Anyway</string>
+    <!-- ViewsCookingSteps.swift:95. OWNER REVIEW -->
+    <string name="cooking_keep">Keep Cooking</string>
+    <!-- ViewsCookingSteps.swift:105. OWNER REVIEW -->
+    <string name="cooking_set_time">Cook for a Set Time…</string>
+    <!-- ViewsCookingSteps.swift:181. OWNER REVIEW -->
+    <string name="cooking_done_named">Done: %1$s</string>
+    <!-- ViewsCookingSteps.swift:226. OWNER REVIEW -->
+    <string name="cooking_timer_not_started">Timer, %1$s, not started</string>
+    <!-- ViewsCookingSteps.swift:171. OWNER REVIEW -->
+    <string name="cooking_strip">%1$s, %2$s</string>
+    <!-- ViewsCookingSteps.swift:171. OWNER REVIEW -->
+    <string name="cooking_strip_paused">%1$s, paused, %2$s</string>
+    <!-- ViewsCookingEntry.swift:303. OWNER REVIEW -->
+    <string name="cooking_serves" tools:ignore="PluralsCandidate">Serves %1$d</string>
+    <!-- ViewsCookingSteps.swift:272. OWNER REVIEW -->
+    <string name="cooking_less" translatable="false">−1</string>
+    <!-- ViewsCookingSteps.swift:286. OWNER REVIEW -->
+    <string name="cooking_plus" translatable="false">+1</string>
 </resources>

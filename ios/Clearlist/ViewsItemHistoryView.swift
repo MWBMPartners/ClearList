@@ -59,8 +59,9 @@ struct ItemHistoryContent: View {
 
     private func row(_ entry: HistoryEntry, theme: Theme) -> some View {
         HStack(alignment: .top, spacing: 10) {
+            NamedItemPicture(name: entry.name, emoji: entry.emoji, size: 26)
             VStack(alignment: .leading, spacing: 3) {
-                Text(entry.emoji.isEmpty ? entry.name : "\(entry.emoji) \(entry.name)")
+                Text(entry.name)
                     .appFont(size: 16, weight: .semibold)
                     .strikethrough(entry.kind != "not_added", color: theme.textTertiary)
                 Text(entry.detail())

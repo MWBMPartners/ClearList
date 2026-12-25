@@ -65,6 +65,8 @@ public data class InboxSaveModel(
     val preselect: Boolean = false,
     /** Another place fits about as well, so the person is asked. */
     val close: Boolean = false,
+    /** What a new list for this could be called (§22): nothing but recent places was found, and none has the name. */
+    val newList: String? = null,
 )
 
 internal fun saveModel(
@@ -137,11 +139,14 @@ internal fun saveModel(
         )
     // A new trip and the calendar aren't places an item can be kept (§19.5).
     val suggestions = result.suggestions.filter { it.id != null }.map { it.copy(calendar = false) }
+    val word = belongs.firstOrNull()?.trim().orEmpty()
+    val fitsNone = suggestions.none { it.reason != "recent" } && places.none { it.name.equals(word, ignoreCase = true) }
     return InboxSaveModel(
         places,
         suggestions,
         preselect = result.preselect && result.suggestions.firstOrNull()?.id == suggestions.firstOrNull()?.id,
         close = result.check?.match == "close",
+        newList = word.takeIf { it.isNotEmpty() && fitsNone }?.replaceFirstChar { it.uppercase() },
     )
 }
 

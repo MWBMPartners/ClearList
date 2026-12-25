@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -76,6 +78,7 @@ import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.ContextMenu
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.ItemLinkChip
+import com.mwbm.clearlist.core.designsystem.component.ItemPictures
 import com.mwbm.clearlist.core.designsystem.component.ItemRow
 import com.mwbm.clearlist.core.designsystem.component.ItemRowText
 import com.mwbm.clearlist.core.designsystem.component.ItemSecondLine
@@ -86,6 +89,7 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.detailStatus
 import com.mwbm.clearlist.core.designsystem.component.detailValue
+import com.mwbm.clearlist.core.designsystem.component.rememberItemPictures
 import com.mwbm.clearlist.core.designsystem.component.rememberLinkIcon
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -299,6 +303,8 @@ internal data class RowsContent(
 internal data class RowLook(
     /** The emoji the row shows, if any ([ItemEmoji.shown]). */
     val emoji: String?,
+    /** Else the drawing for its name, if it has one. */
+    val drawing: String?,
     /** Whose it is, if anyone's. */
     val assignee: AssignablePerson?,
     /** The camera badge. */
@@ -319,15 +325,20 @@ internal data class RowLook(
             content: ListDetailContent,
             state: ListDetailState,
             minute: Instant,
-        ): RowLook =
-            RowLook(
-                emoji = ItemEmoji.shown(item.emoji, item.name, state.rememberedEmoji),
+            pictures: ItemPictures,
+        ): RowLook {
+            val emoji = ItemEmoji.shown(item.emoji, item.name, state.rememberedEmoji)
+            val picture = pictures.shown(emoji, item.name, item.category, content.list.listType)
+            return RowLook(
+                emoji = picture?.emoji,
+                drawing = picture?.drawing,
                 assignee = content.assignee(item),
                 hasPhoto = item.id in state.itemIdsWithPhotos,
                 isNew = item.id in state.recentlyChanged,
                 linkIcon = item.link?.let { state.linkPreviews[it] }?.icon,
                 minute = minute.takeIf { !item.isChecked && (content.list.isSharedRemotely || item.dueDate != null) },
             )
+        }
     }
 }
 
@@ -378,6 +389,7 @@ internal fun ItemsList(
     val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
     val rowsContent = RowsContent.of(content, state, rowsBackground(content.list), locale, use24Hour)
     val minute = rememberMinute()
+    val pictures = rememberItemPictures()
     // "Kept for later" offers moving each thing out, under its row (V2 A12).
     val smart = LocalListSmart.current
     val kept = smart?.kept?.takeIf { !content.isReadOnly && smart.extras.isKept(content.list) }
@@ -398,7 +410,7 @@ internal fun ItemsList(
                         is ListEntry.SectionTitle ->
                             TitleChrome(animated) { StyleSectionTitle(entry.category.displayName, detail = "${entry.count}") }
                         is ListEntry.Item -> {
-                            val look = RowLook.of(entry.item, content, state, minute)
+                            val look = RowLook.of(entry.item, content, state, minute, pictures)
                             if (kept != null && !entry.item.isChecked) {
                                 Column(animated) {
                                     ItemEntry(entry.item, entry.position, rowsContent, look, actions, onSomeoneElse)
@@ -410,7 +422,7 @@ internal fun ItemsList(
                         }
                         is ListEntry.Reorder -> {
                             val viewport = remember(listState, entry.key) { ReorderViewport(listState, entry.key) }
-                            val look = { item: ListItem -> RowLook.of(item, content, state, minute) }
+                            val look = { item: ListItem -> RowLook.of(item, content, state, minute, pictures) }
                             ReorderableSection(entry.section, rowsContent, look, actions, viewport, animated)
                         }
                         is ListEntry.PassedTitle ->
@@ -761,7 +773,7 @@ private fun ItemEntry(
             onDoubleClick = crossOut.takeIf { doubleTapCrossesOut },
             stateDescription = crossedOutState,
         ) {
-            RowChrome(position, content.background, look.emoji) {
+            RowChrome(position, content.background, look) {
                 ItemRowFor(item, content, look, onToggle = { if (canEdit) actions.toggle(item.id) }, labelledByRow = open != null) {
                     if (canEdit &&
                         content.showsControls &&
@@ -841,6 +853,7 @@ internal fun ItemRowFor(
         onToggle = onToggle,
         isPending = pending,
         emoji = look.emoji,
+        drawing = look.drawing,
         quantityText = QuantityFormat.text(item.quantity, item.unit, locale),
         hasPhoto = look.hasPhoto,
         secondLine =
@@ -879,8 +892,8 @@ internal fun RowChrome(
     position: RowPosition,
     /** What the rows sit on ([rowsBackground]). */
     background: Color,
-    /** The emoji the row shows ([RowLook.emoji]): the separator starts after it. */
-    emoji: String?,
+    /** The separator starts after the row's picture. */
+    look: RowLook,
     row: @Composable () -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
@@ -902,10 +915,25 @@ internal fun RowChrome(
         ) { row() }
         return
     }
-    // The separator starts where the name does: after the checkbox, and the emoji if one shows.
+    // The separator starts where the name does: after the checkbox, and the picture if one shows (a wide emoji is its own width).
     val measurer = rememberTextMeasurer()
-    val emojiStyle = AppFont.app(metrics.itemRow.emojiSize)
-    val emojiWidth = emoji?.let { measurer.measure(it, emojiStyle).size.width } ?: 0
+    val emojiStyle = AppFont.app(metrics.itemRow.pictureSize * 0.8f)
+    val pictureSize =
+        with(LocalDensity.current) {
+            metrics.itemRow.pictureSize.sp
+                .toPx()
+        }
+    val pictureWidth =
+        look.emoji?.let {
+            maxOf(
+                pictureSize,
+                measurer
+                    .measure(it, emojiStyle)
+                    .size.width
+                    .toFloat(),
+            )
+        }
+            ?: pictureSize.takeIf { look.drawing != null }
     Box(
         Modifier
             .fillMaxWidth()
@@ -914,7 +942,7 @@ internal fun RowChrome(
             .drawBehind {
                 if (metrics.listDetail.rowSeparators && position.hasRowBelow) {
                     val gap = metrics.itemRow.spacing.toPx()
-                    val start = metrics.checkbox.hitWidth.toPx() + gap + if (emoji != null) emojiWidth + gap else 0f
+                    val start = metrics.checkbox.hitWidth.toPx() + gap + (pictureWidth?.let { it + gap } ?: 0f)
                     val hairline = HAIRLINE.toPx()
                     drawRect(separator, Offset(start, size.height - hairline), size.copy(width = size.width - start, height = hairline))
                 }
@@ -945,7 +973,7 @@ private fun ReorderableSection(
     ) { index, position, handle ->
         val item = section.items[index]
         val rowLook = look(item)
-        RowChrome(RowPosition.of(position, section.items.size), content.background, rowLook.emoji) {
+        RowChrome(RowPosition.of(position, section.items.size), content.background, rowLook) {
             ItemRowFor(item, content, rowLook, onToggle = { actions.toggle(item.id) }) { handle(item.name) }
         }
     }

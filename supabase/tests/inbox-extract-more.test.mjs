@@ -17,7 +17,7 @@ import {
 import { laneCeilingMicroUsd, worstCaseMicroUsd } from "../functions/_shared/inbox/cost.ts";
 import { cannedMessage, combinedReply, createModelClient, emptyReply } from "../functions/_shared/inbox/model.ts";
 import { decide, fromRoute } from "../functions/_shared/inbox/policy.ts";
-import { guidedTask, MAX_OUTPUT_TOKENS, prepareSource, SYSTEM_PROMPTS } from "../functions/_shared/inbox/prompts.ts";
+import { guidedTask, leastOutputTokens, MAX_OUTPUT_TOKENS, prepareSource, SYSTEM_PROMPTS } from "../functions/_shared/inbox/prompts.ts";
 import { resumeOvernight, routeImport, routeOvernight } from "../functions/_shared/inbox/router.ts";
 import { parseReply, SCHEMAS, totalsAddUp, validateDraft } from "../functions/_shared/inbox/schemas.ts";
 import { DOMAINS_SERVICE_RPCS, DOMAINS_TABLES, inboxDeviceFixture, owner, queueFixture, textItem } from "./inbox-fixture.mjs";
@@ -282,7 +282,7 @@ test("one pass: a text the rules guessed is classified and extracted in one call
   assert.deepEqual(before.extraction.draft, r.extraction.draft);
   assert.ok(r.costMicroUsd < before.costMicroUsd, `${r.costMicroUsd} < ${before.costMicroUsd}`);
   // Its worst case fits the instant ceiling (2.5p) and, batched, the overnight one (1.25p).
-  const max = MAX_OUTPUT_TOKENS.combined_receipt;
+  const max = leastOutputTokens("combined_receipt");
   assert.ok(r.costMicroUsd <= laneCeilingMicroUsd(POLICY, "instant"));
   assert.ok(worstCaseMicroUsd({ model: SONNET, mode: "batch", inputTokens: r.calls[0].inputTokens, maxTokens: max, fallback: false }) <= laneCeilingMicroUsd(POLICY, "overnight"));
 

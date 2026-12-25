@@ -18,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.Receipt
+import com.mwbm.clearlist.core.featureslogic.ReceiptItem
 import com.mwbm.clearlist.core.featureslogic.ReceiptSort
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -71,9 +72,8 @@ class ReceiptsScreenTest : LondonTest() {
     @Test
     fun `each receipt reads as one card and opens with one tap`() {
         showList()
-        compose.onNodeWithText("This Month").assertIsDisplayed()
-        compose.onNodeWithText("2 shops").assertIsDisplayed()
-        compose.onNodeWithText("£21.08 average per shop").assertIsDisplayed()
+        compose.onNodeWithContentDescription("This Month").assertIsDisplayed()
+        compose.onNodeWithText("2 shops, £21.08 on average").assertIsDisplayed()
         val card = compose.onNodeWithTag(AnalyticsTags.receipt("UI Test Superstore"))
         // FL2-S7: one line in the order a person says it, not the emoji, a dot and the pieces.
         val config = card.fetchSemanticsNode().config
@@ -86,14 +86,14 @@ class ReceiptsScreenTest : LondonTest() {
         assertEquals(listOf<Any>(AnalyticsSamples.superstore.id), asked)
     }
 
-    /** FL2-S6: a search nothing matches says so, as Home's does, and keeps the Bills row. */
+    /** FL2-S6: a search nothing matches says so, as Home's does; as on iOS, nothing else stays. */
     @Test
     fun `a search with no match says so instead of showing nothing`() {
         showList(AnalyticsSamples.receiptsState().copy(query = "zzzqqq", shown = emptyList(), billCount = 2), onOpenBills = {})
         compose.onNodeWithText("No Results for “zzzqqq”").assertIsDisplayed()
         compose.onNodeWithText("Try a different store or item.").assertIsDisplayed()
-        compose.onNodeWithTag(AnalyticsTags.BILLS).assertIsDisplayed()
-        compose.onNodeWithText("This Month").assertDoesNotExist()
+        compose.onNodeWithTag(AnalyticsTags.BILLS).assertDoesNotExist()
+        compose.onNodeWithContentDescription("This Month").assertDoesNotExist()
     }
 
     @Test
@@ -148,8 +148,10 @@ class ReceiptsScreenTest : LondonTest() {
     @Test
     fun `without receipts the screen says so, and Scan Receipt shows once scanning exists`() {
         showList(AnalyticsSamples.receiptsState(emptyList()))
-        compose.onNodeWithText("No Receipts Yet").assertIsDisplayed()
-        compose.onNodeWithText("Scan your first receipt to start tracking your spending.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("No receipts yet").assertIsDisplayed()
+        compose
+            .onNodeWithText("ClearList keeps what a receipt says: the shop, the date, each item and its price. It doesn’t keep the photo.")
+            .assertIsDisplayed()
         compose.onNodeWithText("Scan Receipt…").assertDoesNotExist()
         compose.onNodeWithContentDescription("Scan Receipt").assertDoesNotExist()
     }
@@ -166,10 +168,10 @@ class ReceiptsScreenTest : LondonTest() {
     @Test
     fun `a receipt shows its store, lines by aisle, totals and nutrition, and each line reads as one`() {
         showDetail()
-        compose.onNodeWithText("27 October 2026").assertIsDisplayed()
+        compose.onNodeWithText("Tuesday, 27 October 2026").assertIsDisplayed()
         compose.onNodeWithText("Apple Pay").assertIsDisplayed()
         compose.onNodeWithText("1 High Street, London").assertIsDisplayed()
-        compose.onNodeWithText("ITEMS").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Items").assertIsDisplayed()
         compose.onNodeWithText("16 items").assertIsDisplayed()
         compose
             .onNode(
@@ -187,11 +189,29 @@ class ReceiptsScreenTest : LondonTest() {
     }
 
     @Test
+    fun `buy again and delete are at the foot of a receipt`() {
+        var bought: Receipt? = null
+        showDetail(onBuyAgain = { bought = it })
+        compose.onNodeWithText("Buy Again…").performScrollTo().performClick()
+        assertEquals(AnalyticsSamples.superstore.id, bought?.id)
+        compose.onNodeWithText("Delete Receipt").performScrollTo().assertIsDisplayed()
+    }
+
+    /** Lines from the Smart Inbox have no pictures or shelves: no lone "Other" heading. */
+    @Test
+    fun `a receipt with no shelves has no heading, and one with no lines says so`() {
+        val plain = AnalyticsSamples.superstore.copy(items = listOf(ReceiptItem(name = "Oat Milk", unitPrice = 1.5)))
+        showDetail(ReceiptSamples.detail(plain))
+        compose.onNodeWithText("Oat Milk", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Other", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("📦").assertDoesNotExist()
+    }
+
+    @Test
     fun `the card and the shopper show on the receipt`() {
         showDetail(ReceiptSamples.detail(card = AnalyticsSamples.clubcard, shopper = AnalyticsSamples.sam))
-        compose.onNodeWithText("Shopped by Sam").assertIsDisplayed()
-        compose.onNodeWithText("~42 Clubcard Points").assertIsDisplayed()
-        compose.onNodeWithText("(~£0.42)").assertIsDisplayed()
+        compose.onNode(hasText("Shopped by") and hasText("Sam")).assertIsDisplayed()
+        compose.onNodeWithText("~42 Clubcard Points (~£0.42)").assertIsDisplayed()
     }
 
     @Test

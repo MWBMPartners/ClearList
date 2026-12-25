@@ -4,7 +4,6 @@
 // out before anything is reserved or sent. One call, never tried again: the person's phone asks another day. The names are not
 // logged and not stored; the ledger keeps counts and costs. Never throws for a refusal: it answers with a code.
 
-import { worstCaseMicroUsd } from "../inbox/cost.ts";
 import { scanSensitive, sensitiveGate } from "../inbox/classify.ts";
 import { norm } from "../inbox/prompts.ts";
 import { conforms } from "../inbox/schemas.ts";
@@ -15,17 +14,14 @@ import { LISTS_SCHEMA, LISTS_SYSTEM, listsInstruction } from "./about.ts";
 import { LIST_KINDS } from "./menu.ts";
 import { addressesReader, MENU_LIMITS } from "./choice.ts";
 import { placeholderParts } from "./egress.ts";
-import { costOf, type GatewayDeps, type GatewayError, refusedBy } from "./gateway.ts";
-import { PROVIDER_STOP } from "./ledger.ts";
+import { type Once, once, type OnceDeps } from "./once.ts";
 import { listMatter } from "./sensitive.ts";
 import { only } from "./proposals.ts";
-import { accountFault, type ModelCall } from "./provider.ts";
 import { PURPOSES } from "./purposes.ts";
 
 export const LIST_LIMITS = { lists: 10, items: 12, name: 120, words: 6, word: 40, reply: 8_000 } as const;
 export { LIST_KINDS };
 export type ListToRead = { name: string; kind: string; items: readonly string[] };
-export type ListsOutcome = { ok: true; words: string[][] } | { ok: false; error: GatewayError; retryAfterS: number | null };
 
 const line = (text: string): string | null => plain(text, LIST_LIMITS.name);
 /** A list as the model reads it, before placeholders: null when its name says nothing. */
@@ -84,57 +80,14 @@ export function readWords(raw: string | null, count: number): string[][] | null 
   return out.map((w) => w ?? []);
 }
 
-/** What `lists` are for, as `unit` of `userId`: at most one call, and one unit of the ledger. The caller has checked each
- *  list is the person's to send and `mayRead`. */
-export async function aboutLists(lists: readonly ListToRead[], unit: string, locale: string, scope: { userId: string; knownNames: readonly string[] },
-  deps: Pick<GatewayDeps, "ledger" | "providers" | "now" | "log">): Promise<ListsOutcome> {
-  const started = deps.now(), purpose = "lists.about", policy = PURPOSES[purpose];
-  let calls = 0;
-  const done = (o: ListsOutcome): ListsOutcome => {
-    try { deps.log?.({ event: "ai_request", purpose, outcome: o.ok ? "words" : o.error, lists: lists.length, calls, ms: Math.max(0, deps.now() - started) }); } catch { /* a logger never fails a request */ }
-    return o;
-  };
-  const no = (error: GatewayError, retryAfterS: number | null = null) => done({ ok: false, error, retryAfterS });
-  const provider = deps.providers[policy.provider];
-  if (!provider) return no("provider_not_implemented");
-  const texts = lists.map(written);
-  if (lists.length === 0 || lists.length > LIST_LIMITS.lists || texts.includes(null)) return no("invalid_request");
+/** What `lists` are for, as `unit` of `userId`: at most one call, and one unit of the ledger (once.ts). The caller has checked
+ *  each list is the person's to send and `mayRead`. */
+export async function aboutLists(lists: readonly ListToRead[], unit: string, locale: string, scope: { userId: string; knownNames: readonly string[] }, deps: OnceDeps): Promise<Once<string[][]>> {
+  const purpose = "lists.about", policy = PURPOSES[purpose], texts = lists.map(written);
+  if (lists.length === 0 || lists.length > LIST_LIMITS.lists || texts.includes(null)) return { ok: false, error: "invalid_request", retryAfterS: null };
   const sent = placeholderParts(texts as string[], { knownNames: scope.knownNames }).texts;
-  const call: ModelCall = {
+  return await once({
     purpose, model: policy.models[0], maxTokens: policy.maxOutputTokens, system: LISTS_SYSTEM, schema: LISTS_SCHEMA,
     parts: [{ class: "own_lists", text: sent.map((t, i) => `L${i + 1} ${t}`).join("\n\n") }], instruction: listsInstruction(locale),
-  };
-  const refused = provider.refusal(call);
-  if (refused) return no(refused === "egress_size" ? "too_large" : "egress_refused");
-  const inputTokens = provider.maxInputTokens(call);
-  const worst = inputTokens === null ? null : worstCaseMicroUsd({ model: call.model, mode: "standard", inputTokens, maxTokens: call.maxTokens, fallback: false });
-  if (worst === null) return no("provider_not_implemented");
-
-  let task: string | null = null;
-  const release = async (reason: string, o: ListsOutcome) => { await deps.ledger.release(task!, reason).catch(() => undefined); return o; };
-  try {
-    const r = await deps.ledger.reserve(scope.userId, policy.feature, unit);
-    if (!r.reserved || r.task_id === null) return no(refusedBy(r.reason), r.retry_after_s ?? null);
-    if (r.existing) return no(r.state === "settled" ? "already_answered" : "in_progress");
-    task = r.task_id;
-    const begun = await deps.ledger.begin(task, call.model, worst);
-    if (!begun.allowed || begun.spend_id === null) return release("not_allowed", no(refusedBy(begun.reason)));
-    calls++;
-    const reply = await provider.send(call, policy.calls.timeoutMs);
-    const { usage, cost } = costOf(reply);
-    // If the cost can't be written, the maximum stays held.
-    await deps.ledger.end(begun.spend_id, usage, cost).catch(() => undefined);
-    if (!reply.ok) {
-      if (accountFault(reply.error)) await deps.ledger.stop?.(PROVIDER_STOP.reason).catch(() => undefined);
-      return release("call_failed", reply.error === "timeout" ? no("timeout") : no("unavailable", reply.retryAfterS));
-    }
-    if (reply.reply.stopReason === "refusal") return release("model_refused", no("model_refused"));
-    const words = reply.reply.stopReason === "end_turn" && !reply.reply.toolUse ? readWords(reply.reply.text, lists.length) : null;
-    if (!words) return release("invalid_output", no("invalid_output"));
-    await deps.ledger.settle(task).catch(() => undefined);
-    return done({ ok: true, words });
-  } catch {
-    const o = no("unavailable");
-    return task === null ? o : release("ledger_failed", o);
-  }
+  }, unit, scope.userId, (text) => readWords(text, lists.length), deps, { outcome: "words", count: { lists: lists.length } });
 }

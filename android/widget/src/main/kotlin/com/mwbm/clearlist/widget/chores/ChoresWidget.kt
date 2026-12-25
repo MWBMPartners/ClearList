@@ -57,6 +57,7 @@ import com.mwbm.clearlist.widget.ApproveButton
 import com.mwbm.clearlist.widget.ClearlistWidget
 import com.mwbm.clearlist.widget.EmptyLine
 import com.mwbm.clearlist.widget.HeaderRule
+import com.mwbm.clearlist.widget.ItemPicture
 import com.mwbm.clearlist.widget.ListedItemRow
 import com.mwbm.clearlist.widget.NoticeLine
 import com.mwbm.clearlist.widget.PillButton
@@ -355,11 +356,7 @@ private fun ApprovalRow(
             modifier = GlanceModifier.defaultWeight().clickable(openList(context, reviewLink(row.list.id))),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                hidden(item.emoji, hide),
-                style = TextStyle(fontSize = fixed(skin.pt(16f, 14f))),
-                modifier = GlanceModifier.padding(end = 6.dp),
-            )
+            ItemPicture(skin, item, hide, skin.pt(16f, 14f), GlanceModifier.padding(end = 6.dp))
             Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
                     hidden(item.name, hide),

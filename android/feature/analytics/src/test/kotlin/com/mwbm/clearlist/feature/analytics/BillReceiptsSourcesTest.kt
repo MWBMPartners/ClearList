@@ -20,7 +20,7 @@ class BillReceiptsSourcesTest {
     private val table =
         listOf(
             listOf("receipts_split_bill", "ViewsReceiptsHistoryView.swift", "BarIcon(\"Split a Bill\"", "Split a Bill"),
-            listOf("receipts_bills", "ViewsReceiptsHistoryView.swift", "Label(\"Bills\"", "Bills"),
+            listOf("receipts_bills", "ViewsReceiptsHistoryView.swift", "PageRow(title: \"Bills\")", "Bills"),
         )
 
     @Test

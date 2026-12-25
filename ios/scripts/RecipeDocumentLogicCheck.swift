@@ -1,7 +1,7 @@
 //
 //  RecipeDocumentLogicCheck.swift
-//  scripts/check-recipe-document.sh compiles this with the recipe document, its reading, the CookPlan bridge and the week's
-//  shopping, and runs it on macOS with no simulator: every case in `ClearlistTests/RecipeDocumentVectors.json` and
+//  scripts/check-recipe-document.sh compiles this with the recipe document, its reading and the week's shopping,
+//  and runs it on macOS with no simulator: every case in `ClearlistTests/RecipeDocumentVectors.json` and
 //  `MealShoppingVectors.json` (Android's tests read the same files). Each result is written as canonical JSON and compared
 //  with the case's `expect`. The `generated` cases run the same made-up hostile input on both platforms and compare a hash.
 //
@@ -48,7 +48,6 @@ struct RecipeDocumentLogicCheck {
         readingCases(root)
         jsonLDCases(cases(root, "jsonld"))
         editCases(cases(root, "edits"))
-        cookingCases(cases(root, "cooking"))
         for c in cases(root, "generated") {
             expect(.string(generated(c["kind"]?.stringValue ?? "", count: c["count"]?.intValue ?? 0)), c["hash"],
                    "generated \(c["kind"]?.stringValue ?? "")")
@@ -207,32 +206,6 @@ struct RecipeDocumentLogicCheck {
             // After a refused edit the document is as the last good one left it.
             expect(opt(error?.rawValue), c["error"], name + " (error)")
             if c["expect"] != nil { expect(written(doc), c["expect"], name) }
-        }
-    }
-
-    static func cookingCases(_ cases: [J]) {
-        for c in cases {
-            let name = "cooking: \(c["case"]?.stringValue ?? "")"
-            let dishes = (c["dishes"]?.arrayValue ?? []).map {
-                RecipeCooking.Dish(key: $0["key"]?.stringValue ?? "", document: document($0["doc"], name))
-            }
-            let outcome = RecipeCooking.steps(dishes)
-            let steps = outcome.steps.map { s in
-                J.object(.init([
-                    ("id", .string(s.id)), ("dish", .string(s.dish)), ("minutes", .int(s.minutes)), ("handsOn", .bool(s.handsOn)),
-                    ("after", .array(s.after.map { .string($0) })), ("equipment", .array(s.equipment.map { .string($0) })),
-                ]))
-            }
-            let questions = outcome.questions.map { q in
-                J.array([.string(q.dish), opt(q.step), .string(q.kind.rawValue),
-                         .array(q.suggestions.map { .array([.int($0.low), .int($0.high)]) })])
-            }
-            expect(.object(.init([("steps", .array(steps)), ("questions", .array(questions))])), c["expect"], name)
-            if !outcome.steps.isEmpty {
-                let input = CookPlan.Input(steps: outcome.steps, cooks: ["A"], equipment: ["oven": 1, "hob": 4],
-                                           serveAt: 1_000_000, notBefore: 0)
-                expect(opt(CookPlan.validate(input).map { "\($0)" }), .null, name + " (CookPlan takes it)")
-            }
         }
     }
 

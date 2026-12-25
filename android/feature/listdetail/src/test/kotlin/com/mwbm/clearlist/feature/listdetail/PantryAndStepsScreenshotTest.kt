@@ -5,9 +5,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.featureslogic.AtHome
 import com.mwbm.clearlist.core.featureslogic.Pantry
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.featureslogic.RecipeForm
@@ -50,8 +54,20 @@ abstract class PantryAndStepsShots(
 
     private fun path(screen: String) = "src/test/screenshots/v2-$screen/${style.raw}-$variant.png"
 
+    private val page =
+        AtHome.Page(
+            listOf(
+                AtHome.Thing("milk", "", AtHome.Thing.Level.ENOUGH, 2, 7, "2026-12-20"),
+                AtHome.Thing("porridge oats", "", AtHome.Thing.Level.ENOUGH, 9, 30, "2026-12-13"),
+                AtHome.Thing("eggs", "", AtHome.Thing.Level.LOW, 8, 10, "2026-12-14"),
+                AtHome.Thing("butter", "", AtHome.Thing.Level.LOW, 20, 21, "2026-12-02"),
+            ),
+            entries,
+            isReady = true,
+        )
+
     @Composable
-    private fun Pantry() = PantryContent(entries, today, {}, {}, {}, {}, {})
+    private fun Pantry() = PantryContent(PantryUi(page, listed = setOf("butter")), today, {}, {}, {}, {}, {}, { _, _ -> }, {})
 
     @Test
     fun pantry() {
@@ -69,24 +85,29 @@ abstract class PantryAndStepsShots(
         compose.captureScreen(path("pantry-form"))
     }
 
-    /** The editor's sheet, tall enough to show all three steps. */
+    /** The editor's sheet, tall enough to show every section, with the last step opened. */
     fun shootSteps() {
         val boil = RecipeForm.Step("Boil a big pan of salted water")
         val form =
             RecipeForm(
                 title = "Pasta",
+                ingredients =
+                    listOf("200 g spaghetti", "400 g chopped tomatoes", "2 cloves of garlic").map { RecipeForm.Line(it) },
                 steps =
                     listOf(
                         boil,
                         RecipeForm.Step("Chop the onions and garlic", after = emptyList()),
-                        RecipeForm.Step("Cook the pasta"),
+                        RecipeForm.Step("Cook the pasta for 10 minutes"),
                     ),
             )
         show {
-            RecipeSheetContent("Edit Recipe", "recipe-form-cancel", {}, "recipe-form") {
+            MealSheetPage("Edit Recipe", "recipe-form-cancel", {}, "recipe-form", SheetConfirm("Save", "recipe-form-save") {}) {
                 RecipeEditorFields(EditorState(null, RecipeDocument(), form)) {}
             }
         }
+        // Not a touch: its ripple would fade differently in each picture.
+        compose.onNodeWithTag("recipe-form-step-timer-3").performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(2_000)
         compose.captureRoot(path("recipe-editor-steps"))
     }
 
@@ -104,7 +125,7 @@ class PantryAndStepsScreenshotTest(
     variant: String,
 ) : PantryAndStepsShots(style, variant) {
     @Test
-    @Config(qualifiers = "+h1600dp")
+    @Config(qualifiers = "+h2000dp")
     fun steps() = shootSteps()
 
     companion object {
@@ -122,7 +143,7 @@ class PantryAndStepsLargeScreenshotTest(
     variant: String,
 ) : PantryAndStepsShots(style, variant) {
     @Test
-    @Config(qualifiers = "+h2600dp", fontScale = 2.0f)
+    @Config(qualifiers = "+h3400dp", fontScale = 2.0f)
     fun steps() = shootSteps()
 
     companion object {

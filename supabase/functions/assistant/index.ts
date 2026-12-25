@@ -15,11 +15,13 @@
  * `purpose:lists`, its own limits and its own consent. So is the menu of them a capture is read with (§20), with one flag more:
  * `lists_menu`.
  *
+ * Reading a recipe from its pictures (API_CONTRACT §21) is one more, OFF in the same way: the flag `purpose:recipes`.
+ *
  * Secrets: ANTHROPIC_API_KEY (as parse-receipt) and ASSISTANT_APPROVAL_KEY (at least 32 random characters: it signs
  * approvals and undos; changing it cancels the ones given out). SUPABASE_URL and SUPABASE_ANON_KEY are the platform's.
  * Optional: ASSISTANT_SECOND_READING=on lets Sonnet answer again when Haiku isn't sure enough. Unset, Haiku answers alone.
  *
- * REQUEST  (POST /functions/v1/assistant, a JSON object of at most 262144 bytes; unknown keys anywhere are refused)
+ * REQUEST  (POST /functions/v1/assistant, a JSON object of at most 262144 bytes, or about 6.5 MB for `recipe`; unknown keys anywhere are refused)
  *   Authorization: Bearer <supabase_jwt>
  *   { "op": "status" }                                                whether to show Ask at all
  *   { "op": "consent", "version": 1 | null }                          agree to that wording, or take it back
@@ -31,6 +33,7 @@
  *   { "op": "lists_private", "set": [{ id, state }] } and { "op": "lists_menu", "lists": [{ id, name, kind, words, shared }] }   which lists
  *     the AI may see, and what it sees of them when a capture is read (API_CONTRACT §20); neither asks a model anything
  *   { "op": "lists", "unit", "locale", "lists": [{ id, own: { name, kind, items } | null }] }   what each list is for
+ *   { "op": "recipe_status" }, { "op": "recipe_consent", "version": 1 | null } and { "op": "recipe", "unit", "pictures": [base64 JPEG, 1 to 6] }
  *
  * RESPONSE 200, or { error, code, ...extra } (API_CONTRACT §17).
  */

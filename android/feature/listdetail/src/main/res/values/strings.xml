@@ -329,15 +329,13 @@
     -->
     <string name="menu_import_recipe">Import Recipe…</string>
     <string name="recipe_title">Import Recipe</string>
-    <string name="recipe_prompt">Paste a link to a recipe to import its ingredients</string>
     <!-- The field's name for a screen reader, and its example (ViewsRecipeImportSheet.swift:170); "Importing" over the spinner (:193). -->
     <string name="recipe_link_label">Recipe link</string>
     <string name="recipe_url_placeholder">https://example.com/recipe</string>
     <string name="recipe_importing">Importing</string>
     <string name="recipe_import">Import Recipe</string>
-    <string name="recipe_prep">Prep: %1$s</string>
-    <string name="recipe_cook">Cook: %1$s</string>
-    <string name="recipe_selected" tools:ignore="PluralsCandidate">%1$d of %2$d selected</string>
+    <string name="recipe_prep">Prep %1$s</string>
+    <string name="recipe_cook">Cook %1$s</string>
     <string name="recipe_select_all">Select All</string>
     <string name="recipe_deselect_all">Deselect All</string>
     <!-- %2$s: the list's name. iOS inflects "Item" (ViewsRecipeImportSheet.swift:309). -->
@@ -379,4 +377,8 @@
 
     <!-- ViewsListDetailView.swift:1305 -->
     <string name="menu_view_insights">View Insights</string>
+    <!-- ViewsRecipeImportSheet.swift:111. OWNER REVIEW -->
+    <string name="recipe_note">Its ingredients are read from the page, and you choose which go on %1$s.</string>
+    <!-- ViewsRecipeImportSheet.swift:141. OWNER REVIEW -->
+    <string name="recipe_serves_text">Serves %1$s</string>
 </resources>

@@ -180,6 +180,34 @@ struct DismissOnce: DynamicProperty {
     }
 }
 
+/// A sheet a list's row asks for, shown by the page around the list (`showsRowSheets`). One the row shows itself is made anew by iOS
+/// when the list behind it settles, which a scroll on the sheet is enough for: what was chosen or typed on it was lost.
+@MainActor @Observable
+final class RowSheets {
+    struct Sheet: Identifiable {
+        let id = UUID()
+        let content: AnyView
+    }
+    var sheet: Sheet?
+
+    /// One at a time: a file that arrives late doesn't replace the sheet being filled in.
+    func show(@ViewBuilder _ content: () -> some View) {
+        if sheet == nil { sheet = Sheet(content: AnyView(content())) }
+    }
+}
+
+private struct RowSheetsModifier: ViewModifier {
+    @State private var sheets = RowSheets()
+
+    func body(content: Content) -> some View {
+        content.environment(sheets).sheet(item: $sheets.sheet) { $0.content }
+    }
+}
+
+extension View {
+    func showsRowSheets() -> some View { modifier(RowSheetsModifier()) }
+}
+
 private struct PushedInDetail: ViewModifier {
     @Environment(\.detailPushReport) private var report
 

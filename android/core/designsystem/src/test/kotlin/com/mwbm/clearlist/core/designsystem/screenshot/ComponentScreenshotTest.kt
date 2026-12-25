@@ -54,8 +54,11 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRowLayout
 import com.mwbm.clearlist.core.designsystem.component.SwipeToConfirmRowLayout
 import com.mwbm.clearlist.core.designsystem.component.UndoBar
 import com.mwbm.clearlist.core.designsystem.component.chipStyle
+import com.mwbm.clearlist.core.designsystem.component.rememberItemPictures
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
+import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.Rule
@@ -208,6 +211,36 @@ class ComponentScreenshotTest(
             }
         }
 
+    /** The items' pictures (iOS's "pictures" tour page): drawings, an aisle's stand-in, a chosen emoji, one collected. */
+    @Test
+    fun itemPictures() =
+        capture("item-row-pictures") {
+            val inset = ClearlistTheme.metrics.listDetail.rowSideInset
+            val pictures = rememberItemPictures()
+            val items =
+                listOf(
+                    "Bananas" to AisleCategory.PRODUCE,
+                    "Vine tomatoes" to AisleCategory.PRODUCE,
+                    "Semi skimmed milk" to AisleCategory.DAIRY,
+                    "Sourdough loaf" to AisleCategory.BAKERY,
+                    "Fish fingers" to AisleCategory.FROZEN,
+                    "Spaghetti" to AisleCategory.CANNED_PANTRY,
+                    "Baked beans" to AisleCategory.CANNED_PANTRY,
+                    "Zzqx" to AisleCategory.SNACKS,
+                    "Washing up liquid" to AisleCategory.CLEANING,
+                    "Toothpaste" to AisleCategory.HEALTH_PHARMACY,
+                )
+            ComponentFrame(listBackground()) {
+                Column(Modifier.padding(horizontal = inset)) {
+                    items.forEach { (name, aisle) ->
+                        val drawing = pictures.shown(null, name, aisle, ListType.GROCERY)?.drawing
+                        ItemRow(name, name == "Spaghetti", GalleryLists.groceries.hex, {}, drawing = drawing)
+                    }
+                    ItemRow("Birthday cake", false, GalleryLists.groceries.hex, {}, emoji = "🎂")
+                }
+            }
+        }
+
     /** Crossed out (iOS `ItemRow`, ViewsComponentsItemRow.swift): struck through and faded, the checkbox and assign control opaque. */
     @Test
     fun crossedOutItemRows() =
@@ -320,6 +353,7 @@ class ComponentScreenshotTest(
                     StyleSectionTitle("Pinned")
                     StyleSectionTitle("Dairy & Eggs", detail = "1")
                     StyleSectionTitle("Lists", detail = "13 open")
+                    StyleSectionTitle("Overview", detail = "6 Jan 2027 at 12:05")
                 }
                 Caption("header buttons: archive with badge · settings · new list · more")
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

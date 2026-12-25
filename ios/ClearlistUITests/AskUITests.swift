@@ -38,6 +38,34 @@ final class AskUITests: UITestCase {
         }
     }
 
+    /// The person's receipts are found and answered from the bar, on the device; Lists has their section.
+    @MainActor
+    func testReceiptsAreFoundFromTheBarAndHaveTheirOwnSection() {
+        let app = launch(["-clearlist.uiTestSeedReceipts", "YES"])
+        type("superstore receipt", app)
+        XCTAssertTrue(app.buttons["ask-card-Open Receipt"].waitForExistence(timeout: 10), "One receipt, with all it says")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Basmati Rice")).firstMatch.exists)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "The keyboard doesn't cover the answer")
+        capture("One receipt", app)
+        press("ask-card-Open Receipt", app)
+        XCTAssertTrue(app.navigationBars["Receipt"].waitForExistence(timeout: 10))
+        press("receipts-done", app)
+
+        type("how much did I spend on milk?", app)
+        XCTAssertTrue(app.buttons["ask-card-Open Receipts"].waitForExistence(timeout: 10), "Answered from the receipts, not by the AI")
+        XCTAssertFalse(app.buttons["ask-continue"].exists)
+        capture("Spent on milk", app)
+        press("ask-card-Open Receipts", app)
+        XCTAssertTrue(app.descendants(matching: .any)["receipt-row-UI Test Superstore"].firstMatch.waitForExistence(timeout: 10))
+        capture("Receipts, searched", app)
+        press("receipts-done", app)
+
+        app.buttons["Lists"].firstMatch.tap()
+        press("receipts-button", app)
+        XCTAssertTrue(app.descendants(matching: .any)["receipt-row-UI Test Superstore"].firstMatch.waitForExistence(timeout: 10))
+        capture("Receipts, from Lists", app)
+    }
+
     @MainActor
     func testACommandThenAQuestionApprovedAndUndone() {
         let app = launch()

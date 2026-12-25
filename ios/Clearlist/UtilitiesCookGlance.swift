@@ -15,8 +15,11 @@ nonisolated extension CookingGlance {
     static func make(_ state: CookSessionState?, now: Int64) -> CookingGlance? {
         guard let state, !state.isExpired(now: now) else { return nil }
         let live = state.live(plan: state.plan, now: now)
-        guard live.steps.contains(where: { $0.status != .done }),
-              let focus = state.focus(live: live, picked: nil),
+        // Step by step, the timer that ends first says more than the step the cook has moved on to.
+        let timer = !state.isStepByStep ? nil : live.steps.filter { $0.status == .running && state.isTimed($0.id) }
+            .min { ($0.remaining ?? 0) < ($1.remaining ?? 0) }?.id
+        let shown = state.focus(live: live, picked: nil).flatMap { id in live.steps.first { $0.id == id && $0.status != .done }?.id }
+        guard let focus = timer ?? shown ?? live.steps.first(where: { $0.status != .done })?.id,
               let number = state.payload.steps.firstIndex(where: { $0.id == focus }),
               let step = live.steps.first(where: { $0.id == focus }), step.status != .done else { return nil }
         let timed = state.isTimed(focus)

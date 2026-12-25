@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.data.SyncEngineReviewBackend
 import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxWidgetFeed
+import com.mwbm.clearlist.core.designsystem.component.ItemIcons
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.widget.ResourceReviewTexts
@@ -53,6 +54,7 @@ object WidgetModule {
         engine: SharedListSyncEngine,
         inbox: InboxStore,
         reviews: CompanionReviews,
+        @ApplicationContext context: Context,
         @ApplicationScope scope: CoroutineScope,
         @IoDispatcher io: CoroutineDispatcher,
     ): WidgetLists =
@@ -67,6 +69,7 @@ object WidgetModule {
             // The inbox's toolbar badge (W26) and the approvals the person made from the Chores widget that the server hasn't answered (W18).
             inbox = InboxWidgetFeed.flow(settings, inbox.state),
             approved = reviews.approved,
+            drawing = { name, aisle, type -> ItemIcons.library(context).drawing(name, aisle, type) },
         )
 
     @Provides

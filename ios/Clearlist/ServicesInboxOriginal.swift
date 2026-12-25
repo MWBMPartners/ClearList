@@ -92,12 +92,6 @@ nonisolated struct InboxOriginalFetcher: Sendable {
     func removeAll() { try? FileManager.default.removeItem(at: directory) }
 }
 
-/// A file on its way to Quick Look; the sheet binds to it.
-struct InboxOriginalFile: Identifiable, Equatable {
-    let id = UUID()
-    let url: URL
-}
-
 /// Quick Look in a sheet. The temporary file is deleted when the sheet goes away.
 struct InboxOriginalPreview: UIViewControllerRepresentable {
     let file: URL

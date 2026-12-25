@@ -126,4 +126,8 @@
     <string name="range_last_day">Last day</string>
     <string name="range_tap_last">Tap the last day</string>
     <string name="range_tap_first">Tap the first day</string>
+    <!-- A page's stepper buttons, saying the number they change (ViewsComponentsPageKit.swift:495). -->
+    <string name="page_fewer">Fewer, now %1$s</string>
+    <!-- ViewsComponentsPageKit.swift:495. -->
+    <string name="page_more">More, now %1$s</string>
 </resources>

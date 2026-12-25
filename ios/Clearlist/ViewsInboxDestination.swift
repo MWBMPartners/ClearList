@@ -8,10 +8,10 @@
 //  and the server offers choosing, or the item already has a choice.
 //
 //  Identifiers (`<id>` is the lower-case action id): `inbox-type-<id>`, `inbox-provider-<id>`, `inbox-asked-again-<id>`,
-//  `inbox-suggestion-<id>`, `inbox-reason-<id>`, `inbox-save-to-<id>`, `inbox-change-<id>`, `inbox-saved-to-<id>`,
+//  `inbox-suggestion-<id>`, `inbox-reason-<id>`, `inbox-save-to-<id>`, `inbox-change-<id>`, `inbox-new-list-<id>`, `inbox-saved-to-<id>`,
 //  `inbox-calendar-status-<id>`, `inbox-add-calendar-<id>`, `inbox-not-now-<id>`, `inbox-finish-here-<id>`,
 //  `inbox-calendar-stays-<id>`; in the picker `inbox-picker`, `inbox-picker-calendar`, `inbox-picker-none`,
-//  `inbox-picker-new-trip`, `inbox-picker-place-<list id>`, `inbox-picker-save`, `inbox-picker-cancel`.
+//  `inbox-picker-new-trip`, `inbox-picker-new-list`, `inbox-picker-list-name`, `inbox-picker-place-<list id>`, `inbox-picker-save`, `inbox-picker-cancel`.
 //
 
 import SwiftUI
@@ -24,6 +24,8 @@ struct InboxChooserView<Extra: View>: View {
     let store: InboxStore
     let details: InboxJSON?
     let ruleNote: String?
+    /// A place the person has picked already.
+    var start: Destination?
     @Binding var working: Bool
     /// The person's corrections in the shape `inbox_choose` takes, or nil; throws when a field isn't valid.
     let correction: () throws -> InboxJSON?
@@ -34,10 +36,10 @@ struct InboxChooserView<Extra: View>: View {
     @State private var model: InboxChoiceModel?
     /// What the person picked: a suggestion never replaces it.
     @State private var picked: Picked?
-    @State private var showPicker = false
     /// What the calendar already holds at the time, while the calendar is part of the place shown.
     @State private var notices: [InboxCalendarNotice] = []
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(RowSheets.self) private var rowSheets
 
     struct Picked: Equatable { var destination: Destination; var inGroup: UUID? }
 
@@ -54,7 +56,7 @@ struct InboxChooserView<Extra: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("inbox-asked-again-\(id)")
                 }
-                if let shown = picked?.destination ?? model.suggestion?.destination { card(shown, model) }
+                if let shown = picked?.destination ?? model.offered { card(shown, model) }
                 // Two rows at most when they don't fit on one, so a second item isn't pushed far down.
                 VStack(alignment: .leading, spacing: 8) {
                     AdaptiveButtons { primary(model) }
@@ -69,14 +71,6 @@ struct InboxChooserView<Extra: View>: View {
         .task(id: "\(action.version) \(showsCalendar) \(store.calendarRevision) \(scenePhase == .active)") {
             notices = showsCalendar ? await store.calendarNotices(for: action) : []
         }
-        .sheet(isPresented: $showPicker) {
-            if let model {
-                InboxDestinationPicker(model: model, start: picked?.destination ?? model.suggestion?.destination) { destination, group in
-                    picked = Picked(destination: destination, inGroup: group)
-                    Task { await save(destination, inGroup: group) }
-                }
-            }
-        }
     }
 
     private var showsCalendar: Bool { (picked?.destination ?? model?.suggestion?.destination)?.calendar == true }
@@ -88,6 +82,7 @@ struct InboxChooserView<Extra: View>: View {
         if picked == nil, let again = action.handedBack, again.reason == "cancelled" || again.reason == "failed" {
             picked = Picked(destination: again.destination)
         }
+        if picked == nil, let start { picked = Picked(destination: start) }
     }
 
     @ViewBuilder
@@ -119,7 +114,7 @@ struct InboxChooserView<Extra: View>: View {
     private func card(_ destination: Destination, _ model: InboxChoiceModel) -> some View {
         let theme = Theme.current
         let suggested = picked == nil
-        let reason = suggested ? InboxDestinationText.oneReason(match: action.match, ruleNote: ruleNote,
+        let reason = suggested ? destination.kind == "newList" ? InboxDestinationText.noneFits : InboxDestinationText.oneReason(match: action.match, ruleNote: ruleNote,
                                                                 suggestion: model.suggestion, shape: model.shape) : nil
         let basis = suggested ? basisWords(destination, model) : nil
         return VStack(alignment: .leading, spacing: 4) {
@@ -163,11 +158,18 @@ struct InboxChooserView<Extra: View>: View {
 
     @ViewBuilder
     private func primary(_ model: InboxChoiceModel) -> some View {
-        let change = Button("Change…") { showPicker = true }
+        let change = Button("Change…") { pick() }
             .buttonStyle(.bordered)
             .frame(minHeight: 44)
             .accessibilityIdentifier("inbox-change-\(id)")
-        if let destination = picked?.destination ?? model.suggestion?.destination {
+        if picked == nil, let name = model.newListName {
+            Button("Make New List") { make(name) }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityLabel("Make new list \u{201C}\(name)\u{201D} and save to it")
+                .accessibilityIdentifier("inbox-save-to-\(id)")
+            change
+        } else if let destination = picked?.destination ?? model.suggestion?.destination {
             let accept = Button(destination.kind == "newTrip" ? "Make New Trip" : "Save") {
                 Task { await save(destination, inGroup: picked?.inGroup) }
             }
@@ -179,11 +181,35 @@ struct InboxChooserView<Extra: View>: View {
             else { accept.buttonStyle(.bordered) }
             change
         } else {
-            Button("Choose Where to Save") { showPicker = true }
+            Button("Choose Where to Save") { pick() }
                 .prominentButton()
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("inbox-change-\(id)")
+            Button("New List…") { pick(newList: true) }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("inbox-new-list-\(id)")
         }
+    }
+
+    private func pick(newList: Bool = false) {
+        guard let model else { return }
+        rowSheets.show {
+            InboxDestinationPicker(model: model, start: newList ? InboxChoiceModel.newList : picked?.destination ?? model.offered) { destination, name in
+                if let name { make(name, calendar: destination.calendar); return }
+                picked = Picked(destination: destination)
+                Task { await save(destination, inGroup: nil) }
+            }
+        }
+    }
+
+    /// Makes the list, then saves to it. It stays the picked place, so another try never makes a second one.
+    private func make(_ name: String, calendar: Bool = false) {
+        let list = store.makeList(named: name, isGrocery: action.kind == "list.add_items")
+        let destination = Destination(calendar: calendar, kind: "list", id: list.uuidString.lowercased())
+        picked = Picked(destination: destination)
+        load()
+        Task { await save(destination, inGroup: nil) }
     }
 
     private func save(_ destination: Destination, inGroup: UUID?) async {
@@ -210,12 +236,15 @@ struct InboxChooserView<Extra: View>: View {
 /// The calendar, a list, group, project or trip, or the calendar and one of those.
 struct InboxDestinationPicker: View {
     let model: InboxChoiceModel
-    let save: (Destination, UUID?) -> Void
+    /// With the name of the list to make first, for a new one.
+    let save: (Destination, String?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var calendar: Bool
     @State private var choice: Choice?
     @State private var search = ""
+    @State private var listName: String
+    @FocusState private var isNaming: Bool
 
     struct Choice: Equatable {
         var kind: String
@@ -225,11 +254,12 @@ struct InboxDestinationPicker: View {
     /// Search shows past this many places.
     static let searchAfter = 8
 
-    init(model: InboxChoiceModel, start: Destination?, save: @escaping (Destination, UUID?) -> Void) {
+    init(model: InboxChoiceModel, start: Destination?, save: @escaping (Destination, String?) -> Void) {
         self.model = model
         self.save = save
         _calendar = State(initialValue: model.calendarStartsOn(start))
         _choice = State(initialValue: start?.kind.map { Choice(kind: $0, id: start?.id) })
+        _listName = State(initialValue: model.newListName ?? "")
     }
 
     private var eligible: [DestinationContainer] {
@@ -262,8 +292,11 @@ struct InboxDestinationPicker: View {
         }
     }
 
+    private static let newList = Choice(kind: "newList")
+    private var newName: String? { choice == Self.newList ? listName.trimmingCharacters(in: .whitespacesAndNewlines) : nil }
+
     private var destination: Destination? {
-        guard calendar || choice != nil else { return nil }
+        guard calendar || choice != nil, newName?.isEmpty != true else { return nil }
         return Destination(calendar: calendar, kind: choice?.kind, id: choice?.id)
     }
 
@@ -272,11 +305,11 @@ struct InboxDestinationPicker: View {
             searchable(list)
                 .navigationTitle("Save To")
                 .inlineTitle()
-                .sheetButtons(choice?.kind == "newTrip" ? "Make Trip" : "Save", disabled: destination == nil,
+                .sheetButtons(choice?.kind == "newTrip" ? "Make Trip" : newName != nil ? "Make List" : "Save", disabled: destination == nil,
                               cancelID: "inbox-picker-cancel", confirmID: "inbox-picker-save", cancel: { dismiss() }) {
                     guard let destination else { return }
                     dismiss()
-                    save(destination, nil)
+                    save(destination, newName)
                 }
         }
         .accessibilityIdentifier("inbox-picker")
@@ -307,8 +340,11 @@ struct InboxDestinationPicker: View {
                         row(model.newTripName.map { "New Trip \u{201C}\($0)\u{201D}" } ?? "New Trip",
                             value: Choice(kind: "newTrip"), id: "inbox-picker-new-trip")
                     }
+                    newListRows
                 }
                 .styledRow()
+            } else if newName != nil || !model.containers.contains(where: { $0.name.caseInsensitiveCompare(search) == .orderedSame }) {
+                Section { newListRows }.styledRow()
             }
             section("Suggested", suggested)
             section("Lists", matching("list"))
@@ -317,6 +353,22 @@ struct InboxDestinationPicker: View {
             section("Trips", matching("trip"))
         }
         .styledList()
+    }
+
+    /// "New List…", and its name once chosen. While searching it takes the words searched for.
+    @ViewBuilder
+    private var newListRows: some View {
+        row(search.isEmpty || newName != nil ? "New List…" : "New List \u{201C}\(search)\u{201D}", value: Self.newList, id: "inbox-picker-new-list") {
+            if !search.isEmpty { listName = search }
+            isNaming = true
+        }
+        if newName != nil {
+            TextField("List name", text: $listName)
+                .appFont(size: 17)
+                .frame(minHeight: 44)
+                .focused($isNaming)
+                .accessibilityIdentifier("inbox-picker-list-name")
+        }
     }
 
     @ViewBuilder
@@ -353,9 +405,10 @@ struct InboxDestinationPicker: View {
             note: container.shared == true ? "Shared: others will see it" : nil)
     }
 
-    private func row(_ label: String, value: Choice?, id: String, note: String? = nil) -> some View {
+    private func row(_ label: String, value: Choice?, id: String, note: String? = nil, chosen: @escaping () -> Void = {}) -> some View {
         Button {
             choice = value
+            chosen()
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {

@@ -2,6 +2,77 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 25 December 2026, evening: every item has a small outline picture
+
+The owner's request, for both phones. The look, chosen from samples: plain black outlines, white in dark mode, the same in all five styles.
+
+- **3,936 pictures** for groceries, household things, clothes, tools, hobbies, animals, places, people and jobs to do. The file adds about 0.4 MB to each app once zipped.
+- **Every item gets one by itself,** from its name. "Order more cat litter" shows cat litter; "Call Sam about the cake" a phone. A shopping item with no picture of its own shows its aisle's, a to-do shows a checklist.
+- **An emoji someone chose still wins** over the drawing.
+- **Settings ▸ Appearance ▸ Pictures Next to Items** turns them all off, chosen emojis too, in the app and its widgets. It is on to start with.
+- **They replace the coloured emojis** beside item names in lists, Shopping mode, archived lists, item details, Buy Again, receipts, the basket tracker, item history, scanning, Insights and the widgets. Category names are words only. The Watch shows names only, and a shopping Live Activity only an emoji someone chose.
+- **How a name finds its picture:** the file is `item-icons.txt`, one line a picture, with the same copy in both apps; the rules are at the top of `ServicesItemIcons.swift` and `ItemIconLibrary.kt`, checked against the same 769 names (`supabase/tests/item-icon-vectors.json`). To add a picture, add its line to both copies.
+
+How good they are, measured by AI helpers, not by people. 900 everyday items thought up by one that had not seen the pictures: 97% had a
+picture of their own before anything was tuned to that list. Pictures shown without their names, strictly marked: the 263 newest were named
+at the first guess 65% of the time and within two guesses 71%; a random 240 of the others 48% and 56%. Many of the misses are close
+("scalpel" for Operation). The weakest that people list often were drawn again afterwards and not tested again.
+
+**Checked:** on iOS 27.2 and 26.5, the unit tests that use the changed code and the screen tests of lists, archived lists, Shopping mode at the largest text, receipts, Buy Again, the basket tracker, the switch, and every widget in all five styles, light and dark; the pages were looked at. That look found receipts, Buy Again and the basket tracker still showing their aisles' coloured emojis, and the widgets' sample lists too: both fixed. On Android, the module, screen and picture tests of the changed pages. **Not done:** the full suites of either app, a real phone, Android on any device.
+
+## 25 December 2026, afternoon: recipes from their pictures, new lists from the inbox, and a Receipts section
+
+The owner's requests after trying V2. On both phones unless it says otherwise. **The server parts went live the same evening, 19:19 UTC, with the owner's yes:** migration `20270111100000`, `inbox-worker` and `assistant` from `1c0e9c72b` (every live file compared with the repository), and `purpose:recipes` on: 30 recipes a person a month, 1p at most each, £2 a day and £5 a month for everybody together. Neither the new recipe reading nor the changed inbox reader has been tried with the real Haiku yet.
+
+- **A recipe captured through the Smart Inbox is offered to Recipes,** not to a list. The reader knew it was a recipe; the step after it treated every photo as a thing to keep on a list.
+- **A recipe is read from its pictures, all of them.** "From Photos or a File" takes up to 6 pictures or a PDF, in the order the person puts them in. With their agreement, Haiku reads them together and fills in the name, servings, times, ingredients and steps; the person checks it before anything is saved. Without it, or offline, the phone reads the words itself as before, now over every page. New: migration `20270111100000`, `assistant`'s `recipe` operations and the AI feature `recipes` with its own agreement, limits and switch.
+- **A new list from the Smart Inbox.** When none of the person's lists fit, the card suggests a new one by name, marked as a suggestion; one tap makes it and saves there. The picker always offers "New List…".
+- **What someone has decided on leaves the inbox 24 hours later,** Undo with it. What was filed without asking stays its week.
+- **Receipts have a section of their own,** beside Recipes on Lists: by month with each month's total, and a search over everything a receipt says (shop, items, date, amounts, card, address, notes).
+- **"Add or ask anything" answers from receipts** on the phone, with no AI and nothing sent: "tesco receipt", "how much did I spend on milk in November", "when did I last buy batteries". It shows the shop, date, every line, the totals and the notes. No photo is kept, so none is shown. The reader is one file with 106 shared cases (`ReceiptSearchVectors.json`).
+- **Compact's header had no room for the new button:** iOS folded the inbox, its count and Settings into a "…" menu. The custom styles' header buttons are now one group with their own spacing, so none is folded away. Android puts them on a second row where they don't fit.
+- **The keyboard goes down when "Add or ask anything" brings back an answer.** It covered a receipt's total and buttons. It stays up for adding one item after another.
+- **"Save To" keeps what was chosen.** Its page belonged to a row of the inbox, and iOS made it again, empty, when that row scrolled away. The inbox's pages now belong to the inbox itself. At the largest text its buttons no longer overlap.
+- **Not built:** Ask ClearList's AI doesn't see receipts. A question the phone can't answer from them goes to Ask as before, without them.
+
+Checked, only what uses the changed code: on iOS 27.2 and 26.5 the Ask, inbox and tidy-Lists screen tests and the inbox's pictures in every
+style, dark, largest text and right to left, all passed; the Android modules' unit, picture and wording tests passed, and the server tests for
+the inbox, recipes, Ask and the AI ledger. Not done: neither new prompt was tried with the real Haiku, nothing was tried on a real phone, and
+Android was not run on a device.
+
+## 25 December 2026, 13:27: the Smart Inbox reads everything straight away
+
+Two of the owner's photos sat at "Queued": sorting into instant and overnight by type (`lanes:task`, on since 10:49) had put them in the
+01:00 run, because a photo the rules can't place waits. The owner asked for both to be read now, then for the sorting to go. Both were read
+within about a minute (a recipe and an invoice, 0.12p and 0.16p). The sorting is off and all 40 readings a month are instant, at most 1.5p
+each; the record and the way back are in `supabase/ROLLOUT.md`. Still true: the app says only "Queued" when someone chooses Overnight.
+
+## 25 December 2026, 12:21: the recipe, meal and cooking pages are new on both phones
+
+The owner's requests of the morning. The decisions are in [ARCHITECTURE.md](ARCHITECTURE.md) A6.
+
+- **A recipe is read first.** The pencil opens the editor; ingredients and steps are added, taken away and moved inside their own sections. Nothing to add sits above the recipe any more.
+- **Every page of it is redrawn from shared parts** that take the five styles: library, recipe, editor, import, week, meals, shopping, What's at Home, choosing what to cook, cooking step by step, timers, schedule.
+- **A timer has the length the recipe gives,** keeps going while the person reads other steps, and says what it was for when it ends: "Time's up: Simmer the sauce".
+- **What's at Home is worked out from what the person buys and how often.** It shows once five things have a steady habit. When a recipe goes on a grocery list, what they likely have is grey, says why, and waits for a tap.
+- **Section titles grow with the text size, across the iPhone app.** Looking at all 42 pictures at the largest size showed one title broken by what stood beside it (a project's "Overview" and its date); the second now goes under the first, on both phones.
+- **Found by looking, and put right:** at the largest text the iPhone editor's remove buttons covered the words, and Android's number boxes floated; the What's at Home tile could say "0 things you likely have".
+- **Code nothing used is gone:** the first recipe-to-schedule bridge (`RecipeCooking`) and its cases.
+- **Known, not changed:** a sheet's title on Android is cut short at the largest text ("Add to Grocery Li…"), as in every sheet there. Android shows no recipe pictures.
+
+Checked, only what uses the changed code: on iOS 27.2 and 26.5 the recipe and cooking screen tests, the dinner party journey, and
+the style tour of the pages with section titles, all passed; on Android the recipe, cooking and at-home tests, the picture
+tests of the changed pages, and lint, all passed. After the last change to the section title, the Ask, Inbox and project pages were
+run again on the iPhone (Ask on 27.2 only), and the main tabs on 26.5. Not done: nothing here was tried on a real phone, and Android
+was not run on a device.
+
+## 25 December 2026, 10:39: V2's database changes are live
+
+The owner asked for them. All 20 waiting migrations are in production; `supabase/ROLLOUT.md` has the record and the undo. Their phone had been
+refused that morning because the new columns weren't there. At 10:48 the owner also had V2's inbox reader and upload functions put live, and at
+10:49 its new features switched on for everyone: choosing where an item goes, saving any capture, and instant or overnight by type. Ask ClearList
+followed at 11:00, with the owner's limits, and then "Let the AI See My Lists", 30 readings a person a month.
+
 ## 25 December 2026, 09:36: the cards above the lists scroll away
 
 On both phones the cards at the top of Lists (Buy Again, a receipt, a trip, a finished list) are now the first rows of the

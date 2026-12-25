@@ -59,6 +59,7 @@ import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.NamedItemPicture
 import com.mwbm.clearlist.core.designsystem.component.SheetBottomSpacer
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.Symbol
@@ -288,7 +289,7 @@ private fun EmojiRow(
     }
 }
 
-/** A product the search found (`Button`): its emoji, its name capitalised, and ⊕ in the brand colour. */
+/** A product the search found (`Button`): its picture, its name capitalised, and ⊕ in the brand colour. */
 @Composable
 private fun MatchRow(
     position: FormRowPosition,
@@ -296,7 +297,7 @@ private fun MatchRow(
     onPick: () -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
-    val (key, emoji) = match
+    val key = match.first
     FormRow(
         position,
         Modifier
@@ -305,7 +306,7 @@ private fun MatchRow(
             .testTag(BasketTags.match(key)),
     ) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(emoji, style = formBody(tokens.colors.text))
+            NamedItemPicture(key, 24f)
             BasicText(AnalyticsText.capitalized(key), style = formBody(tokens.colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Symbol("plus.circle.fill", formBody(tokens.colors.text).fontSize.value, tokens.brand)
@@ -313,7 +314,7 @@ private fun MatchRow(
 }
 
 /**
- * The picked products (`FlowLayout(spacing: 8)`): each a field-grey capsule with its emoji, its name capitalised at 14
+ * The picked products (`FlowLayout(spacing: 8)`): each a field-grey capsule with its picture, its name capitalised at 14
  * medium and a ✕ ("Remove {name}") whose 44-point target reaches past the chip, as iOS's `.padding(-15)` lets it.
  */
 @Composable
@@ -339,7 +340,7 @@ private fun ChipsRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BasicText(item.emoji, style = formBody(colors.text))
+                    NamedItemPicture(item.displayName, 22f)
                     BasicText(name, style = appText(14f, colors.text, FontWeight.Medium), maxLines = 1)
                     RemoveButton(stringResource(R.string.basket_remove, name)) { onRemove(item.id) }
                 }

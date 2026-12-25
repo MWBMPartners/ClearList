@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,8 +25,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -47,10 +46,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
@@ -61,7 +62,10 @@ import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.bodySize
+import com.mwbm.clearlist.core.designsystem.component.pageColors
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rowHeight
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.MealWeek
 import java.time.format.DateTimeFormatter
@@ -90,15 +94,7 @@ internal fun RecipeScaffold(
             .imePadding()
             .testTag(tag),
     ) {
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StyleIconButton("chevron.left", stringResource(R.string.list_back), onBack, Modifier.testTag("$tag-back"))
-            BasicText(title, Modifier.weight(1f).semantics { heading() }, style = appText(17f, colors.text, FontWeight.SemiBold))
-            actions()
-        }
+        RecipeBar(title, tag, onBack, actions)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 Modifier.widthIn(max = 720.dp).fillMaxSize().navigationBarsPadding(),
@@ -108,6 +104,33 @@ internal fun RecipeScaffold(
                 content = content,
             )
         }
+    }
+}
+
+/** A page's bar: back, what it can do, and [title] unless the page draws its own (iOS `toolbar(removing: .title)`). */
+@Composable
+internal fun RecipeBar(
+    title: String?,
+    tag: String,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StyleIconButton("chevron.left", stringResource(R.string.list_back), onBack, Modifier.testTag("$tag-back"))
+        if (title == null) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            BasicText(
+                title,
+                Modifier.weight(1f).semantics { heading() },
+                style = appText(17f, ClearlistTheme.colors.text, FontWeight.SemiBold),
+            )
+        }
+        actions()
     }
 }
 
@@ -194,82 +217,6 @@ internal fun RecipeLink(
             text,
             style = appText(16f, if (enabled) colors.accent else colors.textTertiary, if (bold) FontWeight.SemiBold else FontWeight.Normal),
         )
-    }
-}
-
-/** A card with a title and a line under it that opens something, with [trailing] beside it. */
-@Composable
-internal fun RecipeRow(
-    title: String,
-    detail: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    symbol: String? = null,
-    trailing: @Composable RowScope.() -> Unit = {},
-) {
-    val colors = ClearlistTheme.colors
-    Row(Modifier.fillMaxWidth().styledCard(), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            modifier
-                .weight(1f)
-                .clickable(role = Role.Button, onClick = onClick)
-                .semantics(mergeDescendants = true) {}
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            symbol?.let { Symbol(it, 17f, colors.accent) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                BasicText(title, style = appText(16f, colors.text))
-                if (!detail.isNullOrEmpty()) BasicText(detail, style = appText(12f, colors.textSecondary))
-            }
-        }
-        trailing()
-    }
-}
-
-/**
- * A row that is ticked or not, with a circle and a mark so it isn't told by colour alone. [radio] for one of several;
- * otherwise a checkbox. [onToggle] null: it only says something.
- */
-@Composable
-internal fun RecipeTick(
-    title: String,
-    detail: String?,
-    ticked: Boolean,
-    onToggle: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    radio: Boolean = false,
-) {
-    val colors = ClearlistTheme.colors
-    val press =
-        when {
-            onToggle == null -> Modifier
-            radio -> Modifier.selectable(ticked, role = Role.RadioButton, onClick = onToggle)
-            else -> Modifier.toggleable(ticked, role = Role.Checkbox, onValueChange = { onToggle() })
-        }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .styledCard()
-            .then(press)
-            .then(modifier)
-            .semantics(mergeDescendants = true) {}
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (onToggle !=
-            null
-        ) {
-            Symbol(if (ticked) "checkmark.circle.fill" else "circle", 20f, if (ticked) colors.accent else colors.textTertiary)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            BasicText(title, style = appText(16f, colors.text))
-            if (!detail.isNullOrEmpty()) BasicText(detail, style = appText(12f, colors.textSecondary))
-        }
     }
 }
 
@@ -446,32 +393,8 @@ internal fun RecipeSheetContent(
     bottom: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = ClearlistTheme.colors
     Column(Modifier.fillMaxSize().imePadding().testTag(tag)) {
-        SheetBar(
-            title,
-            height = 56.dp,
-            leading = {
-                SheetButton(
-                    stringResource(R.string.recipe_cancel),
-                    appText(17f, colors.text, FontWeight.SemiBold),
-                    Modifier.testTag(cancelTag),
-                    onClick = onDismiss,
-                )
-            },
-            trailing =
-                confirm?.let {
-                    {
-                        SheetButton(
-                            it.text,
-                            appText(17f, if (it.enabled) colors.text else colors.textTertiary, FontWeight.SemiBold),
-                            Modifier.testTag(it.tag),
-                            enabled = it.enabled,
-                            onClick = it.onClick,
-                        )
-                    }
-                },
-        )
+        RecipeSheetBar(title, cancelTag, onDismiss, confirm)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier
@@ -486,6 +409,41 @@ internal fun RecipeSheetContent(
         }
         bottom?.invoke()
     }
+}
+
+/** Cancel, the title and perhaps [confirm]. */
+@Composable
+internal fun RecipeSheetBar(
+    title: String,
+    cancelTag: String,
+    onDismiss: () -> Unit,
+    confirm: SheetConfirm? = null,
+) {
+    val colors = ClearlistTheme.colors
+    SheetBar(
+        title,
+        height = 56.dp,
+        leading = {
+            SheetButton(
+                stringResource(R.string.recipe_cancel),
+                appText(17f, colors.text, FontWeight.SemiBold),
+                Modifier.testTag(cancelTag),
+                onClick = onDismiss,
+            )
+        },
+        trailing =
+            confirm?.let {
+                {
+                    SheetButton(
+                        it.text,
+                        appText(17f, if (it.enabled) colors.text else colors.textTertiary, FontWeight.SemiBold),
+                        Modifier.testTag(it.tag),
+                        enabled = it.enabled,
+                        onClick = it.onClick,
+                    )
+                }
+            },
+    )
 }
 
 /** A value that opens something to change it (a day's picker). */
@@ -509,5 +467,108 @@ internal fun RecipeChoiceRow(
     ) {
         BasicText(title, style = appText(13f, colors.textSecondary))
         BasicText(value, style = appText(16f, if (enabled) colors.accent else colors.text))
+    }
+}
+
+/**
+ * A sheet drawn as a page: Cancel, a title and perhaps [confirm] over its sections, and [foot] staying in reach (iOS
+ * `PageScroll` with `pageFoot`). [keepsOpen]: only Cancel, Back or [confirm] closes it.
+ */
+@Composable
+internal fun RecipePageSheet(
+    title: String,
+    cancelTag: String,
+    onDismiss: () -> Unit,
+    tag: String,
+    confirm: SheetConfirm? = null,
+    keepsOpen: Boolean = false,
+    foot: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ClearlistBottomSheet(onDismissRequest = onDismiss, state = rememberClearlistSheetState(dismissible = !keepsOpen)) {
+        BackHandler(enabled = keepsOpen, onBack = onDismiss)
+        MealSheetPage(title, cancelTag, onDismiss, tag, confirm, foot, content)
+    }
+}
+
+/** A field with no box of its own, on a page's card: [label] names it, [placeholder] shows while it is empty. */
+@Composable
+internal fun RecipeInput(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    tag: String,
+    modifier: Modifier = Modifier,
+    placeholder: String = label,
+    style: TextStyle = appText(ClearlistTheme.tokens.bodySize, ClearlistTheme.colors.text),
+    keyboard: KeyboardType = KeyboardType.Text,
+    height: Dp = ClearlistTheme.tokens.rowHeight,
+    top: Boolean = false,
+) {
+    val colors = ClearlistTheme.colors
+    val alignment = if (top) Alignment.TopStart else Alignment.CenterStart
+    Box(modifier.heightIn(min = height).padding(vertical = 8.dp), contentAlignment = alignment) {
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            textStyle = style,
+            cursorBrush = SolidColor(colors.accent),
+            keyboardOptions =
+                KeyboardOptions(
+                    capitalization =
+                        if (keyboard == KeyboardType.Uri) KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
+                    keyboardType = keyboard,
+                    autoCorrectEnabled = keyboard != KeyboardType.Uri,
+                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (top) Modifier.heightIn(min = height - 16.dp) else Modifier)
+                    .testTag(tag)
+                    .semantics { contentDescription = label },
+            decorationBox = { field ->
+                // Part of the field, so a screen reader hears it there; not said twice when it is the field's name.
+                Box(contentAlignment = alignment) {
+                    if (value.isEmpty()) {
+                        val once = if (placeholder == label) Modifier.clearAndSetSemantics {} else Modifier
+                        BasicText(placeholder, Modifier.fillMaxWidth().then(once), style = style.copy(color = colors.textTertiary))
+                    }
+                    field()
+                }
+            },
+        )
+    }
+}
+
+/** A value shown where it is set, its choices in a menu (iOS `Picker` on a page). */
+@Composable
+internal fun <T> RecipePicker(
+    label: String,
+    selected: T,
+    options: List<Pair<T, String>>,
+    onPick: (T) -> Unit,
+    tag: String,
+) {
+    val color = pageColors().accent
+    var open by remember { mutableStateOf(false) }
+    val value = options.firstOrNull { it.first == selected }?.second.orEmpty()
+    Box {
+        Row(
+            Modifier
+                .testTag(tag)
+                .heightIn(min = 44.dp)
+                .clickable(role = Role.DropdownList) { open = true }
+                .semantics(mergeDescendants = true) { contentDescription = "$label, $value" },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            BasicText(value, style = appText(ClearlistTheme.tokens.bodySize, color))
+            Symbol("chevron.up.chevron.down", 12f, color)
+        }
+        ContextMenu(
+            open,
+            onDismiss = { open = false },
+            entries = options.map { (option, name) -> MenuEntry(name, null, checked = option == selected) { onPick(option) } },
+        )
     }
 }

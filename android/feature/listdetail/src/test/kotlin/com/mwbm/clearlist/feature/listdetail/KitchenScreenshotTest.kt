@@ -3,9 +3,9 @@ package com.mwbm.clearlist.feature.listdetail
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -64,9 +64,7 @@ class KitchenScreenshotTest(
                             Kitchen.Reuse(UUID(0, 2).toString(), "Lemon pasta", true, listOf("lemons"), 1),
                         ),
                 )
-            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                kitchenSections(ui) {}
-            }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { KitchenSections(ui) {} }
         }
 
     @Test
@@ -90,14 +88,11 @@ class KitchenScreenshotTest(
                         com.mwbm.clearlist.core.featureslogic.RecipeMath.Convention.UK,
                     )!!
                     .entries
-            val ui = ShoppingUi(loaded = true, lists = listOf(list), target = list, rows = entries.map { ShoppingRow(it, true) })
-            val atHome =
-                mapOf(
-                    Kitchen.key(entries[0].name) to Kitchen.Hint(Kitchen.Hint.Kind.RECENT, 3),
-                    Kitchen.key(entries[1].name) to Kitchen.Hint(Kitchen.Hint.Kind.STAPLE, 40),
-                )
-            RecipeSheetContent("Shopping List", "shopping-cancel", {}, "shopping-sheet", bottom = { ShoppingButton(ui) {} }) {
-                ShoppingContent(ui, "Shopping", {}, {}, atHome)
+            val hints = listOf(Kitchen.Hint(Kitchen.Hint.Kind.RECENT, 3), Kitchen.Hint(Kitchen.Hint.Kind.STAPLE, 40))
+            val rows = entries.mapIndexed { index, entry -> ShoppingRow(entry, true, hint = hints.getOrNull(index)) }
+            val ui = ShoppingUi(loaded = true, lists = listOf(list), target = list, rows = rows)
+            MealSheetPage("Shopping List", "shopping-cancel", {}, "shopping-sheet", foot = { ShoppingButton(ui, "Groceries") {} }) {
+                ShoppingContent(ui, "Groceries", {}, {})
             }
         }
 

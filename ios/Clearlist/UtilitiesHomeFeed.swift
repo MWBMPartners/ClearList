@@ -566,7 +566,7 @@ nonisolated enum HomeDays {
     /// A moment as whole seconds, the same text on both platforms.
     static func stamp(_ date: Date) -> String { String(Int(date.timeIntervalSince1970.rounded(.down))) }
 
-    private static func utc(_ day: String) -> Date? {
+    static func utc(_ day: String) -> Date? {
         let parts = day.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
         guard day.count == 10, parts.count == 3, let year = parts[0], let month = parts[1], let dayOfMonth = parts[2] else { return nil }
         var calendar = Calendar(identifier: .gregorian)

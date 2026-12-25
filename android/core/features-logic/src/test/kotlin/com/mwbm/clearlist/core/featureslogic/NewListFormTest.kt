@@ -41,6 +41,20 @@ class NewListFormTest {
     private val eggs = ListItem(name = "Eggs", emoji = "🥚", sortOrder = 1)
 
     @Test
+    fun `a list made to save to follows its name, is grocery for shopping and is never a trip`() {
+        fun made(
+            name: String,
+            grocery: Boolean = false,
+        ) = NewListForm.forSaving(name, grocery, "").newList(null, emptyList(), now)!!.first
+
+        assertEquals("general", ListKind.matching(made("Pottery").emoji)?.id)
+        assertEquals("wedding", ListKind.matching(made("Sam's wedding").emoji)?.id)
+        assertEquals("general", ListKind.matching(made("Road trip").emoji)?.id)
+        assertEquals(ListType.GROCERY, made("Sam's wedding", grocery = true).listType)
+        assertEquals("#FF2D55", NewListForm.forSaving("Pottery", false, "#FF2D55").colorHex)
+    }
+
+    @Test
     fun `the sheet opens on the default list type's standard kind, in its colour unless Settings chose one`() {
         assertEquals("🛒", grocery.emoji)
         assertEquals(ListType.GROCERY, grocery.type)

@@ -592,14 +592,47 @@ test("sensitive content is held: by the rules before any call, or by the reading
 
 test("a reader the answer names runs next: its draft is the proposal, or the description when it finds nothing", async () => {
   const text = "Lemon thing\nTake 3 lemons\nStir them for a while";
-  for (const [found, kinds, tasks] of [[{ title: "Lemon thing", servings: { value: null, quote: "" }, ingredients: ["3 lemons"], steps: ["Stir them for a while"] }, ["recipe.create"], 2], [undefined, ["item.save"], 2]]) {
-    await withWorld({ understand: reply([thing({ title: "Lemon thing", type: "note", fields: [] })], { helper: "recipe" }), recipe: found }, async ({ w, asked, v2 }) => {
+  for (const [found, kinds, helper] of [[{ title: "Lemon thing", servings: { value: null, quote: "" }, ingredients: ["3 lemons"], steps: ["Stir them for a while"] }, ["recipe.create"], "recipe"], [undefined, ["item.save"], "booking"]]) {
+    await withWorld({ understand: reply([thing({ title: "Lemon thing", type: "note", fields: [] })], { helper }), recipe: found }, async ({ w, asked, v2 }) => {
       const e = await w.submitText(owner, text);
       await w.run();
-      assert.deepEqual([asked, (await w.actions(e.import_id)).map((a) => a.kind)], [["understand", "recipe"], kinds]);
-      assert.equal(asked.length, tasks);
+      assert.deepEqual([asked, (await w.actions(e.import_id)).map((a) => a.kind)], [["understand", helper], kinds]);
       assert.equal((await w.taskOf(e.import_id)).state, "settled");
-      assert.equal((await v2()).imports[0].understanding.helper, "recipe");
+      assert.equal((await v2()).imports[0].understanding.helper, helper);
+    });
+  }
+});
+
+test("a recipe goes to Recipes even when its reader finds nothing, is cut off or fails; never to a list to pick", async () => {
+  const text = "Dal for a cold night\n200 g red lentils, 1 onion\nSimmer the lentils with the onion until they fall apart, then beat in the butter\nServes 2";
+  const dal = thing({ title: "Dal for a cold night", type: "recipe", fields: [field("Ingredients", "200 g red lentils, 1 onion", "200 g red lentils, 1 onion"), field("Serves", "2", "Serves 2"),
+    field("Method", "Simmer the lentils with the onion until they fall apart, then beat in the butter", "Simmer the lentils with the onion until they fall apart, then beat in the butter")] });
+  const payload = { title: "Dal for a cold night", ingredients: ["200 g red lentils", "1 onion"], steps: ["Simmer the lentils with the onion until they fall apart, then beat in the butter"],
+    suggested_items: [{ name: "200 g red lentils", status: "not_on_list" }, { name: "1 onion", status: "not_on_list" }] };
+  const cut = (b) => cannedMessage(b, '{"title":"Dal for a cold night","servings":{"value":2,"quote":"Serves 2"},"ingredients":["200 g', { stop_reason: "max_tokens" });
+  // Whether the page's words sent it to the reader first (a recipe the rules know), or the reading named the reader.
+  for (const [first, asks] of [[text, ["understand", "recipe"]], [`${text}\nIngredients and method: stir in the oven dish, 1 tbsp butter`, ["recipe", "understand"]]]) for (const found of [undefined, cut]) {
+    await withWorld({ understand: reply([dal], { helper: "recipe" }), recipe: found }, async ({ w, asked, imp }) => {
+      const e = await w.submitText(owner, first);
+      await w.run();
+      const [a, more] = await w.actions(e.import_id), { new_ids, ...rest } = a.payload;
+      assert.deepEqual([asked, a.kind, a.policy, a.state, more], [asks, "recipe.create", "review", "proposed", undefined]);
+      assert.deepEqual(rest, payload);
+      assert.deepEqual([(await imp(e.import_id)).status, (await w.taskOf(e.import_id)).state], ["needs_review", "settled"]);
+      // The run again gives the same recipe the same id.
+      await w.db.query("UPDATE inbox_jobs SET state = 'pending', lease_token = NULL, leased_until = NULL, run_after = now() WHERE import_id = $1", [e.import_id]);
+      await w.db.query("UPDATE inbox_imports SET status = 'queued' WHERE id = $1", [e.import_id]);
+      await w.run();
+      const again = (await w.actions(e.import_id)).filter((x) => x.state === "proposed");
+      assert.deepEqual([again.length, again[0].kind, again[0].payload.new_ids, asked.length], [1, "recipe.create", new_ids, 2]);
+    });
+  }
+  // Two things on one page, one with no name, or something else: as before.
+  for (const [subjects, helper] of [[[dal, { ...dal, title: "red lentils" }], "recipe"], [[{ ...dal, title: "" }], "recipe"], [[dal], "none"]]) {
+    await withWorld({ understand: reply(subjects, { helper }) }, async ({ w }) => {
+      const e = await w.submitText(owner, text);
+      await w.run();
+      assert.deepEqual([...new Set((await w.actions(e.import_id)).map((a) => a.kind))], ["item.save"]);
     });
   }
 });
@@ -744,13 +777,13 @@ test("nothing recognised, or nothing new, for an item says so and changes nothin
 }));
 
 test("overnight: the reading and its reader are a batch request each, and the description stands without the second", async () => {
-  await withWorld({ understand: reply([thing()], { helper: "recipe" }) }, async ({ w, asked, imp }) => {
+  await withWorld({ understand: reply([thing()], { helper: "booking" }) }, async ({ w, asked, imp }) => {
     const e = await w.submitText(owner, THING, { lane: "overnight" });
     await w.submitNight();
     await w.poll();
     assert.deepEqual([asked, (await imp(e.import_id)).status], [["understand"], "processing"]);
     await w.poll();
-    assert.deepEqual([asked, (await w.actions(e.import_id)).map((a) => a.kind)], [["understand", "recipe"], ["item.save"]]);
+    assert.deepEqual([asked, (await w.actions(e.import_id)).map((a) => a.kind)], [["understand", "booking"], ["item.save"]]);
     assert.equal((await w.taskOf(e.import_id)).state, "settled");
     assert.deepEqual((await w.spends(owner)).map((s) => s.call_mode ?? s.mode), ["batch", "batch"]);
   });

@@ -121,6 +121,8 @@ public fun DashboardScreen(
     balancesSheet: @Composable (UUID, Boolean, () -> Unit) -> Unit = { _, _, _ -> },
     /** What an Ask card opens for review (feature/listdetail's screens). */
     askReview: AskReviewScreen = { _, _, _ -> },
+    /** The Receipts page searched for some words, or one receipt: from a receipt card. */
+    onOpenReceipts: (AskCommandCard.Press.Receipts) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lists by home.state.collectAsStateWithLifecycle()
@@ -156,6 +158,13 @@ public fun DashboardScreen(
         openRequest?.let {
             ask.home.opened()
             onOpenList(it)
+        }
+    }
+    val receiptsRequest by ask.home.receiptsRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(receiptsRequest) {
+        receiptsRequest?.let {
+            ask.home.receiptsOpened()
+            onOpenReceipts(it)
         }
     }
     val askAvailable = smart && AskConsent.offersAsk(askStatus)
@@ -198,6 +207,7 @@ public fun DashboardScreen(
             is AskCommandCard.Press.Balances -> balancesFor = pressed.listId
             AskCommandCard.Press.Lists -> onGoToLists()
             AskCommandCard.Press.Groups -> onGoToGroups()
+            is AskCommandCard.Press.Receipts -> onOpenReceipts(pressed)
             else -> if (box != null) ask.press(pressed, box)
         }
         viewModel.refresh()
@@ -218,6 +228,7 @@ public fun DashboardScreen(
                 lists.quickAddLists,
                 lists.quickAddTarget,
                 home::chooseQuickAddList,
+                keepsTyping = { ask.home.keepsTyping },
                 onAdd = { text, list -> add(text, list.id, false) },
                 voice =
                     QuickAddVoice(
@@ -231,8 +242,7 @@ public fun DashboardScreen(
         },
         onAsk =
             { text: String ->
-                ask.home.ask(text)
-                Unit
+                ask.askFirst(text)
             }.takeIf { askAvailable },
         command = command,
         onPress = press,

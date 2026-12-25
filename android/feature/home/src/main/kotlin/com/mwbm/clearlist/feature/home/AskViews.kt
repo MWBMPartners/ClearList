@@ -35,7 +35,9 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.bigButtonShape
+import com.mwbm.clearlist.core.designsystem.component.isLargeText
 import com.mwbm.clearlist.core.designsystem.component.styledCard
+import com.mwbm.clearlist.core.designsystem.type.AppFont
 
 /** Buttons side by side while they fit, else one under another (the largest text sizes). */
 @OptIn(ExperimentalLayoutApi::class)
@@ -119,28 +121,56 @@ internal fun AskCommandCardView(
             ) { Symbol("xmark", 13f, colors.textTertiary) }
         }
         for (row in card.rows) {
-            val words = askString(context, row.text)
-            val listId = row.listId
+            val press =
+                row.listId?.let { AskCommandCard.Press.Open(it) }
+                    ?: row.receiptId?.let { AskCommandCard.Press.Receipts(receiptId = it) }
             val modifier =
-                if (listId == null) {
-                    Modifier.padding(end = 12.dp)
+                if (press == null) {
+                    Modifier.fillMaxWidth().padding(end = 12.dp)
                 } else {
                     Modifier
                         .fillMaxWidth()
-                        .clickable(role = Role.Button) { onPress(AskCommandCard.Press.Open(listId)) }
+                        .clickable(role = Role.Button) { onPress(press) }
                         .heightIn(min = 48.dp)
                         .padding(end = 12.dp)
                 }
             Box(modifier, contentAlignment = Alignment.CenterStart) {
-                BasicText(words, style = appText(14f, colors.textSecondary))
+                AskRowLine(askString(context, row.text), row.amount)
             }
         }
         if (card.buttons.isNotEmpty()) {
-            AskFlow(Modifier.padding(end = 12.dp)) {
+            AskFlow(Modifier.padding(top = if (card.rows.isEmpty()) 0.dp else 6.dp, end = 12.dp)) {
                 for (button in card.buttons) {
                     AskButton(askString(context, button.title), { onPress(button.press) }, prominent = button.prominent)
                 }
             }
+        }
+    }
+}
+
+/** A card's line. An amount stands at its end, as on a receipt; under it at the largest text. */
+@Composable
+private fun AskRowLine(
+    words: String,
+    amount: String?,
+) {
+    val colors = ClearlistTheme.colors
+    val style = appText(14f, colors.textSecondary)
+    if (amount == null) {
+        BasicText(words, style = style)
+        return
+    }
+    val number = AppFont.appNumber(14f, FontWeight.SemiBold).copy(color = colors.text)
+    val merged = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+    if (isLargeText()) {
+        Column(merged, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(words, style = style)
+            BasicText(amount, style = number)
+        }
+    } else {
+        Row(merged, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BasicText(words, Modifier.weight(1f).alignByBaseline(), style = style)
+            BasicText(amount, Modifier.alignByBaseline(), style = number)
         }
     }
 }

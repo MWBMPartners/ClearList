@@ -114,6 +114,23 @@ class WidgetTest {
     }
 
     @Test
+    fun `with pictures next to items off, the widgets get neither emoji nor drawing`() {
+        val groceries = list(1, "Groceries", ListType.GROCERY)
+        val items = mapOf(groceries.key to listOf(ListItem(id = id(13), name = "Get engaged", emoji = "💍")))
+
+        fun shown(pictures: Boolean) =
+            WidgetSnapshots
+                .of(listOf(groceries), items, mapOf("get engaged" to "💍"), scope, "", drawing = { _, _, _ -> "d" }, pictures = pictures)
+                .lists
+                .single()
+                .items
+                .single()
+        assertEquals("💍", shown(true).emoji)
+        assertEquals("", shown(false).emoji)
+        assertNull(shown(false).drawing)
+    }
+
+    @Test
     fun `a view-only copy is listed but can't be changed, and amounts stay within the server's bounds`() {
         val viewer =
             list(3, "Their list", ListType.GROCERY, budget = Double.POSITIVE_INFINITY)

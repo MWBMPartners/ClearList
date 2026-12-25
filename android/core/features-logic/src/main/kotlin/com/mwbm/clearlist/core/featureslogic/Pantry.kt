@@ -18,8 +18,10 @@ public object Pantry {
         val name: String,
         /** As the person wrote it ("500 g", "half a jar"); empty when they didn't. Never worked out or added up. */
         val quantity: String = "",
-        /** The day they last said it was there, yyyy-MM-dd. */
+        /** The day they last said it was there, or that it had gone, yyyy-MM-dd. */
         val day: String,
+        /** They said it was used up: kept so that what they bought before [day] isn't taken to be there. */
+        val gone: Boolean = false,
     )
 
     /** Trimmed and cut to length. Null without a name. */
@@ -41,12 +43,27 @@ public object Pantry {
     public fun saving(
         entry: Entry,
         entries: List<Entry>,
-    ): List<Entry> =
-        when {
-            entries.any { it.id == entry.id } -> entries.map { if (it.id == entry.id) entry else it }
-            entries.size < MAX_ENTRIES -> entries + entry
-            else -> entries
+    ): List<Entry> {
+        // Back at home: that it had gone no longer holds.
+        val kept = if (entry.gone) entries else entries.filterNot { it.gone && Kitchen.key(it.name) == Kitchen.key(entry.name) }
+        return when {
+            kept.any { it.id == entry.id } -> kept.map { if (it.id == entry.id) entry else it }
+            kept.size < MAX_ENTRIES -> kept + entry
+            else -> kept
         }
+    }
+
+    /** Says on [day] that something is there, or has gone, in place of anything said about it before. */
+    public fun saying(
+        name: String,
+        gone: Boolean,
+        day: String,
+        id: String,
+        entries: List<Entry>,
+    ): List<Entry> {
+        val said = entry(id, name, "", day) ?: return entries
+        return saving(said.copy(gone = gone), entries.filterNot { Kitchen.key(it.name) == Kitchen.key(name) })
+    }
 
     /** By name. */
     public fun sorted(entries: List<Entry>): List<Entry> =
@@ -61,7 +78,7 @@ public object Pantry {
             },
         )
 
-    private fun utf8Order(
+    internal fun utf8Order(
         a: String,
         b: String,
     ): Int {
@@ -94,7 +111,7 @@ public object Pantry {
     ): Map<String, Entry> {
         val wanted = names.mapTo(HashSet()) { Kitchen.key(it) } - ""
         val result = LinkedHashMap<String, Entry>()
-        for (entry in sorted(entries)) {
+        for (entry in sorted(entries).filterNot { it.gone }) {
             val key = Kitchen.key(entry.name)
             if (key !in wanted) continue
             val held = result[key]
@@ -102,5 +119,14 @@ public object Pantry {
             result[key] = entry
         }
         return result
+    }
+
+    /** Under an entry's name, as iOS writes it; [AtHome.enough] says it. */
+    public fun detail(
+        entry: Entry,
+        today: String,
+    ): String {
+        val noted = "noted " + Kitchen.age(age(entry, today)) + if (isOld(entry, today)) ", so it may be gone" else ""
+        return if (entry.quantity.isEmpty()) noted.replaceFirstChar { it.uppercaseChar() } else "${entry.quantity} · $noted"
     }
 }

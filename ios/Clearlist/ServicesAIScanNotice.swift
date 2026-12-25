@@ -7,7 +7,7 @@
 //  that once, per account, before it happens. Receipts and bills can be read on the device instead. Nothing here
 //  sends anything. The Android twin is `AiScanNotice`.
 //
-//  OWNER REVIEW: `title`, `message`, `bookingMessage`, `continueButton`, `onDeviceButton` and `cancelButton` are
+//  OWNER REVIEW: `title`, `message`, `bookingMessage`, `recipeMessage`, `continueButton`, `onDeviceButton` and `cancelButton` are
 //  drafts. Each claim is checked against the code: the Edge function `parse-receipt` does not store the image or
 //  the booking (it holds them only for the request), it records a usage row (time, endpoint, model, token counts,
 //  success; `clearlist_api_usage`) that a daily job deletes after 90 days, and the on-device reader is
@@ -32,6 +32,7 @@ enum AIScanNotice {
     static let title = "Read with AI"
     static let message = "ClearList sends this photo and its extracted text to Anthropic, our AI provider, to read it. We remove the personal details we can, but some may still be shared. By continuing, you agree to this. You can change this in Settings."
     static let bookingMessage = "ClearList sends this booking's text, or its photo and extracted text, to Anthropic, our AI provider, to read it. We remove the personal details we can, but some may still be shared. By continuing, you agree to this. You can change this in Settings."
+    static let recipeMessage = "ClearList sends these photos to Anthropic, our AI provider, to read them. We remove the personal details we can, but some may still be shared. By continuing, you agree to this. You can change this in Settings."
     static let continueButton = "Continue"
     static let onDeviceButton = "Use On-Device"
     static let cancelButton = "Cancel"

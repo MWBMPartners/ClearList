@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
+import com.mwbm.clearlist.core.designsystem.component.NamedItemPicture
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.tactile
@@ -362,7 +364,7 @@ internal fun SpendingSection(
                     // TalkBack reads the change as one phrase, the direction in words, in place of its number (iOS).
                     val label = stringResource(if (up) R.string.change_up else R.string.change_down, percent)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BasicText(change.emoji, style = appText(24f, colors.text))
+                        NamedItemPicture(change.name, 28f)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Line(AnalyticsText.capitalized(change.name), appText(15f, colors.text, FontWeight.Medium), maxLines = 2)
                             Line(
@@ -429,7 +431,7 @@ internal fun CategoriesSection(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(12.dp).background(hexColor(item.category.colorHex), CircleShape))
                             Line(
-                                "${item.category.emoji} ${item.category.displayName}",
+                                item.category.displayName,
                                 appText(14f, colors.text, FontWeight.Medium),
                                 Modifier.weight(1f),
                             )
@@ -532,7 +534,6 @@ internal fun ItemsSection(
                     data.topItems.forEachIndexed { index, item ->
                         RankedRow(
                             index,
-                            item.emoji,
                             AnalyticsText.capitalized(item.name),
                             pluralStringResource(R.plurals.items_bought_times, item.count, item.count),
                             null,
@@ -548,11 +549,10 @@ internal fun ItemsSection(
     }
 }
 
-/** A ranked row (:1310-1337, :1455-1493): the place, the emoji, the name and how often, the amount at the end. */
+/** A ranked row (:1310-1337, :1455-1493): the place, the picture, the name and how often, the amount at the end. */
 @Composable
 private fun RankedRow(
     index: Int,
-    emoji: String,
     name: String,
     detail: String,
     every: String?,
@@ -565,7 +565,7 @@ private fun RankedRow(
             Modifier.width(20.dp),
             style = appText(14f, colors.textSecondary, FontWeight.Bold).copy(textAlign = TextAlign.Center),
         )
-        BasicText(emoji, style = appText(24f, colors.text))
+        NamedItemPicture(name, 28f)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Line(name, appText(15f, colors.text, FontWeight.Medium), maxLines = 2)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -591,7 +591,6 @@ private fun FrequencyCard(
             items.forEachIndexed { index, item ->
                 RankedRow(
                     index,
-                    item.emoji,
                     AnalyticsText.capitalized(item.name),
                     pluralStringResource(R.plurals.items_bought_times, item.checkOffCount, item.checkOffCount),
                     AnalyticsText.everyDays(item.averageDaysBetween)?.let { pluralStringResource(R.plurals.frequency_every, it, it) },
@@ -688,7 +687,7 @@ private fun ItemStatsView(
         }
     val dates = analyticsDates()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ItemHeader(stats.emoji, AnalyticsText.capitalized(stats.name))
+        ItemHeader(AnalyticsText.capitalized(stats.name))
         StatGrid(cells)
         if (lookup.priceHistory.size >= 2) {
             val title = stringResource(R.string.price_history)
@@ -722,19 +721,16 @@ private fun CheckOffStatsView(
             item.lastCheckedOff?.let { add(stringResource(R.string.stat_last_bought) to dates.medium(it)) }
         }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ItemHeader(item.emoji, AnalyticsText.capitalized(item.name))
+        ItemHeader(AnalyticsText.capitalized(item.name))
         StatGrid(cells)
     }
 }
 
 @Composable
-private fun ItemHeader(
-    emoji: String,
-    name: String,
-) {
+private fun ItemHeader(name: String) {
     val colors = ClearlistTheme.colors
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicText(emoji, style = appText(32f, colors.text))
+        NamedItemPicture(name, 36f)
         Line(name, appText(18f, colors.text, FontWeight.Bold), Modifier.weight(1f), maxLines = 2)
     }
 }
@@ -917,7 +913,7 @@ private fun NutritionProfileCard(summary: Analytics.NutritionSummary) {
                 160.dp,
                 legends.joinToString("; "),
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
                 parts.forEachIndexed { index, part -> LegendDot(part.third, legends[index], caption(colors.textSecondary)) }
             }
         }
@@ -1044,7 +1040,7 @@ private fun Leaderboard(items: List<Analytics.ItemNutrition>) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                BasicText(item.emoji, style = AppFont.app(AppTextStyle.TITLE2).copy(color = colors.text))
+                NamedItemPicture(item.name, 28f)
                 // The whole name, wrapped to two lines in the 80 pt card (iOS).
                 Line(item.name, caption(colors.text).copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = 2.dp), maxLines = 2)
                 Line(

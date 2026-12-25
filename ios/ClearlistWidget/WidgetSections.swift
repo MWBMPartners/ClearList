@@ -70,6 +70,21 @@ struct WidgetPhaseText: View {
 
 // MARK: - A list row
 
+/// An item's emoji at `size`, or its drawing, a little larger as in the app.
+struct WidgetItemPicture: View {
+    let item: WidgetItemSnapshot
+    let look: WidgetLook
+    let size: CGFloat
+
+    var body: some View {
+        if item.emoji.isEmpty, let icon = item.drawing.flatMap(ItemIcon.init) {
+            ItemIconView(icon: icon, ink: item.isChecked ? look.tickedText : look.text, size: size * 1.3)
+        } else {
+            Text(item.emoji).font(.system(size: size))
+        }
+    }
+}
+
 /// A shopping or group row: a list's marker, emoji, name and "5 left". The row is a link to its list.
 struct WidgetListLinkRow: View {
     let look: WidgetLook

@@ -8,25 +8,26 @@ final class InboxDestinationUITests: UITestCase {
     private let daysOut = "33333333-0000-4000-8000-000000000001"
 
     @MainActor
-    private func launch(style: String = "native", text: String? = nil, calendar: Bool = false) -> XCUIApplication {
+    private func launch(style: String = "native", text: String? = nil, calendar: Bool = false, newThing: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-ClearlistStyle", style,
                                "-clearlist.v2.shell", "YES", "-clearlist.uiTestSeedInbox", "YES",
                                "-clearlist.uiTestSeedDestinations", "YES"]
         if let text { app.launchArguments += ["-UIPreferredContentSizeCategoryName", text] }
+        if newThing { app.launchArguments += ["-clearlist.uiTestSeedNewThing", "YES"] }
         if calendar { app.launchArguments += ["-clearlist.uiTestSeedCalendar", "YES"] }
         app.launch()
         return app
     }
 
     @MainActor
-    private func openSheet(_ app: XCUIApplication) {
+    private func openSheet(_ app: XCUIApplication, showing action: String? = nil) {
         let button = element(app, "inbox-button")
         XCTAssertTrue(button.waitForExistence(timeout: 40))
         button.tap()
-        // What else is on the device can push the concert below a half-height sheet.
+        // What else is on the device can push the card below a half-height sheet.
         XCTAssertTrue(element(app, "inbox-done").waitForExistence(timeout: 30))
-        let card = element(app, "inbox-suggestion-\(concert)")
+        let card = element(app, "inbox-suggestion-\(action ?? concert)")
         XCTAssertTrue(card.waitForExistence(timeout: 10) || app.swipeUpUntil(card))
     }
 
@@ -57,6 +58,10 @@ final class InboxDestinationUITests: UITestCase {
         let calendar = app.switches["inbox-picker-calendar"].firstMatch
         for _ in 0..<4 where !calendar.isHittable { app.swipeDown() }
         calendar.flip()
+        // Scrolling the page once made it anew, with the calendar back on and the list unpicked.
+        app.swipeUp()
+        app.swipeDown()
+        XCTAssertEqual(calendar.value as? String, "0", "Off stays off")
         element(app, "inbox-picker-save").tap()
         XCTAssertTrue(element(app, "inbox-filed").waitForExistence(timeout: 30), "Where it went, with Undo")
         XCTAssertTrue(element(app, "inbox-filed-undo").exists)
@@ -67,6 +72,33 @@ final class InboxDestinationUITests: UITestCase {
         app.revealInSheet(saved)
         XCTAssertEqual(saved.label, "Saved to: Days Out")
         keep(app, "saved")
+    }
+
+    /// Nothing on the device fits the telescope, so a list named by the reading is suggested: one tap makes it and
+    /// saves the telescope to it.
+    @MainActor
+    func testANewListIsSuggestedWhereNoneFits() {
+        let telescope = "11111111-0000-4000-8000-0000000000a5"
+        let app = launch(newThing: true)
+        openSheet(app, showing: telescope)
+        let make = element(app, "inbox-save-to-\(telescope)")
+        app.revealInSheet(make)
+        XCTAssertTrue(element(app, "inbox-suggestion-\(telescope)").label.contains("New list \u{201C}Stargazing\u{201D}"))
+        keep(app, "new-list")
+        // Another name, from the picker.
+        element(app, "inbox-change-\(telescope)").tap()
+        XCTAssertTrue(element(app, "inbox-picker-new-list").waitForExistence(timeout: 20))
+        XCTAssertEqual(element(app, "inbox-picker-list-name").value as? String, "Stargazing")
+        keep(app, "new-list-picker")
+        element(app, "inbox-picker-cancel").tap()
+        app.revealInSheet(make)
+        make.tap()
+        XCTAssertTrue(element(app, "inbox-filed").waitForExistence(timeout: 30), "Where it went, with Undo")
+        keep(app, "new-list-filed")
+        element(app, "inbox-filed-close").tap()
+        let saved = element(app, "inbox-saved-to-\(telescope)")
+        XCTAssertTrue(saved.waitForExistence(timeout: 30) || app.swipeUpUntil(saved))
+        XCTAssertEqual(saved.label, "Saved to: Stargazing")
     }
 
     @MainActor

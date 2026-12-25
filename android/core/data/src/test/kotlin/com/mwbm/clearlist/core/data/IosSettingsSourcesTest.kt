@@ -150,6 +150,7 @@ class IosSettingsSourcesTest {
             "clearlist.openInboxImportID" to "inbox push tap handoff (ShellViewModel request)",
             // UtilitiesInboxUITestSeed.swift (v2/inbox-ios): rows for iOS's UI tests; Android's screen tests stand in a host.
             "clearlist.uiTestSeedDestinations" to "iOS UI test seed",
+            "clearlist.uiTestSeedNewThing" to "iOS UI test seed",
             // ServicesListAlerts.swift:135-137 (P1-L7, S2-22): the APNs token a forced sign-out left with the old account, kept to
             // be re-keyed. Android's FCM token is re-registered by the push service on every sign-in, so it keeps no such note.
             "clearlist.listAlerts.tokenLeftBehind" to "APNs token left behind by a forced sign-out",

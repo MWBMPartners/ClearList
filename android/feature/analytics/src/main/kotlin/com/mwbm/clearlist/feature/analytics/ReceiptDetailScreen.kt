@@ -4,31 +4,23 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,18 +35,29 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.GrocerySplitRequest
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.LocalItemPictures
+import com.mwbm.clearlist.core.designsystem.component.LocalPageHex
+import com.mwbm.clearlist.core.designsystem.component.NamedItemPicture
+import com.mwbm.clearlist.core.designsystem.component.PageAction
+import com.mwbm.clearlist.core.designsystem.component.PageCard
+import com.mwbm.clearlist.core.designsystem.component.PageRow
+import com.mwbm.clearlist.core.designsystem.component.PageScreen
+import com.mwbm.clearlist.core.designsystem.component.PageSection
+import com.mwbm.clearlist.core.designsystem.component.PageTitle
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
-import com.mwbm.clearlist.core.designsystem.component.tactile
+import com.mwbm.clearlist.core.designsystem.component.bodySize
+import com.mwbm.clearlist.core.designsystem.component.noteSize
+import com.mwbm.clearlist.core.designsystem.component.pageColors
 import com.mwbm.clearlist.core.designsystem.currentLocale
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -62,7 +65,8 @@ import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.featureslogic.AnalyticsText
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptDetail
-import com.mwbm.clearlist.core.featureslogic.ReceiptItem
+import com.mwbm.clearlist.core.featureslogic.RecipeHue
+import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 
 /** What a receipt's screen can ask for; a null [onBuyAgain] hides Buy Again (its sheet is M11's). */
@@ -83,10 +87,10 @@ internal data class ReceiptDetailActions(
 )
 
 /**
- * A receipt opened from the Receipts screen (iOS `ReceiptDetailView`, ViewsReceiptDetailView.swift): back, its store
- * inline and Share (its text through the Android share sheet); the store, date, payment, address, shopper and
- * points; its lines by aisle; the totals; its nutrition from the cache; notes and Delete Receipt. It closes itself
- * once the receipt has gone, deleted here or elsewhere ([onBack]).
+ * A receipt (iOS `ReceiptDetailView`, ViewsReceiptDetailView.swift), from Receipts or a question on Home: back and
+ * Share (its text through the Android share sheet); the shop and date, what else it says; its lines by aisle; the
+ * totals; notes; its nutrition from the cache; Buy Again, Split and Delete Receipt. It closes itself once the receipt
+ * has gone, deleted here or elsewhere ([onBack]).
  */
 @Composable
 public fun ReceiptDetailScreen(
@@ -132,7 +136,6 @@ internal fun ReceiptDetailFrame(
     scroll: ScrollState = rememberScrollState(),
     initialDeleteAlert: Boolean = false,
 ) {
-    val colors = ClearlistTheme.colors
     val receipt = state.receipt
     // Deleted here or elsewhere: never shown again, and the screen goes (iOS `dismiss()`).
     LaunchedEffect(state.isGone) { if (state.isGone) actions.onBack() }
@@ -146,31 +149,45 @@ internal fun ReceiptDetailFrame(
             actions.requestHandled()
         }
     }
-    Column(modifier.fillMaxSize().background(colors.canvas)) {
-        // The header card names the store; the bar doesn't repeat it.
-        NavigationBar(onBack = actions.onBack, title = receipt?.let { stringResource(R.string.receipt_title) }) {
-            if (receipt != null) {
-                BarButton("square.and.arrow.up", stringResource(R.string.receipt_share), {
-                    actions.onShare(receipt.exportText(state.currencyCode, locale))
-                })
+    PageScreen(
+        modifier,
+        // Tagged only once there is a receipt to show.
+        AnalyticsTags.RECEIPT_LIST.takeIf { receipt != null },
+        bar = {
+            // The page's title names the store; the bar doesn't repeat it.
+            NavigationBar(onBack = actions.onBack, title = receipt?.let { stringResource(R.string.receipt_title) }) {
+                if (receipt != null) {
+                    BarButton("square.and.arrow.up", stringResource(R.string.receipt_share), {
+                        actions.onShare(receipt.exportText(state.currencyCode, locale))
+                    })
+                }
             }
-        }
-        if (receipt != null) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(scroll)
-                    .testTag(AnalyticsTags.RECEIPT_LIST),
-            ) {
-                HeaderCard(state, receipt)
-                ItemsSection(receipt, state.currencyCode)
-                TotalsCard(receipt, state.currencyCode)
-                NutritionSummary(state, receipt)
-                ActionsSection(receipt, actions, state.splitLists.isNotEmpty(), onDelete = { confirmingDelete = true })
-                Spacer(Modifier.height(40.dp))
-                // Clear of the system navigation bar, which a pushed screen draws behind (edge to edge).
-                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+        },
+        scroll = scroll,
+    ) {
+        if (receipt == null) return@PageScreen
+        CompositionLocalProvider(LocalPageHex provides RecipeHue.hex(receipt.storeName)) {
+            Header(state, receipt)
+            ItemsSection(receipt, state.currencyCode)
+            Totals(receipt, state.currencyCode)
+            receipt.notes?.takeIf { it.isNotEmpty() }?.let { notes ->
+                PageSection(stringResource(R.string.receipt_notes)) { PageRow(notes, prose = true) }
+            }
+            NutritionSummary(state, receipt)
+            PageCard {
+                actions.onBuyAgain?.let { buyAgain ->
+                    PageAction(stringResource(R.string.receipt_buy_again), "cart.badge.plus", { buyAgain(receipt) })
+                }
+                // Split This Receipt: where a shared list can take it.
+                if (state.splitLists.isNotEmpty()) {
+                    PageAction(
+                        stringResource(R.string.receipt_detail_split),
+                        "person.2",
+                        actions.startSplit,
+                        Modifier.testTag(AnalyticsTags.DETAIL_SPLIT),
+                    )
+                }
+                PageAction(stringResource(R.string.receipt_delete), "trash", { confirmingDelete = true }, destructive = true)
             }
         }
     }
@@ -208,178 +225,135 @@ internal fun ReceiptDetailFrame(
     }
 }
 
-/**
- * A grouped section's header (`Items`, `Totals`) in capitals, as iOS's `.textCase(.uppercase)`: 13 pt semibold, secondary;
- * [detail] at the trailing edge.
- */
+/** The shop and date, then what else the receipt says (iOS `header`). */
 @Composable
-private fun SectionHeader(
-    title: String,
-    detail: String? = null,
-) {
-    val colors = ClearlistTheme.colors
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Line(title.uppercase(currentLocale()), appText(13f, colors.textSecondary, FontWeight.SemiBold), Modifier.weight(1f))
-        if (detail != null) Line(detail, appText(13f, colors.textTertiary))
-    }
-}
-
-/** A card inset 16 from the screen's sides (`.cardStyle().padding(.horizontal, 16)`). */
-@Composable
-private fun InsetCard(
-    padding: androidx.compose.ui.unit.Dp = 16.dp,
-    spacing: androidx.compose.ui.unit.Dp = 0.dp,
-    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        Modifier.padding(horizontal = 16.dp).analyticsCard(padding),
-        verticalArrangement = Arrangement.spacedBy(spacing),
-        horizontalAlignment = horizontalAlignment,
-        content = content,
-    )
-}
-
-/** The header card (:132-207): the store and date, the seal, payment, address, shopper and points. */
-@Composable
-private fun HeaderCard(
+private fun Header(
     state: ReceiptDetailState,
     receipt: Receipt,
 ) {
-    val tokens = ClearlistTheme.tokens
-    val colors = tokens.colors
     val money = money(state.currencyCode)
-    val dates = analyticsDates()
-    // 8 below iOS 26's inline bar, which is 54 tall (its buttons in the top 44): 18 below this one.
-    Box(Modifier.padding(top = 18.dp)) {
-        InsetCard(spacing = 12.dp) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                BasicText(receipt.storeEmoji, style = appText(40f, colors.text))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BasicText(receipt.storeName, style = appText(22f, colors.text, FontWeight.Bold))
-                    Line(dates.long(receipt.receiptDate), appText(15f, colors.textSecondary))
-                }
-                if (receipt.isFullyVerified) {
-                    Symbol("checkmark.seal.fill", 22f, tokens.system.green, contentDescription = stringResource(R.string.receipt_verified))
-                }
-            }
-            // Android draws no Apple logo: Apple Pay gets the card glyph.
-            receipt.paymentMethod?.let { method -> DetailLine(drawnSymbol(ReceiptDetail.paymentSymbol(method), "creditcard"), method) }
-            receipt.storeAddress?.let { address -> DetailLine("location", address) }
-            state.shopper?.let { member ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BasicText(member.emoji, style = AppFont.app(AppTextStyle.BODY).copy(color = colors.text))
-                    Line(stringResource(R.string.receipt_shopped_by, member.name), appText(14f, colors.textSecondary))
-                }
-            }
-            state.card?.let { card ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BasicText(card.emoji, style = AppFont.app(AppTextStyle.BODY).copy(color = colors.text))
-                    Line(
-                        stringResource(
-                            R.string.receipt_points,
-                            AnalyticsText.fixed(card.estimatedPoints(receipt.total), 0),
-                            card.pointsName,
-                        ),
-                        appText(14f, hexColor(card.accentColorHex), FontWeight.Medium),
-                    )
-                    Line(
-                        stringResource(R.string.receipt_points_value, money.of(card.estimatedValue(receipt.total))),
-                        appText(13f, colors.textSecondary),
-                    )
-                }
-            }
+    val accent = pageColors().accent
+    val verified = stringResource(R.string.receipt_verified)
+    PageTitle(
+        receipt.storeName,
+        detail = analyticsDates().full(receipt.receiptDate),
+        trailing =
+            if (receipt.isFullyVerified) {
+                { Symbol("checkmark.seal.fill", 22f, accent, contentDescription = verified) }
+            } else {
+                null
+            },
+    )
+    val facts = mutableListOf<Fact>()
+    // Android draws no Apple logo: Apple Pay gets the card glyph.
+    receipt.paymentMethod?.let {
+        facts += Fact(stringResource(R.string.receipt_paid_with), it, drawnSymbol(ReceiptDetail.paymentSymbol(it), "creditcard"))
+    }
+    receipt.storeAddress?.let { facts += Fact(stringResource(R.string.receipt_address), it, "location") }
+    state.shopper?.let { facts += Fact(stringResource(R.string.receipt_shopper), it.name, "person") }
+    state.card?.let { card ->
+        val points =
+            stringResource(
+                R.string.receipt_points_fact,
+                AnalyticsText.fixed(card.estimatedPoints(receipt.total), 0),
+                card.pointsName,
+                money.of(card.estimatedValue(receipt.total)),
+            )
+        facts += Fact(stringResource(R.string.receipt_estimated_points), points, "star")
+    }
+    if (facts.isEmpty()) return
+    PageCard {
+        for (fact in facts) {
+            PageRow(
+                fact.text,
+                Modifier.semantics(mergeDescendants = true) {},
+                detail = fact.label,
+                leading = { Symbol(fact.symbol, 17f, accent) },
+            )
         }
     }
 }
 
-/** An icon and a line of the header, both secondary (payment method, address). */
-@Composable
-private fun DetailLine(
-    symbol: String,
-    text: String,
-) {
-    val colors = ClearlistTheme.colors
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Symbol(symbol, 14f, colors.textSecondary)
-        BasicText(text, Modifier.weight(1f), style = appText(14f, colors.textSecondary))
-    }
-}
+private class Fact(
+    val label: String,
+    val text: String,
+    val symbol: String,
+)
 
-/** ITEMS (:211-251): each aisle's band on the canvas, then its lines, a hairline under each. */
+/** The lines, shelf by shelf (iOS `itemsSection`). */
 @Composable
 private fun ItemsSection(
     receipt: Receipt,
     currencyCode: String,
 ) {
-    val colors = ClearlistTheme.colors
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
     val money = money(currencyCode)
-    SectionHeader(
-        stringResource(R.string.receipt_items_header),
-        pluralStringResource(R.plurals.receipt_items, receipt.itemCount, receipt.itemCount),
-    )
     val sections = ReceiptDetail.sections(receipt)
-    if (sections.isEmpty()) return
-    InsetCard(padding = 0.dp) {
+    // Lines from the Smart Inbox have no pictures or shelves: no column of boxes, and no lone "Other".
+    val pictures =
+        LocalItemPictures.current.isOn && tokens.style != ClearlistStyle.LEDGER && receipt.items.any { it.emoji != "📦" }
+    val shelves = sections.any { it.category != AisleCategory.OTHER }
+    PageSection(
+        stringResource(R.string.receipt_items_header),
+        trailing = {
+            BasicText(
+                pluralStringResource(R.plurals.receipt_items, receipt.itemCount, receipt.itemCount),
+                style = appText(tokens.noteSize, colors.textSecondary),
+            )
+        },
+    ) {
+        if (receipt.itemCount == 0) PageRow(stringResource(R.string.receipt_no_items), prose = true)
         for (section in sections) {
-            Row(
-                Modifier.fillMaxWidth().background(colors.canvas).padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(section.category.emoji, style = appText(16f, colors.text))
-                Line(section.category.displayName, appText(14f, colors.textSecondary, FontWeight.SemiBold))
+            if (shelves) {
+                BasicText(
+                    section.category.displayName,
+                    Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp).semantics { heading() },
+                    style = appText(tokens.noteSize, colors.textSecondary, FontWeight.SemiBold),
+                )
             }
             for (item in section.items) {
-                ItemRow(item, money)
-                Divider(Modifier.padding(start = 52.dp))
+                PageRow(
+                    item.name,
+                    Modifier.semantics(mergeDescendants = true) {},
+                    detail =
+                        if (item.quantity > 1) {
+                            stringResource(R.string.receipt_quantity, item.quantity, money.of(item.unitPrice))
+                        } else {
+                            null
+                        },
+                    leading =
+                        if (pictures) {
+                            { NamedItemPicture(item.name, 26f, aisle = item.category) }
+                        } else {
+                            null
+                        },
+                    trailing = { Price(money.of(item.totalPrice)) },
+                )
             }
         }
     }
 }
 
-/** A line (:253-282): its emoji, name and "3 × £1.45", the line's price. */
+/** Subtotal and tax when read, then the total (iOS `totalsSection`). */
 @Composable
-private fun ItemRow(
-    item: ReceiptItem,
-    money: Money,
-) {
-    val colors = ClearlistTheme.colors
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) { BasicText(item.emoji, style = appText(28f, colors.text)) }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Line(item.name, appText(16f, colors.text, FontWeight.Medium), maxLines = 2)
-            if (item.quantity > 1) {
-                Line(stringResource(R.string.receipt_quantity, item.quantity, money.of(item.unitPrice)), appText(13f, colors.textTertiary))
-            }
-        }
-        Line(money.of(item.totalPrice), digitsText(16f, colors.text, FontWeight.SemiBold))
-    }
-}
-
-/** TOTALS (:286-321): subtotal and tax when read, then the total. */
-@Composable
-private fun TotalsCard(
+private fun Totals(
     receipt: Receipt,
     currencyCode: String,
 ) {
-    val colors = ClearlistTheme.colors
+    val tokens = ClearlistTheme.tokens
     val money = money(currencyCode)
-    SectionHeader(stringResource(R.string.receipt_totals))
-    InsetCard(spacing = 8.dp) {
-        receipt.subtotal?.let { TotalRow(stringResource(R.string.receipt_subtotal), money.of(it)) }
-        receipt.tax?.let { TotalRow(stringResource(R.string.receipt_tax), money.of(it)) }
-        Divider()
-        Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-            Line(stringResource(R.string.receipt_total), appText(18f, colors.text, FontWeight.Bold), Modifier.weight(1f))
-            Line(money.of(receipt.total), digitsText(22f, colors.text, FontWeight.Bold))
+    PageSection(stringResource(R.string.receipt_totals)) {
+        receipt.subtotal?.let { TotalRow(stringResource(R.string.receipt_subtotal)) { Price(money.of(it)) } }
+        receipt.tax?.let { TotalRow(stringResource(R.string.receipt_tax)) { Price(money.of(it)) } }
+        TotalRow(stringResource(R.string.receipt_total)) {
+            val (size, weight) =
+                when (tokens.style) {
+                    ClearlistStyle.LEDGER -> 22f to FontWeight.Medium
+                    ClearlistStyle.COMPACT -> 18f to FontWeight.Bold
+                    else -> 22f to FontWeight.Bold
+                }
+            BasicText(money.of(receipt.total), style = digitsText(size, tokens.colors.text, weight))
         }
     }
 }
@@ -387,13 +361,13 @@ private fun TotalsCard(
 @Composable
 private fun TotalRow(
     label: String,
-    value: String,
-) {
-    val colors = ClearlistTheme.colors
-    Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        Line(label, appText(15f, colors.textSecondary), Modifier.weight(1f))
-        Line(value, digitsText(15f, colors.text))
-    }
+    value: @Composable () -> Unit,
+) = PageRow(label, Modifier.semantics(mergeDescendants = true) {}, trailing = value)
+
+@Composable
+private fun Price(text: String) {
+    val tokens = ClearlistTheme.tokens
+    BasicText(text, style = digitsText(tokens.bodySize, tokens.colors.text, FontWeight.Medium))
 }
 
 /** A macro on the receipt's donut: its name, grams bought, colour and the letter inside its slice. */
@@ -420,160 +394,103 @@ private fun NutritionSummary(
     val locale = currentLocale()
     val caption = AppFont.app(AppTextStyle.CAPTION).copy(color = colors.textSecondary)
     val caption2 = AppFont.app(AppTextStyle.CAPTION2)
-    SectionHeader(stringResource(R.string.receipt_nutrition))
-    InsetCard(spacing = 16.dp, horizontalAlignment = Alignment.CenterHorizontally) {
-        receipt.estimatedTotalCalories?.takeIf { it.isFinite() }?.let { calories ->
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Line(stringResource(R.string.receipt_estimated_total), appText(13f, colors.textSecondary))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Line(
-                        AnalyticsText.grouped(calories, locale),
-                        AppFont
-                            .app(tokens.style, 28f, FontWeight.Bold, FontDesign.ROUNDED)
-                            .copy(color = colors.text, fontFeatureSettings = AppFont.TABULAR_DIGITS),
-                        Modifier.alignByBaseline(),
-                    )
-                    Line(stringResource(R.string.receipt_kcal), appText(15f, colors.textSecondary), Modifier.alignByBaseline())
+    PageSection(stringResource(R.string.receipt_nutrition)) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            receipt.estimatedTotalCalories?.takeIf { it.isFinite() }?.let { calories ->
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Line(stringResource(R.string.receipt_estimated_total), appText(13f, colors.textSecondary))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Line(
+                            AnalyticsText.grouped(calories, locale),
+                            AppFont
+                                .app(tokens.style, 28f, FontWeight.Bold, FontDesign.ROUNDED)
+                                .copy(color = colors.text, fontFeatureSettings = AppFont.TABULAR_DIGITS),
+                            Modifier.alignByBaseline(),
+                        )
+                        Line(stringResource(R.string.receipt_kcal), appText(15f, colors.textSecondary), Modifier.alignByBaseline())
+                    }
                 }
             }
-        }
-        val macros = ReceiptDetail.macros(state.nutrition)
-        if (macros.total > 0) {
-            val parts =
-                listOf(
-                    Macro(
-                        stringResource(R.string.nutrition_protein),
-                        macros.protein,
-                        PROTEIN,
-                        stringResource(R.string.receipt_macro_protein),
-                    ),
-                    Macro(stringResource(R.string.nutrition_carbs), macros.carbs, CARBS, stringResource(R.string.receipt_macro_carbs)),
-                    Macro(stringResource(R.string.nutrition_fat), macros.fat, FAT, stringResource(R.string.receipt_macro_fat)),
+            val macros = ReceiptDetail.macros(state.nutrition)
+            if (macros.total > 0) {
+                val parts =
+                    listOf(
+                        Macro(
+                            stringResource(R.string.nutrition_protein),
+                            macros.protein,
+                            PROTEIN,
+                            stringResource(R.string.receipt_macro_protein),
+                        ),
+                        Macro(stringResource(R.string.nutrition_carbs), macros.carbs, CARBS, stringResource(R.string.receipt_macro_carbs)),
+                        Macro(stringResource(R.string.nutrition_fat), macros.fat, FAT, stringResource(R.string.receipt_macro_fat)),
+                    )
+                val legends = parts.map { stringResource(R.string.receipt_macro_legend, it.name, AnalyticsText.grouped(it.grams, locale)) }
+                DonutChart(
+                    "receipt-macros",
+                    // Black on the fat's yellow (white was 1.5:1).
+                    parts.map { DonutSlice(it.grams, it.color, if (it.grams > 0) it.letter else null, darkInside = it.color == FAT) },
+                    140.dp,
+                    legends.joinToString("; "),
                 )
-            val legends = parts.map { stringResource(R.string.receipt_macro_legend, it.name, AnalyticsText.grouped(it.grams, locale)) }
-            DonutChart(
-                "receipt-macros",
-                // Black on the fat's yellow (white was 1.5:1).
-                parts.map { DonutSlice(it.grams, it.color, if (it.grams > 0) it.letter else null, darkInside = it.color == FAT) },
-                140.dp,
-                legends.joinToString("; "),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                parts.forEachIndexed { index, part -> LegendDot(part.color, legends[index], caption) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    parts.forEachIndexed { index, part -> LegendDot(part.color, legends[index], caption) }
+                }
             }
-        }
-        val scores = ReceiptDetail.nutriScoreDistribution(state.nutrition)
-        if (scores.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Line(stringResource(R.string.nutrition_score_distribution), appText(13f, colors.textSecondary, FontWeight.SemiBold))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for ((score, count) in scores) {
-                        Column(
-                            Modifier.semantics(mergeDescendants = true) {},
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Line("$count", caption2.copy(color = colors.text, fontWeight = FontWeight.SemiBold))
-                            Box(
-                                Modifier.size(24.dp).background(hexColor(score.colorHex), RoundedCornerShape(4.dp)),
-                                contentAlignment = Alignment.Center,
-                            ) { Line(score.displayName, caption2.copy(color = hexColor(score.letterHex), fontWeight = FontWeight.Bold)) }
+            val scores = ReceiptDetail.nutriScoreDistribution(state.nutrition)
+            if (scores.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Line(stringResource(R.string.nutrition_score_distribution), appText(13f, colors.textSecondary, FontWeight.SemiBold))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for ((score, count) in scores) {
+                            Column(
+                                Modifier.semantics(mergeDescendants = true) {},
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Line("$count", caption2.copy(color = colors.text, fontWeight = FontWeight.SemiBold))
+                                Box(
+                                    Modifier.size(24.dp).background(hexColor(score.colorHex), RoundedCornerShape(4.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Line(
+                                        score.displayName,
+                                        caption2.copy(color = hexColor(score.letterHex), fontWeight = FontWeight.Bold),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
-        val nova = ReceiptDetail.novaDistribution(state.nutrition)
-        if (nova.isNotEmpty()) {
-            val total = maxOf(nova.sumOf { it.second }, 1)
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Line(stringResource(R.string.receipt_nova), appText(13f, colors.textSecondary, FontWeight.SemiBold))
-                Row(Modifier.fillMaxWidth().height(12.dp).clip(StyleMetrics.Capsule)) {
-                    for ((group, count) in nova) {
-                        Box(Modifier.weight(count.toFloat() / total).height(12.dp).background(hexColor(group.colorHex)))
+            val nova = ReceiptDetail.novaDistribution(state.nutrition)
+            if (nova.isNotEmpty()) {
+                val total = maxOf(nova.sumOf { it.second }, 1)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Line(stringResource(R.string.receipt_nova), appText(13f, colors.textSecondary, FontWeight.SemiBold))
+                    Row(Modifier.fillMaxWidth().height(12.dp).clip(StyleMetrics.Capsule)) {
+                        for ((group, count) in nova) {
+                            Box(Modifier.weight(count.toFloat() / total).height(12.dp).background(hexColor(group.colorHex)))
+                        }
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for ((group, count) in nova) {
-                        LegendDot(
-                            hexColor(group.colorHex),
-                            stringResource(R.string.receipt_nova_count, group.displayName, count),
-                            caption2.copy(color = colors.textSecondary),
-                        )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for ((group, count) in nova) {
+                            LegendDot(
+                                hexColor(group.colorHex),
+                                stringResource(R.string.receipt_nova_count, group.displayName, count),
+                                caption2.copy(color = colors.textSecondary),
+                            )
+                        }
                     }
                 }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Symbol("info.circle", AppFont.size(tokens.style, AppTextStyle.CAPTION), colors.textTertiary)
+                BasicText(stringResource(R.string.receipt_nutrition_disclaimer), style = caption2.copy(color = colors.textTertiary))
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Symbol("info.circle", AppFont.size(tokens.style, AppTextStyle.CAPTION), colors.textTertiary)
-            BasicText(stringResource(R.string.receipt_nutrition_disclaimer), style = caption2.copy(color = colors.textTertiary))
-        }
-    }
-}
-
-/** Notes, Buy Again and Delete Receipt (:552-582). */
-@Composable
-private fun ActionsSection(
-    receipt: Receipt,
-    actions: ReceiptDetailActions,
-    canSplit: Boolean,
-    onDelete: () -> Unit,
-) {
-    val tokens = ClearlistTheme.tokens
-    val colors = tokens.colors
-    Column(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val notes = receipt.notes
-        if (!notes.isNullOrEmpty()) {
-            Line(stringResource(R.string.receipt_notes), appText(13f, colors.textSecondary, FontWeight.SemiBold), Modifier.fillMaxWidth())
-            BasicText(notes, style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center))
-        }
-        actions.onBuyAgain?.let { buyAgain ->
-            WideButton("cart.badge.plus", stringResource(R.string.receipt_buy_again), colors.text, colors.field) { buyAgain(receipt) }
-        }
-        // Split This Receipt, between Buy Again and Delete: where a shared list can take it (iOS :613-627).
-        if (canSplit) {
-            WideButton(
-                "person.2",
-                stringResource(R.string.receipt_detail_split),
-                colors.text,
-                colors.field,
-                Modifier.testTag(AnalyticsTags.DETAIL_SPLIT),
-                actions.startSplit,
-            )
-        }
-        val red = tokens.system.red
-        WideButton("trash", stringResource(R.string.receipt_delete), red, red.copy(alpha = 0.08f), onClick = onDelete)
-    }
-}
-
-/** A full-width labelled button on a 12 pt rounded fill, pressing shrinks (`.buttonStyle(.tactile)`). */
-@Composable
-private fun WideButton(
-    symbol: String,
-    text: String,
-    tint: Color,
-    fill: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val source = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .tactile(source)
-            .clip(shape)
-            .background(fill, shape)
-            .clickable(source, null, role = Role.Button, onClick = onClick)
-            .padding(vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Symbol(symbol, 15f, tint)
-        Line(text, appText(15f, tint, FontWeight.Medium))
     }
 }

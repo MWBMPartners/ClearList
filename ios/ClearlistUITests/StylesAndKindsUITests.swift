@@ -266,6 +266,53 @@ final class StylesAndKindsUITests: ItemListUITestCase {
         closeDetails(in: app)
     }
 
+    /// Settings ▸ Appearance ▸ Pictures Next to Items: every item has a picture until it's switched off, then none has one.
+    @MainActor
+    func testPicturesNextToItemsCanBeTurnedOff() {
+        let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
+        addTeardownBlock { @MainActor in
+            let app = self.launch([])
+            self.setPictures(true, in: app)
+            app.terminate()
+        }
+        let list = "Pictures \(UUID().uuidString.prefix(5))"
+        createList(list, in: app, within: 60)
+        for item in ["Milk", "Zorbles"] { addItem(item, in: app) }
+
+        /// Whether both items have a picture, seen in their details: the rows' own are for the eye only.
+        func pictured(_ expected: Bool) {
+            for item in ["Milk", "Zorbles"] {
+                openDetails(item, in: app)
+                let picture = app.buttons["item-emoji"]
+                XCTAssertEqual(expected ? picture.waitForExistence(timeout: 5) : picture.exists, expected, "\(item)'s picture")
+                closeDetails(in: app)
+            }
+        }
+        pictured(true)
+        capture("Pictures on", app: app)
+
+        for on in [false, true] {
+            app.backToLists()
+            setPictures(on, in: app)
+            let row = app.buttons["list-\(list)"]
+            app.revealOnLists(row)
+            row.tap()
+            pictured(on)
+            capture("Pictures \(on ? "on again" : "off")", app: app)
+        }
+    }
+
+    @MainActor
+    private func setPictures(_ on: Bool, in app: XCUIApplication) {
+        openSettings(in: app)
+        let toggle = app.switches["item-pictures"].firstMatch
+        app.revealInSheet(toggle)
+        if (toggle.value as? String == "1") != on { toggle.flip() }
+        XCTAssertTrue(waitUntil { (toggle.value as? String == "1") == on }, "The switch is \(on ? "on" : "off")")
+        capture("Settings, pictures \(on ? "on" : "off")", app: app)
+        app.buttons["Done"].firstMatch.tap()
+    }
+
     // MARK: Item notes
 
     /// The notes field grows as lines are typed and the sheet scrolls with it,

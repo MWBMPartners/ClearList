@@ -153,9 +153,30 @@ private struct StyleTourHost: View {
 
         case "recipes": sheet { RecipeLibraryView() }
         case "recipe": pushed { RecipePage(subject: .mine(s.recipe)) }
-        case "recipe-edit": sheet { RecipeEditorSheet(recipe: s.recipe) }
+        case "recipe-edit": sheet { RecipeEditorSheet(recipe: s.recipe, base: s.recipe.document ?? RecipeDocument()) }
+        case "pantry": pushed { PantryView() }
         case "recipe-import": sheet { RecipeImportFlow(way: .text) }
+        case "recipe-import-pages": sheet { RecipeImportFlow(way: .photo, pages: s.pages) }
         case "recipe-import-list": sheet { RecipeImportSheet(list: s.groceries, recipe: Self.parsed) }
+
+        case "receipts": sheet { ReceiptsSheet() }
+        case "receipt": sheet { ReceiptsSheet(opening: ReceiptsOpening(receipt: s.receipt.id)) }
+        // What Home's bar says of them.
+        case "receipts-answers":
+            pushed {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        ForEach(["last Corner Shop receipt", "Tesco receipts", "how much did I spend on milk", "when did I last buy batteries"], id: \.self) {
+                            if let found = AskReceipts(actions: AskActions(context: modelContext)).result(for: $0, askAvailable: false) {
+                                AskCommandCardView(card: found.card) { _ in }
+                            }
+                        }
+                    }
+                    .padding(16)
+                }
+                .styledCanvas()
+            }
+        case "receipts-search": sheet { ReceiptsSheet(opening: ReceiptsOpening(search: "milk")) }
 
         case "meal-plan": pushed { ListDestination(list: s.mealPlan) { _ in } }
         case "meal-add": sheet { AddMealSheet(plan: s.mealPlan) }
@@ -168,8 +189,9 @@ private struct StyleTourHost: View {
         case "shopping": sheet { ShoppingSheet(document: CookingDemo.document, recipeName: s.recipe.name, servings: 4) }
 
         case "cooking-choose", "cooking-stopped": CookingEntry(request: CookingRequest()).appStyled()
-        case "cooking-review": CookingEntry(request: CookingRequest(dishes: [CookingDish(document: CookingDemo.document)])).appStyled()
-        case "cooking": CookingEntry(request: CookingRequest()).appStyled()
+        case "cooking-review":
+            CookingEntry(request: CookingRequest(dishes: [CookingDish(document: CookingDemo.document)], atSetTime: true)).appStyled()
+        case "cooking", "cooking-steps", "cooking-timers": CookingEntry(request: CookingRequest()).appStyled()
 
         case "inbox": sheet { InboxSheet(store: InboxStore.shared, openList: { _ in }, launchScanner: .constant(false)) }
         // Settings shows these rows only to someone signed in, which the tour never is.
@@ -199,6 +221,10 @@ private struct StyleTourHost: View {
             }
         case "archived-list": pushed { ArchivedListDetailView(list: s.groceries, onRestore: {}, onDelete: {}) }
 
+        case "pictures": pushed { ListDestination(list: s.pictures) { _ in } }
+        case "pictures-jobs": pushed { ListDestination(list: s.jobs) { _ in } }
+        case "pictures-shopping": ShoppingModeView(list: s.pictures)
+
         case "item-details": sheet { if let boots = s.boots { ItemDetailSheet(item: boots, accentColor: .teal) } }
         case "inbox-item": sheet { TourItemCard(kind: "item.save", target: s.boots) }
         case "inbox-details": sheet { TourItemCard(kind: "item.set_details", target: s.boots) }
@@ -227,8 +253,10 @@ private struct StyleTourHost: View {
     // MARK: Fixtures
 
     private struct Seeded {
-        var groceries, project, wasProject, mealPlan: ClearList
+        var groceries, project, wasProject, mealPlan, pictures, jobs: ClearList
         var recipe: Recipe
+        var receipt: Receipt
+        var pages: RecipePages
         var trip: ClearList?
         var museum: ListItem?
         var bookingChange: BookingChangeRequest?
@@ -240,7 +268,29 @@ private struct StyleTourHost: View {
         ingredients: ["200 g spaghetti", "400 g chopped tomatoes", "1 clove garlic"],
         instructions: ["Simmer the tomato sauce.", "Boil the spaghetti."], sourceURL: "https://www.example.com/pasta")
 
+    /// Steps whose timers are only in their words.
+    private static var pasta: RecipeDocument {
+        var document = CookingDemo.document
+        document.steps = ["Chop the onion and garlic.", "Simmer the tomatoes for 10 minutes.", "Boil the spaghetti for 12 minutes.",
+                          "Toss the pasta through the sauce.", "Rest for 2 minutes, then serve with basil."].map {
+            RecipeDocument.Step(id: document.nextID("s"), text: $0)
+        }
+        return document
+    }
+
     /// The store is in memory, so every launch starts from exactly this.
+    private func list(_ name: String, _ type: ListType, _ names: [(String, AisleCategory)]) -> ClearList {
+        let list = ClearList(name: name)
+        list.listType = type
+        modelContext.insert(list)
+        for (index, (name, aisle)) in names.enumerated() {
+            let item = ListItem(name: name, emoji: "", category: aisle, sortOrder: index)
+            modelContext.insert(item)
+            list.addItem(item)
+        }
+        return list
+    }
+
     private func seed() async -> Seeded {
         StyleGallery.seedIfNeeded(in: modelContext)
         UITestTripSeed.seedIfRequested(in: modelContext)
@@ -248,17 +298,66 @@ private struct StyleTourHost: View {
 
         let recipe = Recipe(name: "Test Tomato Pasta", servings: "2", ingredients: Self.parsed.ingredients,
                             instructions: Self.parsed.instructions)
-        recipe.documentJSON = CookingDemo.document.encoded()
+        recipe.documentJSON = (key.hasPrefix("recipe") ? Self.pasta : CookingDemo.document).encoded()
         recipe.tags = ["Italian", "Weeknight"]
         recipe.isFavourite = true
         modelContext.insert(recipe)
         let groceries = all.first { $0.name == StyleGallery.groceriesName } ?? ClearList(name: StyleGallery.groceriesName)
+        groceries.listType = .grocery
         // Coffee bought every week, last ten days ago: running low.
         for week in 0..<5 {
             modelContext.insert(PurchaseHistory(itemName: "coffee", quantity: 1, unit: "each",
                                                 purchasedAt: Date(timeIntervalSinceNow: -Double(10 + week * 7) * 86_400),
                                                 listName: groceries.name))
         }
+
+        // Enough habits for What's at Home: things bought at a steady gap, some lately and some due.
+        for (name, every, ago) in [("spaghetti", 14, 3), ("eggs", 9, 2), ("rice", 30, 12), ("olive oil", 40, 15), ("milk", 5, 4), ("bread", 7, 6)] {
+            for time in 0..<5 {
+                modelContext.insert(PurchaseHistory(itemName: name, quantity: 1, unit: "each",
+                                                    purchasedAt: Date(timeIntervalSinceNow: -Double(ago + time * every) * 86_400),
+                                                    listName: groceries.name))
+            }
+        }
+        // More recipes, for the list of them.
+        for (name, tags, prep, cook, lines) in [("Green Curry", ["Thai"], 10, 25, ["400 ml coconut milk", "300 g chicken", "2 tbsp curry paste"]),
+                                                ("Roast Chicken", ["Sunday"], 15, 75, ["1 chicken", "2 tbsp olive oil"]),
+                                                ("Egg Fried Rice", ["Quick"], 5, 10, ["200 g rice", "2 eggs", "1 tbsp olive oil"])] {
+            var document = RecipeDocument()
+            (document.title, document.servings, document.prepMinutes, document.cookMinutes) = (name, 4, prep, cook)
+            for line in lines { document.ingredients.append(.reading(line, id: document.nextID("i"))) }
+            document.steps = [RecipeDocument.Step(id: document.nextID("s"), text: "Cook it for \(cook) minutes.")]
+            RecipeLibrary.add(document, in: modelContext)?.tags = tags
+        }
+
+        // Receipts over two months, made up.
+        var receipts: [Receipt] = []
+        for (store, ago, payment, lines) in [
+            ("Corner Shop", 2, "Visa", [("Semi Skimmed Milk", AisleCategory.dairy, 2, 1.55), ("Bananas Loose", .produce, 6, 0.18), ("AA Batteries", .household, 1, 6.75)]),
+            ("Tesco Express", 9, "Apple Pay", [("Semi Skimmed Milk", .dairy, 1, 1.45), ("Free Range Eggs", .dairy, 1, 2.75), ("Wholemeal Bread", .bakery, 2, 1.35)]),
+            ("Garden Centre", 34, "Cash", [("Terracotta Pot", .other, 3, 4.50)]),
+            ("Tesco Express", 41, "Visa", [("Salmon Fillets", .meatSeafood, 2, 4.50), ("Milk Chocolate", .snacks, 1, 1.50)]),
+        ] {
+            let total = lines.reduce(0) { $0 + Double($1.2) * $1.3 }
+            let receipt = Receipt(storeName: store, receiptDate: Date(timeIntervalSinceNow: -Double(ago) * 86_400), total: total,
+                                  storeAddress: ago == 2 ? "1 Test Street, Testville" : nil, subtotal: ago == 2 ? total - 1.12 : nil, tax: ago == 2 ? 1.12 : nil,
+                                  paymentMethod: payment, isFullyVerified: ago == 2, notes: ago == 2 ? "Batteries are for the smoke alarm." : nil)
+            modelContext.insert(receipt)
+            for (name, category, quantity, price) in lines {
+                let item = ReceiptItem(name: name, emoji: ago == 41 ? "📦" : category.emoji, category: category, quantity: quantity, unitPrice: price)
+                modelContext.insert(item)
+                item.receipt = receipt
+            }
+            receipts.append(receipt)
+        }
+        let pages = RecipePages()
+        pages.add(["Test Tomato Pasta\n\n200 g spaghetti\n400 g tomatoes\n1 clove garlic", "Method\n\n1. Simmer the sauce.\n2. Boil the spaghetti."].compactMap { words in
+            RecipePages.page(UIGraphicsImageRenderer(size: CGSize(width: 300, height: 420)).image { drawing in
+                UIColor.white.setFill()
+                drawing.fill(CGRect(x: 0, y: 0, width: 300, height: 420))
+                (words as NSString).draw(in: CGRect(x: 24, y: 24, width: 252, height: 372), withAttributes: [.font: UIFont.systemFont(ofSize: 22), .foregroundColor: UIColor.black])
+            })
+        })
 
         let project = ProjectEdits.create(name: "Summer party", type: .general, date: Date(timeIntervalSinceNow: 12 * 86_400),
                                           budget: nil, in: modelContext)
@@ -276,6 +375,7 @@ private struct StyleTourHost: View {
         for (day, name) in zip(MealWeek.days(containing: Date()), ["Tomato pasta", "Fish pie", "Vegetable curry"]) {
             planner.add(PlannedMeal(date: day, slot: .dinner, servings: 2), named: name)
         }
+        _ = try? await planner.plan(recipe, date: MealWeek.day(.now), slot: .dinner, servings: 4)
         // Groups with nothing on it.
         if key == "app-no-projects" { for made in [project, mealPlan] { made.isArchived = true } }
         // More pinned lists than Home shows, for its "more" page.
@@ -288,7 +388,16 @@ private struct StyleTourHost: View {
         }
         try? modelContext.save()
 
-        var seeded = Seeded(groceries: groceries, project: project, wasProject: wasProject, mealPlan: mealPlan, recipe: recipe)
+        // Lists whose items show their pictures (`ItemIcons`): one emoji someone chose, one name without a drawing.
+        let pictures = list("Weekly shop", .grocery, [("Bananas", .produce), ("Vine tomatoes", .produce), ("Semi skimmed milk", .dairy),
+            ("Sourdough loaf", .bakery), ("Fish fingers", .frozen), ("Spaghetti", .cannedPantry), ("Baked beans", .cannedPantry),
+            ("Zzqx", .snacks), ("Washing up liquid", .cleaning), ("Toothpaste", .healthPharmacy), ("Birthday cake", .bakery)])
+        pictures.items.first { $0.name == "Birthday cake" }?.emoji = "🎂"
+        let jobs = list("This week", .todo, [("Pay the gas bill", .other), ("Call Sam about the cake", .other), ("Walk the dog", .other),
+            ("Book the dentist for Tom", .other), ("Think about the garden", .other), ("Screws", .other)])
+
+        var seeded = Seeded(groceries: groceries, project: project, wasProject: wasProject, mealPlan: mealPlan, pictures: pictures, jobs: jobs,
+                            recipe: recipe, receipt: receipts[0], pages: pages)
         seeded.trip = all.first { $0.name == UITestTripSeed.tripName && $0.parentListID == nil }
         let items = (try? modelContext.fetch(FetchDescriptor<ListItem>())) ?? []
         seeded.museum = items.first { $0.name == "British Museum" }
@@ -321,6 +430,17 @@ private struct StyleTourHost: View {
             var payload = CookPayload.make([CookingDish(document: CookingDemo.document)])
             payload.serveAt = engine.wall + 1800
             engine.startAlone(payload)
+        }
+        if key == "cooking-steps" || key == "cooking-timers" {
+            engine.startAlone(.stepByStep([CookingDish(document: Self.pasta)]))
+            let steps = engine.state?.payload.steps.map(\.id) ?? []
+            engine.show(steps[1])
+            // The sauce is left to simmer while the pasta boils.
+            if key == "cooking-timers" {
+                await engine.tap(.started, step: steps[1])
+                engine.show(steps[2])
+                await engine.tap(.started, step: steps[2])
+            }
         }
         if key == "cooking-stopped" { engine.notice = "This session ended on another phone." }
         if UITestInboxSeed.isActive { await InboxStore.shared.refresh() }

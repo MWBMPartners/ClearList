@@ -13,7 +13,6 @@ import com.mwbm.clearlist.core.data.cooking.CookingSnapshot
 import com.mwbm.clearlist.core.featureslogic.CookPayload
 import com.mwbm.clearlist.core.featureslogic.CookPlan
 import com.mwbm.clearlist.core.featureslogic.CookRefusal
-import com.mwbm.clearlist.core.featureslogic.CookSessionState
 import com.mwbm.clearlist.core.featureslogic.CookingDish
 import com.mwbm.clearlist.core.featureslogic.CookingRequest
 import com.mwbm.clearlist.core.model.ClearList
@@ -29,7 +28,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -74,7 +72,12 @@ internal data class CookingEntryState(
     val equipment: Map<String, Int> = emptyMap(),
     /** When the review opened, on the phone's clock. */
     val opened: Long = 0,
-)
+    /** A serving time was asked for, so the schedule comes first. */
+    val atSetTime: Boolean = false,
+) {
+    /** Cooking for a set time, or together, is planned first; anything else goes straight to the first step. */
+    val needsPlan: Boolean get() = atSetTime || plan != null
+}
 
 /** The cooking screens' reads and writes; the session itself is the [CookingEngine]'s. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -119,10 +122,17 @@ public class CookingViewModel
 
         internal suspend fun open(request: CookingRequest) {
             if (request.id == entry.requestId) return
-            entry = CookingEntryState(request.id, request.dishes, request.dishes, opened = engine.wall)
+            entry =
+                CookingEntryState(request.id, request.dishes, request.dishes, opened = engine.wall, atSetTime = request.atSetTime)
             engine.restore()
-            val list = request.planId?.let { list(it) } ?: return
-            if (!list.isSharedRemotely || list.shareRole == ShareRole.REVOKED || !auth.isAuthenticated) return
+            val list =
+                request.planId
+                    ?.let { list(it) }
+                    ?.takeIf { it.isSharedRemotely && it.shareRole != ShareRole.REVOKED && auth.isAuthenticated }
+            if (list == null) {
+                again()
+                return
+            }
             entry = entry.copy(plan = list)
             val me = me ?: return
             if (engine.state != null) {
@@ -140,6 +150,19 @@ public class CookingViewModel
             }
         }
 
+        /** Straight to the first step of what was asked for, when nothing is cooking and nothing is to be planned. */
+        internal fun again() {
+            if (engine.state == null && entry.dishes.isNotEmpty() && !entry.needsPlan) {
+                engine.startAlone(CookPayload.stepByStep(entry.dishes))
+            }
+        }
+
+        /** From the steps to a schedule that ends at a serving time. */
+        internal fun planForTime() {
+            entry = entry.copy(atSetTime = true)
+            engine.leave()
+        }
+
         private suspend fun refreshMembers(listId: UUID) {
             try {
                 sync.refreshMembers(listId)
@@ -152,7 +175,7 @@ public class CookingViewModel
 
         internal fun choose(recipe: Recipe) {
             val dish = CookingDish.of(recipe) ?: return
-            entry = entry.copy(dishes = listOf(dish))
+            engine.startAlone(CookPayload.stepByStep(listOf(dish)))
         }
 
         internal fun answer(
@@ -214,6 +237,23 @@ public class CookingViewModel
             step: String,
         ): Boolean = engine.tap(kind, step)
 
+        internal fun setTimer(
+            step: String,
+            minutes: Int,
+        ) {
+            engine.setTimer(step, minutes)
+        }
+
+        /** True when it set a timer going. */
+        internal fun restart(
+            step: String,
+            minutes: Int,
+        ): Boolean = engine.restart(step, minutes)
+
+        internal fun show(step: String) {
+            engine.show(step)
+        }
+
         /** A timer ran out with the screen open: say it now, whatever its alarm's window. */
         internal fun ranOut() {
             engine.arm()
@@ -260,12 +300,9 @@ public class CookingViewModel
 public class CookingBarViewModel
     @Inject
     constructor(
-        engine: CookingEngine,
+        private val engine: CookingEngine,
     ) : ViewModel() {
-        internal val titles: StateFlow<List<String>?> =
-            engine.snapshot
-                .map { it.state?.let(::titlesOf) }
-                .stateIn(viewModelScope, SharingStarted.Eagerly, engine.state?.let(::titlesOf))
+        internal val cooking: StateFlow<CookingSnapshot> get() = engine.snapshot
 
-        private fun titlesOf(state: CookSessionState): List<String> = state.payload.dishes.map { it.title }
+        internal val now: Long get() = engine.now
     }

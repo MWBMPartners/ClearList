@@ -30,6 +30,8 @@ enum WatchPayload {
             trimmed.items = Array(list.items.lazy.filter { !$0.isChecked }.prefix(limit))
             return trimmed
         }
+        // The Watch shows names only.
+        let lists = lists.map { var list = $0; for index in list.items.indices { list.items[index].drawing = nil }; return list }
         var levels = [lists, lists.map { unchecked($0, limit: 100) }, lists.map { unchecked($0, limit: 25) }]
         if let primary = WidgetListSnapshot.primary(in: lists, groceryID: groceryListID) {
             levels.append([unchecked(primary, limit: 25)])

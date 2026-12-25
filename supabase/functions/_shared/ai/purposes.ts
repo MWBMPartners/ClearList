@@ -12,6 +12,7 @@ import { ASSISTANT_INSTRUCTION, ASSISTANT_SCHEMA, ASSISTANT_SYSTEM } from "./ass
 import { LISTS_INSTRUCTION, LISTS_SCHEMA, LISTS_SYSTEM } from "./about.ts";
 import { MENU_LINE, MENU_SCHEMA, MENU_SYSTEM } from "./menu.ts";
 import type { ProviderName } from "./provider.ts";
+import { RECIPE_INSTRUCTION, RECIPE_PICTURES, RECIPE_SCHEMA, RECIPE_SYSTEM } from "./recipe-pages.ts";
 
 /** Changes when a row below does; it goes in the logs beside a call's outcome. A new row alone doesn't change it: a capture's
  *  reading is reused by it, and would be paid for again. */
@@ -42,7 +43,7 @@ export type ContentClass = keyof typeof CONTENT;
 
 export type PurposePolicy = {
   /** The feature its spend is reserved under (`clearlist_ai_tasks.feature`). */
-  feature: "inbox" | "assistant" | "lists";
+  feature: "inbox" | "assistant" | "lists" | "recipes";
   provider: ProviderName;
   /** Allowed models, all priced. The first is the default. */
   models: readonly string[];
@@ -102,6 +103,12 @@ export const PURPOSES = {
     feature: "lists", provider: "anthropic", models: [SMALL_MODEL], second: null, effort: "low", maxOutputTokens: 1500, fallback: false,
     prompts: [{ system: LISTS_SYSTEM, schema: LISTS_SCHEMA }], instruction: LISTS_INSTRUCTION,
     content: { own_lists: { parts: 1, chars: 24_000 } }, residual: "strict", calls: { max: 1, timeoutMs: 25_000, deadlineMs: 25_000 },
+  },
+  /** A recipe copied from the pictures a person took of it (recipes.ts). Off until the owner sets its limits and flag. */
+  "recipe.read": {
+    feature: "recipes", provider: "anthropic", models: [SMALL_MODEL], second: null, effort: "low", maxOutputTokens: 8000, fallback: false,
+    prompts: [{ system: RECIPE_SYSTEM, schema: RECIPE_SCHEMA }], instruction: RECIPE_INSTRUCTION,
+    content: { shared_image: { parts: RECIPE_PICTURES.most, chars: RECIPE_PICTURES.chars } }, residual: "strict", calls: { max: 1, timeoutMs: 90_000, deadlineMs: 90_000 },
   },
 } as const satisfies Readonly<Record<string, PurposePolicy>>;
 export type Purpose = keyof typeof PURPOSES;

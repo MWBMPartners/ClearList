@@ -172,6 +172,7 @@ struct ClearlistApp: App {
         PendingInviteStore.purgeLegacyDefaults()
         CaptureLocationStore.prune()
         AppFonts.register()
+        ItemIcons.load()
         Theme.applyChrome()
         StyleStore.mirrorToWidgets()
         #if DEBUG && canImport(UIKit)

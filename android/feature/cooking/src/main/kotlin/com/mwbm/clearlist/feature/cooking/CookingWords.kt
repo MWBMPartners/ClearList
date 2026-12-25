@@ -46,8 +46,6 @@ internal class CookingWords(
             text(R.string.cooking_about_left, duration((seconds + 59) / 60 * 60))
         }
 
-    fun servings(n: Int): String = count(R.plurals.cooking_servings, n.toLong())
-
     fun dueNow(n: Int): String = count(R.plurals.cooking_due_now, n.toLong())
 
     fun status(status: CookPlan.Status): String =

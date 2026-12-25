@@ -477,6 +477,9 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
 
+            Toggle("Pictures Next to Items", isOn: Bindable(ItemPictureSetting.shared).isOn)
+                .accessibilityIdentifier("item-pictures")
+
             // Default accent color
             VStack(alignment: .leading, spacing: 10) {
                 Text("Default Accent Colour")
@@ -777,6 +780,7 @@ struct SettingsView: View {
                 Button {
                     if let id = supabase.currentUserId { AIScanNotice.forget(accountID: id) }
                     aiChoiceRemembered = AIScanNotice.isRemembered(accountID: supabase.currentUserId)
+                    Task { try? await AskHome.client()?.recipeConsent(version: nil) }
                 } label: {
                     Label("Forget AI Scan Choice", systemImage: "sparkles")
                 }

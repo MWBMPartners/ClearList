@@ -80,9 +80,13 @@ struct PantryStoreTests {
         let container = try inMemory(ClearList.self, ListItem.self, Recipe.self)
         let data = try DeviceExport.json(in: container.mainContext, pantry: [
             Pantry.Entry(id: "1", name: "Rice", quantity: "500 g", day: "2026-12-22"),
+            Pantry.Entry(id: "2", name: "Milk", day: "2026-12-23", gone: true),
         ])
         let document = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let rows = try #require(document["pantry"] as? [[String: String]])
-        #expect(rows == [["name": "Rice", "quantity": "500 g", "noted_on": "2026-12-22"]])
+        let rows = try #require(document["pantry"] as? [[String: Any]])
+        #expect(rows.map { $0["name"] as? String } == ["Rice", "Milk"])
+        #expect(rows.map { $0["noted_on"] as? String } == ["2026-12-22", "2026-12-23"])
+        #expect(rows.first?["quantity"] as? String == "500 g")
+        #expect(rows.map { $0["used_up"] as? Bool } == [false, true])
     }
 }

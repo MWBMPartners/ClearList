@@ -47,8 +47,6 @@ struct ReceiptDetailView: View {
         return candidates.first { $0.listType == .grocery } ?? candidates.first
     }
 
-    private let accentColor = AppTheme.brand
-
     private var loyaltyCard: LoyaltyCard? {
         guard let cardId = receipt.loyaltyCardId else { return nil }
         return loyaltyCards.first { $0.id == cardId }
@@ -60,11 +58,8 @@ struct ReceiptDetailView: View {
     }
 
     private var groupedItems: [(category: AisleCategory, items: [ReceiptItem])] {
-        let grouped = Dictionary(grouping: receipt.uniqueItems) { $0.category }
-        return AisleCategory.allCases.compactMap { cat in
-            guard let items = grouped[cat], !items.isEmpty else { return nil }
-            return (cat, items.sorted { $0.name < $1.name })
-        }
+        let grouped = Dictionary(grouping: receipt.orderedItems) { $0.category }
+        return AisleCategory.allCases.compactMap { cat in grouped[cat].map { (cat, $0) } }
     }
 
     var body: some View {
@@ -82,18 +77,18 @@ struct ReceiptDetailView: View {
     }
 
     private var detailContent: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                headerCard
-                itemsSection
-                totalsCard
-                nutritionSummarySection
-                actionsSection
-                Color.clear.frame(height: 40)
+        PageScroll {
+            header
+            itemsSection
+            totalsSection
+            if let notes = receipt.notes, !notes.isEmpty {
+                PageSection("Notes") { PageRow(title: notes, isProse: true) {} trailing: {} }
             }
+            nutritionSummarySection
+            actionsSection
         }
-        .background(Theme.current.canvas)
-        // The header card names the store; the bar doesn't repeat it.
+        .environment(\.pageHex, RecipeHue.hex(receipt.storeName))
+        // The page's title names the store; the bar doesn't repeat it.
         .navigationTitle("Receipt")
         .inlineTitle()
         .toolbar {
@@ -189,206 +184,87 @@ struct ReceiptDetailView: View {
         splitRequest = GrocerySplitRequest(target: list, kind: .open(GrocerySplitFlow.ref(of: bill, in: list)))
     }
 
-    // MARK: Header Card
+    // MARK: What it says
 
-    private var headerCard: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                Text(receipt.storeEmoji)
-                    .appFont(size: 40)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(receipt.storeName)
-                        .appFont(size: 22, weight: .bold)
-                    Text(receipt.receiptDate.formatted(date: .long, time: .omitted))
-                        .appFont(size: 15)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                if receipt.isFullyVerified {
-                    Image(systemName: "checkmark.seal.fill")
-                        .appFont(size: 22)
-                        .foregroundStyle(.green)
-                        .accessibilityLabel("Verified")
-                }
+    @ViewBuilder
+    private var header: some View {
+        PageTitle(title: receipt.storeName, detail: receipt.receiptDate.formatted(date: .complete, time: .omitted)) {
+            if receipt.isFullyVerified {
+                Image(systemName: "checkmark.seal.fill").appFont(size: 22)
+                    .foregroundStyle(PageColors(RecipeHue.hex(receipt.storeName)).accent)
+                    .accessibilityLabel("Verified")
             }
-
-            if let method = receipt.paymentMethod {
-                HStack(spacing: 6) {
-                    Image(systemName: paymentIcon(for: method))
-                        .foregroundStyle(.secondary)
-                    Text(method)
-                        .appFont(size: 14)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-            }
-
-            if let address = receipt.storeAddress {
-                HStack(spacing: 6) {
-                    Image(systemName: "location")
-                        .foregroundStyle(.secondary)
-                    Text(address)
-                        .appFont(size: 14)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-            }
-
-            if let member = shoppedBy {
-                HStack(spacing: 6) {
-                    Text(member.emoji)
-                    Text("Shopped by \(member.name)")
-                        .appFont(size: 14)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-            }
-
-            if let card = loyaltyCard {
-                let points = card.estimatedPoints(for: receipt.total)
-                let value = card.estimatedValue(for: receipt.total)
-                HStack(spacing: 6) {
-                    Text(card.emoji)
-                    Text("~\(String(format: "%.0f", points)) \(card.pointsName)")
-                        .appFont(size: 14, weight: .medium)
-                        .foregroundStyle(Color(hex: card.accentColorHex))
-                    Text("(~\((value).asCurrency))")
-                        .appFont(size: 13)
-                        .foregroundStyle(.secondary)
-                    Spacer()
+        }
+        if !facts.isEmpty {
+            PageCard {
+                ForEach(facts, id: \.label) { fact in
+                    PageRow(title: fact.text, detail: fact.label) {
+                        Image(systemName: fact.symbol).appFont(size: 17).iconColumn(24)
+                            .foregroundStyle(PageColors(RecipeHue.hex(receipt.storeName)).accent)
+                            .accessibilityHidden(true)
+                    } trailing: {}
                 }
             }
         }
-        .padding(16)
-        .cardStyle()
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
     }
 
-    // MARK: Items Section
+    private var facts: [(label: String, text: String, symbol: String)] {
+        var facts: [(label: String, text: String, symbol: String)] = []
+        if let method = receipt.paymentMethod { facts.append(("Paid with", method, paymentIcon(for: method))) }
+        if let address = receipt.storeAddress { facts.append(("Address", address, "location")) }
+        if let member = shoppedBy { facts.append(("Shopped by", member.name, "person")) }
+        if let card = loyaltyCard {
+            let points = String(format: "%.0f", card.estimatedPoints(for: receipt.total))
+            facts.append(("Estimated points", "~\(points) \(card.pointsName) (~\(card.estimatedValue(for: receipt.total).asCurrency))", "star"))
+        }
+        return facts
+    }
 
     private var itemsSection: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Items")
-                    .textCase(.uppercase)
-                    .appFont(size: 13, weight: .semibold)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("^[\(receipt.itemCount) item](inflect: true)")
-                    .appFont(size: 13)
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 20)
-            .padding(.bottom, 8)
-
-            VStack(spacing: 0) {
-                ForEach(groupedItems, id: \.category) { group in
-                    // Category header
-                    HStack(spacing: 8) {
-                        Text(group.category.emoji)
-                            .appFont(size: 16)
-                        Text(group.category.displayName)
-                            .appFont(size: 14, weight: .semibold)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(Theme.current.canvas)
-
-                    // Items
-                    ForEach(group.items) { item in
-                        detailItemRow(item)
-                        Divider().padding(.leading, 52)
-                    }
+        let theme = Theme.current
+        // Lines from the Smart Inbox have no pictures or shelves: no column of boxes, and no lone "Other".
+        let pictures = theme.style != .ledger && receipt.orderedItems.contains { $0.emoji != "📦" }
+        let shelves = groupedItems.contains { $0.category != .other }
+        return PageSection(title: "Items") {
+            Text(receipt.itemCount == 1 ? "1 item" : "\(receipt.itemCount) items")
+                .appFont(size: theme.noteSize).foregroundStyle(theme.textSecondary)
+        } content: {
+            if receipt.itemCount == 0 { PageRow(title: "No items were read from it", isProse: true) {} trailing: {} }
+            ForEach(groupedItems, id: \.category) { group in
+                if shelves {
+                    Text(group.category.displayName)
+                        .appFont(size: theme.noteSize, weight: .semibold)
+                        .foregroundStyle(theme.textSecondary)
+                        .padding(.top, 14)
+                        .padding(.bottom, 6)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                ForEach(group.items) { item in
+                    PageRow(title: item.name, detail: item.quantity > 1 ? "\(item.quantity) × \(item.formattedUnitPrice)" : nil) {
+                        if pictures { NamedItemPicture(name: item.name, aisle: item.category, size: 26) }
+                    } trailing: { price(item.formattedPrice) }
+                        .accessibilityElement(children: .combine)
                 }
             }
-            .cardStyle()
-            .padding(.horizontal, 16)
         }
     }
 
-    private func detailItemRow(_ item: ReceiptItem) -> some View {
-        HStack(spacing: 12) {
-            Text(item.emoji)
-                .appFont(size: 28)
-                .frame(minWidth: 36)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name)
-                    .appFont(size: 16, weight: .medium)
-                    .lineLimit(2)
-
-                if item.quantity > 1 {
-                    Text("\(item.quantity) × \(item.formattedUnitPrice)")
-                        .appFont(size: 13)
-                        .foregroundStyle(.tertiary)
-                }
+    private var totalsSection: some View {
+        let theme = Theme.current
+        return PageSection("Totals") {
+            if let subtotal = receipt.subtotal { PageRow("Subtotal") { price(subtotal.asCurrency) }.accessibilityElement(children: .combine) }
+            if let tax = receipt.tax { PageRow("Tax/VAT") { price(tax.asCurrency) }.accessibilityElement(children: .combine) }
+            PageRow("Total") {
+                Text(receipt.total.asCurrency)
+                    .appNumberFont(size: theme.style == .compact ? 18 : 22, weight: theme.style == .ledger ? .medium : .bold)
+                    .foregroundStyle(theme.text)
             }
-
-            Spacer()
-
-            Text(item.formattedPrice)
-                .appFont(size: 16, weight: .semibold)
-                .monospacedDigit()
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-    }
-
-    // MARK: Totals Card
-
-    private var totalsCard: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Totals")
-                    .textCase(.uppercase)
-                    .appFont(size: 13, weight: .semibold)
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 20)
-            .padding(.bottom, 8)
-
-            VStack(spacing: 8) {
-                if let sub = receipt.subtotal {
-                    totalDetailRow(label: "Subtotal", value: sub)
-                }
-                if let tax = receipt.tax {
-                    totalDetailRow(label: "Tax/VAT", value: tax)
-                }
-                Divider()
-                HStack {
-                    Text("Total")
-                        .appFont(size: 18, weight: .bold)
-                    Spacer()
-                    Text(receipt.total.asCurrency)
-                        .appFont(size: 22, weight: .bold)
-                        .monospacedDigit()
-                }
-            }
-            .padding(16)
-            .cardStyle()
-            .padding(.horizontal, 16)
+            .accessibilityElement(children: .combine)
         }
     }
 
-    private func totalDetailRow(label: String, value: Double) -> some View {
-        HStack {
-            Text(label)
-                .appFont(size: 15)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Text("\((value).asCurrency)")
-                .appFont(size: 15)
-                .monospacedDigit()
-        }
+    private func price(_ text: String) -> some View {
+        Text(text).appNumberFont(size: Theme.current.bodySize, weight: .medium).foregroundStyle(Theme.current.text)
     }
 
     // MARK: Nutrition Summary
@@ -396,18 +272,7 @@ struct ReceiptDetailView: View {
     @ViewBuilder
     private var nutritionSummarySection: some View {
         if !receiptNutritionData.isEmpty {
-            VStack(spacing: 0) {
-                HStack {
-                    Text("Nutrition (Estimated)")
-                        .textCase(.uppercase)
-                        .appFont(size: 13, weight: .semibold)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 20)
-                .padding(.bottom, 8)
-
+            PageSection("Nutrition (Estimated)") {
                 VStack(spacing: 16) {
                     // Total estimated calories
                     if let totalCal = receipt.estimatedTotalCalories, totalCal.isFinite {
@@ -536,9 +401,7 @@ struct ReceiptDetailView: View {
                             .foregroundStyle(.tertiary)
                     }
                 }
-                .padding(16)
-                .cardStyle()
-                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
             }
         }
     }
@@ -602,59 +465,14 @@ struct ReceiptDetailView: View {
     // MARK: Actions
 
     private var actionsSection: some View {
-        VStack(spacing: 12) {
-            if let notes = receipt.notes, !notes.isEmpty {
-                HStack {
-                    Text("Notes")
-                        .appFont(size: 13, weight: .semibold)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                Text(notes)
-                    .appFont(size: 15)
-                    .foregroundStyle(.secondary)
-            }
-
-            Button {
-                showBuyAgain = true
-            } label: {
-                Label("Buy Again…", systemImage: "cart.badge.plus")
-                    .appFont(size: 15, weight: .medium)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Theme.current.field,
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-            .buttonStyle(.tactile)
-
+        PageCard {
+            PageAction("Buy Again…", symbol: "cart.badge.plus") { showBuyAgain = true }
             if !splitLists.isEmpty {
-                Button(action: startSplit) {
-                    Label("Split This Receipt…", systemImage: "person.2")
-                        .appFont(size: 15, weight: .medium)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Theme.current.field,
-                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.tactile)
-                .accessibilityIdentifier("receipt-detail-split")
+                PageAction("Split This Receipt…", symbol: "person.2", action: startSplit)
+                    .accessibilityIdentifier("receipt-detail-split")
             }
-
-            Button(role: .destructive) {
-                showDeleteAlert = true
-            } label: {
-                Label("Delete Receipt", systemImage: "trash")
-                    .appFont(size: 15, weight: .medium)
-                    .foregroundStyle(.red)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Color.red.opacity(0.08),
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-            .buttonStyle(.tactile)
+            PageAction("Delete Receipt", symbol: "trash", role: .destructive) { showDeleteAlert = true }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 20)
     }
 
     // MARK: Helpers

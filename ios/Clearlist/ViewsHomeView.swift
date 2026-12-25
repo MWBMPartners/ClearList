@@ -68,6 +68,7 @@ struct HomeView: View, Equatable {
     @State private var showArchive = false
     /// ClearList V2's recipe library.
     @State private var showRecipes = false
+    @State private var showReceipts = false
     @AppStorage(V2Flags.shellKey) private var v2Stored = false
     private var isV2: Bool { V2Flags.isShellOn(stored: v2Stored) }
     /// Smart Inbox: the icon shows once smart filing is on (or the inbox holds something); the sheet is its one surface.
@@ -329,7 +330,7 @@ struct HomeView: View, Equatable {
                 bottomBar(theme, hasLists: sections.hasAnyLists)
             }
             // Outside the bottom bar, so the rail runs the full height of the screen.
-            .styleRail(tabs: railTabs(hasLists: sections.hasAnyLists)) { listsRailHeader(theme, archivedCount: archivedCount) }
+            .styleRail(tabs: railTabs(hasLists: sections.hasAnyLists)) { listsHeaderButtons(theme, archivedCount: archivedCount) }
             .navigationTitle("Lists")
         }
         .stage { $0
@@ -392,6 +393,7 @@ struct HomeView: View, Equatable {
             .sheet(isPresented: $showArchive) {
                 ArchivedListsView(archived: archivedLists, deleter: rows.deleter) { selectedList = $0 }
             }
+            .sheet(isPresented: $showReceipts) { ReceiptsSheet() }
             .sheet(isPresented: $showRecipes) {
                 RecipeLibraryView(openInbox: smartFilingOn ? { showRecipes = false; showInbox = true } : nil)
             }
@@ -491,6 +493,7 @@ struct HomeView: View, Equatable {
         if theme.style == .native {
             if isV2 {
                 ToolbarItem(placement: .topBarTrailing) { recipesButton(theme) }
+                ToolbarItem(placement: .topBarTrailing) { receiptsButton(theme) }
             }
             if inboxShown {
                 ToolbarItem(placement: .topBarTrailing) { inboxButton(theme) }
@@ -500,33 +503,17 @@ struct HomeView: View, Equatable {
             }
             ToolbarItem(placement: .topBarTrailing) { settingsButton(theme) }
         } else if listsBarPlacement == .bottom {
-            if theme.style == .compact {
-                // Also at the foot of its lists, which can be a long scroll away.
-                ToolbarItem(placement: .topBarTrailing) {
-                    StyleIconButton(systemName: "plus", label: "New List") { showNewListSheet = true }
-                        .accessibilityIdentifier("new-list")
-                }
-                .sharedBackgroundVisibility(.hidden)
+            // One item: on their own the bar spaces them wide, and folds the last ones (the inbox, Settings) into "…".
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: theme.style == .soft ? 8 : 0) { listsHeaderButtons(theme, archivedCount: archivedCount) }
             }
-            if isV2 {
-                ToolbarItem(placement: .topBarTrailing) { recipesButton(theme) }
-                    .sharedBackgroundVisibility(.hidden)
-            }
-            if inboxShown {
-                ToolbarItem(placement: .topBarTrailing) { inboxButton(theme) }
-                    .sharedBackgroundVisibility(.hidden)
-            }
-            if archivedCount > 0 {
-                ToolbarItem(placement: .topBarTrailing) { archiveButton(theme, archivedCount: archivedCount) }
-                    .sharedBackgroundVisibility(.hidden)
-            }
-            ToolbarItem(placement: .topBarTrailing) { settingsButton(theme) }
-                .sharedBackgroundVisibility(.hidden)
+            .sharedBackgroundVisibility(.hidden)
         }
         #else
         ToolbarItem(placement: .automatic) { settingsButton(theme) }
         if isV2 {
             ToolbarItem(placement: .automatic) { recipesButton(theme) }
+            ToolbarItem(placement: .automatic) { receiptsButton(theme) }
         }
         if inboxShown {
             ToolbarItem(placement: .automatic) { inboxButton(theme) }
@@ -537,14 +524,15 @@ struct HomeView: View, Equatable {
         #endif
     }
 
-    /// Lists' header buttons in the style's rail, in the navigation bar's order.
+    /// Lists' header buttons in the custom styles, along the top or in the rail.
     @ViewBuilder
-    private func listsRailHeader(_ theme: Theme, archivedCount: Int) -> some View {
+    private func listsHeaderButtons(_ theme: Theme, archivedCount: Int) -> some View {
         if theme.style == .compact {
+            // Also at the foot of its lists, which can be a long scroll away.
             StyleIconButton(systemName: "plus", label: "New List") { showNewListSheet = true }
                 .accessibilityIdentifier("new-list")
         }
-        if isV2 { recipesButton(theme) }
+        if isV2 { recipesButton(theme); receiptsButton(theme) }
         if inboxShown { inboxButton(theme) }
         if archivedCount > 0 { archiveButton(theme, archivedCount: archivedCount) }
         settingsButton(theme)
@@ -557,6 +545,11 @@ struct HomeView: View, Equatable {
     private func recipesButton(_ theme: Theme) -> some View {
         theme.barButton("Recipes", symbol: "book", label: "Recipes") { showRecipes = true }
             .accessibilityIdentifier("recipes-button")
+    }
+
+    private func receiptsButton(_ theme: Theme) -> some View {
+        theme.barButton("Receipts", symbol: "receipt", label: "Receipts") { showReceipts = true }
+            .accessibilityIdentifier("receipts-button")
     }
 
     /// Smart Inbox: nothing for someone who hasn't turned it on and has nothing in it.
@@ -1748,6 +1741,8 @@ struct CompactQuickAdd: View {
     /// V2's camera and add button; the screen attaches `smartCapture` with the same model. `capturesFor` is the origin.
     var capture: InboxCaptureModel? = nil
     var capturesFor: InboxOrigin? = nil
+    /// False when what came of Return is something to read, which the keyboard would cover.
+    var keepsTyping: () -> Bool = { true }
     /// Adds `name` to the list; false when nothing was added (the text stays).
     let onAdd: (String, ClearList) -> Bool
 
@@ -1845,7 +1840,7 @@ struct CompactQuickAdd: View {
         HapticFeedback.notification(.success)
         #endif
         text = ""
-        focused = true
+        focused = keepsTyping()
     }
 }
 

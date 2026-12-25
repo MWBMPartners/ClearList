@@ -139,6 +139,8 @@ public data class InboxRow(
     val details: JsonElement? = null,
     /** Where the capture was started (§19.4): puts that list first, and never gives access. */
     val originId: String? = null,
+    /** When the server says everything here was decided. */
+    val resolvedAt: String? = null,
 ) {
     val isLocalOnly: Boolean get() = importId == null
 
@@ -1643,6 +1645,7 @@ public class InboxStore(
                     actions = live[row.id].orEmpty(),
                     details = row.details,
                     originId = (row.origin as? JsonObject)?.get("id").string()?.lowercase(),
+                    resolvedAt = row.resolvedAt,
                 )
         }
         val known = itemsByImport.values.mapTo(HashSet()) { it.id }

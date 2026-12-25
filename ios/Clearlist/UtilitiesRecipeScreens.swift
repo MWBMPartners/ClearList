@@ -57,6 +57,51 @@ nonisolated enum RecipeLineText {
     }
 }
 
+extension RecipeLineText {
+    /// "25 min", "1 h 30".
+    static func time(_ minutes: Int) -> String {
+        let (h, m) = (minutes / 60, minutes % 60)
+        return h == 0 ? "\(m) min" : m == 0 ? "\(h) h" : "\(h) h \(m)"
+    }
+
+    /// What a recipe takes from start to finish, as far as it says.
+    static func time(_ document: RecipeDocument) -> String? {
+        let known = [document.prepMinutes, document.cookMinutes].compactMap { $0 }
+        return known.isEmpty ? document.cookText ?? document.prepText : time(known.reduce(0, +))
+    }
+
+    /// An ingredient in two columns. The source's own words are only parted where its amount ends, never rewritten: an
+    /// amount written another way stays in the words.
+    static func columns(_ ingredient: RecipeDocument.Ingredient, servings: Int?, wanted: Int?) -> (amount: String?, words: String) {
+        if line(ingredient, servings: servings, wanted: wanted).asWritten != nil, let servings, let wanted,
+           let scaled = RecipeMath.scale(ingredient.read, from: Int64(servings), to: Int64(wanted)) {
+            return (amount(scaled.amount, unit: scaled.unit, pack: scaled.pack),
+                    ingredient.name + (ingredient.note.map { ", \($0)" } ?? "") + (ingredient.optional ? " (optional)" : ""))
+        }
+        let text = ingredient.text
+        guard let amount = amount(ingredient.amount, unit: ingredient.unit, pack: ingredient.pack) else { return (nil, text) }
+        var rest = Substring(text)
+        for character in amount where character != " " {
+            rest = rest.drop { $0 == " " }
+            guard rest.first?.lowercased() == character.lowercased() else { return (nil, text) }
+            rest = rest.dropFirst()
+        }
+        // "2 l" is not the start of "2 lemons".
+        guard rest.first == " " else { return (nil, text) }
+        return (String(text[..<rest.startIndex]), rest.trimmingCharacters(in: .whitespaces))
+    }
+}
+
+/// A recipe's colour, always the same for its name. Android: the same sum and the same list.
+nonisolated enum RecipeHue {
+    static let all = ["#FF2D55", "#34C759", "#FF9500", "#007AFF", "#AF52DE", "#30B0C7", "#FF3B30", "#5856D6"]
+
+    static func hex(_ name: String) -> String {
+        let sum = name.lowercased().utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
+        return all[Int(sum % UInt32(all.count))]
+    }
+}
+
 // MARK: - A list item's quantity
 
 /// What a list item holds for an ingredient. An item's quantity is one number and a unit, so a range is bought at its

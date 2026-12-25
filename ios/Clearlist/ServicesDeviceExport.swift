@@ -78,7 +78,7 @@ enum DeviceExport {
             "list_readings": readings,
             "item_places": places,
             "pantry": (pantry ?? PantryStore().entries()).map {
-                ["name": $0.name, "quantity": $0.quantity, "noted_on": $0.day]
+                ["name": $0.name, "quantity": $0.quantity, "noted_on": $0.day, "used_up": $0.gone == true]
             },
         ]
         return try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys])

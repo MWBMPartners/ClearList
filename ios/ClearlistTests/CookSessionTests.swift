@@ -189,6 +189,35 @@ private let second = "a/s3"
         #expect(rig.center.ids == [CookAlert.prefix + first])
     }
 
+    /// The owner, 25 December 2026: a timer goes on while the cook is on another step, and is still there after a restart.
+    @Test func stepByStepATimerRunsOnBehindTheStepOnScreen() async throws {
+        let rig = Rig()
+        rig.engine.startAlone(.stepByStep([CookingDish(document: document())]))
+        let state = try #require(rig.engine.state)
+        #expect(state.isStepByStep && !state.isScheduled)
+        await rig.engine.tap(.started, step: first)
+        rig.engine.show(second)
+        rig.phone.wait(60)
+        rig.relaunch()
+        let live = try #require(rig.engine.state)
+        #expect(live.focus(live: live.live(plan: live.plan, now: rig.engine.now), picked: nil) == second)
+        #expect(rig.status(first)?.status == .running && rig.status(first)?.remaining == 540)
+        #expect(rig.center.ids == [CookAlert.prefix + first])
+        // The Lock Screen counts the timer down, not the step the cook is reading.
+        #expect(CookingGlance.make(live, now: rig.engine.now)?.stepID == first)
+    }
+
+    @Test func aTimerThatRanOutIsStartedAgainForLonger() async {
+        let rig = Rig()
+        rig.engine.startAlone(.stepByStep([CookingDish(document: document())]))
+        await rig.engine.tap(.started, step: first)
+        rig.phone.wait(700)
+        #expect(rig.status(first)?.overdue == true)
+        await rig.engine.restart(first, minutes: 1)
+        #expect(rig.status(first)?.overdue == false && rig.status(first)?.remaining == 60)
+        #expect(rig.center.ids == [CookAlert.prefix + first])
+    }
+
     @Test func aDoubleTapCountsOnce() async {
         let rig = Rig()
         rig.alone()
@@ -199,7 +228,7 @@ private let second = "a/s3"
         #expect(rig.engine.state?.events.count == 2)
     }
 
-    @Test func alertsAskPermissionAtTheFirstTimerAndSayOnlyThatTimeIsUp() async {
+    @Test func alertsAskPermissionAtTheFirstTimerAndSayWhatItWasFor() async {
         let rig = Rig()
         rig.alone()
         #expect(rig.asked == 0)
@@ -207,8 +236,8 @@ private let second = "a/s3"
         await rig.engine.tap(.started, step: first)
         #expect(rig.asked == 1)
         let request = rig.center.request(CookAlert.prefix + first)
-        #expect(request?.content.title == "Cooking timer")
-        #expect(request?.content.body == "A timer is up. Check the food.")
+        #expect(request?.content.title == "Time's up: Simmer the sauce")
+        #expect(request?.content.body == "Pasta. Check the food.")
         #expect((request?.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval == 600)
         rig.phone.wait(100)
         rig.relaunch()
@@ -298,7 +327,7 @@ private let second = "a/s3"
     }
 
     @Test func noWordsSayFoodIsReadyByItself() {
-        let words = [CookingText.alertTitle, CookingText.alertBody, CookingText.timeUp, CookingText.allDone,
+        let words = [CookingText.alertBody(""), CookingText.timeUp, CookingText.allDone,
                      CookingText.ended, CookingText.noSchedule] + [CookPlan.Status.blocked, .ready, .running, .paused, .done]
             .map(CookingText.status) + [CookingText.spoken(0), CookingText.clock(0)]
         for text in words {

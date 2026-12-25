@@ -24,6 +24,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.FormActionRow
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
+import com.mwbm.clearlist.core.designsystem.component.NamedItemPicture
 import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
@@ -153,9 +154,10 @@ private fun HistoryRow(
             }
         }
     FormRow(position, Modifier.testTag("history-row-${row.id}"), vertical = 8.dp) {
+        NamedItemPicture(row.name, 26f, Modifier.padding(end = 10.dp), emoji = row.emoji)
         Column(Modifier.weight(1f)) {
             BasicText(
-                if (row.emoji.isEmpty()) row.name else "${row.emoji} ${row.name}",
+                row.name,
                 style = formBody(colors.text),
                 maxLines = 1,
             )

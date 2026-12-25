@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.inbox
 
 import com.mwbm.clearlist.core.data.inbox.InboxDecisionOutcome
 import com.mwbm.clearlist.core.data.inbox.InboxPayloads
+import com.mwbm.clearlist.core.data.inbox.InboxRow
 import com.mwbm.clearlist.core.data.inbox.InboxStatus
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoices
@@ -9,6 +10,7 @@ import com.mwbm.clearlist.core.network.inbox.InboxApiError
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -16,6 +18,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Duration
+import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 
@@ -115,6 +119,36 @@ class InboxSheetModelTest {
             "ClearList can't dismiss this yet. Try again later.",
             InboxSheetModel.message(InboxDecisionOutcome.Failed(InboxApiError.Refused(InboxApiError.Hint.INVALID_STATE))),
         )
+    }
+
+    @Test
+    fun `a decided row leaves a day later, unless it was filed by itself this week`() {
+        val now = Instant.parse("2026-12-25T12:00:00Z")
+
+        fun ago(hours: Long) = now.minus(Duration.ofHours(hours)).toString()
+
+        fun decided(
+            resolved: String? = null,
+            updated: String? = null,
+            policy: String? = null,
+        ): InboxRow {
+            val applied =
+                action("receipt.create", receiptPayload, state = "applied")
+                    .copy(updatedAt = updated, policy = policy?.let(::JsonPrimitive))
+            return row(status = InboxStatus.FILED, server = "filed", actions = listOf(applied)).copy(resolvedAt = resolved)
+        }
+
+        fun shown(row: InboxRow) = InboxSheetModel.group(row, now) == InboxRowGroup.ORGANISED
+
+        assertTrue("just decided", shown(decided(resolved = ago(0))))
+        assertTrue(shown(decided(resolved = ago(23))))
+        assertFalse(shown(decided(resolved = ago(25))))
+        assertFalse("the actions' time stands in", shown(decided(updated = ago(25))))
+        assertTrue("the import's time comes first", shown(decided(resolved = ago(1), updated = ago(25))))
+        assertTrue("filed by itself", shown(decided(resolved = ago(25), updated = ago(25), policy = "auto")))
+        assertFalse("after its week", shown(decided(resolved = ago(8 * 24), updated = ago(8 * 24), policy = "auto")))
+        assertTrue("no dates", shown(decided()))
+        assertTrue(InboxSheetModel.grouped(listOf(decided(resolved = ago(25))), now).isEmpty())
     }
 
     @Test

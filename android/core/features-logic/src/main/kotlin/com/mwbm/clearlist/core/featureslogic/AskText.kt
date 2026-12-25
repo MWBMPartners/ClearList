@@ -210,6 +210,33 @@ public enum class AskWord {
     REFUSE_MESSAGE,
     REFUSE_READ_ONLY,
 
+    // Answers from the receipts on this device.
+    RECEIPTS_OPENED,
+    RECEIPTS_NONE,
+    RECEIPTS_COUNT,
+    RECEIPTS_SPENT,
+    RECEIPTS_BOUGHT,
+    RECEIPTS_AT,
+    RECEIPTS_ON,
+    RECEIPTS_FOR,
+    RECEIPTS_WHEN,
+    RECEIPTS_ON_ONE,
+    RECEIPTS_ADDED_UP,
+    RECEIPTS_FROM,
+    RECEIPTS_QUANTITY,
+    RECEIPTS_SUBTOTAL,
+    RECEIPTS_TAX,
+    RECEIPTS_TOTAL,
+    RECEIPTS_PAID,
+    RECEIPTS_ADDRESS,
+    RECEIPTS_NOTES,
+    RECEIPTS_SHOP_DAY,
+    RECEIPTS_PRICE,
+    RECEIPTS_LAST_BOUGHT,
+    RECEIPTS_IT_COST,
+    OPEN_RECEIPTS,
+    OPEN_RECEIPT,
+
     // Moving a booking into a trip.
     BOOKING_NOW_ON,
     BOOKING_OTHERS_SEE,
@@ -258,6 +285,11 @@ public data class AskTime(
 public data class AskMoment(
     val instant: java.time.Instant,
     val withTime: Boolean = true,
+)
+
+/** A day shown in full without its weekday, "5 December 2026", as a receipt is named. */
+public data class AskDate(
+    val instant: java.time.Instant,
 )
 
 /** Names said together: "A, B and C", each in quotes when [quoted]. */

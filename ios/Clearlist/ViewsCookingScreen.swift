@@ -79,7 +79,7 @@ struct CookingScreen: View {
         let overdue = live.steps.filter { $0.overdue && state.isTimed($0.id) }.map(\.id)
         return ScrollViewReader { scroll in
             ScrollView {
-                LazyVStack(spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 14) {
                     Color.clear.frame(height: 0).id("top")
                     banners(state, plan, live, theme)
                     if allDone && picked == nil {
@@ -90,7 +90,7 @@ struct CookingScreen: View {
                     } else if let focus, let step = state.payload.steps.first(where: { $0.id == focus }), let now = states[focus] {
                         currentCard(state, plan, step, now, theme)
                         if typeSize.isAccessibilitySize, let secondary = actions(state, step, now).secondary {
-                            CookingButton(title: secondary.title) { perform(secondary, state, plan, step, now) }
+                            PageButton(title: secondary.title) { perform(secondary, state, plan, step, now) }
                                 .accessibilityIdentifier("cooking-secondary")
                         }
                         nextCard(state, plan, live, after: focus, theme)
@@ -104,14 +104,14 @@ struct CookingScreen: View {
                     }
                     allSteps(state, plan, live, scroll, theme)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, theme.pageInset)
                 .padding(.vertical, 12)
                 .frame(maxWidth: 720)
                 .frame(maxWidth: .infinity)
             }
             .accessibilityIdentifier("cooking-screen")
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if state.canTap, !(allDone && picked == nil), let focus,
+            .pageFoot(isShown: state.canTap && !(allDone && picked == nil) && focus != nil) {
+                if !(allDone && picked == nil), let focus,
                    let step = state.payload.steps.first(where: { $0.id == focus }), let now = states[focus] {
                     bottomBar(state, plan, step, now, theme)
                 }
@@ -146,8 +146,10 @@ struct CookingScreen: View {
             } message: {
                 Text(engine.notice ?? "")
             }
-            .onAppear { keepAwake(true); follow(state) }
-            .onDisappear { keepAwake(false); unfollow() }
+            .modifier(KeepsAwake())
+            .environment(\.pageHex, hue)
+            .onAppear { follow(state) }
+            .onDisappear { unfollow() }
             .task(id: state.sessionID) {
                 // §16.6: about every 30 seconds while the screen is visible, besides taps, the project's row and foreground.
                 while state.isShared && !Task.isCancelled {
@@ -156,9 +158,7 @@ struct CookingScreen: View {
                 }
             }
             .onChange(of: scenePhase) { _, phase in
-                guard phase == .active else { return }
-                keepAwake(true)
-                Task { await refresh() }
+                if phase == .active { Task { await refresh() } }
             }
             .onReceive(NotificationCenter.default.publisher(for: .cookingProjectChanged)) { note in
                 if note.object as? UUID == state.projectID { Task { await refresh() } }
@@ -166,17 +166,21 @@ struct CookingScreen: View {
         }
     }
 
-    private func card(_ theme: Theme, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) { content() }
+    private func card(_ theme: Theme, isCurrent: Bool = false, @ViewBuilder content: () -> some View) -> some View {
+        let shape = RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous)
+        return VStack(alignment: .leading, spacing: 8) { content() }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .styledCard(fill: theme.surface)
+            .padding(.vertical, 14)
+            .padding(.horizontal, theme.cardInset)
+            .background(isCurrent && theme.style == .tint ? PageColors(hue).wash : theme.cardFill, in: shape)
+            .overlay { if theme.style == .compact { shape.strokeBorder(theme.separator, lineWidth: 1) } }
+            .overlay(alignment: .bottom) { if theme.style == .ledger, !isCurrent { PageLine() } }
     }
 
-    private func heading(_ text: String, _ theme: Theme) -> some View {
-        Text(text).appFont(size: 13, weight: .semibold).foregroundStyle(theme.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
+    private var hue: String? { engine.state?.payload.dishes.first.map { RecipeHue.hex($0.title) } }
+
+    private func heading(_ text: String) -> some View {
+        StyleSectionTitle(title: text).padding(.top, 10).accessibilityAddTraits(.isHeader)
     }
 
     // MARK: - Banners
@@ -221,7 +225,7 @@ struct CookingScreen: View {
 
     private func currentCard(_ state: CookSessionState, _ plan: CookPlan.Plan, _ step: CookPayload.Step,
                              _ now: CookPlan.StepState, _ theme: Theme) -> some View {
-        card(theme) {
+        card(theme, isCurrent: true) {
             if state.payload.dishes.count > 1 {
                 Text(state.payload.dishTitle(step.dish)).appFont(size: 14, weight: .semibold).foregroundStyle(theme.accent)
             }
@@ -284,12 +288,10 @@ struct CookingScreen: View {
     @ViewBuilder private func nextCard(_ state: CookSessionState, _ plan: CookPlan.Plan, _ live: CookPlan.Live,
                                        after: String, _ theme: Theme) -> some View {
         if let id = state.upNext(after: after, live: live, plan: plan), let step = state.payload.steps.first(where: { $0.id == id }) {
-            card(theme) {
-                heading("Next", theme)
-                Text(step.text).appFont(size: 17).foregroundStyle(theme.text)
-                if state.isScheduled, let start = plan.steps.first(where: { $0.id == id })?.start {
-                    Text("Planned for \(time(start))").appFont(size: 13).foregroundStyle(theme.textSecondary)
-                }
+            let start = state.isScheduled ? plan.steps.first { $0.id == id }?.start : nil
+            VStack(spacing: 8) {
+                heading("Next")
+                PageCard { PageRow(title: step.text, detail: start.map { "Planned for \(time($0))" }, isProse: true) {} trailing: {} }
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("cooking-next")
@@ -327,19 +329,14 @@ struct CookingScreen: View {
         let pinned = actions.primary ?? actions.secondary
         return HStack(spacing: 10) {
             if !typeSize.isAccessibilitySize, actions.primary != nil, let secondary = actions.secondary {
-                CookingButton(title: secondary.title) { perform(secondary, state, plan, step, now) }
+                PageButton(title: secondary.title) { perform(secondary, state, plan, step, now) }
                     .accessibilityIdentifier("cooking-secondary")
             }
             if let pinned {
-                CookingButton(title: pinned.title, isPrimary: true) { perform(pinned, state, plan, step, now) }
+                PageButton(title: pinned.title, isPrimary: true) { perform(pinned, state, plan, step, now) }
                     .accessibilityIdentifier("cooking-primary")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
-        .background(theme.canvas)
     }
 
     /// Asks first when the tap takes over someone else's step, or starts on equipment that is in use.
@@ -407,7 +404,7 @@ struct CookingScreen: View {
     @ViewBuilder private func timers(_ state: CookSessionState, _ live: CookPlan.Live, except: String?, _ theme: Theme) -> some View {
         let others = live.steps.filter { ($0.status == .running || $0.status == .paused) && $0.id != except && state.isTimed($0.id) }
         if !others.isEmpty {
-            heading("Timers", theme)
+            heading("Timers")
             ForEach(others, id: \.id) { now in
                 if let step = state.payload.steps.first(where: { $0.id == now.id }) {
                     Button { picked = now.id } label: {
@@ -428,7 +425,7 @@ struct CookingScreen: View {
     private func people(_ state: CookSessionState, _ live: CookPlan.Live, _ theme: Theme) -> some View {
         let text = Dictionary(state.payload.steps.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
         return VStack(spacing: 8) {
-            heading("Everyone", theme)
+            heading("Everyone")
             card(theme) {
                 ForEach(live.cooks, id: \.id) { cook in
                     let gone = state.offProject.contains(cook.id) || cook.id.hasPrefix("gone-")
@@ -451,17 +448,14 @@ struct CookingScreen: View {
         let done = live.steps.filter { $0.status == .done }.count
         let states = Dictionary(live.steps.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         return VStack(spacing: 8) {
-            heading("All steps · \(done) of \(live.steps.count) done", theme)
-            VStack(spacing: 0) {
+            heading("All steps · \(done) of \(live.steps.count) done")
+            PageCard {
                 ForEach(Array(state.payload.steps.enumerated()), id: \.element.id) { number, step in
                     if let now = states[step.id] {
-                        if number > 0 { Divider().overlay(theme.separator) }
                         stepRow(state, plan, step, now, number, scroll, theme)
                     }
                 }
             }
-            .padding(.horizontal, 12)
-            .styledCard(fill: theme.surface)
         }
     }
 
@@ -496,7 +490,7 @@ struct CookingScreen: View {
                         Button(action.title) { perform(action, state, plan, step, now) }
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle").foregroundStyle(theme.accent).frame(width: 44, height: 44)
+                    Image(systemName: "ellipsis").foregroundStyle(theme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Actions for step \(number + 1)")
                 .accessibilityIdentifier("cooking-step-menu-\(number)")
@@ -537,7 +531,7 @@ struct CookingScreen: View {
                 Button { engine.leave(); ended() } label: { Label("Stop on This Phone", systemImage: "iphone.slash") }
             }
         } label: {
-            Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
+            BarIcon("More options", systemImage: "ellipsis")
         }
         .accessibilityLabel("More options")
         .accessibilityIdentifier("cooking-more")
@@ -594,12 +588,6 @@ struct CookingScreen: View {
     private func unfollow() {
         if let id = subscribed { sync.unsubscribe(from: id) }
         subscribed = nil
-    }
-
-    private func keepAwake(_ awake: Bool) {
-        #if canImport(UIKit)
-        UIApplication.shared.isIdleTimerDisabled = awake
-        #endif
     }
 
     private func time(_ seconds: Int64) -> String {

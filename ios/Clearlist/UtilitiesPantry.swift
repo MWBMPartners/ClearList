@@ -22,8 +22,10 @@ nonisolated enum Pantry {
         var name: String
         /// As the person wrote it ("500 g", "half a jar"); empty when they didn't. Never worked out or added up.
         var quantity = ""
-        /// The day they last said it was there.
+        /// The day they last said it was there, or that it had gone.
         var day: String
+        /// True when they said it was used up: kept so that what they bought before `day` isn't taken to be there.
+        var gone: Bool? = nil
     }
 
     /// Trimmed and cut to length. nil without a name.
@@ -38,13 +40,21 @@ nonisolated enum Pantry {
 
     /// Changes the entry with that id, else adds it. A full pantry takes no more.
     static func saving(_ entry: Entry, to entries: [Entry]) -> [Entry] {
-        var entries = entries
+        // Back at home: that it had gone no longer holds.
+        var entries = entry.gone == true ? entries : entries.filter { $0.gone != true || Kitchen.key($0.name) != Kitchen.key(entry.name) }
         if let at = entries.firstIndex(where: { $0.id == entry.id }) {
             entries[at] = entry
         } else if entries.count < maxEntries {
             entries.append(entry)
         }
         return entries
+    }
+
+    /// Says on `day` that something is there, or has gone, in place of anything said about it before.
+    static func saying(_ name: String, gone: Bool, day: String, id: String, in entries: [Entry]) -> [Entry] {
+        guard var said = entry(id: id, name: name, quantity: "", day: day) else { return entries }
+        said.gone = gone ? true : nil
+        return saving(said, to: entries.filter { Kitchen.key($0.name) != Kitchen.key(name) })
     }
 
     /// By name.
@@ -66,7 +76,7 @@ nonisolated enum Pantry {
     static func have(_ names: [String], entries: [Entry], today: String) -> [String: Entry] {
         let wanted = Set(names.map(Kitchen.key)).subtracting([""])
         var result: [String: Entry] = [:]
-        for entry in sorted(entries) {
+        for entry in sorted(entries) where entry.gone != true {
             let key = Kitchen.key(entry.name)
             guard wanted.contains(key) else { continue }
             if let held = result[key], age(held, today: today) <= age(entry, today: today) { continue }

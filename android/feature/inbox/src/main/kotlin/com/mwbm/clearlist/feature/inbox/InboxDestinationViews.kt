@@ -95,6 +95,8 @@ public fun inboxSaveToTag(id: String): String = "inbox-save-to-$id"
 
 public fun inboxChangeTag(id: String): String = "inbox-change-$id"
 
+public fun inboxNewListTag(id: String): String = "inbox-new-list-$id"
+
 public fun inboxSavedToTag(id: String): String = "inbox-saved-to-$id"
 
 public fun inboxCalendarStatusTag(id: String): String = "inbox-calendar-status-$id"
@@ -113,10 +115,15 @@ public const val INBOX_PICKER_TAG: String = "inbox-picker"
 public const val INBOX_PICKER_CALENDAR_TAG: String = "inbox-picker-calendar"
 public const val INBOX_PICKER_NONE_TAG: String = "inbox-picker-none"
 public const val INBOX_PICKER_NEW_TRIP_TAG: String = "inbox-picker-new-trip"
+public const val INBOX_PICKER_NEW_LIST_TAG: String = "inbox-picker-new-list"
+public const val INBOX_PICKER_LIST_NAME_TAG: String = "inbox-picker-list-name"
 public const val INBOX_PICKER_SAVE_TAG: String = "inbox-picker-save"
 public const val INBOX_PICKER_CANCEL_TAG: String = "inbox-picker-cancel"
 public const val INBOX_PICKER_SEARCH_TAG: String = "inbox-picker-search"
 public const val INBOX_FILED_BY_ITSELF_TAG: String = "inbox-filed-by-itself"
+
+/** The picker's choice of a list still to be made; never sent. */
+private const val NEW_LIST = "newList"
 
 /** Search shows past this many places. */
 private const val SEARCH_AFTER = 8
@@ -149,8 +156,12 @@ internal fun InboxChooser(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val id = action.id.lowercase()
-    val model by produceState<InboxChoiceModel?>(null, action.id, action.version, refreshKey) { value = host.choiceModel(action) }
+    var madeLists by remember { mutableStateOf(0) }
+    val model by produceState<InboxChoiceModel?>(null, action.id, action.version, refreshKey, madeLists) {
+        value = host.choiceModel(action)
+    }
     var showPicker by remember { mutableStateOf(false) }
+    var pickNewList by remember { mutableStateOf(false) }
     val loaded = model
     val again = action.handedBack
     // A choice that didn't go through is still theirs.
@@ -179,6 +190,27 @@ internal fun InboxChooser(
                     ui.working = false
                 }
             }.onFailure { ui.note = it.message }
+    }
+    // The list is made, stays the picked place and is chosen as any other, so another try never makes a second one (§22).
+    val make: (String, Boolean) -> Unit = make@{ name, inCalendar ->
+        correction().onFailure {
+            ui.note = it.message
+            return@make
+        }
+        scope.launch {
+            ui.working = true
+            val list = host.makeList(name, action.kind == "list.add_items")
+            ui.working = false
+            if (list == null) return@launch
+            val destination = Destination(inCalendar, "list", list)
+            ui.picked[action.id] = InboxPicked(destination)
+            madeLists++
+            save(destination, null)
+        }
+    }
+    val pick: (Boolean) -> Unit = { newList ->
+        pickNewList = newList
+        showPicker = true
     }
     if (loaded == null) {
         Buttons { extra() }
@@ -237,7 +269,7 @@ internal fun InboxChooser(
                 enabled = !ui.working,
                 tag = inboxChangeTag(id),
                 minHeight = 48.dp,
-                onClick = { showPicker = true },
+                onClick = { pick(false) },
             )
         } else {
             PillButton(
@@ -246,7 +278,15 @@ internal fun InboxChooser(
                 enabled = !ui.working,
                 tag = inboxChangeTag(id),
                 minHeight = 48.dp,
-                onClick = { showPicker = true },
+                onClick = { pick(false) },
+            )
+            PillButton(
+                stringResource(R.string.inbox_new_list),
+                prominent = false,
+                enabled = !ui.working,
+                tag = inboxNewListTag(id),
+                minHeight = 48.dp,
+                onClick = { pick(true) },
             )
         }
         extra()
@@ -254,7 +294,11 @@ internal fun InboxChooser(
     if (showPicker) {
         InboxDestinationPickerSheet(
             loaded,
-            start = shown,
+            start = if (pickNewList) Destination(false, NEW_LIST, null) else shown,
+            onMake = { name, inCalendar ->
+                showPicker = false
+                make(name, inCalendar)
+            },
             onSave = { destination ->
                 showPicker = false
                 ui.picked[action.id] = InboxPicked(destination)
@@ -320,7 +364,7 @@ internal fun Buttons(
 
 /** The place, in a card whose outline is dashed while it is only a suggestion; the words say which it is too. */
 @Composable
-private fun SuggestionCard(
+internal fun SuggestionCard(
     id: String,
     suggested: Boolean,
     title: String,
@@ -368,10 +412,12 @@ internal fun InboxDestinationPickerSheet(
     start: Destination?,
     onSave: (Destination) -> Unit,
     onDismiss: () -> Unit,
+    newName: String? = null,
+    onMake: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val sheet = rememberClearlistSheetState()
     ClearlistBottomSheet(onDismissRequest = onDismiss, state = sheet, containerColor = ClearlistTheme.colors.canvas) {
-        InboxDestinationPicker(model, start, onSave, onDismiss)
+        InboxDestinationPicker(model, start, onSave, onDismiss, newName, onMake)
     }
 }
 
@@ -381,14 +427,21 @@ internal fun InboxDestinationPicker(
     start: Destination?,
     onSave: (Destination) -> Unit,
     onCancel: () -> Unit,
+    /** What a new list could be called, when the reading gave a name. */
+    newName: String? = null,
+    /** The name of the list to make first, and whether the calendar is chosen too. */
+    onMake: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val colors = ClearlistTheme.colors
     // Where the person asked to be asked, nothing starts chosen, the calendar included (§15.5).
     var calendar by remember { mutableStateOf(start?.calendar ?: (model.level != "ask" && model.calendarAvailable)) }
     var choice by remember { mutableStateOf(start?.kind?.let { it to start.id }) }
     var search by remember { mutableStateOf("") }
-    val eligible = remember(model) { DestinationSuggest.eligible(model.containers).filter { model.dated || it.kind != "trip" } }
-    val destination = if (calendar || choice != null) Destination(calendar, choice?.first, choice?.second) else null
+    var listName by remember { mutableStateOf(newName.orEmpty()) }
+    val eligible = remember(model) { DestinationSuggest.eligible(model.containers).filter { model.takesTrips || it.kind != "trip" } }
+    val naming = choice?.first == NEW_LIST
+    val ready = (calendar || choice != null) && !(naming && listName.isBlank())
+    val destination = if (ready) Destination(calendar, choice?.first, choice?.second) else null
     val collator = remember { Collator.getInstance() }
     val byName = Comparator<DestinationContainer> { a, b -> collator.compare(a.name, b.name) }
 
@@ -431,17 +484,25 @@ internal fun InboxDestinationPicker(
             },
             trailing = {
                 SheetButton(
-                    stringResource(if (choice?.first == "newTrip") R.string.inbox_make_trip else R.string.inbox_save),
+                    stringResource(
+                        when (choice?.first) {
+                            "newTrip" -> R.string.inbox_make_trip
+                            NEW_LIST -> R.string.inbox_make_list
+                            else -> R.string.inbox_save
+                        },
+                    ),
                     appText(17f, if (destination != null) colors.text else colors.textSecondary, FontWeight.SemiBold),
                     Modifier.heightIn(min = 48.dp).testTag(INBOX_PICKER_SAVE_TAG),
                     enabled = destination != null,
-                    onClick = { destination?.let(onSave) },
+                    onClick = { destination?.let { if (naming) onMake(listName.trim(), calendar) else onSave(it) } },
                 )
             },
         )
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
             if (eligible.size > SEARCH_AFTER) {
-                item(key = "search") { SearchField(search) { search = it } }
+                item(key = "search") {
+                    PickerField(search, stringResource(R.string.inbox_search), INBOX_PICKER_SEARCH_TAG) { search = it }
+                }
             }
             if (model.calendarAvailable) {
                 item(key = "calendar") { CalendarRow(calendar) { calendar = it } }
@@ -467,6 +528,26 @@ internal fun InboxDestinationPicker(
                             choice?.first == "newTrip",
                             INBOX_PICKER_NEW_TRIP_TAG,
                         ) { select("newTrip", null) }
+                    }
+                }
+            }
+            // While searching, the row takes the words searched for, unless a place already has them.
+            if (search.isEmpty() || naming || model.containers.none { it.name.equals(search, ignoreCase = true) }) {
+                item(key = "new-list") {
+                    val label =
+                        if (search.isEmpty() || naming) {
+                            stringResource(R.string.inbox_new_list)
+                        } else {
+                            stringResource(R.string.inbox_new_list_named, search)
+                        }
+                    PlaceRow(label, null, naming, INBOX_PICKER_NEW_LIST_TAG) {
+                        if (search.isNotEmpty()) listName = search
+                        select(NEW_LIST, null)
+                    }
+                }
+                if (naming) {
+                    item(key = "list-name") {
+                        PickerField(listName, stringResource(R.string.inbox_list_name), INBOX_PICKER_LIST_NAME_TAG) { listName = it }
                     }
                 }
             }
@@ -581,12 +662,15 @@ private fun CalendarRow(
 }
 
 @Composable
-private fun SearchField(
+private fun PickerField(
     value: String,
+    hint: String,
+    tag: String,
     onChange: (String) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
-    val hint = stringResource(R.string.inbox_search)
+    // Where a style's field colour is the sheet's own (Native light, Soft), the field takes the card colour to be seen.
+    val fill = if (colors.field == colors.canvas) colors.surface else colors.field
     BasicTextField(
         value = value,
         onValueChange = onChange,
@@ -597,10 +681,10 @@ private fun SearchField(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .background(colors.field, RoundedCornerShape(ClearlistTheme.metrics.fieldRadius))
+                .background(fill, RoundedCornerShape(ClearlistTheme.metrics.fieldRadius))
                 .padding(horizontal = 12.dp, vertical = 12.dp)
                 .semantics { contentDescription = hint }
-                .testTag(INBOX_PICKER_SEARCH_TAG),
+                .testTag(tag),
         decorationBox = { field ->
             Box {
                 if (value.isEmpty()) BasicText(hint, style = appText(17f, colors.textSecondary))

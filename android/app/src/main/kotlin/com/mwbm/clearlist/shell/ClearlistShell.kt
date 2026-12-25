@@ -84,6 +84,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxBookingRequest
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistTab
+import com.mwbm.clearlist.core.designsystem.component.LocalItemPictures
 import com.mwbm.clearlist.core.designsystem.component.LocalSmartCapture
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
 import com.mwbm.clearlist.core.featureslogic.AnalyticsSection
@@ -185,7 +186,7 @@ fun ClearlistAppShell(
     // The grocery split's sheet (holiday plan M9.9): `:feature:bills` has it, `:feature:receipts` can't reach it, so the review asks for it
     // through here; Receipt details asks for it by `onSplit`.
     val grocerySplitHost = remember { GrocerySplitHost { request, onClosed -> GrocerySplitSheet(request, onClosed) } }
-    ClearlistTheme(style = theme.style, darkMode = dark) {
+    ShellTheme(viewModel, theme.style, dark) {
         when (val current = gate) {
             Gate.SignIn -> SignInScreen(hiltViewModel(), onContinueWithoutSigningIn = viewModel::continueWithoutSigningIn)
             is Gate.Main ->
@@ -386,6 +387,12 @@ fun ClearlistAppShell(
                                             BalancesSheet(BalanceScope.list(id, shared), onDismiss)
                                         },
                                         askReview = { review, onSaved, onDismiss -> AskReviewSheet(review, onSaved, onDismiss) },
+                                        onOpenReceipts = { opening ->
+                                            val receipt = opening.receiptId
+                                            navController.navigate(
+                                                if (receipt == null) ReceiptsRoute(opening.search) else ReceiptRoute(receipt.toString()),
+                                            ) { launchSingleTop = true }
+                                        },
                                     )
                                 },
                                 groups = { tabBar ->
@@ -436,6 +443,12 @@ fun ClearlistAppShell(
                                         inbox = homeInbox,
                                         onOpenArchivedTrip = { archivedTrip = it.toString() },
                                         onShowRecipes = { navController.navigate(RecipesRoute) { launchSingleTop = true } }.takeIf { v2 },
+                                        onShowReceipts =
+                                            {
+                                                navController.navigate(
+                                                    ReceiptsRoute(),
+                                                ) { launchSingleTop = true }
+                                            }.takeIf { v2 },
                                         // Into the list Home offers it for (iOS `firstGroceryList`, less any list waiting out a delete).
                                         onBuyAgain = {
                                             home.state.value.content.primaryWritableList
@@ -636,7 +649,7 @@ fun ClearlistAppShell(
                                                 openReceipt = { id ->
                                                     // Insights opens over this tab, with Receipts above it.
                                                     navController.navigate(InsightsRoute()) { launchSingleTop = true }
-                                                    navController.navigate(ReceiptsRoute) { launchSingleTop = true }
+                                                    navController.navigate(ReceiptsRoute()) { launchSingleTop = true }
                                                     navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true }
                                                 },
                                                 openRecipe = { id: UUID -> openRecipe(id, null, null) }.takeIf { v2 },
@@ -683,9 +696,16 @@ fun ClearlistAppShell(
                                         )
                                     }
                                 },
-                                receipts = { openReceipt, onBack ->
+                                receipts = { search, openReceipt, onBack ->
+                                    val receipts = hiltViewModel<ReceiptsViewModel>()
+                                    // The words asked for, once: what the person types stays after that.
+                                    var searched by rememberSaveable { mutableStateOf(false) }
+                                    LaunchedEffect(receipts) {
+                                        if (!searched && search.isNotEmpty()) receipts.search(search)
+                                        searched = true
+                                    }
                                     ReceiptsScreen(
-                                        hiltViewModel<ReceiptsViewModel>(),
+                                        receipts,
                                         onBack = onBack,
                                         onOpenReceipt = openReceipt,
                                         onScanReceipt = onScanReceipt,
@@ -818,6 +838,18 @@ fun ClearlistAppShell(
                 }
         }
     }
+}
+
+/** The app's style, light or dark, and whether its items show their pictures. */
+@Composable
+private fun ShellTheme(
+    viewModel: ShellViewModel,
+    style: ClearlistStyle,
+    dark: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val pictures by viewModel.pictures.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalItemPictures provides pictures) { ClearlistTheme(style = style, darkMode = dark, content = content) }
 }
 
 /** Ask ClearList opened from outside Home: its sheet, and the card's review screens. */
@@ -972,7 +1004,8 @@ fun MainShell(
     listsTab: @Composable (home: NavBackStackEntry, openList: (UUID) -> Unit) -> Unit = { _, _ -> },
     recipes: @Composable (onBack: () -> Unit) -> Unit = { ListPlaceholder() },
     recipe: @Composable (route: RecipePageRoute, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
-    receipts: @Composable (openReceipt: (UUID) -> Unit, onBack: () -> Unit) -> Unit = { _, _ -> ReceiptsPlaceholder() },
+    receipts: @Composable (search: String, openReceipt: (UUID) -> Unit, onBack: () -> Unit) -> Unit =
+        { _, _, _ -> ReceiptsPlaceholder() },
     receipt: @Composable (receiptId: String, onBack: () -> Unit) -> Unit = { _, _ -> ReceiptsPlaceholder() },
     basketTracker: @Composable (openBasket: (UUID) -> Unit, onBack: () -> Unit) -> Unit = { _, _ -> ReceiptsPlaceholder() },
     basket: @Composable (basketId: String, onBack: () -> Unit) -> Unit = { _, _ -> ReceiptsPlaceholder() },
@@ -1139,13 +1172,14 @@ fun MainShell(
                 composable<InsightsRoute> { entry ->
                     insightsScreen(
                         entry.toRoute<InsightsRoute>().section,
-                        { navController.navigate(ReceiptsRoute) { launchSingleTop = true } },
+                        { navController.navigate(ReceiptsRoute()) { launchSingleTop = true } },
                         { navController.navigate(BasketTrackerRoute) { launchSingleTop = true } },
                         navController.closer(entry),
                     )
                 }
                 composable<ReceiptsRoute> { entry ->
                     receiptsScreen(
+                        entry.toRoute<ReceiptsRoute>().search,
                         { id -> navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true } },
                         navController.closer(entry),
                     )

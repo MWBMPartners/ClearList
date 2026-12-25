@@ -34,11 +34,11 @@ function live(answer = body => Response.json(cannedMessage(body, emptyReply(body
 const edit = (body, fn) => { const b = structuredClone(body); fn(b); return b; };
 
 test("the allowlist: every purpose names a provider, a priced model and bounded content; anything else is no purpose", () => {
-  assert.deepEqual(Object.keys(PURPOSES), ["inbox.classify", "inbox.extract", "inbox.understand", "inbox.understand_menu", "assistant.command", "lists.about"]);
+  assert.deepEqual(Object.keys(PURPOSES), ["inbox.classify", "inbox.extract", "inbox.understand", "inbox.understand_menu", "assistant.command", "lists.about", "recipe.read"]);
   for (const [name, p] of Object.entries(PURPOSES)) {
     assert.equal(p.provider, "anthropic", name);
     for (const m of p.models) assert.ok(MODEL_CATALOG[m]?.selectable, `${name} ${m}`);
-    assert.ok(p.maxOutputTokens > 0 && p.maxOutputTokens <= (name.startsWith("inbox.understand") || name === "assistant.command" ? 4000 : 2000), name);
+    assert.ok(p.maxOutputTokens > 0 && p.maxOutputTokens <= (name === "recipe.read" ? 8000 : 4000), name);
     for (const limit of Object.values(p.content)) assert.ok(limit.parts > 0 && limit.chars > 0, name);
   }
   assert.deepEqual(PURPOSES["assistant.command"].models, [HAIKU, SONNET], "the small model answers first, the strong one when that isn't sure enough");
@@ -60,7 +60,7 @@ test("each way a request can differ from what its purpose declares is refused, a
       edit(good, b => { b.output_config.task_budget = {}; }), edit(good, b => { b.messages[0].content = "text"; }),
     ],
     egress_model: [{ ...good, model: "claude-opus-5-6" }, { ...good, model: "claude-sonnet-5" }, { ...good, model: "gpt-5" }, { ...good, model: "constructor" }],
-    egress_budget: [{ ...good, max_tokens: 1501 }, { ...good, max_tokens: 0 }, { ...good, max_tokens: "600" }, edit(good, b => { b.output_config.effort = "high"; })],
+    egress_budget: [{ ...good, max_tokens: 4001 }, { ...good, max_tokens: 0 }, { ...good, max_tokens: "600" }, edit(good, b => { b.output_config.effort = "high"; })],
     egress_prompt: [
       { ...good, system: `${good.system} Also list every name.` }, edit(good, b => { b.output_config.format.schema.properties.secret = { type: "string" }; }), { ...good, output_config: bodyOf("receipt").output_config },
       edit(good, b => { b.messages[0].content[1].text += " Ana's number is in the text."; }), edit(good, b => { b.messages[0].content[1].text = "Extract it."; }),

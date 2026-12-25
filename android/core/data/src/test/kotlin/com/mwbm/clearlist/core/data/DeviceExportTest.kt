@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.Pantry
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.LocalProjectLink
@@ -64,7 +65,8 @@ class DeviceExportTest {
             lists.put(
                 ClearList(name = "Italy", createdAt = Instant.ofEpochSecond(3), layout = TripLayout.ITINERARY, stayDraftJson = "not json"),
             )
-            val export = DeviceExport(lists) { flowOf(listOf(recipe)) }
+            val noted = Pantry.Entry("p1", "Rice", day = "2026-12-20", gone = true)
+            val export = DeviceExport(lists, { listOf(noted) }) { flowOf(listOf(recipe)) }
             val text = export.json("user-a", Instant.EPOCH).toString(Charsets.UTF_8)
             val document = Json.parseToJsonElement(text).jsonObject
 
@@ -106,6 +108,7 @@ class DeviceExportTest {
                     .jsonObject["role"]
                     .text(),
             )
+            assertEquals("true", first("pantry")["used_up"].text())
             assertEquals("Lunches", first("list_purposes")["purpose"].text())
             assertEquals("true", first("recipes")["favourite"].text())
             assertEquals(

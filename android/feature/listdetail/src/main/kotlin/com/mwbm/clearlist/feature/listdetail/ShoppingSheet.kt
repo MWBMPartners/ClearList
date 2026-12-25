@@ -1,36 +1,45 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.KitchenSource
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.MealPlanner
 import com.mwbm.clearlist.core.data.MealShoppingList
+import com.mwbm.clearlist.core.data.PantryStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.canAddTo
-import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.WarningText
-import com.mwbm.clearlist.core.designsystem.component.AccentButton
-import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
-import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.PageButton
+import com.mwbm.clearlist.core.designsystem.component.PageCard
+import com.mwbm.clearlist.core.designsystem.component.PageField
+import com.mwbm.clearlist.core.designsystem.component.PageNote
+import com.mwbm.clearlist.core.designsystem.component.PageRow
+import com.mwbm.clearlist.core.designsystem.component.PageSection
+import com.mwbm.clearlist.core.designsystem.component.PageTag
+import com.mwbm.clearlist.core.designsystem.component.PageTick
+import com.mwbm.clearlist.core.designsystem.component.pageColors
+import com.mwbm.clearlist.core.featureslogic.AtHome
 import com.mwbm.clearlist.core.featureslogic.Kitchen
 import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.MealShopping
@@ -43,6 +52,7 @@ import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.network.ProjectWire
+import com.mwbm.clearlist.core.sync.PreferenceStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -78,6 +88,13 @@ internal data class ShoppingRow(
     val ticked: Boolean?,
     /** The names of the meals that need it, on a plan. */
     val meals: List<String> = emptyList(),
+    /** They likely have enough of it: it waits under Check First until they tap it. */
+    val checkFirst: Boolean = false,
+    /** What they noted at home about it, and what their habits say. */
+    val noted: Pantry.Entry? = null,
+    val thing: AtHome.Thing? = null,
+    /** When it was last bought. */
+    val hint: Kitchen.Hint? = null,
 ) {
     val key: String get() = "${entry.kind.id}|${entry.itemId.orEmpty()}|${entry.key}"
 }
@@ -104,6 +121,8 @@ internal data class ShoppingUi(
     val done: Boolean = false,
     /** Shopping for one recipe: its name goes on the items. A plan's shopping sends none. */
     val fromRecipe: Boolean = false,
+    /** yyyy-MM-dd, for what was noted. */
+    val today: String = "",
 ) {
     val chosen: Int get() = rows.count { it.ticked == true }
 }
@@ -111,7 +130,7 @@ internal data class ShoppingUi(
 /**
  * What a week's meals, or one recipe, would change on a shopping list (iOS `ShoppingSheet`, ViewsShoppingSheet.swift). A
  * suggestion: nothing is written until the button is pressed, only ticked rows are done, the person's own items are left
- * as they are, and a removal starts unticked.
+ * as they are, and a removal starts unticked. What they likely have is apart, and is added only once they tap it.
  */
 @HiltViewModel
 public class ShoppingViewModel
@@ -123,10 +142,13 @@ public class ShoppingViewModel
         private val auth: AuthClient,
         emoji: RememberedEmoji,
         private val clock: Clock,
+        private val kitchen: KitchenSource,
+        prefs: PreferenceStore,
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
         private val planner = MealPlanner(engine, repository)
         private val shopping = MealShoppingList(engine, repository, emoji)
+        private val pantry = PantryStore(prefs, scope)
 
         /** What the meals need, read once when the sheet opens. */
         private data class Needs(
@@ -135,6 +157,8 @@ public class ShoppingViewModel
             val names: Map<String, String>,
             val dietary: Map<String, List<RecipeDocument.DietaryNote>>,
             val leftOut: List<String> = emptyList(),
+            val home: AtHome.Page = AtHome.Page(),
+            val hints: Map<String, Kitchen.Hint> = emptyMap(),
         )
 
         private data class Choice(
@@ -160,7 +184,7 @@ public class ShoppingViewModel
                 ->
                 if (needs == null) return@combine ShoppingUi(failure = choice.failure)
                 val plan = (needs.of as? ShoppingFor.Week)?.let { week -> lists.firstOrNull { it.id == week.planId } }
-                val candidates = candidates(lists)
+                val candidates = shoppingLists(lists, scope, engine)
                 val target = candidates.firstOrNull { it.id == choice.targetId }
                 val link = linkFor(plan, links[plan?.id], target)
                 val proposal = MealShoppingList.proposal(needs.meals, target?.let { items[it.key] }.orEmpty(), link)
@@ -177,12 +201,33 @@ public class ShoppingViewModel
                         if (line !in dietary) dietary += line
                     }
                 }
+                val entries = proposal?.entries.orEmpty()
+                val today = MealWeek.day(LocalDate.now(clock))
+                val names = entries.map { it.name }
+                val enough = AtHome.enough(names, needs.home, today)
+                val noted = Pantry.have(names, needs.home.noted, today)
+                val things = needs.home.enough.associateBy { it.id }
                 ShoppingUi(
                     loaded = true,
                     planName = plan?.name,
                     lists = candidates,
                     target = target,
-                    rows = proposal?.entries.orEmpty().map { row(it, choice.flipped, needs.takeIf { plan != null }) },
+                    rows =
+                        entries.map { entry ->
+                            val key = Kitchen.key(entry.name)
+                            row(
+                                ShoppingRow(
+                                    entry,
+                                    null,
+                                    checkFirst = entry.kind == MealShopping.Kind.ADD && key in enough,
+                                    noted = noted[key],
+                                    thing = things[key],
+                                    hint = needs.hints[key],
+                                ),
+                                choice.flipped,
+                                needs.takeIf { plan != null },
+                            )
+                        },
                     tooMany = proposal == null,
                     leftOut = needs.leftOut,
                     unscaled = proposal?.unscaled.orEmpty().mapNotNull { needs.names[it] },
@@ -192,21 +237,9 @@ public class ShoppingViewModel
                     failure = choice.failure,
                     done = choice.done,
                     fromRecipe = needs.of !is ShoppingFor.Week,
+                    today = today,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(RECIPE_SUBSCRIBED_MILLIS), ShoppingUi())
-
-        private fun candidates(lists: List<ClearList>): List<ClearList> =
-            ListDetail.inHomeOrder(
-                lists.filter {
-                    it.isEverydayList &&
-                        !it.isGroup &&
-                        !it.isTemplate &&
-                        !it.isProject &&
-                        !it.isItinerary &&
-                        it.isVisible(scope) &&
-                        engine.canAddTo(it)
-                },
-            )
 
         private fun linkFor(
             plan: ClearList?,
@@ -218,10 +251,11 @@ public class ShoppingViewModel
         }
 
         private fun row(
-            entry: MealShopping.Entry,
+            row: ShoppingRow,
             flipped: Set<String>,
             names: Needs?,
         ): ShoppingRow {
+            val entry = row.entry
             val meals =
                 names
                     ?.let { needs ->
@@ -230,12 +264,12 @@ public class ShoppingViewModel
                             .distinct()
                             .sorted()
                     }.orEmpty()
-            val row = ShoppingRow(entry, null, meals)
+            val shown = row.copy(meals = meals)
             val kind = entry.kind
-            if (kind == MealShopping.Kind.ON_LIST || kind == MealShopping.Kind.KEEP_EDITED) return row
-            // Taking away, and adding back what someone removed, wait to be asked for.
-            val starts = kind != MealShopping.Kind.REMOVE && !entry.removedBefore
-            return row.copy(ticked = starts != (row.key in flipped))
+            if (kind == MealShopping.Kind.ON_LIST || kind == MealShopping.Kind.KEEP_EDITED) return shown
+            // Taking away, adding back what someone removed, and buying what is likely at home wait to be asked for.
+            val starts = kind != MealShopping.Kind.REMOVE && !entry.removedBefore && !row.checkFirst
+            return shown.copy(ticked = starts != (row.key in flipped))
         }
 
         /** Reads the meals' recipes; the list a plan already shops on is chosen. */
@@ -243,31 +277,26 @@ public class ShoppingViewModel
             if (started) return
             started = true
             viewModelScope.launch {
-                when (of) {
-                    is ShoppingFor.OneRecipe ->
-                        needs.value =
-                            Needs(
-                                of,
-                                listOf(
-                                    MealShopping.Meal(
-                                        ONE,
-                                        MealWeek.day(LocalDate.now(clock)),
-                                        MealShopping.Slot.DINNER,
-                                        of.document,
-                                        of.servings,
-                                    ),
-                                ),
-                                mapOf(ONE to of.name),
-                                mapOf(ONE to of.document.dietary),
-                            )
-
-                    is ShoppingFor.Week -> readWeek(of)
-                }
+                val read =
+                    when (of) {
+                        is ShoppingFor.OneRecipe -> oneRecipe(of)
+                        is ShoppingFor.Week -> readWeek(of) ?: return@launch
+                    }
+                val names = read.meals.flatMap { meal -> meal.document.ingredients.map { it.name } }
+                needs.value = read.copy(home = kitchen.home(pantry.entries()), hints = kitchen.facts().atHome(names))
             }
         }
 
-        private suspend fun readWeek(of: ShoppingFor.Week) {
-            val plan = store.activeLists(scope).first().firstOrNull { it.id == of.planId } ?: return
+        private suspend fun oneRecipe(of: ShoppingFor.OneRecipe): Needs {
+            val lists = shoppingLists(store.activeLists(scope).first(), scope, engine)
+            choice.update { it.copy(targetId = lists.firstOrNull { list -> list.listType == ListType.GROCERY }?.id) }
+            val meal =
+                MealShopping.Meal(ONE, MealWeek.day(LocalDate.now(clock)), MealShopping.Slot.DINNER, of.document, of.servings)
+            return Needs(of, listOf(meal), mapOf(ONE to of.name), mapOf(ONE to of.document.dietary))
+        }
+
+        private suspend fun readWeek(of: ShoppingFor.Week): Needs? {
+            val plan = store.activeLists(scope).first().firstOrNull { it.id == of.planId } ?: return null
             engine.projectLinks.refresh(plan.id)
             engine.projectLinks.recipes.refresh(plan.id)
             val server =
@@ -286,17 +315,16 @@ public class ShoppingViewModel
                     .map { it to MealPlanner.source(plan, it.meal, server, recipes) }
             val titles = week.associate { (meal, source) -> meal.item.id to MealPlanner.title(meal, source) }
             val found = planner.recipesFor(week)
-            val lists = candidates(store.activeLists(scope).first())
+            val lists = shoppingLists(store.activeLists(scope).first(), scope, engine)
             val chosen = MealPlanner.shoppingListIds(plan, server).firstOrNull { id -> lists.any { it.id == id } }
             choice.update { it.copy(targetId = chosen) }
-            needs.value =
-                Needs(
-                    of,
-                    found.meals,
-                    titles.mapKeys { it.key.toString() },
-                    found.notes.mapKeys { it.key.toString() },
-                    found.left.mapNotNull { titles[it.item.id] },
-                )
+            return Needs(
+                of,
+                found.meals,
+                titles.mapKeys { it.key.toString() },
+                found.notes.mapKeys { it.key.toString() },
+                found.left.mapNotNull { titles[it.item.id] },
+            )
         }
 
         internal fun target(listId: UUID?) {
@@ -336,14 +364,11 @@ public class ShoppingViewModel
             newListName: String,
         ): String? {
             val lists = store.activeLists(scope).first()
-            val chosen = ui.target?.let { shown -> candidates(lists).firstOrNull { it.id == shown.id } }
+            val chosen = ui.target?.let { shown -> shoppingLists(lists, scope, engine).firstOrNull { it.id == shown.id } }
             // The list that was shown can't be added to now: nothing is written anywhere else in its place.
             if (ui.target != null && chosen == null) return ProjectWire.message(ProjectWire.Refusal.ReadOnly)
             val plan = (needs.of as? ShoppingFor.Week)?.let { week -> lists.firstOrNull { it.id == week.planId } ?: return null }
-            val list =
-                chosen ?: repository.createList(
-                    ClearList(name = newListName, emoji = "🛒", listType = ListType.GROCERY, accentColorHex = "#34C759"),
-                )
+            val list = chosen ?: repository.createList(newGroceryList(newListName))
             val linkId =
                 if (plan == null) {
                     null
@@ -373,7 +398,28 @@ public class ShoppingViewModel
         }
     }
 
-/** "Update Shopping List…" for a week of a plan. */
+/** The lists shopping can go on, in home order (iOS `ClearList.forShopping`). */
+internal fun shoppingLists(
+    lists: List<ClearList>,
+    scope: String,
+    engine: SharedListSyncEngine,
+): List<ClearList> =
+    ListDetail.inHomeOrder(
+        lists.filter {
+            it.isEverydayList &&
+                !it.isGroup &&
+                !it.isTemplate &&
+                !it.isProject &&
+                !it.isItinerary &&
+                it.isVisible(scope) &&
+                engine.canAddTo(it)
+        },
+    )
+
+internal fun newGroceryList(name: String): ClearList =
+    ClearList(name = name, emoji = "🛒", listType = ListType.GROCERY, accentColorHex = "#34C759")
+
+/** "Shopping List" for a week of a plan. */
 @Composable
 internal fun PlanShoppingSheet(
     planId: UUID,
@@ -382,10 +428,10 @@ internal fun PlanShoppingSheet(
 ) {
     val viewModel = hiltViewModel<ShoppingViewModel>(key = "shopping/$planId")
     LaunchedEffect(Unit) { viewModel.start(ShoppingFor.Week(planId, days)) }
-    ShoppingSheet(viewModel, onDismiss)
+    ShoppingSheet(viewModel, stringResource(R.string.shop_title), onDismiss)
 }
 
-/** "Add Ingredients to a List" from a recipe. */
+/** "Add to Grocery List" from a recipe. */
 @Composable
 internal fun RecipeShoppingSheet(
     recipeId: UUID,
@@ -396,12 +442,13 @@ internal fun RecipeShoppingSheet(
 ) {
     val viewModel = hiltViewModel<ShoppingViewModel>(key = "shopping/recipe/$recipeId")
     LaunchedEffect(Unit) { viewModel.start(ShoppingFor.OneRecipe(document, name, servings)) }
-    ShoppingSheet(viewModel, onDismiss)
+    ShoppingSheet(viewModel, stringResource(R.string.recipe_add_ingredients), onDismiss)
 }
 
 @Composable
 private fun ShoppingSheet(
     viewModel: ShoppingViewModel,
+    title: String,
     onDismiss: () -> Unit,
 ) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
@@ -410,47 +457,40 @@ private fun ShoppingSheet(
         onDismiss()
     }
     LaunchedEffect(ui.done) { if (ui.done) close() }
-    // What is probably at home is said beside a line, which stays ticked.
-    val kitchen = hiltViewModel<KitchenViewModel>(key = "kitchen/shopping")
-    val hints by kitchen.state.collectAsStateWithLifecycle()
-    val names = ui.rows.map { it.entry.name }
-    LaunchedEffect(names) { kitchen.atHome(names) }
-    val pantry = hiltViewModel<PantryViewModel>(key = "pantry/shopping")
-    val noted by pantry.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { pantry.load() }
-    val have = remember(names, noted) { Pantry.have(names, noted, pantry.today) }
-    val newName =
-        ui.planName?.let { stringResource(R.string.shop_plan_list_name, it) } ?: stringResource(R.string.shop_default_name)
-    RecipeSheet(
-        stringResource(R.string.shop_title),
+    val newName = newListName(ui)
+    RecipePageSheet(
+        title,
         "shopping-cancel",
         close,
         "shopping-sheet",
-        bottom = { ShoppingButton(ui) { viewModel.apply(newName) } },
+        foot = { ShoppingButton(ui, newName) { viewModel.apply(newName) } },
     ) {
-        ShoppingContent(ui, newName, viewModel::target, viewModel::flip, hints.atHome, have, pantry.today)
+        ShoppingContent(ui, newName, viewModel::target, viewModel::flip)
     }
 }
 
+/** What the list made for this would be called. */
+@Composable
+private fun newListName(ui: ShoppingUi): String =
+    ui.planName?.let { stringResource(R.string.shop_plan_list_name, it) } ?: stringResource(R.string.shop_default_name)
+
+/** "Add 3 to Groceries". */
 @Composable
 internal fun ShoppingButton(
     ui: ShoppingUi,
+    newListName: String,
     onApply: () -> Unit,
 ) {
     val count = ui.chosen
-    val text = stringResource(if (ui.target == null) R.string.shop_make else R.string.shop_update, count)
-    Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
-        AccentButton(
-            text,
-            onApply,
-            Modifier
-                .widthIn(max = 720.dp)
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 10.dp)
-                .testTag("shopping-apply"),
-            enabled = count > 0 && !ui.working,
-        )
-    }
+    val name = ui.target?.name ?: newListName
+    val onlyAdds = ui.rows.all { it.ticked != true || it.entry.kind == MealShopping.Kind.ADD }
+    val text =
+        when {
+            count == 0 -> stringResource(R.string.shop_add_to, name)
+            onlyAdds -> stringResource(R.string.shop_add_count, count, name)
+            else -> stringResource(R.string.shop_update_count, name, count)
+        }
+    PageButton(text, onApply, Modifier.testTag("shopping-apply"), primary = true, enabled = count > 0 && !ui.working)
 }
 
 /** What a shared list's other people will see; nothing for a list of one's own. */
@@ -467,75 +507,89 @@ internal fun ShoppingContent(
     newListName: String,
     onTarget: (UUID?) -> Unit,
     onFlip: (String) -> Unit,
-    atHome: Map<String, Kitchen.Hint> = emptyMap(),
-    have: Map<String, Pantry.Entry> = emptyMap(),
-    today: String = "",
 ) {
-    val colors = ClearlistTheme.colors
-    val secondary = appText(13f, colors.textSecondary)
     ui.failure?.let {
-        BasicText(
-            stringResource(R.string.shop_nothing_added, it),
-            Modifier.testTag("shopping-failure"),
-            style = appText(13f, WarningText.color()),
-        )
+        PageNote(stringResource(R.string.shop_nothing_added, it), Modifier.testTag("shopping-failure"), warning = true)
     }
-    val newChoice = stringResource(R.string.shop_new, newListName)
-    RecipeCard {
-        RecipeChoice(
-            stringResource(R.string.shop_list),
-            ui.target?.id,
-            listOf<Pair<UUID?, String>>(null to newChoice) + ui.lists.map { it.id to it.name },
-            onTarget,
-            "shopping-list",
-        )
+    val label = stringResource(R.string.shop_list)
+    PageCard {
+        PageField(label) {
+            RecipePicker(
+                label,
+                ui.target?.id,
+                listOf<Pair<UUID?, String>>(null to stringResource(R.string.shop_new, newListName)) + ui.lists.map { it.id to it.name },
+                onTarget,
+                "shopping-list",
+            )
+        }
     }
-    sharedNotice(ui)?.let { BasicText(stringResource(it), Modifier.testTag("shopping-shared"), style = secondary) }
-    BasicText(stringResource(R.string.shop_nothing_changes), style = secondary)
+    sharedNotice(ui)?.let { PageNote(stringResource(it), Modifier.testTag("shopping-shared")) }
     when {
-        !ui.loaded -> BasicText(stringResource(R.string.shop_working), style = secondary)
-        ui.tooMany -> RecipeCard { BasicText(stringResource(R.string.shop_too_many), style = appText(15f, colors.text)) }
+        !ui.loaded -> {
+            val working = stringResource(R.string.shop_working)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    Modifier.semantics { contentDescription = working },
+                    color = pageColors().accent,
+                )
+            }
+        }
+        ui.tooMany -> PageNote(stringResource(R.string.shop_too_many))
         else -> {
-            ShoppingSectionRows(R.string.shop_add, ui, MealShopping.Kind.ADD, onFlip, atHome, have, today)
-            ShoppingSectionRows(R.string.shop_change, ui, MealShopping.Kind.CHANGE, onFlip, have = have, today = today)
-            ShoppingSectionRows(R.string.shop_no_longer, ui, MealShopping.Kind.REMOVE, onFlip)
-            ShoppingSectionRows(R.string.shop_already, ui, MealShopping.Kind.ON_LIST, onFlip)
-            ShoppingSectionRows(R.string.shop_yours, ui, MealShopping.Kind.KEEP_EDITED, onFlip)
+            fun of(kind: MealShopping.Kind) = ui.rows.filter { it.entry.kind == kind }
+            val (checkFirst, toBuy) = of(MealShopping.Kind.ADD).partition { it.checkFirst }
+            ShoppingSection(R.string.shop_to_buy, toBuy, ui.today, onFlip)
+            ShoppingSection(R.string.shop_check_first, checkFirst, ui.today, onFlip, R.string.shop_check_first_note)
+            ShoppingSection(R.string.shop_change, of(MealShopping.Kind.CHANGE), ui.today, onFlip)
+            ShoppingSection(R.string.shop_no_longer, of(MealShopping.Kind.REMOVE), ui.today, onFlip)
+            ShoppingSection(R.string.shop_already, of(MealShopping.Kind.ON_LIST), ui.today, onFlip)
+            ShoppingSection(R.string.shop_yours, of(MealShopping.Kind.KEEP_EDITED), ui.today, onFlip)
             ShoppingNotes(ui)
         }
     }
 }
 
 @Composable
-private fun ShoppingSectionRows(
+private fun ShoppingSection(
     title: Int,
-    ui: ShoppingUi,
-    kind: MealShopping.Kind,
+    rows: List<ShoppingRow>,
+    today: String,
     onFlip: (String) -> Unit,
-    atHome: Map<String, Kitchen.Hint> = emptyMap(),
-    have: Map<String, Pantry.Entry> = emptyMap(),
-    today: String = "",
+    note: Int? = null,
 ) {
-    val rows = ui.rows.filter { it.entry.kind == kind }
     if (rows.isEmpty()) return
-    StyleSectionTitle(stringResource(title), Modifier.padding(top = 8.dp))
-    for (row in rows) {
-        RecipeTick(
-            row.entry.name,
-            shoppingDetail(row, atHome[Kitchen.key(row.entry.name)], have[Kitchen.key(row.entry.name)], today),
-            row.ticked == true,
-            { onFlip(row.key) }.takeIf { row.ticked != null },
-            Modifier.testTag("shopping-row-${row.entry.name}"),
-        )
+    PageSection(stringResource(title), note = note?.let { stringResource(it) }) {
+        for (row in rows) ShoppingLine(row, today, onFlip)
     }
+}
+
+@Composable
+private fun ShoppingLine(
+    row: ShoppingRow,
+    today: String,
+    onFlip: (String) -> Unit,
+) {
+    val entry = row.entry
+    val named = entry.kind == MealShopping.Kind.ADD || entry.kind == MealShopping.Kind.ON_LIST
+    val needed = if (named) RecipeLineText.amount(entry.amount, entry.unit, entry.pack) else null
+    val ticked = row.ticked
+    // By words as well as grey: "Add" says a tap is needed.
+    val waits = row.checkFirst && ticked == false
+    val tap = if (ticked == null) Modifier else Modifier.toggleable(ticked, role = Role.Checkbox) { onFlip(row.key) }
+    PageRow(
+        listOfNotNull(needed, entry.name).joinToString(" "),
+        tap.semantics(mergeDescendants = true) {}.testTag("shopping-row-${entry.name}"),
+        detail = shoppingDetail(row, today).ifEmpty { null },
+        quiet = waits,
+        leading = ticked?.let { on -> { PageTick(on) } },
+        trailing = if (waits) ({ PageTag(stringResource(R.string.pantry_buy)) }) else null,
+    )
 }
 
 /** "200 g → 400 g · for Soup". */
 @Composable
 private fun shoppingDetail(
     row: ShoppingRow,
-    hint: Kitchen.Hint?,
-    noted: Pantry.Entry?,
     today: String,
 ): String {
     val entry = row.entry
@@ -543,7 +597,7 @@ private fun shoppingDetail(
     val needed = RecipeLineText.amount(entry.amount, entry.unit, entry.pack)
     val was = RecipeLineText.amount(entry.was, entry.wasUnit)
     when (entry.kind) {
-        MealShopping.Kind.ADD, MealShopping.Kind.ON_LIST -> needed?.let { parts += it }
+        MealShopping.Kind.ADD, MealShopping.Kind.ON_LIST -> Unit // Said with the name.
         MealShopping.Kind.CHANGE -> {
             val none = stringResource(R.string.shop_no_amount)
             parts += "${was ?: none} → ${needed ?: none}"
@@ -556,11 +610,18 @@ private fun shoppingDetail(
     if (entry.approximate) parts += stringResource(R.string.shop_assumed)
     if (entry.removedBefore) parts += stringResource(R.string.shop_removed_before)
     // What they noted themselves says more than what was once bought.
-    if (noted != null) {
-        parts += pantryMayHave(noted, today)
-    } else if (hint != null) {
-        val words = if (hint.kind == Kitchen.Hint.Kind.RECENT) R.string.kitchen_bought else R.string.kitchen_staple
-        parts += stringResource(words, Kitchen.ago(hint.days))
+    val noted = row.noted
+    val thing = row.thing
+    val hint = row.hint
+    val changes = entry.kind == MealShopping.Kind.ADD || entry.kind == MealShopping.Kind.CHANGE
+    when {
+        row.checkFirst && noted != null -> parts += pantryDetail(noted, today)
+        row.checkFirst && thing != null -> parts += thingText(thing)
+        changes && noted != null -> parts += pantryMayHave(noted, today)
+        entry.kind == MealShopping.Kind.ADD && hint != null -> {
+            val words = if (hint.kind == Kitchen.Hint.Kind.RECENT) R.string.kitchen_bought else R.string.kitchen_staple
+            parts += stringResource(words, Kitchen.ago(hint.days))
+        }
     }
     if (row.meals.isNotEmpty()) parts += stringResource(R.string.shop_for, row.meals.joinToString(", "))
     return parts.joinToString(" · ")
@@ -575,8 +636,7 @@ private fun ShoppingNotes(ui: ShoppingUi) {
     notes += ui.dietary
     if (ui.unknown.isNotEmpty()) notes += stringResource(R.string.shop_unknown, ui.unknown.joinToString(", "))
     if (notes.isEmpty()) return
-    StyleSectionTitle(stringResource(R.string.shop_good), Modifier.padding(top = 8.dp))
-    RecipeCard(Modifier.testTag("shopping-notes")) {
-        for (note in notes) BasicText(note, style = appText(13f, ClearlistTheme.colors.textSecondary))
+    Column(Modifier.testTag("shopping-notes"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (note in notes) PageNote(note)
     }
 }

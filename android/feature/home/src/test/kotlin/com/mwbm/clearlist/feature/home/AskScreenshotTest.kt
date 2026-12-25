@@ -18,6 +18,7 @@ import com.mwbm.clearlist.core.data.ask.AskStage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.AskContext
+import com.mwbm.clearlist.core.featureslogic.AskDate
 import com.mwbm.clearlist.core.featureslogic.AskProposalCard
 import com.mwbm.clearlist.core.featureslogic.AskProposalState
 import com.mwbm.clearlist.core.featureslogic.AskProposalText
@@ -39,6 +40,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -197,6 +199,67 @@ class AskScreenshotTest(
             )
         }
     }
+
+    /** Everything one receipt says, as the box on Home answers it. */
+    @Test
+    fun receiptCard() {
+        shootCard(
+            "receipt-card",
+            AskCommandCard(
+                shopDay,
+                rows =
+                    listOf(
+                        AskCommandCard.Row(AskText.of(AskWord.RECEIPTS_QUANTITY, 2, "Oat Milk"), amount = "£3.00"),
+                        AskCommandCard.Row(AskText.plain("Extra Mature West Country Cheddar Cheese"), amount = "£4.25"),
+                        AskCommandCard.Row(AskText(AskWord.RECEIPTS_TOTAL), amount = "£7.25"),
+                        AskCommandCard.Row(AskText.of(AskWord.RECEIPTS_PAID, "Visa")),
+                        AskCommandCard.Row(AskText.of(AskWord.RECEIPTS_ADDRESS, "1 Test Street")),
+                    ),
+                buttons =
+                    listOf(
+                        AskCommandCard.Button(
+                            AskText(AskWord.OPEN_RECEIPT),
+                            AskCommandCard.Press.Receipts(receiptId = UUID(0, 1)),
+                            prominent = true,
+                        ),
+                        AskCommandCard.Button(AskText(AskWord.ADD_AS_ITEM), AskCommandCard.Press.AddAsItem),
+                    ),
+                undo = null,
+            ),
+        )
+    }
+
+    /** A sum over several receipts: what was counted, then each receipt, which opens. */
+    @Test
+    fun receiptsSpent() {
+        shootCard(
+            "receipts-spent",
+            AskCommandCard(
+                AskText.of(AskWord.RECEIPTS_ON, AskText.of(AskWord.RECEIPTS_SPENT, "£1,234.50"), "milk"),
+                rows =
+                    listOf(
+                        AskCommandCard.Row(AskText.of(AskWord.RECEIPTS_ADDED_UP, 2)),
+                        AskCommandCard.Row(AskText.plain("Semi Skimmed Milk 4 Pints"), amount = "£1,233.00"),
+                        AskCommandCard.Row(AskText.plain("Oat Milk"), amount = "£1.50"),
+                        AskCommandCard.Row(shopDay, amount = "£1,240.00", receiptId = UUID(0, 1)),
+                        AskCommandCard.Row(shopDay, amount = "£9.00", receiptId = UUID(0, 2)),
+                    ),
+                buttons =
+                    listOf(
+                        AskCommandCard.Button(AskText(AskWord.OPEN_RECEIPTS), AskCommandCard.Press.Receipts("milk")),
+                        AskCommandCard.Button(AskText(AskWord.ADD_AS_ITEM), AskCommandCard.Press.AddAsItem),
+                    ),
+                undo = null,
+            ),
+        )
+    }
+
+    private val shopDay get() = AskText.of(AskWord.RECEIPTS_SHOP_DAY, "Corner Shop", AskDate(Instant.parse("2026-10-27T12:00:00Z")))
+
+    private fun shootCard(
+        name: String,
+        card: AskCommandCard,
+    ) = shoot(name) { Column(Modifier.padding(16.dp)) { AskCommandCardView(card) {} } }
 
     companion object {
         @JvmStatic

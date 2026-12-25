@@ -1,0 +1,21 @@
+{
+ "about": "Cooking step by step: the timer each step starts with, what its alert says and how it is made longer or shorter. Read by ClearlistTests/CookTimerTests.swift and Android's CookTimerVectorsTest.kt: a failing case is fixed in both apps in one change. Made-up data.",
+ "steps": [
+  {"text": "Simmer the tomatoes for 10 minutes.", "times": [10], "timer": 10, "label": "Simmer the tomatoes"},
+  {"text": "Boil the spaghetti for 10 to 12 minutes, then drain.", "times": [12], "timer": 12, "label": "Boil the spaghetti"},
+  {"text": "Chop the onion and garlic.", "times": [], "timer": null, "label": "Chop the onion and garlic"},
+  {"text": "Rest for 2 minutes, then serve with basil.", "times": [2], "timer": 2, "label": "Rest"},
+  {"text": "Fry the onion for 5 minutes. Add the garlic and cook for another 2 minutes.", "times": [5, 2], "timer": 5, "label": "Fry the onion"},
+  {"text": "Heat the oven. Bake for about 1 hour 15 minutes until golden.", "times": [75], "timer": 75, "label": "Bake"},
+  {"text": "After 5 minutes, add the garlic.", "times": [5], "timer": 5, "label": "After 5 minutes, add the garlic"},
+  {"text": "Simmer the tomatoes for 10 minutes.", "minutes": 25, "times": [10], "timer": 25, "label": "Simmer the tomatoes for 10 minutes"},
+  {"text": "Put the lamb, the potatoes, the rosemary, the garlic and the lemon halves in the tin and roast for 90 minutes.", "times": [90], "timer": 90, "label": "Put the lamb, the potatoes, the rosemary, the garlic and…"}
+ ],
+ "changes": [
+  {"name": "not started", "minutes": 10, "status": "ready", "change": 1, "expect": 11},
+  {"name": "never under a minute", "minutes": 1, "status": "ready", "change": -1, "expect": 1},
+  {"name": "running, a minute less", "minutes": 10, "status": "running", "remaining": 300, "change": -1, "expect": 9},
+  {"name": "running with under two minutes left: no less", "minutes": 10, "status": "running", "remaining": 110, "change": -1, "expect": 10},
+  {"name": "paused, a minute more", "minutes": 10, "status": "paused", "remaining": 30, "change": 1, "expect": 11}
+ ]
+}
