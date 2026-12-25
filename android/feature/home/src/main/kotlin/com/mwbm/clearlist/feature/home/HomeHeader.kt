@@ -254,8 +254,6 @@ internal fun CompactQuickAdd(
     state: QuickAddState,
     /** V2's Home says "Add an item…" (ViewsDashboardView.swift:168). */
     placeholder: String = stringResource(R.string.home_quick_add),
-    /** The list picker on a line of its own, under the field: at large text the two don't share one. */
-    pickerBelow: Boolean = false,
     /** What TalkBack calls the field, when it does more than add. */
     fieldLabel: String? = null,
     /** Ask ClearList with what is typed; null hides the button. */
@@ -421,7 +419,8 @@ internal fun CompactQuickAdd(
             style = appText(13f, colors.textSecondary),
         )
     }
-    if (pickerBelow) {
+    // At large text the list picker has a line of its own, under the field: the two don't share one.
+    if (largeText()) {
         Column(bar.padding(bottom = 6.dp)) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp),

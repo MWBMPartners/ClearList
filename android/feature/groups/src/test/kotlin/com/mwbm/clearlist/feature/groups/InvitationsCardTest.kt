@@ -50,7 +50,7 @@ class InvitationsCardTest {
 
     @Test
     fun `it shows when it arrives after the groups, and scrolls away with them`() {
-        val groups = (1..20).map { GroupsHomeRow(UUID(1, it.toLong()), "Group $it", "🏠", 0, 0, emptyList(), people = null) }
+        val groups = (1..20).map { GroupsHomeRow(UUID(1, it.toLong()), "Folder $it", "🏠", 0, 0, emptyList(), people = null) }
         val arrived = mutableStateOf(false)
         compose.setContent {
             ClearlistTheme {
@@ -86,7 +86,7 @@ class InvitationsCardTest {
             }
         }
         compose.onNodeWithTag("groups-invitations").assertIsDisplayed()
-        compose.onNodeWithText("No Groups Yet").assertIsDisplayed()
+        compose.onNodeWithText("No Folders Yet").assertIsDisplayed()
     }
 }
 

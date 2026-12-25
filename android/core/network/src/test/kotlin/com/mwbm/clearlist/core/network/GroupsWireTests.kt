@@ -283,8 +283,8 @@ class GroupsWireTests {
         val body = """{"code":"23514","hint":"in_group","message":"clearlist_members: transfer the group instead"}"""
         val refusal = MembershipError.from(400, body)
         assertEquals(MembershipError.Reason.IN_GROUP, refusal.reason)
-        assertEquals("This list is in a group. Transfer the group instead.", refusal.text(trip = false, leaving = false))
-        assertEquals("This list is in a group. Leave the group instead.", refusal.text(trip = false, leaving = true))
+        assertEquals("This list is in a folder. Transfer the folder instead.", refusal.text(trip = false, leaving = false))
+        assertEquals("This list is in a folder. Leave the folder instead.", refusal.text(trip = false, leaving = true))
         assertTrue(refusal.text() != null, "it is not a silent refusal")
     }
 

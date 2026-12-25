@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.SharedListError
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.inbox.isKeptPrivate
 import com.mwbm.clearlist.core.featureslogic.GroupActionRules
 import com.mwbm.clearlist.core.featureslogic.GroupLogic
@@ -75,10 +76,12 @@ public sealed interface GroupPrompt {
         val message: String,
     ) : GroupPrompt
 
-    /** The sole owner's way out: delete the group, keeping its lists. */
+    /** Asked for, or the sole owner's way out: delete the folder, keeping its [count] lists or with them. */
     public data class Delete(
         override val id: UUID,
         val name: String,
+        val count: Int,
+        val message: String,
     ) : GroupPrompt
 
     public data class Failed(
@@ -118,6 +121,7 @@ public class GroupsHomeViewModel
         private val groups: GroupRepository,
         private val engine: SharedListSyncEngine,
         private val lists: ListRepository,
+        v2: V2Switch,
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
         private val myUserId: String? = auth.currentUserId
@@ -128,7 +132,7 @@ public class GroupsHomeViewModel
         private val permissions = combine(engine.members, engine.membersState, engine.membershipAvailable, ::Triple)
 
         public val state: StateFlow<GroupsHomeState> =
-            combine(store.activeLists(scope), store.visibleItems(scope), permissions) { all, items, (members, _, available) ->
+            combine(store.activeLists(scope), store.visibleItems(scope), permissions, v2.on) { all, items, (members, _, available), smart ->
                 val inOrder = ListDetail.inHomeOrder(all)
                 val rows =
                     GroupLogic.home(inOrder).sections.map { section ->
@@ -158,12 +162,13 @@ public class GroupsHomeViewModel
                         )
                     }
                 val eligible =
-                    GroupLogic.eligibleToAdd(inOrder, groupIsShared = false).filterNot { isKeptPrivate(it, scope) }.map {
+                    GroupLogic.eligibleToAdd(inOrder, folderIsShared = false).filterNot { isKeptPrivate(it, scope) }.map {
                         AddListChoice(it.id, it.name, it.emoji, it.listType, it.accentColorHex)
                     }
-                val grouped = rows.mapTo(HashSet()) { it.id }
+                val folders = GroupLogic.folders(inOrder)
                 val projects =
-                    inOrder.filter { it.isProject && it.groupId !in grouped }.map { project ->
+                    // Projects are V2's: with it off they are ordinary lists (D48).
+                    inOrder.filter { smart && it.isProject && GroupLogic.folderOf(it, folders) == null }.map { project ->
                         val stats = ListStats(items[project.key].orEmpty(), project.budget)
                         GroupsHomeProject(
                             project.id,
@@ -190,6 +195,7 @@ public class GroupsHomeViewModel
                     GroupActionRules.Action.ARCHIVE ->
                         promptFlow.value = GroupPrompt.Archive(id, group.name, group.isSharedRemotely)
                     GroupActionRules.Action.LEAVE -> askToLeave(group)
+                    GroupActionRules.Action.DELETE -> askToDelete(group)
                     GroupActionRules.Action.PEOPLE -> Unit
                 }
             }
@@ -217,11 +223,22 @@ public class GroupsHomeViewModel
             act { groups.archive(it) }(id)
         }
 
-        /** "Delete Group, Keep Lists", for the owner with nobody to leave it to. */
-        internal fun deleteKeepingLists(id: UUID) {
-            act { group ->
-                groups.deleteGroup(group, groups.listsIn(group, store.activeLists(scope).first()), keepLists = true)
-            }(id)
+        internal fun delete(
+            id: UUID,
+            keepLists: Boolean,
+        ) {
+            act { group -> groups.deleteGroup(group, listsIn(group), keepLists) }(id)
+        }
+
+        private suspend fun listsIn(group: ClearList): List<ClearList> = groups.listsIn(group, store.activeLists(scope).first())
+
+        private suspend fun askToDelete(
+            group: ClearList,
+            message: String? = null,
+        ) {
+            val inside = listsIn(group)
+            val text = message ?: GroupActionRules.deleteMessage(inside.any { it.isSharedRemotely })
+            promptFlow.value = GroupPrompt.Delete(group.id, group.name, inside.size, text)
         }
 
         internal fun leave(id: UUID) {
@@ -233,12 +250,11 @@ public class GroupsHomeViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: MembershipError) {
-                    promptFlow.value =
-                        if (e.reason == MembershipError.Reason.SOLE_MEMBER) {
-                            GroupPrompt.Delete(id, group.name)
-                        } else {
-                            e.text(leaving = true)?.let { GroupPrompt.Failed(id, it) }
-                        }
+                    if (e.reason == MembershipError.Reason.SOLE_MEMBER) {
+                        askToDelete(group, GroupActionRules.SOLE_OWNER_MESSAGE)
+                    } else {
+                        promptFlow.value = e.text(leaving = true)?.let { GroupPrompt.Failed(id, it) }
+                    }
                 } catch (e: Exception) {
                     promptFlow.value = GroupPrompt.Failed(id, SharedListError.describe(e))
                 }
@@ -267,6 +283,7 @@ public class GroupsHomeViewModel
                 } else {
                     MembershipRules.Leave.Hidden
                 }
+            if (leave == MembershipRules.Leave.DeletesList) return askToDelete(group, GroupActionRules.SOLE_OWNER_MESSAGE)
             promptFlow.value =
                 when (leave) {
                     MembershipRules.Leave.Enabled -> {
@@ -277,8 +294,7 @@ public class GroupsHomeViewModel
                                 ?.displayName
                         GroupPrompt.Leave(id, group.name, GroupActionRules.ownerLeaveMessage(successor ?: MembershipText.SOMEONE))
                     }
-                    MembershipRules.Leave.DeletesList -> GroupPrompt.Delete(id, group.name)
-                    MembershipRules.Leave.Hidden, MembershipRules.Leave.ViaGroup ->
+                    else ->
                         GroupPrompt.Failed(id, GroupActionRules.OWNER_CANT_LEAVE)
                 }
         }

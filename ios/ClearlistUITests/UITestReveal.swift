@@ -235,8 +235,8 @@ extension XCUIElement {
         knob.tap()
     }
 
-    /// Taps a row that opens a page, and once more if five seconds on the row is still there to tap with nothing over it: the
-    /// lost first tap `flip` describes, on a row. The row never darkens, and the page it opens takes the row away.
+    /// Taps a row, or a menu's entry, that opens something, and once more if five seconds on it is still there to tap with
+    /// nothing over it: the lost first tap `flip` describes, on a row. It never darkens, and what it opens takes it away.
     @MainActor
     func tapToOpen() {
         let left = frame.minX

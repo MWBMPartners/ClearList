@@ -11,7 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -39,7 +41,8 @@ internal fun GroupActionMenu(
     val red = ClearlistTheme.tokens.system.red
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         for (action in row.actions) {
-            val tint = if (action == GroupActionRules.Action.LEAVE) red else colors.text
+            val destructive = action == GroupActionRules.Action.LEAVE || action == GroupActionRules.Action.DELETE
+            val tint = if (destructive) red else colors.text
             val (title, symbol) =
                 when (action) {
                     GroupActionRules.Action.COLOUR -> R.string.groups_action_colour to "paintpalette"
@@ -48,6 +51,7 @@ internal fun GroupActionMenu(
                         (if (row.isShared) R.string.groups_action_people else R.string.groups_action_share) to "person.2"
                     GroupActionRules.Action.ARCHIVE -> R.string.groups_action_archive to "archivebox"
                     GroupActionRules.Action.LEAVE -> R.string.groups_action_leave to "rectangle.portrait.and.arrow.right"
+                    GroupActionRules.Action.DELETE -> R.string.groups_action_delete to "trash"
                 }
             DropdownMenuItem(
                 text = { Text(stringResource(title), color = tint) },
@@ -67,6 +71,8 @@ internal fun GroupActionMenu(
 internal fun GroupActionPrompts(
     prompt: GroupPrompt?,
     viewModel: GroupsHomeViewModel,
+    /** The folder is about to go (archived, left or deleted): its page closes first. */
+    onGoing: () -> Unit = {},
 ) {
     val dismiss = viewModel::dismissPrompt
     val cancel: @Composable () -> Unit = {
@@ -114,7 +120,10 @@ internal fun GroupActionPrompts(
                     cancel()
                     PromptButton(
                         stringResource(R.string.groups_action_archive_confirm),
-                        { viewModel.archive(prompt.id) },
+                        {
+                            onGoing()
+                            viewModel.archive(prompt.id)
+                        },
                         Modifier.testTag("group-archive-confirm"),
                     )
                 },
@@ -127,25 +136,42 @@ internal fun GroupActionPrompts(
                     cancel()
                     PromptButton(
                         stringResource(R.string.groups_action_leave_confirm),
-                        { viewModel.leave(prompt.id) },
+                        {
+                            onGoing()
+                            viewModel.leave(prompt.id)
+                        },
                         Modifier.testTag("group-leave-confirm"),
                         color = red,
                     )
                 },
             ) { PromptMessage(prompt.message) }
-        is GroupPrompt.Delete ->
+        is GroupPrompt.Delete -> {
+            val delete = { keepLists: Boolean ->
+                onGoing()
+                viewModel.delete(prompt.id, keepLists)
+            }
             Prompt(
                 stringResource(R.string.groups_delete_title, prompt.name),
                 dismiss,
                 buttons = {
                     cancel()
                     PromptButton(
-                        stringResource(R.string.groups_action_delete_keep),
-                        { viewModel.deleteKeepingLists(prompt.id) },
-                        color = red,
+                        stringResource(if (prompt.count == 0) R.string.groups_delete_folder else R.string.groups_delete_keep),
+                        { delete(true) },
+                        Modifier.testTag("delete-group-keep"),
+                        color = if (prompt.count == 0) red else Color.Unspecified,
                     )
+                    if (prompt.count > 0) {
+                        PromptButton(
+                            pluralStringResource(R.plurals.groups_delete_with_lists, prompt.count, prompt.count),
+                            { delete(false) },
+                            Modifier.testTag("delete-group-all"),
+                            color = red,
+                        )
+                    }
                 },
-            ) { PromptMessage(GroupActionRules.SOLE_OWNER_MESSAGE) }
+            ) { PromptMessage(prompt.message) }
+        }
         is GroupPrompt.Failed ->
             Prompt(
                 stringResource(R.string.groups_action_failed_title),

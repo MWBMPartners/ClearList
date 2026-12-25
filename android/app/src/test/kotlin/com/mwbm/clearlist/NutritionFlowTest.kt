@@ -2,9 +2,6 @@ package com.mwbm.clearlist
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -164,9 +161,7 @@ class NutritionFlowTest {
         // Where iOS shows it: the receipt's NUTRITION (ESTIMATED).
         scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java))
         compose.waitForIdle()
-        compose
-            .onNode(hasText("Analytics") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-            .performClick()
+        compose.openInsights()
         waitFor { compose.onAllNodesWithTag("analytics-section-overview").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Receipts").performClick()
         waitFor { compose.onAllNodesWithTag("receipt-Tesco").fetchSemanticsNodes().isNotEmpty() }

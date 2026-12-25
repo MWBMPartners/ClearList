@@ -44,6 +44,9 @@ extension ClearList {
     /// anyone else (`grocery_lists_tree_guard`).
     var canShapeTree: Bool { !isSharedRemotely || shareRole == "owner" }
 
+    /// Whether "Make This a Trip" can turn it into one: the server refuses a trip in a folder it shares (docs/groups/DESIGN.md D46).
+    var canBecomeTrip: Bool { canShapeTree && !isTemplate && !(isSharedRemotely && groupID != nil) }
+
     /// An everyday list: not archived, and not below a trip. Every surface that lists lists outside the trip
     /// screens (Home, widgets, the Watch, Siri, reminders, pickers) uses this, not `isArchived` alone: a stop
     /// that an older iPhone restored from its Archive is un-archived but still a stop (§3.3). In a SwiftData
@@ -207,7 +210,7 @@ enum TripTreeEdits {
     /// trip reads as the same days on every phone.
     @discardableResult
     static func makeTrip(_ list: ClearList) -> Bool {
-        guard list.canShapeTree, !list.isTemplate else { return false }
+        guard list.canBecomeTrip else { return false }
         if !list.isSharedRemotely { list.keepsOwnFolder() }
         if list.layout != TripLayout.itinerary { list.layout = TripLayout.itinerary }
         let zone = TripTree.zone(of: list, in: [list])

@@ -1691,10 +1691,10 @@ struct ListDetailView: View {
     // MARK: Trips (M5 design 6.2)
 
     /// "Make This a Trip": personal lists and the owner's shared lists that aren't templates, archived,
-    /// permanent or recurring.
+    /// permanent, recurring or in a shared folder.
     private var tripActionsShown: Bool {
-        !isReadOnlyShare && !list.isTemplate && !list.isArchived && !list.isPermanent && list.recurrenceFrequency == 0
-            && list.canShapeTree && !list.isTripNode
+        !isReadOnlyShare && !list.isArchived && !list.isPermanent && list.recurrenceFrequency == 0
+            && list.canBecomeTrip && !list.isTripNode
     }
 
     /// "Add to Trip…": personal, childless lists only.

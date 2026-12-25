@@ -28,21 +28,21 @@ public object GroupText {
     public const val ONLY_ADMINS: String = "Only admins can do that."
     public const val OWNER_ONLY: String = "Only the owner can change the list rules."
     public const val TRY_AGAIN: String = "Something went wrong. Try again."
-    public const val IN_GROUP: String = "This list is in a group. Take it out of the group first."
-    public const val IN_OTHER_GROUP: String = "This list is already in another group. Take it out of that group first."
-    public const val GROUP_GONE: String = "This group isn't there any more."
-    public const val NOT_A_GROUP: String = "That isn't a group."
-    public const val HAS_BILLS: String = "A list with bills can't move into or out of a group."
-    public const val TOO_MANY: String = "A group holds up to 50 lists."
-    public const val OTHER_OWNER: String = "Only the lists you own can go in a group."
-    public const val HAS_CHILDREN: String = "A list with stops can't go in a group."
+    public const val IN_GROUP: String = "This list is in a folder. Take it out of the folder first."
+    public const val IN_OTHER_GROUP: String = "This list is already in another folder. Take it out of that folder first."
+    public const val GROUP_GONE: String = "This folder isn't there any more."
+    public const val NOT_A_GROUP: String = "That isn't a folder."
+    public const val HAS_BILLS: String = "A list with bills can't move into or out of a folder."
+    public const val TOO_MANY: String = "A folder holds up to 50 lists."
+    public const val OTHER_OWNER: String = "Only the lists you own can go in a folder."
+    public const val HAS_CHILDREN: String = "A list with stops can't go in a folder."
     public const val SIGNED_OUT: String = "Sign in to do that."
     public const val OFFLINE: String = "You need to be online to do that."
 
     // iOS's words for these (ServicesGroupsAPI.swift `message(for:)`). OWNER REVIEW
-    public const val GROUP_IN_GROUP: String = "A group can't go in a group."
+    public const val GROUP_IN_GROUP: String = "A folder can't go in a folder."
     public const val LIST_DELETED: String = "That list was deleted."
-    public const val ADMINS_ARE_THE_GROUPS: String = "Admins of a list in a group are the group's. Change them on the group."
+    public const val ADMINS_ARE_THE_GROUPS: String = "Admins of a list in a folder are the folder's. Change them on the folder."
 }
 
 /**
@@ -59,10 +59,10 @@ public object GroupAdminText {
     public const val STEP_DOWN_NOTE: String = "You'll still be able to add and edit items."
 
     // On a list in a group (iOS `GroupText.leaveViaGroup`, ServicesMembership.swift:238, :410-411, ViewsShareListSheet.swift:145). OWNER REVIEW
-    public const val LEAVE_VIA_GROUP: String = "This list is in a group. To leave, or to hand over ownership or admins, use the group."
-    public const val LEAVE_THE_GROUP: String = "This list is in a group. Leave the group instead."
-    public const val TRANSFER_THE_GROUP: String = "This list is in a group. Transfer the group instead."
-    public const val DO_IT_ON_THE_GROUP: String = "Do it on the group"
+    public const val LEAVE_VIA_GROUP: String = "This list is in a folder. To leave, or to hand over ownership or admins, use the folder."
+    public const val LEAVE_THE_GROUP: String = "This list is in a folder. Leave the folder instead."
+    public const val TRANSFER_THE_GROUP: String = "This list is in a folder. Transfer the folder instead."
+    public const val DO_IT_ON_THE_GROUP: String = "Do it on the folder"
 
     public fun openGroup(name: String): String = "Open $name"
 

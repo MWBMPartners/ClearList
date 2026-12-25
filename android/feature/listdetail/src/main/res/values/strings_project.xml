@@ -132,7 +132,7 @@
     <!-- ViewsNewProjectSheet.swift:98. OWNER REVIEW -->
     <string name="project_save">Save</string>
     <!-- ViewsNewProjectSheet.swift:149. OWNER REVIEW -->
-    <string name="project_outside_group">%1$s is saved outside the group. %2$s</string>
+    <string name="project_outside_group">%1$s is saved outside the folder. %2$s</string>
     <!-- ViewsProjectLinkSheet.swift:43. OWNER REVIEW -->
     <string name="project_link_as">As</string>
     <!-- ViewsProjectLinkSheet.swift:49. OWNER REVIEW -->

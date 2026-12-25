@@ -55,7 +55,7 @@
     <!-- UtilitiesShellTab.swift:26 -->
     <string name="tab_home">Home</string>
     <!-- UtilitiesShellTab.swift:27 -->
-    <string name="tab_groups">Groups</string>
+    <string name="tab_groups">Folders</string>
     <!-- StyleTabBar (ViewsComponentsStyleKit.swift:85). -->
     <string name="new_list">New List</string>
     <!-- AddItemBar (ViewsListDetailView.swift:3105, 2439-2440, 2505). -->

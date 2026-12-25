@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.data.TripAiStore
 import com.mwbm.clearlist.core.data.WatchCodeResult
 import com.mwbm.clearlist.core.data.WatchCodes
 import com.mwbm.clearlist.core.data.observeListFollowingRekeys
+import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.featureslogic.MembershipRules
 import com.mwbm.clearlist.core.featureslogic.TripAiAdminRules
 import com.mwbm.clearlist.core.model.ClearList
@@ -410,7 +411,17 @@ public class ShareListViewModel
         init {
             viewModelScope.launch {
                 combine(read, store.activeLists(scope)) { stored, all ->
-                    stored?.list?.takeIf { it.isGroup }?.let { group -> all.count { it.groupId == group.id } }
+                    stored?.list?.takeIf { it.isGroup }?.let { group ->
+                        // What sharing the folder gives: its `group_id` lists, and before the first share this person's own lists
+                        // held by `folderID`, trips aside (D46).
+                        all.count {
+                            it.groupId == group.id ||
+                                !group.isSharedRemotely &&
+                                GroupLogic.folderOf(it, mapOf(group.id to group)) == group.id &&
+                                !it.isItinerary &&
+                                (!it.isSharedRemotely || it.shareRole == ShareRole.OWNER)
+                        }
+                    }
                 }.collect { groupListCount.value = it }
             }
             viewModelScope.launch {

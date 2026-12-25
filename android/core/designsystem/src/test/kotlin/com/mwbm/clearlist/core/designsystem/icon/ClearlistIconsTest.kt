@@ -69,7 +69,7 @@ class ClearlistIconsTest {
         // (arrow.triangle.turn.up.right.diamond.fill), 277 with M9.10's None capsule and menu entry (minus.circle),
         // 278 with the AI trip itineraries' exclamationmark.circle, 280 with the Smart Inbox capture menu's folder and
         // doc.viewfinder (S2-07), 285 with the list groups' five (arrow.uturn.backward.circle, clock.badge.checkmark,
-        // folder.badge.plus, rectangle.badge.minus, rectangle.badge.plus), 292 with V2 Home's seven (house.fill, eye.slash,
+        // folder.badge.plus, folder.badge.minus, rectangle.badge.plus), 292 with V2 Home's seven (house.fill, eye.slash,
         // clock.badge.exclamationmark, checkmark.seal, moon.zzz, questionmark.circle, slider.horizontal.below.rectangle),
         // 293 with V2 projects' Add Link (link.badge.plus), then cooking's and recipes' own (book.closed is in both), and
         // applewatch, checkmark.square.fill and square, which the iOS screens now name, and 310 with Ask ClearList's two.

@@ -4,7 +4,6 @@ import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.model.AccentColors
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.GroupLayout
-import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListRules
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
@@ -12,6 +11,7 @@ import com.mwbm.clearlist.core.network.GroupError
 import com.mwbm.clearlist.core.network.GroupText
 import com.mwbm.clearlist.core.network.RulesReply
 import com.mwbm.clearlist.core.network.ShareInvite
+import java.util.UUID
 
 /**
  * Creating, filling, sharing and deleting groups (docs/groups/DESIGN.md §2.4, §5.2, §5.3 2-4). A personal group is a local change
@@ -43,49 +43,71 @@ public class GroupRepository(
     }
 
     /**
-     * Puts [list] in [group] (§5.3 2, 4). In a personal group it is a local change that starts by following the group's rules
-     * (D31); in a shared group the server moves it ([SharedListSyncEngine.moveListIntoGroup]) and a refusal comes back as the
-     * `GroupError`'s words. Returns null when it went, else the words to show.
+     * Files [list] in the folder [group] (§5.3 4, D46): out of the folder it is in first, then into the new one, by `group_id`
+     * where the server can hold it ([GroupLogic.usesGroupId]) and else by `folderID`. In a private folder a `group_id` move is
+     * a local change that starts by following the folder's rules (D31); in a shared one the server moves it
+     * ([SharedListSyncEngine.moveListIntoGroup]). Returns null when it went, else the words to show.
      */
     public suspend fun addList(
         group: ClearList,
         list: ClearList,
     ): String? {
-        if (group.isSharedRemotely) {
-            return try {
-                engine.moveListIntoGroup(list.id, group.id)
-                null
-            } catch (e: GroupError) {
-                e.text() ?: GroupText.TRY_AGAIN
-            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                GroupText.OFFLINE
-            }
-        }
         if (lists.isKept(list)) return SharedListError.KeptIsPrivate().message
-        lists.editList(list) { it.copy(groupId = group.id, rules = group.rules, rulesFollowGroup = true) }
+        if (!GroupLogic.canFile(list) || folderHolding(list)?.id == group.id) return null
+        removeList(list)?.let { return it }
+        val current = store.list(list.key) ?: return null
+        if (!GroupLogic.usesGroupId(current, group, canManage(group))) {
+            setFolderId(current, group.id)
+        } else if (group.isSharedRemotely) {
+            return refusal { engine.moveListIntoGroup(current.id, group.id) }
+        } else {
+            lists.editList(current) { it.copy(groupId = group.id, rules = group.rules, rulesFollowGroup = true) }
+        }
         return null
     }
 
-    /** Takes [list] out of its group (§5.3 4): it keeps its current rules as its own (D14, D31). */
+    /** Takes [list] out of its folder (§5.3 4): it keeps its current rules as its own (D14, D31). */
     public suspend fun removeList(list: ClearList): String? {
-        val group = list.groupId?.let { store.list(ListKey(it, list.sharedAccountScope)) }
-        if (group?.isSharedRemotely == true || list.isSharedRemotely) {
-            return try {
-                engine.moveListOutOfGroup(list.id)
-                null
-            } catch (e: GroupError) {
-                e.text() ?: GroupText.TRY_AGAIN
-            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                GroupText.OFFLINE
+        val folder = folderHolding(list)
+        if (folder != null && list.groupId == folder.id) {
+            if (folder.isSharedRemotely) {
+                refusal { engine.moveListOutOfGroup(list.id) }?.let { return it }
+            } else {
+                lists.editList(list) { it.copy(groupId = null, rulesFollowGroup = true) }
             }
         }
-        lists.editList(list) { it.copy(groupId = null, rulesFollowGroup = true) }
+        setFolderId(list, null)
         return null
     }
+
+    /** The folder [list] is in on this device (D46); null for none. */
+    private suspend fun folderHolding(list: ClearList): ClearList? =
+        GroupLogic
+            .folders(listOfNotNull(list.groupId, list.folderId).flatMap { store.copies(it) }.filter(lists::isMine))
+            .let { folders -> folders[GroupLogic.folderOf(list, folders)] }
+
+    /** This person's own filing: on this device only, so a view-only member may do it too, and nothing is sent (D46). */
+    private suspend fun setFolderId(
+        list: ClearList,
+        id: UUID?,
+    ) {
+        // The copy may have become a shared one since it was read.
+        for (copy in store.copies(list.id).filter(lists::isMine)) {
+            store.edit(copy.key) { current -> if (current.folderId != id) saveList(current.copy(folderId = id)) }
+        }
+    }
+
+    private suspend fun refusal(move: suspend () -> Unit): String? =
+        try {
+            move()
+            null
+        } catch (e: GroupError) {
+            e.text() ?: GroupText.TRY_AGAIN
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            GroupText.OFFLINE
+        }
 
     /** Renames the group (§5.3 1). */
     public suspend fun rename(
@@ -107,8 +129,12 @@ public class GroupRepository(
         keepLists: Boolean,
     ) {
         if (keepLists) {
-            if (!group.isSharedRemotely) {
-                for (list in inGroup) lists.editList(list) { it.copy(groupId = null, rulesFollowGroup = true) }
+            for (list in inGroup) {
+                // A shared folder's `group_id`s are cleared by the server.
+                if (list.groupId == group.id && !group.isSharedRemotely) {
+                    lists.editList(list) { it.copy(groupId = null, rulesFollowGroup = true) }
+                }
+                setFolderId(list, null)
             }
         } else {
             for (list in inGroup) lists.deleteList(list)

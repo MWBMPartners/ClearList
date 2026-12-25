@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.GroupLayout
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListType
@@ -188,6 +189,8 @@ class HomeContentTest {
         val groceries = ClearList(name = "Groceries", listType = ListType.GROCERY, budget = 20.0)
         val party = ClearList(name = "Party", isSharedRemotely = true, sharedAccountScope = "a", shareRole = ShareRole.EDITOR)
         val template = ClearList(name = "Basics", isTemplate = true)
+        val camping = ClearList(name = "Camping", layout = GroupLayout.GROUP)
+        val packing = ClearList(name = "Packing", folderId = camping.id)
         val milk = ListItem(name = "Milk", estimatedPrice = 1.5, assignedTo = "Xavi")
         val eggs = ListItem(name = "Eggs", isChecked = true)
         val cake = ListItem(name = "Cake", assignedTo = "Sam", assignedToUserId = "a")
@@ -197,14 +200,17 @@ class HomeContentTest {
                 groceries.key to listOf(milk, eggs),
                 party.key to listOf(cake, balloons),
                 template.key to listOf(ListItem(name = "Bread")),
+                packing.key to listOf(ListItem(name = "Tent")),
             )
-        val home = content(listOf(groceries, party), listOf(template), items = items, scope = "a", myUserId = "A", myHouseholdName = "Xavi")
+        val lists = listOf(groceries, party, camping, packing)
+        val home = content(lists, listOf(template), items = items, scope = "a", myUserId = "A", myHouseholdName = "Xavi")
 
         assertEquals(2, home.stats(groceries).totalCount)
         assertEquals(1, home.stats(groceries).checkedCount)
         assertEquals(1.5, home.stats(groceries).estimatedTotal)
         assertEquals(20.0, home.stats(groceries).budget)
         assertEquals(1, home.stats(template).totalCount)
+        // Not the one in a folder.
         assertEquals(OpenTotals(remaining = 3, lists = 2), home.openTotals)
         // By household name on a personal list, by account on a shared one.
         assertEquals(1, home.yours(groceries))

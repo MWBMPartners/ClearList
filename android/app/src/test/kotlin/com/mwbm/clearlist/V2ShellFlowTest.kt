@@ -123,24 +123,24 @@ class V2ShellFlowTest {
     private fun groceries() = runBlocking { lists.allLists().map { it.toDomain() } }.single()
 
     @Test
-    fun `with the switch off the tabs are V1's`() {
+    fun `with the switch off the tabs are still Home, Lists and Folders`() {
         launch()
-        assertTrue(hasTab("Lists") && hasTab("Analytics"))
-        assertTrue(!hasTab("Home") && !hasTab("Groups"))
+        assertTrue(hasTab("Home") && hasTab("Lists") && hasTab("Folders") && !hasTab("Analytics"))
+        tab("Lists").assertIsSelected()
     }
 
     @Test
-    fun `with the switch on there are Home, Lists and Groups, and it opens on Lists`() {
+    fun `with the switch on there are Home, Lists and Folders, and it opens on Lists`() {
         switchOn()
         launch()
-        assertTrue(hasTab("Home") && hasTab("Groups") && !hasTab("Analytics"))
+        assertTrue(hasTab("Home") && hasTab("Folders") && !hasTab("Analytics"))
         tab("Lists").assertIsSelected()
         tab("Home").performClick()
         waitFor { shows("dashboard") }
-        tab("Groups").performClick()
-        // The page shows before its groups are read.
-        waitFor { shows("groups-home") && compose.onAllNodesWithText("No Groups Yet").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("No Groups Yet").assertIsDisplayed()
+        tab("Folders").performClick()
+        // The page shows before its folders are read.
+        waitFor { shows("groups-home") && compose.onAllNodesWithText("No Folders Yet").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("No Folders Yet").assertIsDisplayed()
     }
 
     @Test
@@ -185,12 +185,13 @@ class V2ShellFlowTest {
     }
 
     @Test
-    fun `turning the switch off on a V2 tab goes back to V1's tabs on Lists`() {
+    fun `turning the switch off leaves the tab showing`() {
         switchOn()
         launch()
-        tab("Groups").performClick()
+        tab("Folders").performClick()
         waitFor { shows("groups-home") }
         runBlocking { settings.set(AppSetting.V2_SHELL, false) }
-        waitFor { selected("Lists") && hasTab("Analytics") && !hasTab("Groups") }
+        compose.waitForIdle()
+        tab("Folders").assertIsSelected()
     }
 }

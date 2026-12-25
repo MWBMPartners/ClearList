@@ -16,8 +16,8 @@ class CompletionNudgeSourcesTest {
     @Test
     fun `the done card's Archive files the list as Completed in one tap, on both`() {
         val card = swift.substringAfter("private func completionNudgeCard(").substringBefore("// Dismiss")
-        assertTrue("performArchive(list, reason: \"Completed\")" in card)
-        assertTrue("listToArchive = list" !in card)
+        assertTrue("rows.archive(list, reason: \"Completed\"" in card)
+        assertTrue("rows.archiving = list" !in card)
         val nudge = kotlin.substringAfter("CompletionNudgeCard(").substringBefore("onDismiss = ")
         assertTrue("actions.onArchive(list, ClearList.archiveReasons.first())" in nudge)
         assertTrue("requests.archive(list)" !in nudge)

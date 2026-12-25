@@ -446,6 +446,8 @@ internal fun NativeNewListButton(onNewList: () -> Unit) {
 @Composable
 internal fun HomeEmptyState(
     onCreateList: () -> Unit,
+    /** There are lists, all of them in folders (D47). */
+    allInFolders: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = ClearlistTheme.colors
@@ -459,17 +461,21 @@ internal fun HomeEmptyState(
     Column(modifier.fillMaxSize().padding(horizontal = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
         Box(Modifier.size(110.dp).background(colors.surface, CircleShape), contentAlignment = Alignment.Center) {
-            BasicText("📋", Modifier.offset { IntOffset(0, bob.dp.roundToPx()) }, style = appText(56f, colors.text))
+            BasicText(
+                if (allInFolders) "📁" else "📋",
+                Modifier.offset { IntOffset(0, bob.dp.roundToPx()) },
+                style = appText(56f, colors.text),
+            )
         }
         Spacer(Modifier.height(24.dp))
         BasicText(
-            stringResource(R.string.home_empty_title),
+            stringResource(if (allInFolders) R.string.home_empty_filed_title else R.string.home_empty_title),
             Modifier.semantics { heading() },
             style = appText(24f, colors.text, FontWeight.Bold),
         )
         Spacer(Modifier.height(8.dp))
         BasicText(
-            stringResource(R.string.home_empty_message),
+            stringResource(if (allInFolders) R.string.home_empty_filed_message else R.string.home_empty_message),
             style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center),
         )
         Spacer(Modifier.height(32.dp))

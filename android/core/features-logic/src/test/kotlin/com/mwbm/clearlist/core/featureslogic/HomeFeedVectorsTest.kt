@@ -64,19 +64,20 @@ class HomeFeedVectorsTest {
             check("stock: ${case.text("name")}", made, expected)
             case.obj("expect")?.let { check("low: ${case.text("name")}", made?.isLikelyLow, it.flag("isLikelyLow")) }
         }
-        for (case in VectorCases.read(FILE, "routing")) {
+        // Cases for the two-tab shell (`v2` false) went with it (D48).
+        for (case in VectorCases.read(FILE, "routing").filter { it.flag("v2") != false }) {
             val landing =
-                ShellRouting.landing(tab(case.text("wanted")!!), tab(case.text("current")!!), case.flag("v2")!!)
+                ShellRouting.landing(tab(case.text("wanted")!!), tab(case.text("current")!!))
             check(
-                "routing: ${case.text("wanted")} from ${case.text("current")}, v2 ${case.flag("v2")}",
+                "routing: ${case.text("wanted")} from ${case.text("current")}",
                 landing,
                 ShellRouting.Landing(tab(case.text("tab")!!), case.flag("opensInsights")!!),
             )
         }
-        for (case in VectorCases.read(FILE, "initial")) {
+        for (case in VectorCases.read(FILE, "initial").filter { it.flag("v2") != false }) {
             check(
-                "initial: v2 ${case.flag("v2")}, ${case.text("start")}, request ${case.flag("hasOpenRequest")}",
-                ShellRouting.initial(case.flag("v2")!!, StartScreen.fromRaw(case.text("start")!!)!!, case.flag("hasOpenRequest")!!),
+                "initial: ${case.text("start")}, request ${case.flag("hasOpenRequest")}",
+                ShellRouting.initial(StartScreen.fromRaw(case.text("start")!!)!!, case.flag("hasOpenRequest")!!),
                 tab(case.text("tab")!!),
             )
         }

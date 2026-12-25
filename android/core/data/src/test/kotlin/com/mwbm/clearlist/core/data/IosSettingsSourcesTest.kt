@@ -51,8 +51,8 @@ class IosSettingsSourcesTest {
             // SharedPullCursor, and DisplayNamePrompt's per-user flag.
             DisplayNamePrompt.key("u").removeSuffix("u.displayNamePrompted") to "SharedPullCursor, DisplayNamePrompt",
             PersonalBackup.ledgerKey("scope").removeSuffix("scope.fingerprints") to "PersonalBackup ledger",
-            // ViewsGroupCard.swift: whether each group card is open, per group. Android keeps the collapsed ones as one set (GroupExpansion).
-            "clearlist.groupExpanded." to "GroupExpansion (`clearlist.groups.collapsed`, one set of collapsed group ids)",
+            // ViewsGroupCard.swift: whether each group card is open. Lists has no folder cards (D47), so Android keeps nothing.
+            "clearlist.groupExpanded." to "nothing: there are no folder cards",
             ListAlerts.PENDING_KEY to "ListAlerts",
             ListAlerts.TOKEN_KEY to "ListAlerts",
             ListAlerts.ROTATE_KEY to "ListAlerts, a new token starts a new end-to-end push key",
@@ -185,6 +185,7 @@ class IosSettingsSourcesTest {
             // UtilitiesUITestSeeds.swift (M6): the trip's plans get places and travel times come from a stub, for XCUITest.
             "clearlist.uiTestSeedTravel" to "iOS UI-test launch flag",
             // ServicesTripSeed.swift:23 (M5): a seeded trip for XCUITest.
+            "clearlist.uiTestSeedLists" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedTrip" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedTripHub" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedTripOver" to "iOS UI-test launch flag",

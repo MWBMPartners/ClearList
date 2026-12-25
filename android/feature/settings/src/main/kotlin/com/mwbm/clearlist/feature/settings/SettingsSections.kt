@@ -96,6 +96,8 @@ internal fun settingsSections(
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, onBackUpUnassigned, actions),
+        // Near the top: Insights has no tab, so this is everyone's way to it (D48).
+        featuresSection(onOpenInsights, onLoyaltyCards, onHousehold, onStoreLocations),
         alertsSection(state.alerts, notificationAccess, actions).takeIf { state.alerts.isShown },
         payments,
         inbox,
@@ -104,7 +106,6 @@ internal fun settingsSections(
         shoppingSection(state, actions),
         routesSection(state.data, onResetRoute),
         travelSection(state, actions, calendarAccess, leaveRemindersRefused),
-        featuresSection(onOpenInsights.takeIf { state.v2.isOn }, onLoyaltyCards, onHousehold, onStoreLocations),
         receiptAiSection(state, actions),
         aiSection(state, actions, onAiShortcuts),
         dataSection(state.data, actions, onClearHistory),
@@ -371,6 +372,18 @@ private fun appearanceSection(
         stringResource(R.string.settings_appearance),
         listOf(
             { position ->
+                MenuPickerRow(
+                    position,
+                    stringResource(R.string.settings_v2_start),
+                    "v2-start",
+                    null,
+                    StartScreen.entries,
+                    state.v2.start,
+                    { stringResource(if (it == StartScreen.HOME) R.string.settings_v2_start_home else R.string.settings_v2_start_lists) },
+                    actions.setStartScreen,
+                )
+            },
+            { position ->
                 val colors = ClearlistTheme.colors
                 FormRow(position, vertical = STYLE_ROW_PADDING) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -448,33 +461,16 @@ private fun askSection(
     return FormSection(stringResource(R.string.ask_settings_title), listOfNotNull(withdraw), footer = stringResource(footer))
 }
 
-// ClearList V2 (ViewsSettingsView.swift:426-444): the switch, and the start screen while it is on.
+// ClearList V2 (ViewsSettingsView.swift:426-444): the switch for what V2 adds.
 @Composable
 private fun v2Section(
     v2: V2Rows,
     actions: SettingsActions,
-): FormSection {
-    val start: (@Composable (RowPosition) -> Unit)? =
-        if (v2.isOn) {
-            { position ->
-                MenuPickerRow(
-                    position,
-                    stringResource(R.string.settings_v2_start),
-                    "v2-start",
-                    null,
-                    StartScreen.entries,
-                    v2.start,
-                    { stringResource(if (it == StartScreen.HOME) R.string.settings_v2_start_home else R.string.settings_v2_start_lists) },
-                    actions.setStartScreen,
-                )
-            }
-        } else {
-            null
-        }
-    return FormSection(
+): FormSection =
+    FormSection(
         stringResource(R.string.settings_v2_header),
-        listOfNotNull(
-            { position: RowPosition ->
+        listOf(
+            { position ->
                 FormToggleRow(
                     position,
                     stringResource(R.string.settings_v2_shell),
@@ -483,36 +479,32 @@ private fun v2Section(
                     Modifier.testTag("v2-shell"),
                 )
             },
-            start,
         ),
         footer = stringResource(R.string.settings_v2_footer),
     )
-}
 
 // Features (:540-571): Loyalty Cards, Household and Store Locations push their pages.
 
 @Composable
 private fun featuresSection(
-    onOpenInsights: (() -> Unit)?,
+    onOpenInsights: () -> Unit,
     onLoyaltyCards: () -> Unit,
     onHousehold: () -> Unit,
     onStoreLocations: () -> Unit,
 ): FormSection =
     FormSection(
         stringResource(R.string.settings_features),
-        listOfNotNull(
-            onOpenInsights?.let { open ->
-                { position: RowPosition ->
-                    // Analytics, once its tab has gone (ViewsSettingsView.swift:633-640).
-                    ActionRow(
-                        position,
-                        stringResource(R.string.settings_insights),
-                        open,
-                        symbol = "chart.bar.fill",
-                        chevron = true,
-                        modifier = Modifier.testTag("settings-insights"),
-                    )
-                }
+        listOf(
+            { position ->
+                // Analytics, which has no tab (ViewsSettingsView.swift:633-640).
+                ActionRow(
+                    position,
+                    stringResource(R.string.settings_insights),
+                    onOpenInsights,
+                    symbol = "chart.bar.fill",
+                    chevron = true,
+                    modifier = Modifier.testTag("settings-insights"),
+                )
             },
             { position ->
                 ActionRow(position, stringResource(R.string.loyalty_title), onLoyaltyCards, symbol = "creditcard.fill", chevron = true)

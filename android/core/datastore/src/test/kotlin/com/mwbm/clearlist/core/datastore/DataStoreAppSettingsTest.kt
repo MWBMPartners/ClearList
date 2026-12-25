@@ -17,8 +17,10 @@ import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.TemperatureUnit
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -27,8 +29,11 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,6 +45,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(AndroidJUnit4::class)
 class DataStoreAppSettingsTest {
@@ -115,6 +122,31 @@ class DataStoreAppSettingsTest {
         settings: DataStoreAppSettings,
         setting: AppSetting<T>,
     ) = assertEquals(setting.key, other(setting), settings[setting])
+
+    @Test
+    fun `a change whose caller's thread is busy doesn't hold up the next one`() =
+        runBlocking {
+            val settings = open()
+            val busy = ConcurrentLinkedQueue<Runnable>()
+            val thread =
+                object : CoroutineDispatcher() {
+                    override fun dispatch(
+                        context: CoroutineContext,
+                        block: Runnable,
+                    ) {
+                        busy += block
+                    }
+                }
+            val first = CoroutineScope(thread).launch { settings.set(AppSetting.APP_STYLE, AppStyle.SOFT) }
+            busy.remove().run()
+            withTimeout(10_000) { settings.set(AppSetting.COLOR_SCHEME, AppColorScheme.DARK) }
+            while (first.isActive) {
+                busy.poll()?.run()
+                yield()
+            }
+            assertEquals(AppStyle.SOFT, settings[AppSetting.APP_STYLE])
+            assertEquals(AppColorScheme.DARK, settings[AppSetting.COLOR_SCHEME])
+        }
 
     @Test
     fun `every setting reads as its iOS default until set, and survives a relaunch once set`() =

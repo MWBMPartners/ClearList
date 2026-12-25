@@ -787,7 +787,7 @@ class ShareListViewModelTest {
             sheet.vm.transfer(sheet.state.members.first { it.userId == ada })
             runCurrent()
             assertEquals(
-                SharingAlert("This list is in a group. Transfer the group instead.", step = SharingStep.IN_GROUP),
+                SharingAlert("This list is in a folder. Transfer the folder instead.", step = SharingStep.IN_GROUP),
                 sheet.state.alert,
             )
         }

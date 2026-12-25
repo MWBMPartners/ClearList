@@ -195,8 +195,8 @@ class SelectListScreenTest {
                 }) {}
             }
         }
-        compose.onNodeWithText("Select Group").assertExists()
-        compose.onNodeWithText("Choose which group to display in the widget.").assertExists()
+        compose.onNodeWithText("Select Folder").assertExists()
+        compose.onNodeWithText("Choose which folder to display in the widget.").assertExists()
         compose.onNodeWithText("🎉 Birthday weekend").assertExists()
         compose.onNodeWithTag(selectGroupTag("g1")).assert(selected)
         compose.onNodeWithTag(selectGroupTag("g2")).assert(notSelected)
@@ -215,7 +215,7 @@ class SelectListScreenTest {
                 darkMode = false,
             ) { SelectListScreen(lists, null, kind = ConfigKind.GROUP) {} }
         }
-        compose.onNodeWithText("Make a group in ClearList to see it here").assertExists()
+        compose.onNodeWithText("Make a folder in ClearList to see it here").assertExists()
     }
 
     @Test

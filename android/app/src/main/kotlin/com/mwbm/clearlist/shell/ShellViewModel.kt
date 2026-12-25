@@ -143,22 +143,22 @@ class ShellViewModel
         fun closeCooking() = cookingLauncher.close()
 
         /**
-         * The tab the shell starts on (iOS `ShellRouting.initial`): V2's chosen start screen, unless a widget, link or
+         * The tab the shell starts on (iOS `ShellRouting.initial`): the chosen start screen, unless a widget, link or
          * notification is waiting to open something, which the Lists tab does.
          */
         fun launchTab(): ShellTab {
             // "Show today" wins over the chosen start screen.
-            if (v2Switch.isOn && settings[AppSetting.OPEN_TODAY]) return ShellTab.HOME
+            if (settings[AppSetting.OPEN_TODAY]) return ShellTab.HOME
             val waiting =
                 settings[AppSetting.OPEN_LIST_ID].isNotEmpty() ||
                     settings[AppSetting.OPEN_RECEIPT_SCANNER] ||
                     settings[AppSetting.OPEN_INBOX] ||
                     settings[AppSetting.OPEN_GROUP_ID].isNotEmpty() ||
                     openInbox.value != null
-            return ShellRouting.initial(v2Switch.isOn, settings[AppSetting.V2_START_SCREEN], waiting)
+            return ShellRouting.initial(settings[AppSetting.V2_START_SCREEN], waiting)
         }
 
-        /** A list or group was opened: V2's Home offers the ones used most. */
+        /** A list or folder was opened: Home offers the ones used most. */
         fun opened(id: UUID) {
             viewModelScope.launch { homeFeed.recordOpen(id) }
         }

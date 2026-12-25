@@ -56,6 +56,7 @@ public fun UndoBar(
     message: String,
     onUndo: () -> Unit,
     modifier: Modifier = Modifier,
+    symbol: String = "trash",
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
@@ -72,7 +73,7 @@ public fun UndoBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The bin takes the screen's body size (appStyled sets `.font(.app(.body))`).
-        Symbol("trash", AppFont.size(tokens.style, AppTextStyle.BODY), colors.textSecondary)
+        Symbol(symbol, AppFont.size(tokens.style, AppTextStyle.BODY), colors.textSecondary)
         BasicText(
             message,
             Modifier

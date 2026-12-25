@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.SpeechRecognition
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.ask.AskActions
 import com.mwbm.clearlist.core.data.ask.AskAppliedLedger
 import com.mwbm.clearlist.core.data.ask.AskCommandCard
@@ -48,8 +49,13 @@ public class AskViewModel
         prefs: PreferenceStore,
         auth: AuthClient,
         private val speech: SpeechRecognition,
+        v2: V2Switch,
     ) : ViewModel() {
-        internal val home = AskHome(actions, clients::current) { AskAppliedLedger(prefs, it) }
+        // With ClearList V2 off there is no Ask: the server isn't asked whether it is there (D48).
+        internal val home = AskHome(actions, { clients.current().takeIf { v2.isOn } }) { AskAppliedLedger(prefs, it) }
+
+        /** ClearList V2 is on: Home's box also takes commands and questions. */
+        internal val smart: StateFlow<Boolean> = v2.on.stateIn(viewModelScope, SharingStarted.Eagerly, v2.isOn)
         private var sending: Job? = null
 
         private val voiceFlow = MutableStateFlow(AskVoice())

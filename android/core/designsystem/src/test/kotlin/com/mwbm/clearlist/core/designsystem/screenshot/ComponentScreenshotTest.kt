@@ -354,11 +354,11 @@ class ComponentScreenshotTest(
         capture("tab-bar-v2") {
             ComponentFrame {
                 Caption("home selected")
-                StyleTabBar(ClearlistTab.HOME, onSelect = {}, tabs = ClearlistTab.V2)
+                StyleTabBar(ClearlistTab.HOME, onSelect = {}, tabs = ClearlistTab.BAR)
                 Caption("lists selected, with new list")
-                StyleTabBar(ClearlistTab.LISTS, onSelect = {}, onNewList = {}, tabs = ClearlistTab.V2)
+                StyleTabBar(ClearlistTab.LISTS, onSelect = {}, onNewList = {}, tabs = ClearlistTab.BAR)
                 Caption("groups selected")
-                StyleTabBar(ClearlistTab.GROUPS, onSelect = {}, tabs = ClearlistTab.V2)
+                StyleTabBar(ClearlistTab.GROUPS, onSelect = {}, tabs = ClearlistTab.BAR)
             }
         }
 

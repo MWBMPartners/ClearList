@@ -131,6 +131,8 @@ class SettingsFlowTest {
         compose.onNodeWithText("Account").assertExists()
         compose.onNodeWithTag("style-native").assertExists()
 
+        // The Features rows are above the style picker, which starts below the fold.
+        compose.onNodeWithContentDescription("Light & Dark").performScrollTo()
         compose.onNodeWithTag("style-tint").performClick()
         waitFor { settings[AppSetting.APP_STYLE] == AppStyle.TINT }
         // The sheet restyles while it shows: Tint's canvas left of the form's headers (the sheet's own window).

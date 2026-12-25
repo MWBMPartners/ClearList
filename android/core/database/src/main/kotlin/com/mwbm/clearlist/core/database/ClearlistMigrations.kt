@@ -323,6 +323,14 @@ public object ClearlistMigrations {
             }
         }
 
+    /** Version 17 (docs/groups/DESIGN.md D46): the person's own folder for a list. No list has one yet. */
+    public val MIGRATION_16_17: Migration =
+        object : Migration(16, 17) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE `lists` ADD COLUMN `folderId` TEXT")
+            }
+        }
+
     public val all: List<Migration> =
         listOf(
             MIGRATION_1_2,
@@ -340,5 +348,6 @@ public object ClearlistMigrations {
             MIGRATION_13_14,
             MIGRATION_14_15,
             MIGRATION_15_16,
+            MIGRATION_16_17,
         )
 }

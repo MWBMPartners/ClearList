@@ -31,9 +31,8 @@ class HomeFeedTest {
     }
 
     @Test
-    fun `the tabs are those of the brief and V1 keeps its two`() {
-        assertEquals(listOf(ShellTab.LISTS, ShellTab.ANALYTICS), ShellTab.V1)
-        assertEquals(listOf(ShellTab.HOME, ShellTab.LISTS, ShellTab.GROUPS), ShellTab.V2)
+    fun `the tabs are Home, Lists and Folders`() {
+        assertEquals(listOf(ShellTab.HOME, ShellTab.LISTS, ShellTab.GROUPS), ShellTab.BAR)
     }
 
     @Test
@@ -58,7 +57,7 @@ class HomeFeedTest {
         var prefs = HomeFeedPrefs()
         repeat(30) { prefs = prefs.recordOpen("A", now.plusSeconds(it * 60L)) }
         assertEquals(HomeFeedPrefs.MAX_OPENS, prefs.opens["a"]?.size)
-        prefs = prefs.recordOpen("B", now.plus(HomeFeedPrefs.USE_WINDOW).plusSeconds(3_600))
+        prefs = prefs.recordOpen("B", now.plus(ListTidy.QUIET_AFTER).plusSeconds(3_600))
         assertNull(prefs.opens["a"])
         assertEquals(1, prefs.opens["b"]?.size)
     }

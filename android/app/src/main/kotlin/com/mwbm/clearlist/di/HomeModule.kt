@@ -47,9 +47,8 @@ object HomeModule {
     @Singleton
     fun homeFeedStore(
         settings: AppSettings,
-        v2: V2Switch,
         clock: Clock,
-    ): HomeFeedStore = HomeFeedStore(settings, v2, clock)
+    ): HomeFeedStore = HomeFeedStore(settings, clock)
 
     @Provides
     @Singleton

@@ -52,7 +52,7 @@ import com.mwbm.clearlist.core.designsystem.TabBarKind
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 
-/** The tabs (iOS `ShellTab`, UtilitiesShellTab.swift): V1 shows Lists and Analytics, ClearList V2 Home, Lists and Groups. */
+/** The tabs (iOS `ShellTab`, UtilitiesShellTab.swift): Home, Lists and Folders. */
 public enum class ClearlistTab(
     @param:StringRes public val title: Int,
     /** The style bars' icon (ViewsComponentsStyleKit.swift:21). */
@@ -63,12 +63,12 @@ public enum class ClearlistTab(
     LISTS(R.string.tab_lists, "list.bullet", "list.bullet"),
     ANALYTICS(R.string.tab_analytics, "chart.bar", "chart.bar.fill"),
     HOME(R.string.tab_home, "house", "house.fill"),
-    GROUPS(R.string.tab_groups, "person.2", "person.2.fill"),
+    GROUPS(R.string.tab_groups, "folder", "folder.fill"),
     ;
 
     public companion object {
-        public val V1: List<ClearlistTab> = listOf(LISTS, ANALYTICS)
-        public val V2: List<ClearlistTab> = listOf(HOME, LISTS, GROUPS)
+        /** The tabs in the bar; [ANALYTICS] is Insights' title and icon. */
+        public val BAR: List<ClearlistTab> = listOf(HOME, LISTS, GROUPS)
     }
 }
 
@@ -86,7 +86,7 @@ public fun StyleTabBar(
     onSelect: (ClearlistTab) -> Unit,
     modifier: Modifier = Modifier,
     onNewList: (() -> Unit)? = null,
-    tabs: List<ClearlistTab> = ClearlistTab.V1,
+    tabs: List<ClearlistTab> = ClearlistTab.BAR,
 ) {
     val tokens = ClearlistTheme.tokens
     val haptics = rememberClearlistHaptics()

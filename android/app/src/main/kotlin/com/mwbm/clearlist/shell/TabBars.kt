@@ -29,7 +29,7 @@ fun SystemTabBar(
     selected: ShellTab,
     onSelect: (ShellTab) -> Unit,
     onReselect: (ShellTab) -> Unit,
-    tabs: List<ShellTab> = ShellTab.V1,
+    tabs: List<ShellTab> = ShellTab.BAR,
 ) {
     val colors = ClearlistTheme.colors
     NavigationBar(containerColor = colors.surface) {

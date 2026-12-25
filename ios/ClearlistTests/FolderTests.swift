@@ -115,6 +115,14 @@ import Testing
         #expect(TripTreeEdits.turnBackIntoList(rome, in: [rome]) && folder(of: rome) == home.id)
     }
 
+    /// The server refuses a trip in a folder it shares, so the list isn't offered to become one.
+    @Test func aListInASharedFolderIsNotMadeATrip() {
+        let shop = list("Shop", role: "owner"), team = folder("Team", shared: true)
+        #expect(shop.canBecomeTrip)
+        shop.groupID = team.id
+        #expect(!shop.canBecomeTrip && !TripTreeEdits.makeTrip(shop) && shop.layout == nil)
+    }
+
     // MARK: From folder to folder
 
     @Test func aListMovesStraightFromOneFolderToAnother() async throws {

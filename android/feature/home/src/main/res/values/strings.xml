@@ -98,7 +98,7 @@
     <string name="home_edit_template">Edit Template</string>
     <string name="home_move_to_lists">Move to Lists</string>
     <string name="home_delete_template">Delete Template</string>
-    <!-- The list menu's submenu when both template entries apply (ViewsHomeView.swift:1260-1249). -->
+    <!-- The list menu's submenu when both template entries apply (ViewsListRowActions.swift:128). -->
     <string name="home_template_menu">Template</string>
     <!-- The "Start List" prompt (ViewsHomeView.swift:1602-1609), titled with home_start_list. -->
     <string name="home_start_from_template_message">Creates a new list with every item from %1$s, ready to tick off.</string>
@@ -130,8 +130,8 @@
     <string name="archive_collected">Collected</string>
     <string name="archive_not_collected">Not collected</string>
     <!-- An archived group's line and a list read as archived through it (iOS ViewsArchivedListsView.swift:95, :155). OWNER REVIEW -->
-    <string name="archive_group">Archived group</string>
-    <string name="archive_comes_back_with_group">Comes back with its group</string>
+    <string name="archive_group">Archived folder</string>
+    <string name="archive_comes_back_with_group">Comes back with its folder</string>
     <!-- The row's button is spoken with its list's name (ViewsArchivedListsView.swift:170); it reads "Restore" on screen. -->
     <string name="archive_restore_named">Restore %1$s</string>
     <!-- A crossed-out item in the read-only view (ViewsArchivedListDetailView.swift:181). -->
@@ -140,7 +140,7 @@
     <string name="archive_back">Back</string>
 
     <!--
-        Row actions: swipes and the long-press menu, which say Permanent alike (ViewsHomeView.swift:1183-1279). Only
+        Row actions: swipes and the long-press menu, which say Permanent alike (ViewsListRowActions.swift:110-260). Only
         Rename ends in "…" (:1216), as it asks for a name; Archive and Clear Collected only confirm (:1256, :1267).
     -->
     <string name="home_pin">Pin</string>
@@ -154,7 +154,7 @@
     <string name="home_archive">Archive</string>
     <string name="home_delete">Delete</string>
 
-    <!-- Dialogs (ViewsHomeView.swift:371-441; ViewsComponentsListDeletionUndo.swift:120-127). -->
+    <!-- Dialogs (ViewsListRowActions.swift:279-303; ViewsHomeView.swift:371-441; ViewsComponentsListDeletionUndo.swift:120-127). -->
     <string name="home_archive_title">Archive “%1$s”?</string>
     <string name="home_archive_message">Choose a reason (optional) — helps you organise your archive.</string>
     <string name="home_cancel">Cancel</string>
@@ -166,7 +166,7 @@
     <string name="home_clear_collected_message">Items you still need stay on the list.</string>
     <string name="home_couldnt_delete">Couldn\'t Delete List</string>
     <string name="home_ok">OK</string>
-    <!-- Rename for a template, from Templates' menu: the same prompt in the template's words (ViewsHomeView.swift:527-547). -->
+    <!-- Rename for a template, from Templates' menu: the same prompt in the template's words (ViewsListRowActions.swift:286-287). -->
     <string name="home_rename_template_title">Rename Template</string>
     <string name="home_template_name">Template name</string>
 
@@ -192,6 +192,35 @@
     <!-- No lists at all (ViewsHomeView.swift:1808-1830); on a wide screen the list side stays blank beside it. -->
     <string name="home_empty_title">No Lists Yet</string>
     <string name="home_empty_message">Make a list for your shopping, a trip or anything else.</string>
+    <!-- ViewsHomeView.swift:1920. OWNER REVIEW. -->
+    <string name="home_empty_filed_title">All Your Lists Are in Folders</string>
+    <string name="home_empty_filed_message">Open the Folders tab to see them, or make a new list here.</string>
+    <!-- UtilitiesListTidy.swift:19. OWNER REVIEW. -->
+    <string name="home_filter_all">All</string>
+    <string name="home_filter_shared">Shared</string>
+    <string name="home_filter_grocery">Groceries</string>
+    <string name="home_filter_todo">To-Do</string>
+    <string name="home_filter_packing">Packing</string>
+    <string name="home_filter_gift">Gifts</string>
+    <string name="home_filter_trip">Trips</string>
+    <string name="home_filter_project">Projects</string>
+    <string name="home_filter_other">Other</string>
+    <!-- ViewsListTidy.swift:114. OWNER REVIEW. -->
+    <string name="home_quiet">Not Used Lately (%1$d)</string>
+    <string name="home_quiet_hint">Lists you haven\'t opened or changed for 30 days</string>
+    <string name="home_quiet_expanded">Expanded</string>
+    <string name="home_quiet_collapsed">Collapsed</string>
+    <!-- ViewsListTidy.swift:165. OWNER REVIEW. -->
+    <string name="home_suggest_move_one">Move “%1$s” to %2$s?</string>
+    <string name="home_suggest_move_many" tools:ignore="PluralsCandidate">Move %1$d lists to %2$s?</string>
+    <string name="home_suggest_new_one">Put “%1$s” in a “%2$s” folder?</string>
+    <string name="home_suggest_new_many" tools:ignore="PluralsCandidate">Put %1$d lists in a “%2$s” folder?</string>
+    <string name="home_suggest_move">Move</string>
+    <string name="home_suggest_make">Make Folder</string>
+    <string name="home_suggest_not_now">Not Now</string>
+    <string name="home_filed_one">Moved to %1$s</string>
+    <string name="home_filed_many" tools:ignore="PluralsCandidate">%1$d lists are now in %2$s</string>
+    <!-- ViewsHomeView.swift:1920 -->
     <string name="home_create_list">New List</string>
 
     <!-- V2's Home (UtilitiesHomeCardText.swift, ViewsDashboardView.swift). -->
@@ -372,7 +401,7 @@
     <string name="dashboard_done">Done</string>
     <!-- UtilitiesHomeCardText.swift:110 -->
     <string name="dashboard_packing" tools:ignore="PluralsCandidate">%1$d left to pack · %2$s</string>
-    <!-- ViewsHomeView.swift:658. OWNER REVIEW -->
+    <!-- ViewsListRowActions.swift:299. OWNER REVIEW -->
     <string name="home_clear_collected_message_project">Items you still need stay on the list. This is a project: ticked tasks also leave its progress.</string>
     <!-- UtilitiesHomeCardText.swift:27 -->
     <string name="dashboard_kind_cancel_by">Cancel-by Dates</string>

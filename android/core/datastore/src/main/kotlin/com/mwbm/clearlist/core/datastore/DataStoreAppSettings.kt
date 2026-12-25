@@ -17,6 +17,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.StoredValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +27,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.coroutines.CoroutineContext
 
 /** Where the app's DataStore files live, and which of them backups may carry. */
 public object DataStoreFiles {
@@ -71,6 +74,7 @@ public object DataStoreFiles {
 public class DataStoreAppSettings private constructor(
     private val backedUp: SettingsFile,
     private val device: SettingsFile,
+    private val storage: CoroutineContext,
 ) : AppSettings {
     private class SettingsFile(
         val dataStore: DataStore<Preferences>,
@@ -121,9 +125,13 @@ public class DataStoreAppSettings private constructor(
         change: (MutablePreferences) -> Unit,
     ) {
         val file = fileOf(setting)
-        file.writing.withLock {
-            val saved = file.dataStore.edit(change)
-            file.values.value = saved.byName()
+        // On the storage threads from start to finish: a write that needed its caller's thread would keep the others
+        // waiting for as long as that thread is busy.
+        withContext(storage) {
+            file.writing.withLock {
+                val saved = file.dataStore.edit(change)
+                file.values.value = saved.byName()
+            }
         }
     }
 
@@ -157,7 +165,7 @@ public class DataStoreAppSettings private constructor(
             return coroutineScope {
                 val settings = async { file(FILE_NAME) }
                 val device = async { file(DEVICE_FILE_NAME) }
-                DataStoreAppSettings(settings.await(), device.await())
+                DataStoreAppSettings(settings.await(), device.await(), scope.coroutineContext.minusKey(Job))
             }
         }
     }

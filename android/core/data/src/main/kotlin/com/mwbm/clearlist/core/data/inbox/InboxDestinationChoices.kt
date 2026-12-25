@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.featureslogic.DestinationInput
 import com.mwbm.clearlist.core.featureslogic.DestinationLearningState
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
+import com.mwbm.clearlist.core.featureslogic.GroupLogic
 import com.mwbm.clearlist.core.featureslogic.InboxLearnedSeen
 import com.mwbm.clearlist.core.featureslogic.ShapeResult
 import com.mwbm.clearlist.core.featureslogic.ShapeTrip
@@ -62,6 +63,10 @@ public class InboxPlaces(
                     list.backupAccountScope == scope
             )
 
+    private val folders: Map<UUID, ClearList> by lazy { GroupLogic.folders(lists.filter(::isHere)) }
+
+    private fun folderOf(list: ClearList): UUID? = GroupLogic.folderOf(list, folders)
+
     private fun find(id: String): ClearList? {
         val wanted = id.lowercase(Locale.ROOT)
         return lists.firstOrNull { it.id.toString() == wanted && isHere(it) }
@@ -74,15 +79,14 @@ public class InboxPlaces(
     ): String? {
         if (list.parentListId != null || list.isTemplate || kindOf(list) != kind) return "wrong_kind"
         if (list.isArchived) return "archived"
-        val group = list.groupId
-        if (group != null && lists.any { it.id == group && it.isArchived }) return "archived"
+        if (folders[folderOf(list)]?.isArchived == true) return "archived"
         return if (canAdd(list)) null else "view_only"
     }
 
     /** The lists in a group that can take an item, the most recently used first (the first is the group's default). */
     public fun listsIn(group: UUID): List<ClearList> =
         lists
-            .filter { it.groupId == group && it.parentListId == null && !it.isGroup && isHere(it) && problem(it, kindOf(it)) == null }
+            .filter { folderOf(it) == group && isHere(it) && problem(it, kindOf(it)) == null }
             .sortedByDescending { it.updatedAt }
 
     /** [inGroup]: the list picked inside a chosen group. */
@@ -113,7 +117,7 @@ public class InboxPlaces(
                     id = list.id.toString(),
                     name = list.name,
                     kind = kind,
-                    groupId = list.groupId?.toString(),
+                    groupId = folderOf(list)?.toString(),
                     editable = canAdd(list) && (kind != "group" || listsIn(list.id).isNotEmpty()),
                     archived = list.isArchived,
                     shared = list.isSharedRemotely,

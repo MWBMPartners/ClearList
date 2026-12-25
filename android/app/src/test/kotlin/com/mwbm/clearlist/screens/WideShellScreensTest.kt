@@ -67,9 +67,9 @@ class WideShellScreensTest(
     fun groups() = check(Screen.V2_GROUPS, "groups-home")
 
     @Test
-    fun `V1 has no rail on a wide window`() {
+    fun `the rail is everyone's, with V2 off too`() {
         open(Screen.HOME, style)
-        assertEquals(0, rails())
+        assertEquals(1, rails())
     }
 
     companion object {
