@@ -285,7 +285,8 @@ class JourneyFlowTest {
         type("recipe-form-servings", "2")
         type("recipe-form-ingredient-1", "200 g spaghetti")
         type("recipe-form-step-1", "Boil the pasta for 10 minutes")
-        // A step is timed by its Minutes box; a time in the words is only offered as a suggestion.
+        // A step is timed by the Minutes box behind its timer; a time in the words is only offered as a suggestion.
+        click("recipe-form-step-timer-1")
         type("recipe-form-step-minutes-1", "10")
         click("recipe-form-save")
         waitFor("the saved recipe opens") { shown("recipe-title") }

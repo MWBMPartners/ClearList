@@ -1,8 +1,13 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import com.mwbm.clearlist.core.data.KitchenSource
 import com.mwbm.clearlist.core.data.MealPlanner
+import com.mwbm.clearlist.core.data.PantryStore
+import com.mwbm.clearlist.core.database.RoomAnalyticsStore
+import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.database.RoomRecipeStore
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
+import com.mwbm.clearlist.core.featureslogic.Kitchen
 import com.mwbm.clearlist.core.featureslogic.MealShopping
 import com.mwbm.clearlist.core.featureslogic.MealWeek
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
@@ -53,6 +58,9 @@ class RecipeViewModelsTest : ViewModelTestBase() {
         val screen: Screen,
     )
 
+    private fun Screen.kitchen() =
+        KitchenSource(RoomPurchaseHistoryStore(db), RoomAnalyticsStore(db), store, engine, { "GBP" }, Clock.fixed(now, ZoneOffset.UTC))
+
     private suspend fun TestScope.sheet(
         target: ClearList = groceries,
         onList: List<ListItem> = emptyList(),
@@ -72,6 +80,8 @@ class RecipeViewModelsTest : ViewModelTestBase() {
                 screen.auth,
                 RoomRememberedEmoji(screen.db),
                 Clock.fixed(now, ZoneOffset.UTC),
+                screen.kitchen(),
+                prefs,
             )
         backgroundScope.launch { vm.state.collect {} }
         vm.start(ShoppingFor.Week(plan.id, days))
@@ -86,6 +96,65 @@ class RecipeViewModelsTest : ViewModelTestBase() {
             .visibleItems(screen.auth.accountScope)
             .first()[list.key]
             .orEmpty()
+
+    @Test
+    fun `what was noted at home waits under check first until it is tapped`() =
+        runTest {
+            PantryStore(prefs, account.uppercase()).say("beans", gone = false, day = MealWeek.day(today))
+            val sheet = sheet()
+            val beans =
+                sheet.vm.state.value.rows
+                    .first { it.entry.name == "beans" }
+            assertTrue(beans.checkFirst)
+            assertEquals(false, beans.ticked)
+            assertEquals(1, sheet.vm.state.value.chosen)
+            sheet.vm.apply("Shopping")
+            advanceUntilIdle()
+            assertEquals(listOf("carrots"), sheet.onList().map { it.name })
+            sheet.vm.flip(beans.key)
+            advanceUntilIdle()
+            sheet.vm.apply("Shopping")
+            advanceUntilIdle()
+            assertEquals(listOf("beans", "carrots"), sheet.onList().map { it.name }.sorted())
+        }
+
+    @Test
+    fun `adding from what's at home makes a grocery list once, and never a second item`() =
+        runTest {
+            val screen = screen(ClearList(id = id(9), name = "Jobs", createdAt = t0, updatedAt = t0))
+            val vm =
+                PantryViewModel(
+                    prefs,
+                    screen.auth,
+                    Clock.fixed(now, ZoneOffset.UTC),
+                    screen.kitchen(),
+                    screen.store,
+                    screen.repository,
+                    screen.engine,
+                    RoomRememberedEmoji(screen.db),
+                )
+            backgroundScope.launch { vm.state.collect {} }
+            repeat(2) {
+                vm.buy("eggs", "Groceries")
+                advanceUntilIdle()
+            }
+            val list = requireNotNull(vm.state.value.groceries)
+            assertEquals("Groceries", list.name)
+            assertEquals(
+                setOf("egg"),
+                vm.state.value.listed
+                    .map { Kitchen.key(it) }
+                    .toSet(),
+            )
+            assertEquals(
+                listOf("eggs"),
+                screen.store
+                    .visibleItems(screen.auth.accountScope)
+                    .first()[list.key]
+                    .orEmpty()
+                    .map { it.name },
+            )
+        }
 
     @Test
     fun `the preview writes nothing`() =

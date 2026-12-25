@@ -75,8 +75,6 @@
     <string name="recipe_by">By %1$s</string>
     <!-- ViewsRecipePage.swift:262. OWNER REVIEW -->
     <string name="recipe_original_on">Original recipe on %1$s</string>
-    <!-- ViewsRecipePage.swift:272. OWNER REVIEW -->
-    <string name="recipe_servings" tools:ignore="PluralsCandidate">Servings: %1$d</string>
     <!-- ViewsRecipePage.swift:277. OWNER REVIEW -->
     <string name="recipe_scaled_from" tools:ignore="PluralsCandidate">Scaled from %1$d. Cooking times and tin sizes don\'t change.</string>
     <!-- ViewsRecipePage.swift:366. OWNER REVIEW -->
@@ -399,26 +397,26 @@
     </plurals>
     <!-- ViewsRecipeLibrary.swift:170. OWNER REVIEW -->
     <string name="recipes_count_ready" tools:ignore="PluralsCandidate">%1$s, %2$d you can likely cook now</string>
-    <!-- UtilitiesAtHome.swift. OWNER REVIEW -->
+    <!-- UtilitiesAtHome.swift:106. OWNER REVIEW -->
     <string name="recipes_have_all">You likely have everything</string>
-    <!-- UtilitiesAtHome.swift. OWNER REVIEW -->
+    <!-- UtilitiesAtHome.swift:106. OWNER REVIEW -->
     <plurals name="recipes_to_buy">
-        <item quantity="one">%d thing to buy</item>
-        <item quantity="other">%d things to buy</item>
+        <item quantity="one">%1$d thing to buy</item>
+        <item quantity="other">%1$d things to buy</item>
     </plurals>
     <!-- ViewsRecipeLibrary.swift:203. OWNER REVIEW -->
     <string name="recipes_week_none">Nothing planned this week</string>
     <!-- ViewsRecipeLibrary.swift:203. OWNER REVIEW -->
     <plurals name="recipes_week">
-        <item quantity="one">%d meal this week</item>
-        <item quantity="other">%d meals this week</item>
+        <item quantity="one">%1$d meal this week</item>
+        <item quantity="other">%1$d meals this week</item>
     </plurals>
     <!-- ViewsRecipeLibrary.swift:212. OWNER REVIEW -->
     <string name="recipes_new_plan_detail">Plan this week’s meals</string>
     <!-- ViewsRecipeLibrary.swift:217. OWNER REVIEW -->
     <plurals name="recipes_likely_have">
-        <item quantity="one">%d thing you likely have</item>
-        <item quantity="other">%d things you likely have</item>
+        <item quantity="one">%1$d thing you likely have</item>
+        <item quantity="other">%1$d things you likely have</item>
     </plurals>
     <!-- ViewsRecipeLibrary.swift:217. OWNER REVIEW -->
     <string name="recipes_noted">What you noted</string>
@@ -426,8 +424,8 @@
     <string name="recipe_cook_set_time">Cook for a Set Time…</string>
     <!-- ViewsRecipePage.swift:343. OWNER REVIEW -->
     <plurals name="recipe_timers_ready">
-        <item quantity="one">%d timer ready</item>
-        <item quantity="other">%d timers ready</item>
+        <item quantity="one">%1$d timer ready</item>
+        <item quantity="other">%1$d timers ready</item>
     </plurals>
     <!-- ViewsRecipePage.swift:363. OWNER REVIEW -->
     <string name="recipe_serves" tools:ignore="PluralsCandidate">Serves %1$d</string>
@@ -447,24 +445,24 @@
     <string name="editor_timer_for" tools:ignore="PluralsCandidate">Timer for step %1$d, %2$s</string>
     <!-- ViewsRecipeEditor.swift:201. OWNER REVIEW -->
     <string name="editor_add_timer_to" tools:ignore="PluralsCandidate">Add a timer to step %1$d</string>
-    <!-- ViewsRecipeEditor.swift. OWNER REVIEW -->
+    <!-- ViewsRecipeEditor.swift:119. OWNER REVIEW -->
     <string name="editor_remove_ingredient" tools:ignore="PluralsCandidate">Remove ingredient %1$d</string>
-    <!-- ViewsRecipeEditor.swift. OWNER REVIEW -->
+    <!-- ViewsRecipeEditor.swift:119. OWNER REVIEW -->
     <string name="editor_remove_step" tools:ignore="PluralsCandidate">Remove step %1$d</string>
     <!-- ViewsRecipeImport.swift:123. OWNER REVIEW -->
     <string name="import_text_example">Tomato Pasta, 200 g spaghetti…</string>
     <!-- ViewsRecipeImport.swift:53. OWNER REVIEW -->
     <string name="import_photo_label">Photo or file</string>
-    <!-- ViewsShoppingSheet.swift. OWNER REVIEW -->
+    <!-- ViewsShoppingSheet.swift:94. OWNER REVIEW -->
     <string name="shop_to_buy">To buy</string>
-    <!-- ViewsShoppingSheet.swift. OWNER REVIEW -->
+    <!-- ViewsShoppingSheet.swift:95. OWNER REVIEW -->
     <string name="shop_check_first">Check first</string>
-    <!-- ViewsShoppingSheet.swift. OWNER REVIEW -->
+    <!-- ViewsShoppingSheet.swift:96. OWNER REVIEW -->
     <string name="shop_check_first_note">You likely have enough of these. Have a look, and tap any you need.</string>
-    <!-- ViewsShoppingSheet.swift. OWNER REVIEW -->
+    <!-- ViewsShoppingSheet.swift:131. OWNER REVIEW -->
     <string name="shop_add_to">Add to %1$s</string>
-    <!-- ViewsShoppingSheet.swift. OWNER REVIEW -->
+    <!-- ViewsShoppingSheet.swift:132. OWNER REVIEW -->
     <string name="shop_add_count" tools:ignore="PluralsCandidate">Add %1$d to %2$s</string>
-    <!-- ViewsShoppingSheet.swift. OWNER REVIEW -->
+    <!-- ViewsShoppingSheet.swift:132. OWNER REVIEW -->
     <string name="shop_update_count" tools:ignore="PluralsCandidate">Update %1$s (%2$d)</string>
 </resources>

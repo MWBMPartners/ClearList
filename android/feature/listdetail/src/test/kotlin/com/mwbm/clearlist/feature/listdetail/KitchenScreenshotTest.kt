@@ -88,14 +88,11 @@ class KitchenScreenshotTest(
                         com.mwbm.clearlist.core.featureslogic.RecipeMath.Convention.UK,
                     )!!
                     .entries
-            val ui = ShoppingUi(loaded = true, lists = listOf(list), target = list, rows = entries.map { ShoppingRow(it, true) })
-            val atHome =
-                mapOf(
-                    Kitchen.key(entries[0].name) to Kitchen.Hint(Kitchen.Hint.Kind.RECENT, 3),
-                    Kitchen.key(entries[1].name) to Kitchen.Hint(Kitchen.Hint.Kind.STAPLE, 40),
-                )
-            RecipeSheetContent("Shopping List", "shopping-cancel", {}, "shopping-sheet", bottom = { ShoppingButton(ui) {} }) {
-                ShoppingContent(ui, "Shopping", {}, {}, atHome)
+            val hints = listOf(Kitchen.Hint(Kitchen.Hint.Kind.RECENT, 3), Kitchen.Hint(Kitchen.Hint.Kind.STAPLE, 40))
+            val rows = entries.mapIndexed { index, entry -> ShoppingRow(entry, true, hint = hints.getOrNull(index)) }
+            val ui = ShoppingUi(loaded = true, lists = listOf(list), target = list, rows = rows)
+            MealSheetPage("Shopping List", "shopping-cancel", {}, "shopping-sheet", foot = { ShoppingButton(ui, "Groceries") {} }) {
+                ShoppingContent(ui, "Groceries", {}, {})
             }
         }
 

@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.featureslogic.AtHome
 import com.mwbm.clearlist.core.featureslogic.MealShopping
 import com.mwbm.clearlist.core.featureslogic.Pantry
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
@@ -58,15 +60,28 @@ class PantryAndStepsScreenTest {
 
     private fun press(tag: String) = compose.onNodeWithTag(tag).performScrollTo().performClick()
 
+    private fun move(
+        grip: String,
+        action: String,
+    ) {
+        val node = compose.onNodeWithContentDescription(grip).fetchSemanticsNode()
+        compose.runOnUiThread { node.config[SemanticsActions.CustomActions].first { it.label == action }.action() }
+        compose.waitForIdle()
+    }
+
     @Test
     fun `at the same time, the suggestion, and a move that is refused`() {
         show { RecipeEditorFields(EditorState(null, RecipeDocument(), form)) { form = it(form) } }
         val second = "recipe-form-step-same-2"
+        // A step's order stays behind its timer until it is asked for.
+        compose.onNodeWithTag(second).assertDoesNotExist()
+        press("recipe-form-step-timer-2")
         compose.onNodeWithTag(second).assertIsOff()
         press(second)
         compose.onNodeWithTag(second).assertIsOn()
         assertEquals(emptyList<String>(), form.steps[1].after)
 
+        press("recipe-form-step-timer-3")
         compose.onNodeWithText("Suggested: Also wait for step 1").performScrollTo()
         assertEquals(null, form.steps[2].after)
         press("recipe-form-step-suggestion-3")
@@ -82,11 +97,9 @@ class PantryAndStepsScreenTest {
         // Step 1 can move down past a step it has nothing to do with. Step 3 then can't go above the step it starts after:
         // nothing changes and the screen says why.
         val order = form.steps.map { it.text }
-        compose.onNodeWithContentDescription("More for Step 1").performScrollTo().performClick()
-        compose.onNodeWithText("Move Down").performClick()
+        move("Reorder Step 1", "Move Down")
         assertEquals(listOf(order[1], order[0], order[2]), form.steps.map { it.text })
-        compose.onNodeWithContentDescription("More for Step 3").performScrollTo().performClick()
-        compose.onNodeWithText("Move Up").performClick()
+        move("Reorder Step 3", "Move Up")
         assertEquals(listOf(order[1], order[0], order[2]), form.steps.map { it.text })
         compose
             .onNodeWithText(
@@ -107,11 +120,81 @@ class PantryAndStepsScreenTest {
                     com.mwbm.clearlist.core.featureslogic.RecipeMath.Convention.UK,
                 )!!
                 .entries
-        val ui = ShoppingUi(loaded = true, rows = entries.map { ShoppingRow(it, true) })
         val noted = Pantry.Entry("1", "Rice", "500 g", "2026-12-20")
-        show { ShoppingContent(ui, "Shopping", {}, {}, have = mapOf("rice" to noted), today = "2026-12-22") }
-        compose.onNodeWithText("200 g · You may have this: 500 g, noted 2 days ago", substring = true).performScrollTo()
+        val ui = ShoppingUi(loaded = true, rows = entries.map { ShoppingRow(it, true, noted = noted) }, today = "2026-12-22")
+        show { ShoppingContent(ui, "Groceries", {}, {}) }
+        compose.onNodeWithText("200 g rice", useUnmergedTree = true).performScrollTo()
+        compose.onNodeWithText("You may have this: 500 g, noted 2 days ago", substring = true).performScrollTo()
         compose.onNodeWithTag("shopping-row-rice").assertIsOn()
+    }
+
+    @Test
+    fun `what is likely at home is apart, says Add, and waits for a tap`() {
+        val document =
+            RecipeDocument(title = "Rice", servings = 2, ingredients = listOf(RecipeDocument.Ingredient.reading("200 g rice", "i1")))
+        val entry =
+            MealShopping
+                .propose(
+                    listOf(MealShopping.Meal("m", "2026-12-22", MealShopping.Slot.DINNER, document, 2)),
+                    emptyList(),
+                    emptyList(),
+                    com.mwbm.clearlist.core.featureslogic.RecipeMath.Convention.UK,
+                )!!
+                .entries
+                .single()
+        val thing = AtHome.Thing("rice", "", AtHome.Thing.Level.ENOUGH, 3, 30, "2026-12-19")
+        val ui = ShoppingUi(loaded = true, rows = listOf(ShoppingRow(entry, false, checkFirst = true, thing = thing)))
+        val flipped = mutableListOf<String>()
+        show { ShoppingContent(ui, "Groceries", {}, { flipped += it }) }
+        compose.onNodeWithText("CHECK FIRST", ignoreCase = true).performScrollTo()
+        compose.onNodeWithText("To buy", ignoreCase = true).assertDoesNotExist()
+        compose.onNodeWithText("Add", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("usually lasts 30 days", substring = true).performScrollTo()
+        compose.onNodeWithTag("shopping-row-rice").assertIsOff()
+        press("shopping-row-rice")
+        assertEquals(listOf(ui.rows.single().key), flipped)
+    }
+
+    @Test
+    fun `what's at home says how long it lasts, and takes the person's word`() {
+        val page =
+            AtHome.Page(
+                listOf(
+                    AtHome.Thing("milk", "", AtHome.Thing.Level.ENOUGH, 2, 7, "2026-12-20"),
+                    AtHome.Thing("eggs", "", AtHome.Thing.Level.LOW, 8, 10, "2026-12-14"),
+                    AtHome.Thing("butter", "", AtHome.Thing.Level.LOW, 20, 21, "2026-12-02"),
+                ),
+                isReady = true,
+            )
+        val said = mutableListOf<String>()
+        // The page scrolls itself: not inside the other tests' scrolling column.
+        compose.setContent {
+            ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
+                PantryContent(
+                    PantryUi(page, listed = setOf("butter")),
+                    "2026-12-22",
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    { name, gone -> said += "$name gone=$gone" },
+                    { said += "buy $it" },
+                )
+            }
+        }
+        compose
+            .onNodeWithText("Worked out from how often you buy things. An estimate, so check before you rely on it.")
+            .assertExists()
+        compose.onNodeWithText("Bought 2 days ago, usually lasts 7 days", useUnmergedTree = true).performScrollTo()
+        compose.onNodeWithText("On your list").performScrollTo()
+        compose.onNodeWithTag("pantry-buy-butter").assertDoesNotExist()
+        press("pantry-buy-eggs")
+        press("pantry-thing-milk")
+        compose.onNodeWithTag("pantry-gone-milk").performClick()
+        press("pantry-thing-eggs")
+        compose.onNodeWithTag("pantry-still-eggs").performClick()
+        assertEquals(listOf("buy eggs", "milk gone=true", "eggs gone=false"), said)
     }
 
     private fun words(

@@ -442,6 +442,12 @@ class StringResourcesTest {
                 "list_unlock_sensitive" to "It looks like it is about health, identity, bank or legal matters. ",
                 "purpose_note_seen_everyone" to " Everyone on the list can read it.",
                 "lists_about_limit" to " This month's readings are used up. The rest are read later.",
+                // The recipe pages. iOS joins the count of recipes and what you can cook, two sentences of the editor's note,
+                // and "Remove" with the row's name.
+                "recipes_count_ready" to ", \\(ready) you can likely cook now",
+                "editor_details_footer" to "People on a shared plan see dietary and allergen notes only if you choose to share them.",
+                "editor_remove_ingredient" to "\"Remove \\(label)\"",
+                "editor_remove_step" to "\"Remove \\(label)\"",
                 "lists_about_paused" to " AI reading is paused. ClearList tries again another day.",
                 "lists_about_unavailable" to " Reading isn't available just now.",
                 "lists_about_failed" to " Some lists couldn't be read. ClearList tries again another day.",

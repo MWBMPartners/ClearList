@@ -157,10 +157,10 @@ class ShakeFlowTest {
         val listening = { shadowOf(sensors).listeners.isNotEmpty() }
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNode(hasText("Import Recipe…") and hasAnyAncestor(isPopup())).performClick()
-        waitFor { shows("Paste a link to a recipe to import its ingredients") }
+        waitFor { shows("Its ingredients are read from the page, and you choose which go on Groceries.") }
         waitFor { !listening() }
         compose.onNodeWithText("Cancel").performClick()
-        waitFor { !shows("Paste a link to a recipe to import its ingredients") && listening() }
+        waitFor { !shows("Its ingredients are read from the page, and you choose which go on Groceries.") && listening() }
 
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNode(hasText("Scan Receipt…") and hasAnyAncestor(isPopup())).performClick()

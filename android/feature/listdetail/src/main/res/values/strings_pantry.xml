@@ -83,6 +83,6 @@
     <string name="pantry_used_up">Used Up</string>
     <!-- ViewsPantry.swift:113. OWNER REVIEW -->
     <string name="pantry_add_to">Add to %1$s</string>
-    <!-- UtilitiesAtHome.swift. OWNER REVIEW -->
+    <!-- UtilitiesAtHome.swift:35. OWNER REVIEW -->
     <string name="pantry_thing" tools:ignore="PluralsCandidate">Bought %1$s, usually lasts %2$d days</string>
 </resources>

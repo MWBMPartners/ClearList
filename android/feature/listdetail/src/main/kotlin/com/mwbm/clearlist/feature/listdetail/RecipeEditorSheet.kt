@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
@@ -372,7 +372,8 @@ private fun EditorRow(
         Box(
             Modifier
                 .testTag(removeTag)
-                .size(width = 30.dp, height = 44.dp)
+                // Grows with its symbol at the largest text, so it never covers the words.
+                .sizeIn(minWidth = 30.dp, minHeight = 44.dp)
                 .clickable(role = Role.Button, onClick = onRemove)
                 .semantics { contentDescription = removeLabel },
             contentAlignment = Alignment.CenterStart,
@@ -413,7 +414,22 @@ private fun IngredientRows(
                 "recipe-form-remove-ingredient-${position + 1}",
                 { change { f -> f.copy(ingredients = f.ingredients.filter { it.key != line.key }) } },
                 line.text,
-                { value -> change { f -> f.copy(ingredients = f.ingredients.map { if (it.key == line.key) it.copy(text = value) else it }) } },
+                { value ->
+                    change { f ->
+                        f.copy(
+                            ingredients =
+                                f.ingredients.map {
+                                    if (it.key ==
+                                        line.key
+                                    ) {
+                                        it.copy(text = value)
+                                    } else {
+                                        it
+                                    }
+                                },
+                        )
+                    }
+                },
                 name,
                 example,
                 "recipe-form-ingredient-${position + 1}",

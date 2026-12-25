@@ -1,12 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.Dp
-import com.mwbm.clearlist.core.designsystem.component.bodySize
-import com.mwbm.clearlist.core.designsystem.component.pageColors
-import com.mwbm.clearlist.core.designsystem.component.rowHeight
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -30,8 +25,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -53,10 +46,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
@@ -67,7 +62,10 @@ import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.bodySize
+import com.mwbm.clearlist.core.designsystem.component.pageColors
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rowHeight
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.MealWeek
 import java.time.format.DateTimeFormatter
@@ -219,82 +217,6 @@ internal fun RecipeLink(
             text,
             style = appText(16f, if (enabled) colors.accent else colors.textTertiary, if (bold) FontWeight.SemiBold else FontWeight.Normal),
         )
-    }
-}
-
-/** A card with a title and a line under it that opens something, with [trailing] beside it. */
-@Composable
-internal fun RecipeRow(
-    title: String,
-    detail: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    symbol: String? = null,
-    trailing: @Composable RowScope.() -> Unit = {},
-) {
-    val colors = ClearlistTheme.colors
-    Row(Modifier.fillMaxWidth().styledCard(), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            modifier
-                .weight(1f)
-                .clickable(role = Role.Button, onClick = onClick)
-                .semantics(mergeDescendants = true) {}
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            symbol?.let { Symbol(it, 17f, colors.accent) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                BasicText(title, style = appText(16f, colors.text))
-                if (!detail.isNullOrEmpty()) BasicText(detail, style = appText(12f, colors.textSecondary))
-            }
-        }
-        trailing()
-    }
-}
-
-/**
- * A row that is ticked or not, with a circle and a mark so it isn't told by colour alone. [radio] for one of several;
- * otherwise a checkbox. [onToggle] null: it only says something.
- */
-@Composable
-internal fun RecipeTick(
-    title: String,
-    detail: String?,
-    ticked: Boolean,
-    onToggle: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    radio: Boolean = false,
-) {
-    val colors = ClearlistTheme.colors
-    val press =
-        when {
-            onToggle == null -> Modifier
-            radio -> Modifier.selectable(ticked, role = Role.RadioButton, onClick = onToggle)
-            else -> Modifier.toggleable(ticked, role = Role.Checkbox, onValueChange = { onToggle() })
-        }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .styledCard()
-            .then(press)
-            .then(modifier)
-            .semantics(mergeDescendants = true) {}
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (onToggle !=
-            null
-        ) {
-            Symbol(if (ticked) "checkmark.circle.fill" else "circle", 20f, if (ticked) colors.accent else colors.textTertiary)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            BasicText(title, style = appText(16f, colors.text))
-            if (!detail.isNullOrEmpty()) BasicText(detail, style = appText(12f, colors.textSecondary))
-        }
     }
 }
 
@@ -584,13 +506,8 @@ internal fun RecipeInput(
     top: Boolean = false,
 ) {
     val colors = ClearlistTheme.colors
-    Box(
-        modifier.heightIn(min = height).padding(vertical = 8.dp),
-        contentAlignment = if (top) Alignment.TopStart else Alignment.CenterStart,
-    ) {
-        if (value.isEmpty()) {
-            BasicText(placeholder, Modifier.fillMaxWidth().clearAndSetSemantics {}, style = style.copy(color = colors.textTertiary))
-        }
+    val alignment = if (top) Alignment.TopStart else Alignment.CenterStart
+    Box(modifier.heightIn(min = height).padding(vertical = 8.dp), contentAlignment = alignment) {
         BasicTextField(
             value = value,
             onValueChange = onChange,
@@ -609,6 +526,16 @@ internal fun RecipeInput(
                     .then(if (top) Modifier.heightIn(min = height - 16.dp) else Modifier)
                     .testTag(tag)
                     .semantics { contentDescription = label },
+            decorationBox = { field ->
+                // Part of the field, so a screen reader hears it there; not said twice when it is the field's name.
+                Box(contentAlignment = alignment) {
+                    if (value.isEmpty()) {
+                        val once = if (placeholder == label) Modifier.clearAndSetSemantics {} else Modifier
+                        BasicText(placeholder, Modifier.fillMaxWidth().then(once), style = style.copy(color = colors.textTertiary))
+                    }
+                    field()
+                }
+            },
         )
     }
 }

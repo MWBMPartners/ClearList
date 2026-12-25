@@ -27,10 +27,10 @@ class RecipeSourcesTest {
             listOf("recipe_title", sheet, ".navigationTitle(\"Import Recipe\")", "Import Recipe"),
             listOf("cancel", sheet, "BarButton(\"Cancel\", systemImage: \"xmark\") { dismiss() }", "Cancel"),
             listOf(
-                "recipe_prompt",
+                "recipe_note",
                 sheet,
-                "Text(\"Paste a link to a recipe to import its ingredients\")",
-                "Paste a link to a recipe to import its ingredients",
+                "note: \"Its ingredients are read from the page, and you choose which go on \\(list.name).\"",
+                "Its ingredients are read from the page, and you choose which go on %1\$s.",
             ),
             listOf(
                 "recipe_url_placeholder",
@@ -40,15 +40,10 @@ class RecipeSourcesTest {
             ),
             listOf("recipe_link_label", sheet, "TextField(\"Recipe link\", text: \$urlText", "Recipe link"),
             listOf("recipe_importing", sheet, ".accessibilityLabel(\"Importing\")", "Importing"),
-            listOf("recipe_import", sheet, "Text(\"Import Recipe\")\n                            .accentButton", "Import Recipe"),
-            listOf("recipe_prep", sheet, "Label(\"Prep: \\(prep)\", systemImage: \"clock\")", "Prep: %1\$s"),
-            listOf("recipe_cook", sheet, "Label(\"Cook: \\(cook)\", systemImage: \"flame\")", "Cook: %1\$s"),
-            listOf(
-                "recipe_selected",
-                sheet,
-                "Text(\"\\(includedIngredients.count) of \\(recipe.ingredients.count) selected\")",
-                "%1\$d of %2\$d selected",
-            ),
+            listOf("recipe_import", sheet, "PageButton(title: \"Import Recipe\", isPrimary: true)", "Import Recipe"),
+            listOf("recipe_serves_text", sheet, "\"Serves \\($0)\"", "Serves %1\$s"),
+            listOf("recipe_prep", sheet, "\"Prep \\($0)\"", "Prep %1\$s"),
+            listOf("recipe_cook", sheet, "\"Cook \\($0)\"", "Cook %1\$s"),
             listOf("recipe_select_all", sheet, "? \"Deselect All\" : \"Select All\"", "Select All"),
             listOf("recipe_deselect_all", sheet, "? \"Deselect All\" : \"Select All\"", "Deselect All"),
         )
@@ -62,8 +57,10 @@ class RecipeSourcesTest {
     }
 
     @Test
-    fun `Add says Item for one ingredient and Items otherwise, as iOS inflects it`() {
-        assertTrue("Text(\"Add ^[\\(includedIngredients.count) Item](inflect: true) to \\(list.name)\")" in swift(sheet))
+    fun `Add says Item for one ingredient and Items otherwise, as iOS does`() {
+        assertTrue(
+            "\"Add 1 Item to \\(list.name)\" : \"Add \\(includedIngredients.count) Items to \\(list.name)\"" in swift(sheet),
+        )
         val xml = File("src/main/res/values/strings.xml").readText()
         val plural = xml.substringAfter("<plurals name=\"recipe_add\">").substringBefore("</plurals>")
         assertTrue(plural, "<item quantity=\"one\">Add %1\$d Item to %2\$s</item>" in plural)
@@ -71,11 +68,8 @@ class RecipeSourcesTest {
     }
 
     @Test
-    fun `the sheet draws the symbols iOS draws`() {
-        val source = swift(sheet)
-        for (symbol in listOf("fork.knife.circle", "person.2", "clock", "flame", "checkmark.circle.fill", "circle")) {
-            assertTrue(symbol, "\"$symbol\"" in source)
-        }
+    fun `the ingredients are ticked, and More offers the import, as on iOS`() {
+        assertTrue("PageTick(isOn: isSelected)" in swift(sheet))
         assertTrue("systemImage: \"fork.knife\"" in swift(screen))
     }
 }

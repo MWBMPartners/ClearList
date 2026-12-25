@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.listdetail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -128,7 +129,10 @@ public class RecipeLibraryViewModel
                 LibraryUi(
                     plans,
                     recipes,
-                    meals = plans.associate { plan -> plan.id to MealPlanner.meals(items[plan.key].orEmpty()).count { it.meal.date in week } },
+                    meals =
+                        plans.associate { plan ->
+                            plan.id to MealPlanner.meals(items[plan.key].orEmpty()).count { it.meal.date in week }
+                        },
                     times = documents.mapNotNull { (id, it) -> RecipeLineText.time(it)?.let { time -> id to time } }.toMap(),
                     toBuy =
                         documents
@@ -300,7 +304,12 @@ internal fun RecipeLibraryContent(
         },
         foot = {
             Row(
-                Modifier.fillMaxWidth().background(ClearlistTheme.colors.field, CircleShape).padding(horizontal = 16.dp),
+                Modifier
+                    .fillMaxWidth()
+                    // Rimmed: a grey fill alone is lost on a grey page.
+                    .background(ClearlistTheme.colors.surface, CircleShape)
+                    .border(1.dp, ClearlistTheme.colors.separator, CircleShape)
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -380,7 +389,12 @@ private fun RecipeLibraryRow(
     val favourite = stringResource(R.string.recipes_favourite)
     PageRow(
         recipe.name,
-        Modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}.testTag("recipe-row-${recipe.name}"),
+        Modifier
+            .clickable(
+                role = Role.Button,
+                onClick = onClick,
+            ).semantics(mergeDescendants = true) {}
+            .testTag("recipe-row-${recipe.name}"),
         detail = toBuy?.let { toBuyText(it) } ?: words.ifEmpty { null },
         leading =
             if (tokens.style == ClearlistStyle.LEDGER) {

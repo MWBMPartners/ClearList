@@ -81,7 +81,9 @@ class RecipeImportScreenTest {
     @Test
     fun `the URL view asks for a link, and Import Recipe answers only once something is typed`() {
         show(RecipeImportState(list = Gallery.groceries))
-        compose.onNodeWithText("Paste a link to a recipe to import its ingredients").assertIsDisplayed()
+        compose
+            .onNodeWithText("Its ingredients are read from the page, and you choose which go on Groceries.")
+            .assertIsDisplayed()
         compose.onNodeWithText("https://example.com/recipe").assertIsDisplayed()
         button("Import Recipe").assert(disabled).performClick()
         assertTrue(calls.isEmpty())
@@ -126,9 +128,7 @@ class RecipeImportScreenTest {
     fun `a recipe read shows its ingredients to choose, each a checkbox, and Add names the list`() {
         show(RecipeImportState(list = Gallery.groceries, form = RecipeImportForm().found(Gallery.pesto)))
         compose.onNodeWithText("Pesto pasta").assertIsDisplayed()
-        compose.onNodeWithText("Prep: 10m").assertIsDisplayed()
-        compose.onNodeWithText("Cook: 15m").assertIsDisplayed()
-        compose.onNodeWithText("6 of 6 selected").assertIsDisplayed()
+        compose.onNodeWithText("Prep 10m · Cook 15m", substring = true).assertIsDisplayed()
         button("Add 6 Items to Groceries").assertIsEnabled()
 
         val checkbox = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
@@ -142,7 +142,6 @@ class RecipeImportScreenTest {
 
         state = state.copy(form = state.form.toggling(1).toggling(4))
         compose.waitForIdle()
-        compose.onNodeWithText("4 of 6 selected").assertIsDisplayed()
         button("Select All").assertIsDisplayed()
         compose
             .onNodeWithTag(

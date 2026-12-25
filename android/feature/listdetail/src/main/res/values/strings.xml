@@ -334,8 +334,8 @@
     <string name="recipe_url_placeholder">https://example.com/recipe</string>
     <string name="recipe_importing">Importing</string>
     <string name="recipe_import">Import Recipe</string>
-    <string name="recipe_prep">Prep: %1$s</string>
-    <string name="recipe_cook">Cook: %1$s</string>
+    <string name="recipe_prep">Prep %1$s</string>
+    <string name="recipe_cook">Cook %1$s</string>
     <string name="recipe_select_all">Select All</string>
     <string name="recipe_deselect_all">Deselect All</string>
     <!-- %2$s: the list's name. iOS inflects "Item" (ViewsRecipeImportSheet.swift:309). -->

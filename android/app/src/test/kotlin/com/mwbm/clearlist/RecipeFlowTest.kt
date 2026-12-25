@@ -189,7 +189,7 @@ class RecipeFlowTest {
         waitFor { compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNode(hasText("Import Recipe…") and hasAnyAncestor(isPopup())).performClick()
-        waitFor { shows("Paste a link to a recipe to import its ingredients") }
+        waitFor { shows("Its ingredients are read from the page, and you choose which go on Groceries.") }
 
         compose.onNodeWithTag("recipe-url").performTextInput("http://example.com/pesto")
         compose.onNode(hasText("Import Recipe") and hasClickAction()).performClick()
@@ -198,6 +198,6 @@ class RecipeFlowTest {
         assertTrue(testServer.refused.isEmpty())
 
         compose.onNodeWithText("Cancel").performClick()
-        waitFor { !shows("Paste a link to a recipe to import its ingredients") }
+        waitFor { !shows("Its ingredients are read from the page, and you choose which go on Groceries.") }
     }
 }

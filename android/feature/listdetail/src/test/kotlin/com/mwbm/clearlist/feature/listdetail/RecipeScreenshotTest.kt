@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.mwbm.clearlist.core.data.MealPlanner
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.featureslogic.AtHome
 import com.mwbm.clearlist.core.featureslogic.MealShopping
 import com.mwbm.clearlist.core.featureslogic.PlannedMeal
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
@@ -81,8 +82,16 @@ class RecipeScreenshotTest(
     @Test
     fun library() =
         capture("recipe-library") {
+            val oats = Recipe(name = "Overnight oats with stewed plums", isFavourite = true)
             RecipeLibraryContent(
-                LibraryUi(listOf(plan), listOf(soup, Recipe(name = "Overnight oats with stewed plums", isFavourite = true))),
+                LibraryUi(
+                    listOf(plan),
+                    listOf(soup, oats),
+                    meals = mapOf(plan.id to 3),
+                    times = mapOf(soup.id to "45 min"),
+                    toBuy = mapOf(soup.id to 2, oats.id to 0),
+                    home = AtHome.Page(isReady = true),
+                ),
                 {},
                 {},
                 {},
@@ -180,13 +189,25 @@ class RecipeScreenshotTest(
                     loaded = true,
                     lists = listOf(list),
                     target = list,
-                    rows = entries.map { ShoppingRow(it, if (it.kind == MealShopping.Kind.ADD) true else null) },
+                    rows =
+                        entries.map {
+                            // The carrots are likely at home: apart, unticked and labelled.
+                            val atHome = it.name.startsWith("carrot")
+                            val thing = AtHome.Thing("carrots", "", AtHome.Thing.Level.ENOUGH, 2, 14, "2026-12-20")
+                            ShoppingRow(
+                                it,
+                                if (it.kind == MealShopping.Kind.ADD) !atHome else null,
+                                checkFirst = atHome,
+                                thing = thing.takeIf { atHome },
+                            )
+                        },
                     unknown = listOf("Lemon lentil soup"),
                     // From a recipe onto a shared list: the longer of the two notices.
                     fromRecipe = true,
                 )
-            RecipeSheetContent("Shopping List", "shopping-cancel", {}, "shopping-sheet", bottom = { ShoppingButton(ui) {} }) {
-                ShoppingContent(ui, "Shopping", {}, {})
+            val foot: @Composable () -> Unit = { ShoppingButton(ui, "Groceries") {} }
+            MealSheetPage("Add to Grocery List", "shopping-cancel", {}, "shopping-sheet", foot = foot) {
+                ShoppingContent(ui, "Groceries", {}, {})
             }
         }
 
