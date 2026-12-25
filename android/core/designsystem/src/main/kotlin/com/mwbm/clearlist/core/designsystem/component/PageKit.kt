@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.designsystem.component
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -151,13 +152,14 @@ public fun PageScreen(
     tag: String? = null,
     bar: @Composable () -> Unit = {},
     foot: (@Composable () -> Unit)? = null,
+    scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
     Column(modifier.fillMaxSize().background(tokens.colors.canvas)) {
         bar()
         Box(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(

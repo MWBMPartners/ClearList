@@ -320,12 +320,12 @@ class JourneyFlowTest {
         click("recipes-button")
         click("recipe-row-Lamb")
         click("recipe-start-cooking")
-        click("cooking-start")
-        waitFor("cooking") { shown("cooking-primary") }
-        assertTrue(showsText("Start Timer"))
-        click("cooking-primary")
-        waitFor("the step's own timer") { shown("cooking-timer") }
-        assertTrue("The timer doesn't mark the step done: the cook does", showsText("Done"))
+        // Straight to the first step, its timer already set to the step's time.
+        waitFor("cooking") { shown("cooking-timer-button") }
+        assertTrue(showsText("Start 10 Min Timer"))
+        click("cooking-timer-button")
+        waitFor("the step's own timer runs") { showsText("Pause") }
+        assertTrue("The timer doesn't mark the step done: the cook does", showsText("Finish"))
     }
 
     // endregion

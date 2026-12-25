@@ -2,28 +2,24 @@ package com.mwbm.clearlist.feature.cooking
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -44,15 +41,29 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.WarningText
-import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
-import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
+import com.mwbm.clearlist.core.designsystem.component.LocalPageHex
+import com.mwbm.clearlist.core.designsystem.component.PageButton
+import com.mwbm.clearlist.core.designsystem.component.PageCard
+import com.mwbm.clearlist.core.designsystem.component.PageChips
+import com.mwbm.clearlist.core.designsystem.component.PageField
+import com.mwbm.clearlist.core.designsystem.component.PageNote
+import com.mwbm.clearlist.core.designsystem.component.PageRow
+import com.mwbm.clearlist.core.designsystem.component.PageScreen
+import com.mwbm.clearlist.core.designsystem.component.PageSection
+import com.mwbm.clearlist.core.designsystem.component.PageStepper
+import com.mwbm.clearlist.core.designsystem.component.PageTag
+import com.mwbm.clearlist.core.designsystem.component.PageTitle
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.bodySize
+import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.CookDraft
+import com.mwbm.clearlist.core.featureslogic.CookPayload
 import com.mwbm.clearlist.core.featureslogic.CookPlan
 import com.mwbm.clearlist.core.featureslogic.CookingDish
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
+import com.mwbm.clearlist.core.featureslogic.RecipeHue
 import com.mwbm.clearlist.core.featureslogic.RecipeJson
 import com.mwbm.clearlist.core.featureslogic.RecipeReading
 import com.mwbm.clearlist.core.network.ListShareMember
@@ -111,7 +122,10 @@ internal fun CookingReview(
         onAnswer = viewModel::answer,
         onServeAt = viewModel::serveAt,
         onEquipment = viewModel::equipment,
-        onStart = { together -> viewModel.start(draft.payload, together, suggested = draft.plan != null && entry.serveAt == null) },
+        onStart = { together ->
+            val payload = if (draft.plan == null) CookPayload.stepByStep(entry.dishes) else draft.payload
+            viewModel.start(payload, together, suggested = draft.plan != null && entry.serveAt == null)
+        },
     )
 }
 
@@ -160,66 +174,59 @@ internal fun CookingReviewPage(
     val draft = ui.draft
     val payload = draft.payload
     val together = ui.cooks != null && payload.isComplete
-    Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        CookingTopBar(stringResource(R.string.cooking_plan_title), onClose)
-        Column(
-            Modifier
-                .weight(1f)
-                .widthIn(max = 720.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .testTag("cooking-review")
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+    val hex =
+        ui.dishes
+            .firstOrNull()
+            ?.let { RecipeHue.hex(it.document.title) }
+    CompositionLocalProvider(LocalPageHex provides hex) {
+        PageScreen(
+            Modifier.imePadding(),
+            tag = "cooking-review",
+            bar = { CookingTopBar(stringResource(R.string.cooking_plan_title), onClose) },
+            foot = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val centred = appText(13f, ClearlistTheme.colors.textSecondary).copy(textAlign = TextAlign.Center)
+                    if (ui.cooks != null && !together) {
+                        BasicText(stringResource(R.string.cooking_add_times), Modifier.fillMaxWidth(), style = centred)
+                    }
+                    if (together && !ui.canTap) {
+                        BasicText(stringResource(R.string.cooking_watching), Modifier.fillMaxWidth(), style = centred)
+                    } else {
+                        val title =
+                            when {
+                                together -> R.string.cooking_together
+                                draft.plan != null -> R.string.cooking_start
+                                else -> R.string.cooking_step_by_step
+                            }
+                        PageButton(
+                            stringResource(title),
+                            { onStart(together) },
+                            Modifier.testTag("cooking-start"),
+                            primary = true,
+                            enabled = payload.steps.isNotEmpty() && !ui.isStarting,
+                        )
+                    }
+                }
+            },
         ) {
-            ui.error?.let { BasicText(it, style = appText(15f, WarningText.color())) }
+            ui.error?.let { PageNote(it, warning = true) }
             What(ui, words, onServeAt)
             if (ui.cooks != null) {
-                CookingCard {
-                    CookingText(stringResource(R.string.cooking_seen_by_all), 14f)
-                    CookingText(stringResource(R.string.cooking_cooks, ui.cooks.joinToString(", ")), 14f, secondary = true)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PageNote(stringResource(R.string.cooking_seen_by_all))
+                    PageNote(stringResource(R.string.cooking_cooks, ui.cooks.joinToString(", ")))
                 }
             }
             if (draft.plan == null && payload.steps.isNotEmpty()) {
-                CookingCard {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val message = if (draft.problem == null) R.string.cooking_no_schedule else R.string.cooking_bad_plan
-                    CookingText(stringResource(message), 15f)
-                    draft.problem?.let { CookingText(words.problem(it), 13f, secondary = true) }
+                    PageNote(stringResource(message))
+                    draft.problem?.let { PageNote(words.problem(it)) }
                 }
             }
             Questions(ui.dishes, words, onAnswer)
             Equipment(draft, words, onEquipment)
             Order(ui, words)
-        }
-        Column(
-            Modifier
-                .widthIn(max = 720.dp)
-                .fillMaxWidth()
-                .background(ClearlistTheme.colors.canvas)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            val centred = appText(13f, ClearlistTheme.colors.textSecondary).copy(textAlign = TextAlign.Center)
-            if (ui.cooks != null && !together) BasicText(stringResource(R.string.cooking_add_times), style = centred)
-            if (together && !ui.canTap) {
-                BasicText(stringResource(R.string.cooking_watching), style = centred)
-            } else {
-                val title =
-                    when {
-                        together -> R.string.cooking_together
-                        draft.plan != null -> R.string.cooking_start
-                        else -> R.string.cooking_step_by_step
-                    }
-                CookingButton(
-                    stringResource(title),
-                    { onStart(together) },
-                    Modifier.testTag("cooking-start"),
-                    primary = true,
-                    enabled = payload.steps.isNotEmpty() && !ui.isStarting,
-                )
-            }
         }
     }
 }
@@ -231,46 +238,37 @@ private fun What(
     onServeAt: (Long) -> Unit,
 ) {
     val payload = ui.draft.payload
-    CookingCard {
-        for (dish in payload.dishes) {
-            Column(Modifier.semantics(mergeDescendants = true) {}) {
-                CookingText(dish.title, 17f, weight = FontWeight.SemiBold)
-                dish.servings?.let { CookingText(words.servings(it), 13f, secondary = true) }
+    PageTitle(
+        payload.dishes.joinToString(", ") { it.title },
+        detail =
+            payload.dishes
+                .singleOrNull()
+                ?.servings
+                ?.let { stringResource(R.string.cooking_serves, it) },
+    )
+    val plan = ui.draft.plan ?: return
+    val tokens = ClearlistTheme.tokens
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PageCard {
+            ServeAtRow(payload.serveAt, ui.opened, words, onServeAt)
+            PageField(stringResource(R.string.cooking_start_at), Modifier.semantics(mergeDescendants = true) {}) {
+                BasicText(
+                    words.day(plan.start, ui.opened),
+                    style = AppFont.appNumber(tokens.bodySize, FontWeight.SemiBold).copy(color = tokens.colors.text),
+                )
             }
         }
-        val plan = ui.draft.plan ?: return@CookingCard
-        ServeAtRow(payload.serveAt, ui.opened, words, onServeAt)
-        if (!ui.servedTimePicked) CookingText(stringResource(R.string.cooking_suggested), 13f, secondary = true)
-        LabelValue(stringResource(R.string.cooking_start_at), words.day(plan.start, ui.opened))
         if (plan.lateBy > 0) {
-            CookingNote(
-                stringResource(R.string.cooking_too_soon, words.duration(plan.lateBy)),
-                "exclamationmark.triangle",
-                warning = true,
-            )
+            PageNote(stringResource(R.string.cooking_too_soon, words.duration(plan.lateBy)), warning = true)
+        } else if (!ui.servedTimePicked) {
+            PageNote(stringResource(R.string.cooking_suggested))
         }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LabelValue(
-    label: String,
-    value: String,
-) {
-    FlowRow(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        CookingText(label, 15f)
-        CookingText(value, 15f, secondary = true)
     }
 }
 
 private enum class Picking { DATE, TIME }
 
 /** "Serve at" with its day and time, from now to six days on. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ServeAtRow(
     serveAt: Long,
@@ -284,13 +282,7 @@ internal fun ServeAtRow(
     val accent = ClearlistTheme.colors.accent
     val label = stringResource(R.string.cooking_serve_at)
     val day = value.atZone(zone).toLocalDate()
-    // The pickers go under the label together when the line has no room for both.
-    FlowRow(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("cooking-serve-at"),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        CookingText(label, 15f, Modifier.padding(end = 8.dp))
+    PageField(label, Modifier.testTag("cooking-serve-at")) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                 PickerCapsule(dayText(day), enabled = true) { picking = Picking.DATE }
@@ -334,24 +326,20 @@ private fun Questions(
     words: CookingWords,
     onAnswer: (Int, RecipeDocument) -> Unit,
 ) {
-    val empty = dishes.filter { it.document.steps.isEmpty() }
-    if (empty.isNotEmpty()) {
-        CookingCard { for (dish in empty) CookingText(stringResource(R.string.cooking_no_steps, dish.document.title), 15f) }
+    for (dish in dishes.filter { it.document.steps.isEmpty() }) {
+        PageNote(stringResource(R.string.cooking_no_steps, dish.document.title))
     }
     val asked = questions(dishes)
     if (asked.isEmpty()) return
-    StyleSectionTitle(stringResource(R.string.cooking_for_schedule))
-    for (question in asked) {
-        CookingCard {
+    PageSection(stringResource(R.string.cooking_for_schedule), note = stringResource(R.string.cooking_for_this_time)) {
+        for (question in asked) {
             QuestionRow(question.number, dishes[question.dish].document.steps[question.step], words) { change ->
                 onAnswer(question.dish, answered(dishes[question.dish].document, question.step, change))
             }
         }
     }
-    CookingText(stringResource(R.string.cooking_for_this_time), 13f, secondary = true)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuestionRow(
     number: Int,
@@ -359,78 +347,75 @@ private fun QuestionRow(
     words: CookingWords,
     onAnswer: ((RecipeDocument.Step) -> RecipeDocument.Step) -> Unit,
 ) {
-    val colors = ClearlistTheme.colors
-    BasicText(step.text, style = appText(15f, colors.text), maxLines = 4)
-    val label = stringResource(R.string.cooking_minutes_label)
-    // What is typed stays typed: an amount out of range answers nothing.
-    var typed by remember(number) { mutableStateOf(step.minutes?.toString().orEmpty()) }
-    LaunchedEffect(step.minutes) { if (step.minutes != null && typed.toIntOrNull() != step.minutes) typed = step.minutes.toString() }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        CookingText(label, 14f, secondary = true)
-        val shape = RoundedCornerShape(ClearlistTheme.metrics.fieldRadius)
-        BasicTextField(
-            typed,
-            { text ->
-                typed = text.filter(Char::isDigit).take(5)
-                val minutes = typed.toIntOrNull()?.takeIf { it in 1..CookPlan.MAX_MINUTES }
-                onAnswer { it.copy(minutes = minutes) }
-            },
-            Modifier
-                .weight(1f)
-                .clip(shape)
-                .background(colors.field, shape)
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 12.dp, vertical = 12.dp)
-                .testTag("cooking-minutes-$number")
-                .semantics { contentDescription = label },
-            textStyle = appText(16f, colors.text).copy(textAlign = TextAlign.End),
-            singleLine = true,
-            cursorBrush = SolidColor(colors.accent),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        )
-    }
-    val suggestion = remember(step.text) { RecipeReading.durations(step.text).firstOrNull() }
-    if (step.minutes == null && suggestion != null) {
-        CookingTextButton(
-            stringResource(R.string.cooking_use_time, words.duration(suggestion.high * 60L)),
-            { onAnswer { it.copy(minutes = suggestion.high) } },
-            Modifier.testTag("cooking-suggest-$number"),
-        )
-    }
-    val needs = stringResource(R.string.cooking_needs_someone)
-    FlowRow(
-        Modifier
-            .fillMaxWidth()
-            .selectableGroup()
-            .semantics { contentDescription = needs }
-            .testTag("cooking-hands-$number"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        for ((value, title) in listOf(true to R.string.cooking_hands_on, false to R.string.cooking_just_waiting)) {
-            Choice(stringResource(title), step.handsOn == value) { onAnswer { it.copy(handsOn = value) } }
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BasicText(step.text, style = appText(tokens.bodySize, colors.text), maxLines = 4)
+        val label = stringResource(R.string.cooking_minutes_label)
+        // What is typed stays typed: an amount out of range answers nothing.
+        var typed by remember(number) { mutableStateOf(step.minutes?.toString().orEmpty()) }
+        LaunchedEffect(step.minutes) {
+            if (step.minutes != null && typed.toIntOrNull() != step.minutes) typed = step.minutes.toString()
         }
-    }
-}
-
-@Composable
-private fun Choice(
-    title: String,
-    selected: Boolean,
-    onSelect: () -> Unit,
-) {
-    val colors = ClearlistTheme.colors
-    val shape = RoundedCornerShape(ClearlistTheme.metrics.fieldRadius)
-    Box(
-        Modifier
-            .clip(shape)
-            .background(if (selected) colors.cta else colors.field, shape)
-            .selectable(selected, role = Role.RadioButton, onClick = onSelect)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(title, style = appText(15f, if (selected) colors.onCta else colors.text, FontWeight.Medium))
+        PageField(label) {
+            val shape = RoundedCornerShape(tokens.metrics.fieldRadius)
+            BasicTextField(
+                typed,
+                { text ->
+                    typed = text.filter(Char::isDigit).take(5)
+                    val minutes = typed.toIntOrNull()?.takeIf { it in 1..CookPlan.MAX_MINUTES }
+                    onAnswer { it.copy(minutes = minutes) }
+                },
+                Modifier
+                    .width(112.dp)
+                    .clip(shape)
+                    .background(if (tokens.style == ClearlistStyle.TINT) colors.surface else colors.field, shape)
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .testTag("cooking-minutes-$number")
+                    .semantics { contentDescription = label },
+                textStyle = AppFont.appNumber(tokens.bodySize).copy(color = colors.text, textAlign = TextAlign.End),
+                singleLine = true,
+                cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                decorationBox = { field ->
+                    Box(contentAlignment = Alignment.CenterEnd) {
+                        if (typed.isEmpty()) {
+                            BasicText(
+                                label,
+                                Modifier.clearAndSetSemantics {},
+                                style = appText(tokens.bodySize, colors.textTertiary),
+                                maxLines = 1,
+                            )
+                        }
+                        field()
+                    }
+                },
+            )
+        }
+        val suggestion = remember(step.text) { RecipeReading.durations(step.text).firstOrNull() }
+        if (step.minutes == null && suggestion != null) {
+            Box(
+                Modifier
+                    .testTag("cooking-suggest-$number")
+                    .clickable(role = Role.Button) { onAnswer { it.copy(minutes = suggestion.high) } }
+                    .heightIn(min = 48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                PageTag(stringResource(R.string.cooking_use_time, words.duration(suggestion.high * 60L)))
+            }
+        }
+        val needs = stringResource(R.string.cooking_needs_someone)
+        val handsOn = stringResource(R.string.cooking_hands_on)
+        val waiting = stringResource(R.string.cooking_just_waiting)
+        PageChips<Boolean?>(
+            listOf(true, false),
+            { if (it == true) handsOn else waiting },
+            step.handsOn,
+            { value -> onAnswer { it.copy(handsOn = value) } },
+            Modifier.selectableGroup().semantics { contentDescription = needs }.testTag("cooking-hands-$number"),
+            tag = { "cooking-hands-$number-$it" },
+        )
     }
 }
 
@@ -442,21 +427,13 @@ private fun Equipment(
 ) {
     val payload = draft.payload
     if (draft.plan == null || payload.equipment.isEmpty()) return
-    StyleSectionTitle(stringResource(R.string.cooking_what_you_have))
-    CookingCard {
+    val sharing = CookDraft.sharing(payload).firstOrNull()?.let { (name, uses, have) -> words.sharing(name, uses, have) }
+    PageSection(stringResource(R.string.cooking_what_you_have), note = sharing) {
         for (name in payload.equipment.keys.sorted()) {
             val count = payload.equipment[name] ?: 0
-            val label =
-                stringResource(R.string.cooking_equipment_count, name.replaceFirstChar { it.titlecase() }, count)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CookingText(label, 15f, Modifier.weight(1f))
-                // The signs carry the row's words, so TalkBack says which count each changes.
-                StyleIconButton("minus.circle", "− $label", { if (count > 1) onEquipment(name, count - 1) })
-                StyleIconButton("plus.circle", "+ $label", { if (count < MAX_EQUIPMENT) onEquipment(name, count + 1) })
+            PageField(name.replaceFirstChar { it.titlecase() }) {
+                PageStepper("$count", "cooking-have-$name", count, 1..MAX_EQUIPMENT, { onEquipment(name, it) })
             }
-        }
-        for ((name, uses, have) in CookDraft.sharing(payload)) {
-            CookingNote(words.sharing(name, uses, have), "arrow.triangle.swap")
         }
     }
 }
@@ -476,20 +453,29 @@ private fun Order(
             .orEmpty()
             .associate { it.id to it.start }
     val waiting = stringResource(R.string.cooking_waiting)
-    StyleSectionTitle(stringResource(R.string.cooking_in_this_order))
-    CookingCard {
+    val colors = ClearlistTheme.colors
+    PageSection(stringResource(R.string.cooking_in_this_order)) {
         for (step in payload.steps.sortedBy { starts[it.id] ?: 0L }) {
-            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-                CookingText(step.text, 15f)
-                val detail =
-                    listOfNotNull(
-                        starts[step.id]?.let { words.day(it, ui.opened) },
-                        step.minutes?.let { words.duration(it * 60L) },
-                        waiting.takeIf { step.handsOn == false },
-                        payload.dishTitle(step.dish).takeIf { payload.dishes.size > 1 },
-                    )
-                if (detail.isNotEmpty()) CookingText(detail.joinToString(" · "), 12f, secondary = true)
-            }
+            val detail =
+                listOfNotNull(
+                    step.minutes?.let { words.duration(it * 60L) },
+                    waiting.takeIf { step.handsOn == false },
+                    payload.dishTitle(step.dish).takeIf { payload.dishes.size > 1 },
+                )
+            PageRow(
+                step.text,
+                Modifier.semantics(mergeDescendants = true) {},
+                detail = detail.takeIf { it.isNotEmpty() }?.joinToString(" · "),
+                trailing =
+                    starts[step.id]?.let { start ->
+                        {
+                            BasicText(
+                                words.day(start, ui.opened),
+                                style = AppFont.appNumber(14f).copy(color = colors.textSecondary),
+                            )
+                        }
+                    },
+            )
         }
     }
 }

@@ -485,6 +485,9 @@ class StringResourcesTest {
                 "cooking_sharing_one" to "steps need the \\(name) and there",
                 "cooking_sharing_many" to "steps need the \\(name) and there",
                 "cooking_cooks" to "\"Cooking: \" + cooks",
+                // A timer strip read aloud: its step's name, paused or not, and the time left.
+                "cooking_strip" to "\"\\(row.name), \\(row.now.status == .paused",
+                "cooking_strip_paused" to "\"\\(row.name), \\(row.now.status == .paused",
                 "cooking_and" to "joined(separator: \" and \")",
                 // The trip hub: iOS builds these counts from a word pair (UtilitiesTripHubText.swift:226-270).
                 "trip_copy_plans" to "\"plan\", \"plans\"",
