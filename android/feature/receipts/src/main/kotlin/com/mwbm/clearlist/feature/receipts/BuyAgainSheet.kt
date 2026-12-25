@@ -290,7 +290,7 @@ private fun Lines(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                NamedItemPicture(item.name, 30f, emoji = item.emoji)
+                NamedItemPicture(item.name, 30f, aisle = item.category)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     BasicText(item.name, style = appText(16f, SystemLabel.primary(), FontWeight.Medium))
                     if (item.quantity > 1) {

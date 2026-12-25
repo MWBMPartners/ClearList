@@ -214,7 +214,7 @@ private fun ItemsCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                NamedItemPicture(row.item.displayName, 28f, emoji = row.item.emoji)
+                NamedItemPicture(row.item.displayName, 28f)
                 Line(AnalyticsText.capitalized(row.item.displayName), appText(15f, colors.text, FontWeight.Medium), Modifier.weight(1f))
                 val latest = row.latest
                 if (latest != null) {

@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.sp
+import com.mwbm.clearlist.core.catalog.ItemCatalog
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -144,13 +145,19 @@ public data class ItemPictures(
         return library.drawing(name, aisle, type)?.let { ShownPicture(null, it) }
     }
 
-    /** For a name with no item behind it (a line of a receipt, something bought before), and whatever emoji it came with. */
+    /**
+     * For a name with no item behind it (a line of a receipt, something bought before). Pass [emoji] only where it came
+     * from an item: a receipt's lines carry their aisle's emoji, which nobody chose.
+     */
     public fun named(
         name: String,
-        emoji: String = "",
+        emoji: String? = null,
         aisle: AisleCategory = AisleCategory.OTHER,
         type: ListType = ListType.GROCERY,
-    ): ShownPicture? = shown(ItemEmoji.shown(emoji, name, settings.remembered), name, aisle, type)
+    ): ShownPicture? {
+        val given = emoji ?: settings.remembered[ItemCatalog.key(name)].orEmpty()
+        return shown(ItemEmoji.shown(given, name, settings.remembered), name, aisle, type)
+    }
 }
 
 @Composable
@@ -166,7 +173,7 @@ public fun NamedItemPicture(
     name: String,
     size: Float,
     modifier: Modifier = Modifier,
-    emoji: String = "",
+    emoji: String? = null,
     aisle: AisleCategory = AisleCategory.OTHER,
 ) {
     val picture = rememberItemPictures().named(name, emoji, aisle)

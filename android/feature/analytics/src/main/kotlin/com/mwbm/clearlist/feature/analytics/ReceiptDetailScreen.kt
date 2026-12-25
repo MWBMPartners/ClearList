@@ -324,7 +324,7 @@ private fun ItemsSection(
                         },
                     leading =
                         if (pictures) {
-                            { NamedItemPicture(item.name, 26f, emoji = item.emoji, aisle = item.category) }
+                            { NamedItemPicture(item.name, 26f, aisle = item.category) }
                         } else {
                             null
                         },

@@ -44,6 +44,8 @@ class ItemIconTest {
         val on = ItemPictures(library, ItemPictureSettings())
         assertEquals("🐙", on.named("Zzqx", "🐙")?.emoji)
         assertNotNull(on.named("Milk")?.drawing)
+        // With no item behind the name, the emoji the person saved for it.
+        assertEquals("🐙", ItemPictures(library, ItemPictureSettings(remembered = mapOf("zzqx" to "🐙"))).named("Zzqx")?.emoji)
         val off = ItemPictures(library, ItemPictureSettings(isOn = false))
         assertNull(off.named("Zzqx", "🐙"))
         assertNull(off.named("Milk"))

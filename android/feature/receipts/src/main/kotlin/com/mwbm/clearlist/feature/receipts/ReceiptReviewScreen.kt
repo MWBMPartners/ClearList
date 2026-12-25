@@ -475,7 +475,7 @@ private fun ItemRow(
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NamedItemPicture(item.name, 30f, Modifier.padding(end = 12.dp), emoji = item.emoji, aisle = item.category)
+        NamedItemPicture(item.name, 30f, Modifier.padding(end = 12.dp), aisle = item.category)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(
                 item.name.ifEmpty { stringResource(R.string.review_new_item) },
