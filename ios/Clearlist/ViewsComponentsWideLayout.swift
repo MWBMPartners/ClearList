@@ -144,6 +144,24 @@ final class Pages<Value: Hashable, Page: View> {
     }
 }
 
+/// `\.dismiss` for a pushed page that can ask to close for several reasons at once: its thing was deleted here, the save says it has
+/// gone, the emptied page appeared. Only the first counts. One made once the page has gone closes what the page was in: deleting a
+/// receipt could close all of Insights.
+@MainActor @propertyWrapper
+struct DismissOnce: DynamicProperty {
+    private final class Asked { var already = false }
+    @Environment(\.dismiss) private var dismiss
+    @State private var asked = Asked()
+
+    var wrappedValue: () -> Void {
+        { [dismiss, asked] in
+            guard !asked.already else { return }
+            asked.already = true
+            dismiss()
+        }
+    }
+}
+
 private struct PushedInDetail: ViewModifier {
     @Environment(\.detailPushReport) private var report
 

@@ -16,7 +16,7 @@ struct ReceiptDetailView: View {
 
     let receipt: Receipt
 
-    @Environment(\.dismiss)      private var dismiss
+    @DismissOnce                 private var dismiss
     @Environment(\.modelContext) private var modelContext
 
     @State private var showDeleteAlert = false

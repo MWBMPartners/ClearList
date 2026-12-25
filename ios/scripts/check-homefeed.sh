@@ -18,6 +18,11 @@ build_check homefeed-check homefeed-check \
   "$ios_root/Clearlist/UtilitiesTravelPoint.swift" \
   "$ios_root/Clearlist/UtilitiesStayDraft.swift" \
   "$ios_root/Clearlist/UtilitiesProjectSummary.swift" \
+  "$ios_root/Clearlist/UtilitiesItemFacts.swift" \
+  "$ios_root/Clearlist/UtilitiesListPurpose.swift" \
+  "$ios_root/Clearlist/UtilitiesDestinationLearning.swift" \
+  "$ios_root/Clearlist/UtilitiesDestinationSuggest.swift" \
+  "$ios_root/Clearlist/UtilitiesListTidy.swift" \
   "$ios_root/Clearlist/UtilitiesHomeFeed.swift" \
   "$ios_root/ClearlistTests/HomeFeedVectorRunner.swift" \
   "$ios_root/scripts/HomeFeedCheck.swift"

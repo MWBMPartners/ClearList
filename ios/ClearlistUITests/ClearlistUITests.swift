@@ -97,7 +97,8 @@ final class ClearlistUITests: PortraitUITestCase {
         app.backToLists()
 
         for index in 1...3 {
-            XCTAssertTrue(card.waitForExistence(timeout: 5))
+            // Lists keeps every list the earlier tests made: the row can be under the bottom bar.
+            app.revealOnLists(card, named: listName)
             card.tap()
             let addItem = app.textFields["add-item"]
             XCTAssertTrue(addItem.waitForExistence(timeout: 5))
@@ -137,7 +138,7 @@ final class ClearlistUITests: PortraitUITestCase {
         app.sendToBackground()
         app.terminate()
         app.launch()
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        app.revealOnLists(card, named: listName)
         card.tap()
         for index in 1...3 {
             XCTAssertTrue(app.staticTexts["Cycle \(index) updated"].firstMatch.waitForExistence(timeout: 5))
@@ -297,7 +298,7 @@ final class ClearlistUITests: PortraitUITestCase {
         let card = app.buttons["list-\(listName)"]
         let undo = app.buttons["undo-delete"]
         for pass in ["undo", "delete"] {
-            XCTAssertTrue(card.waitForExistence(timeout: 5), pass)
+            app.revealOnLists(card, named: listName)
             swipeToDelete(card, undo: undo, in: app)
             XCTAssertTrue(undo.waitForExistence(timeout: 5), pass)
             XCTAssertTrue(card.waitForNonExistence(timeout: 5), pass)
@@ -915,14 +916,18 @@ final class ClearlistUITests: PortraitUITestCase {
             XCTAssertTrue(corner.waitForNonExistence(timeout: 5))
             XCTAssertTrue(superstore.exists)
 
-            let search = app.searchFields.firstMatch
+            let search = app.searchFields["Search stores or items"]
             if !search.exists { app.dragContent(below: app.navigationBars["Receipts"], by: 0.4) }
             XCTAssertTrue(search.waitForExistence(timeout: 5))
             search.tap()
             search.typeText("bananas")
             XCTAssertTrue(superstore.waitForExistence(timeout: 5))
             openDetail(superstore, store: "UI Test Superstore", in: app)
-            goBack(to: "Receipts", in: app)
+            // Back to the search, still on: iOS hides the page's title until it ends.
+            app.buttons["BackButton"].firstMatch.tap()
+            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            XCTAssertEqual(search.value as? String, "bananas")
+            XCTAssertTrue(superstore.waitForExistence(timeout: 5))
             XCTAssertEqual(app.state, .runningForeground)
 
             // Relaunch the same store: the seed restores the deleted receipt.
@@ -945,7 +950,7 @@ final class ClearlistUITests: PortraitUITestCase {
         XCTAssertTrue(superstore.waitForExistence(timeout: 10))
         XCTAssertTrue(superstore.label.hasPrefix("UI Test Superstore, "), superstore.label)
         XCTAssertFalse(superstore.label.contains("·"))
-        let search = app.searchFields.firstMatch
+        let search = app.searchFields["Search stores or items"]
         if !search.exists { app.dragContent(below: app.navigationBars["Receipts"], by: 0.4) }
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()

@@ -321,18 +321,11 @@ final class TripUITests: PortraitUITestCase {
         newList.tap()
         let field = app.textFields["new-list-name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        let kind = app.buttons["kind-trip"]
-        // The kinds sit in a lazy horizontal strip inside the sheet's own (vertical) scroll view, and
-        // `containing` matches both, so take the shortest one: the strip. Swipe it from the middle of its frame
-        // until the kind is built and on screen (bounded), whatever the device width.
-        let strips = app.scrollViews.containing(.button, identifier: "kind-todo").allElementsBoundByIndex
-        let picker = strips.min { $0.frame.height < $1.frame.height } ?? app.scrollViews.firstMatch
-        for _ in 0..<12 where !(kind.exists && kind.isHittable) { picker.swipeLeft(velocity: .slow) }
-        XCTAssertTrue(kind.waitForExistence(timeout: 5), "New List offers the Trip kind")
-        kind.tap()
+        // On screen from the start, but covered while the keyboard comes up.
+        app.buttons["kind-trip"].tapWhenStill()
         field.tap()
         field.typeText("UI Trip \(UUID().uuidString.prefix(4))")
-        XCTAssertTrue(kind.isSelected)
+        XCTAssertTrue(app.buttons["kind-trip"].isSelected)
         capture("New list, Trip kind", app: app)
         app.buttons["create-list"].tapWhenStill()
         XCTAssertTrue(element(app, "trip-empty").waitForExistence(timeout: 10), "A new trip asks where and when")

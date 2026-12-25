@@ -335,7 +335,7 @@ struct BasketDetailView: View {
 
     let basket: TrackedBasket
 
-    @Environment(\.dismiss) private var dismiss
+    @DismissOnce private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Receipt.receiptDate) private var receipts: [Receipt]
     @State private var selectedPeriod: TimePeriod = .threeMonths

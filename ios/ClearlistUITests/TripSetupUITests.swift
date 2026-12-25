@@ -61,7 +61,7 @@ final class TripSetupUITests: PortraitUITestCase {
     @MainActor
     private func tapCalendarDay(_ day: String, in app: XCUIApplication) {
         let cell = element(app, "range-day-\(day)")
-        for _ in 0..<2 where !cell.exists { element(app, "range-next-month").tap() }
+        for _ in 0..<2 where !cell.waitForExistence(timeout: 2) { element(app, "range-next-month").tap() }
         XCTAssertTrue(cell.waitForExistence(timeout: 5), "The calendar shows \(day)")
         cell.tap()
     }
@@ -93,13 +93,8 @@ final class TripSetupUITests: PortraitUITestCase {
         newList.tap()
         let field = app.textFields["new-list-name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        let kind = app.buttons["kind-trip"]
-        // The kinds' strip is the shortest scroll view holding them (as TripUITests finds it).
-        let strips = app.scrollViews.containing(.button, identifier: "kind-todo").allElementsBoundByIndex
-        let picker = strips.min { $0.frame.height < $1.frame.height } ?? app.scrollViews.firstMatch
-        for _ in 0..<12 where !(kind.exists && kind.isHittable) { picker.swipeLeft(velocity: .slow) }
-        XCTAssertTrue(kind.waitForExistence(timeout: 5), "New List offers the Trip kind")
-        kind.tap()
+        // On screen from the start, but covered while the keyboard comes up.
+        app.buttons["kind-trip"].tapWhenStill()
         field.tap()
         let name = "UI Tour \(UUID().uuidString.prefix(4))"
         field.typeText(name)
@@ -119,6 +114,11 @@ final class TripSetupUITests: PortraitUITestCase {
         XCTAssertTrue(app.buttons["new-trip-place-remove-2"].exists)
         XCTAssertTrue(element(app, "new-trip-places-note").exists, "Two places: each becomes a stop")
 
+        // With the keyboard away the whole calendar shows. Over it, a day picked low down leaves the month's arrows under the sheet's
+        // title. iOS 26 brings the keyboard back after Find a Place, iOS 27 doesn't.
+        let done = app.buttons["Done"].firstMatch
+        if done.waitForExistence(timeout: 2) { done.tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         // A week from three days ahead: 4 days each, sharing the middle (travel) day.
         tapCalendarDay(localDay(3), in: app)
         tapCalendarDay(localDay(9), in: app)

@@ -26,7 +26,7 @@ struct ListDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dismiss) private var dismiss
+    @DismissOnce private var dismiss
     /// Open beside Lists (a wide layout) rather than pushed over it.
     @Environment(\.listsBesideList) private var isBesideLists
     @AppStorage(V2Flags.shellKey) private var v2Shell = false

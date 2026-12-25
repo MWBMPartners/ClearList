@@ -226,7 +226,8 @@ test("a link's share touches the project's row and nothing else is published", a
     await f.save(O, RO, PIE);
     const link = (await f.link(O, J, "menu", { recipe: RO })).data.linkId;
     const stamp = async () => (await f.row("grocery_lists", J, "updated_at::text AS u, last_modified_by AS by"));
-    const touched = async run => { await f.db.query("UPDATE grocery_lists SET last_modified_by = NULL WHERE id=$1", [J]); const a = await stamp(); await run(); const b = await stamp(); return a.u !== b.u && b.by === O; };
+    const tick = () => new Promise(done => setTimeout(done, 2)); // the test database's clock counts whole milliseconds
+    const touched = async run => { await f.db.query("UPDATE grocery_lists SET last_modified_by = NULL WHERE id=$1", [J]); const a = await stamp(); await tick(); await run(); const b = await stamp(); return a.u !== b.u && b.by === O; };
     assert.equal(await touched(() => f.share(O, J, link, "recipe")), true);
     assert.equal(await touched(() => f.share(O, J, link, "recipe")), false); // nothing changed
     assert.equal(await touched(() => f.share(O, J, link, "none")), true);

@@ -73,8 +73,16 @@ final class V2StyleTourUITests: XCTestCase {
                  arguments: Self.inbox),
             Page(name: "inbox-item-details", key: "inbox-details", marker: "inbox-accept-22222222-0000-4000-8000-000000000002",
                  arguments: Self.inbox),
+        ])
+    }
+
+    @MainActor
+    func testListsTheAIMaySee() {
+        tour([
             Page(name: "lists-about-phone", key: "lists-about-phone", marker: "lists-about-phone"),
             Page(name: "lists-about", key: "lists-about", marker: "lists-about", steps: [.tap("lists-about"), .tap("Continue")]),
+            Page(name: "lists-private", key: "lists-private", marker: "Flat share"),
+            Page(name: "list-settings-ai", key: "list-settings-ai", marker: "list-private"),
         ])
     }
 

@@ -151,13 +151,8 @@ final class TripBillUITests: PortraitUITestCase {
         newList.tap()
         let field = app.textFields["new-list-name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        let kind = app.buttons["kind-trip"]
-        // The kinds sit in a lazy horizontal strip inside the sheet's scroll view (TripUITests): swipe the shortest.
-        let strips = app.scrollViews.containing(.button, identifier: "kind-todo").allElementsBoundByIndex
-        let picker = strips.min { $0.frame.height < $1.frame.height } ?? app.scrollViews.firstMatch
-        for _ in 0..<12 where !(kind.exists && kind.isHittable) { picker.swipeLeft(velocity: .slow) }
-        XCTAssertTrue(kind.waitForExistence(timeout: 5))
-        kind.tap()
+        // On screen from the start, but covered while the keyboard comes up.
+        app.buttons["kind-trip"].tapWhenStill()
         field.tap()
         field.typeText(name)
         app.buttons["create-list"].tapWhenStill()
