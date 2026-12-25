@@ -222,7 +222,7 @@ export const APART = {
   // Somebody else's, passed on.
   "somebody else's, forwarded"(c, what, first, title, kind) {
     const it = c.plan.like === "the same thing as theirs" ? { title, kind, by: first.by } : elsewhere(c, kind), other = another(c, first, it), { PASSED } = c.w, name = c.first(), made = notice(c, what, other, it.title, it.kind, { names: called(c), old: true, form: other.form }), chat = c.plan.like === "in a chat";
-    return { ...made, surfaces: chat ? ["chat"] : ["email"], lines: chat ? [`> ${c.any(...filled(PASSED.on, name))}`, ...made.lines.map((x) => `> ${x.replace(/\n/g, "\n")}`), `< ${c.any(...filled(PASSED.back, name))}`] : [PASSED.message, `To: {name:${name} ${c.person().split(" ").slice(1).join(" ")}}`, ...made.lines], own: { title: titled(c, it.title), is: other.is, topic: topicOf(c, it.kind).key } };
+    return { ...made, surfaces: chat ? ["chat"] : ["email"], lines: chat ? [`> ${c.any(...filled(PASSED.on, name))}`, ...made.lines.map((x) => `> ${x}`), `< ${c.any(...filled(PASSED.back, name))}`] : [PASSED.message, `To: {name:${name} ${c.person().split(" ").slice(1).join(" ")}}`, ...made.lines], own: { title: titled(c, it.title), is: other.is, topic: topicOf(c, it.kind).key } };
   },
 };
 

@@ -981,7 +981,7 @@ function dobs(c: Ctx) { labelled(c, DOB_LABEL, DOB_VALUE, "dob", (v) => v.length
 function plates(c: Ctx) {
   labelled(c, PLATE_LABEL, PLATE_VALUE, "plate", (found) => {
     // A word after it is no part of it: "CW23 KRV as agreed".
-    const v = found.replace(/(?:[ -][A-Za-z0-9]*[a-z][A-Za-z0-9]*)+$/, "");
+    const v = found.replace(/(?:[ -][A-Z0-9]*[a-z][A-Za-z0-9]*)+$/, "");
     const alnum = v.replace(/[ -]/g, "");
     return /^[A-Z0-9]+$/.test(alnum) && /[A-Z]/.test(alnum) && /\d/.test(alnum) && alnum.length >= 4 && alnum.length <= 9 ? v.length : 0;
   });

@@ -22,12 +22,17 @@ def tidy(v):
     return v
 
 
-def first_difference(a, b, path=""):
+# Where Apple's and Java's own time-zone data disagree, so the same local time is an hour apart on the two phones.
+ZONES_THAT_DISAGREE = ("america/havana", "america/nuuk", "america/asuncion")
+
+
+def first_difference(a, b, path="", hour=False):
+    """[hour]: two times exactly an hour apart count as the same."""
     if type(a) is not type(b):
         return path, a, b
     if isinstance(a, dict):
         for k in sorted(set(a) | set(b)):
-            d = first_difference(a.get(k), b.get(k), path + "." + k)
+            d = first_difference(a.get(k), b.get(k), path + "." + k, hour)
             if d:
                 return d
         return None
@@ -35,11 +40,11 @@ def first_difference(a, b, path=""):
         if len(a) != len(b):
             return path + "[len]", len(a), len(b)
         for i, (x, y) in enumerate(zip(a, b)):
-            d = first_difference(x, y, "%s[%d]" % (path, i))
+            d = first_difference(x, y, "%s[%d]" % (path, i), hour)
             if d:
                 return d
         return None
-    return None if a == b else (path, a, b)
+    return None if a == b or hour and isinstance(a, int) and abs(a - b) == 3600 else (path, a, b)
 
 
 def amount(text):
@@ -365,7 +370,7 @@ def main():
             for answers in sides.values():
                 for a in answers:
                     a.get("keys", []).sort()
-        differs, broken, examples, failed = Counter(), Counter(), {}, Counter()
+        differs, broken, examples, failed, known = Counter(), Counter(), {}, Counter(), 0
         for side, answers in sides.items():
             assert len(answers) == len(inputs), (name, side, len(answers), len(inputs))
         for n, i in enumerate(inputs):
@@ -381,6 +386,9 @@ def main():
                         examples.setdefault("%s: %s" % (side, label), (n, None))
             for side in list(got)[1:]:
                 d = first_difference(got["swift"], got[side])
+                if d and any(z in json.dumps(i).lower() for z in ZONES_THAT_DISAGREE):
+                    d = first_difference(got["swift"], got[side], hour=True)
+                    known += d is None
                 if d:
                     key = "%s differs at %s" % (side, "".join(c for c in d[0] if not c.isdigit()))
                     differs[key] += 1
@@ -388,6 +396,8 @@ def main():
         total = sum(differs.values()) + sum(broken.values()) + sum(failed.values())
         bad += total
         print("%s: %d cases, %d differences, %d broken promises, %d crashes or unread" % (name, len(inputs), sum(differs.values()), sum(broken.values()), sum(failed.values())))
+        if known:
+            print("    %5d  an hour apart where the two systems' time zones disagree, not counted" % known)
         for key, count in (differs + broken + failed).most_common():
             n, detail = examples.get(key, (None, None))
             print("    %5d  %s  (case %s) %s" % (count, key, n, detail or ""))

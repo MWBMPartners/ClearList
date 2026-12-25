@@ -152,7 +152,7 @@ nonisolated enum PlaceMatch {
     /// which a sign often leaves out.
     private static func name(_ text: String) -> [String] {
         let joined = String(String.UnicodeScalarView(text.unicodeScalars.filter { !"'\u{2018}\u{2019}\u{02BC}".unicodeScalars.contains($0) }))
-        return BookingShape.words(joined).split(separator: " ").map(String.init).filter { $0 != "the" && $0 != "and" }
+        return BookingShape.words(joined).unicodeScalars.split(separator: " ").map { String($0) }.filter { $0 != "the" && $0 != "and" }
     }
 
     /// More than a letter or a number: a house number or a year on a wall names nothing.

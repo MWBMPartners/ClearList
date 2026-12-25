@@ -377,7 +377,7 @@ nonisolated enum ItemDetailsLayout {
 
         // 4 May 2027, May 4, May 2027
         let joins = Set(writing.joins.map(ItemFacts.plain))
-        let words = BookingShape.words(tokens.joined(separator: " ")).split(separator: " ").map(String.init).filter { !joins.contains($0) }
+        let words = BookingShape.words(tokens.joined(separator: " ")).unicodeScalars.split(separator: " ").map { String($0) }.filter { !joins.contains($0) }
         guard (2...3).contains(words.count) else { return nil }
         let named = words.enumerated().compactMap { index, word in
             writing.months.firstIndex { $0.contains { ItemFacts.plain($0) == word } }.map { (index, String($0 + 1)) }
