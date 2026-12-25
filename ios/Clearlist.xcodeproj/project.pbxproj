@@ -1142,7 +1142,7 @@
 				CODE_SIGN_ENTITLEMENTS = "ClearlistWatch Watch App/ClearlistWatch Watch App.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1180,7 +1180,7 @@
 				CODE_SIGN_ENTITLEMENTS = "ClearlistWatch Watch App/ClearlistWatch Watch App.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1216,7 +1216,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
@@ -1239,7 +1239,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
@@ -1262,7 +1262,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
@@ -1284,7 +1284,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
@@ -1312,7 +1312,7 @@
 				CODE_SIGN_ENTITLEMENTS = Clearlist/Clearlist.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				ENABLE_APP_SANDBOX = YES;
@@ -1363,7 +1363,7 @@
 				CODE_SIGN_ENTITLEMENTS = Clearlist/Clearlist.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				ENABLE_APP_SANDBOX = YES;
@@ -1528,7 +1528,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEAD_CODE_STRIPPING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
@@ -1554,7 +1554,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEAD_CODE_STRIPPING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
@@ -1579,7 +1579,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEAD_CODE_STRIPPING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
@@ -1605,7 +1605,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEAD_CODE_STRIPPING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
@@ -1632,7 +1632,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ClearlistShare/ClearlistShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistShare/Info.plist;
@@ -1663,7 +1663,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ClearlistShare/ClearlistShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistShare/Info.plist;
@@ -1697,7 +1697,7 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CODE_SIGN_ENTITLEMENTS = ClearlistWidgetExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistWidget/Info.plist;
@@ -1730,7 +1730,7 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CODE_SIGN_ENTITLEMENTS = ClearlistWidgetExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistWidget/Info.plist;
@@ -1762,7 +1762,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ClearlistSafari/ClearlistSafari.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistSafari/Info.plist;
@@ -1793,7 +1793,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ClearlistSafari/ClearlistSafari.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistSafari/Info.plist;
@@ -1825,7 +1825,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ClearlistNotificationService/ClearlistNotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistNotificationService/Info.plist;
@@ -1856,7 +1856,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ClearlistNotificationService/ClearlistNotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistNotificationService/Info.plist;
@@ -1888,7 +1888,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ClearlistWatchWidgets/ClearlistWatchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistWatchWidgets/Info.plist;
@@ -1919,7 +1919,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = ClearlistWatchWidgets/ClearlistWatchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = Y5XK559SV9;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ClearlistWatchWidgets/Info.plist;
