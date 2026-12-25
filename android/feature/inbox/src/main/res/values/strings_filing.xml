@@ -15,8 +15,6 @@
     <string name="filing_written">Written by you</string>
     <!-- ViewsFilingRules.swift:63 -->
     <string name="filing_accepted">Accepted by you</string>
-    <!-- Android only: the iPhone's button is a bin icon. -->
-    <string name="filing_remove">Remove</string>
     <!-- ViewsFilingRules.swift:73 -->
     <string name="filing_remove_spoken">Remove the rule for %1$s</string>
     <!-- ViewsFilingRules.swift:77 -->
@@ -45,4 +43,10 @@
     <string name="filing_words_footer">From things you saved in these lists yourself. They only put a list higher in the suggestions.</string>
     <!-- ViewsFilingRules.swift:76 (one wording on both phones). OWNER REVIEW. -->
     <string name="filing_words_forget_spoken">Forget the words for %1$s</string>
+    <!-- ViewsFilingRules.swift:44. OWNER REVIEW: what ClearList files by itself, once agreed. -->
+    <string name="filing_itself">Filed by Itself</string>
+    <!-- ViewsFilingRules.swift:46; "phone" for "iPhone". -->
+    <string name="filing_itself_footer">You said yes to these. Remove one, or put something it filed elsewhere, and ClearList asks again. Kept only on this phone.</string>
+    <!-- ViewsFilingRules.swift:39 -->
+    <string name="filing_ask_again">Ask again about %1$s</string>
 </resources>

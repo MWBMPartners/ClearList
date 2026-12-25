@@ -105,6 +105,8 @@ public class FormSection(
      * it takes the place of [footer]'s text, which still says there is a footer (and is what a plain reader sees).
      */
     public val footerContent: (@Composable ColumnScope.() -> Unit)? = null,
+    /** The header drawn as the style's section title ([StyleSectionTitle]). */
+    public val styledHeader: Boolean = false,
 )
 
 /** The sections one after another, spaced as iOS spaces them (closer after a footer, which already leaves room). */
@@ -165,7 +167,12 @@ private fun SectionHead(
             afterFooter -> HEADER_TOP_AFTER_FOOTER
             else -> HEADER_TOP
         }
-    if (section.header != null) {
+    if (section.header != null && section.styledHeader) {
+        StyleSectionTitle(
+            section.header,
+            Modifier.fillMaxWidth().padding(start = TEXT_INSET, end = TEXT_INSET, top = top, bottom = HEADER_BOTTOM),
+        )
+    } else if (section.header != null) {
         Row(
             Modifier
                 .fillMaxWidth()

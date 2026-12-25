@@ -103,7 +103,15 @@ internal fun InboxCaptureHelpPage(onBack: () -> Unit) {
             rows += { position -> FormRow(position, vertical = 12.dp) { BasicText(text, style = appText(15f, colors.text)) } }
         }
         sections +=
-            FormSection(stringResource(topic.title), rows, footer = footer.takeIf { topicIndex == InboxCaptureHelp.topics.lastIndex })
+            FormSection(
+                stringResource(topic.title),
+                rows,
+                footer =
+                    footer.takeIf {
+                        topicIndex == InboxCaptureHelp.topics.lastIndex
+                    },
+                styledHeader = true,
+            )
     }
     Column(Modifier.fillMaxSize().background(background).semantics { paneTitle = title }) {
         SheetBar(title, BAR_HEIGHT, BAR_CENTRE, leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) })

@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data.inbox
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.data.TripBookings
+import com.mwbm.clearlist.core.featureslogic.AgreedPattern
 import com.mwbm.clearlist.core.featureslogic.BookingChange
 import com.mwbm.clearlist.core.featureslogic.BookingFacts
 import com.mwbm.clearlist.core.featureslogic.BookingSaid
@@ -15,9 +16,14 @@ import com.mwbm.clearlist.core.featureslogic.DestinationContainer
 import com.mwbm.clearlist.core.featureslogic.DestinationLearning
 import com.mwbm.clearlist.core.featureslogic.DestinationRule
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggest
+import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
+import com.mwbm.clearlist.core.featureslogic.FilingPattern
+import com.mwbm.clearlist.core.featureslogic.FilingPatterns
 import com.mwbm.clearlist.core.featureslogic.InboxBooking
 import com.mwbm.clearlist.core.featureslogic.InboxLearnedCard
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.featureslogic.ItemIconLibrary
+import com.mwbm.clearlist.core.featureslogic.ThingKinds
 import com.mwbm.clearlist.core.featureslogic.TripHubFacts
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.bookingSaid
@@ -36,6 +42,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,11 +55,14 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /*
@@ -255,6 +265,8 @@ public data class InboxStoreState(
     /** What an Undo did in the calendar, by action id in lower case. */
     val calendarNotes: Map<String, List<InboxCalendarUndo>> = emptyMap(),
     val calendarAsk: InboxCalendarAsk? = null,
+    /** What ClearList could file by itself, once the person's own filing has shown it ([FilingPatterns]). */
+    val offer: FilingOffer? = null,
 )
 
 /** Why a choice wasn't made or filed (the screen words it). */
@@ -314,6 +326,8 @@ public class InboxStore(
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     /** What was added to the phone's calendar, which Undo takes back (ARCHITECTURE A9). */
     private val calendar: InboxCalendarAdditions? = null,
+    /** kinds.txt, for what a thing is (`ThingKinds`). */
+    private val kinds: () -> ThingKinds = { NO_KINDS },
 ) : InboxStateForgetter {
     private val mutable = MutableStateFlow(InboxStoreState())
 
@@ -332,6 +346,12 @@ public class InboxStore(
     private var serverUnresolved = 0
     private var flight: Job? = null
     private var refreshAgain = false
+
+    /** What a refresh saved by itself, or tried to: not tried again until the app is next launched. */
+    private val selfTried = HashSet<String>()
+
+    /** What the offer was worked out from: it takes a moment, so only again when this changes. */
+    private var offeredFrom: List<String>? = null
 
     /** The server has no `inbox_state_v2`: the older calls until the account changes or the app is next launched. */
     private var v2Missing = false
@@ -453,6 +473,8 @@ public class InboxStore(
         v2Missing = false
         contract = 1
         inFlight.clear()
+        selfTried.clear()
+        offeredFrom = null
         mutable.update {
             it.copy(
                 keptByUndo = emptyMap(),
@@ -464,6 +486,7 @@ public class InboxStore(
                 universal = false,
                 levels = emptyMap(),
                 filed = null,
+                offer = null,
             )
         }
         if (account != ClearList.GUEST_SCOPE) loadCache()
@@ -477,6 +500,8 @@ public class InboxStore(
      * while one is running are folded into one more pass.
      */
     public suspend fun refresh() {
+        // A refresh asked for by what a refresh runs would wait for itself.
+        if (currentCoroutineContext()[InRefreshKey] != null) return
         val running = flight
         if (running != null) {
             refreshAgain = true
@@ -485,7 +510,7 @@ public class InboxStore(
         }
         coroutineScope {
             val job =
-                launch {
+                launch(InRefresh) {
                     do {
                         refreshAgain = false
                         refreshOnce()
@@ -534,8 +559,205 @@ public class InboxStore(
         if (applyNeeded) {
             applyApproved(account)
             resumeChoices(account)
-            readLevels(account)
+            if (readLevels(account)) {
+                fileOwnPlaces(account)
+                notePlaced(account)
+                fileLearned(account)
+                workOutOffer(account)
+            }
         }
+    }
+
+    /**
+     * Receipts and recipes go to their own place without being asked about ([InboxSelfFiling]). One that can't be saved
+     * waits, as does everything while there is no connection.
+     */
+    private suspend fun fileOwnPlaces(account: String) {
+        val levels = mutable.value.levels
+        val ready =
+            actions.values.filter { it.accountScope == account && it.id !in selfTried && InboxSelfFiling.files(it, levels) }
+        for (action in ready.sortedBy { it.createdAt.orEmpty() }) {
+            selfTried += action.id
+            val outcome = decide(action, InboxDecision.Confirm)
+            if (scopeProvider() != account || scope != account) return
+            when (outcome) {
+                is InboxDecisionOutcome.Done ->
+                    if (outcome.action.state != "proposed") filing(account).changeByItself { it.filedItself(action.id) }
+                InboxDecisionOutcome.Dismissed -> Unit
+                // Not said yet, or said elsewhere: the next refresh knows.
+                is InboxDecisionOutcome.Failed, InboxDecisionOutcome.Stale, InboxDecisionOutcome.Busy -> selfTried -= action.id
+            }
+        }
+        rebuild()
+    }
+
+    // MARK: Filing by itself, once agreed
+
+    /**
+     * What the person put, moved or took back since the last look ([FilingLearned.look]). Where a thing is now counts, however
+     * it got there: "Kept for later" and trips say nothing of where things like it go.
+     */
+    private suspend fun notePlaced(account: String) {
+        if (!mutable.value.canChoose) return
+        val mine =
+            actions.values.filter {
+                it.accountScope == account &&
+                    it.kind in InboxSelfFiling.placed &&
+                    it.state in setOf("applied", "undone") &&
+                    it.chosen?.let { to -> !to.calendar && to.kind in setOf("list", "project", "group", "keep") } == true
+            }
+        if (mine.isEmpty()) return
+        val places = applier.places(account)
+        val lists = places.lists.associateBy { it.id.toString() }
+        val items = applier.allItems(account)
+        val holding = HashMap<String, ClearList>()
+        for (list in places.lists) for (item in items[list.key].orEmpty()) holding[item.id.toString()] = list
+        val kept = keptListId(account)
+
+        fun record(action: InboxActionRow): String? {
+            val ids = (action.plansPayload as? JsonObject)?.get("new_ids") as? JsonObject
+            val id = ids?.get("item") ?: (ids?.get("items") as? JsonArray ?: ids?.get("plans") as? JsonArray)?.firstOrNull()
+            return id.string()?.lowercase()
+        }
+
+        // Null where it is nowhere that says anything. An item that is gone was where it was put.
+        fun place(action: InboxActionRow): String? {
+            val held = record(action)?.let(holding::get)
+            val list = held?.let { lists[it.treeRootId.toString()] ?: it } ?: action.chosen?.id?.let(lists::get)
+            if (list == null || list.id == kept) return null
+            val kind = InboxPlaces.kindOf(list)
+            return Destination(false, kind, list.id.toString()).place.takeIf { kind == "list" || kind == "project" }
+        }
+        val standings =
+            mine
+                .mapNotNull { action ->
+                    val place = if (action.state == "applied") place(action) else null
+                    if (place == null && action.state != "undone") return@mapNotNull null
+                    FilingLearned.Standing(action.id, place, action.updatedAt ?: action.createdAt ?: "")
+                }.sortedWith(compareBy({ it.at }, { it.id }))
+        val memory = filing(account)
+        val before = memory.byItself
+        val after = before.look(standings) { thing(actions.getValue(it)) }
+        if (after == before) return
+        memory.changeByItself { after }
+        learningChanged()
+    }
+
+    private fun thing(action: InboxActionRow) = InboxSelfFiling.thing(action, imports[action.importId], kinds())
+
+    private fun asksAbout(action: InboxActionRow) = InboxSelfFiling.asks(mutable.value.levels[itemType(action)])
+
+    /**
+     * Puts what waits where the patterns the person agreed to say. A list others have joined since is asked about, and so is
+     * something started in another list.
+     */
+    private suspend fun fileLearned(account: String) {
+        val memory = filing(account).byItself
+        val agreed = memory.agreed.orEmpty()
+        if (!mutable.value.canChoose || agreed.isEmpty()) return
+        val waiting =
+            actions.values.filter { action ->
+                action.accountScope == account &&
+                    action.id !in selfTried &&
+                    !asksAbout(action) &&
+                    InboxSelfFiling.mayPlace(action, actions.values.filter { it.importId == action.importId }) &&
+                    (imports[action.importId]?.origin as? JsonObject).string("kind").let { it == null || it == "item" }
+            }
+        for (action in waiting.sortedBy { it.createdAt.orEmpty() }) {
+            val rule = FilingPatterns.place(thing(action), agreed, memory.placed.orEmpty()) ?: continue
+            val place = destinationAt(rule.place) ?: continue
+            val list = (applier.places(account).target(place) as? InboxPlaces.Target.Into)?.list ?: continue
+            if (!rule.shared && list.isSharedRemotely) continue
+            selfTried += action.id
+            choose(action, place, rule = rule)
+            if (scopeProvider() != account || scope != account) return
+            // Not said yet: the next refresh tries again.
+            val now = actions[action.id]
+            if (now?.state == "proposed" && now.handedBack == null) selfTried -= action.id
+        }
+    }
+
+    /**
+     * Where the last things like it went, for the first suggestion. For a thing with a reading only where who makes it or
+     * whom it is for says so: the rest [DestinationSuggest] weighs itself. Null too where the person asked to be asked.
+     */
+    private fun usual(action: InboxActionRow): FilingPatterns.Found? {
+        if (!mutable.value.canChoose || mutable.value.levels[itemType(action)] == "ask") return null
+        val placed = filing(action.accountScope.ifEmpty { scopeProvider() }).byItself.placed
+        if (placed.isNullOrEmpty()) return null
+        val found = FilingPatterns.found(thing(action), placed, FilingPatterns.HINT) ?: return null
+        return found.takeIf { action.kind != "item.save" || it.pattern.by != null || it.pattern.who != null }
+    }
+
+    /**
+     * Where the last things like it went comes first, but for where it was started and a rule of the person's own. The
+     * suggestions with it, and whether it may be preselected (null: the first is as it was).
+     */
+    private fun lead(
+        usual: FilingPatterns.Found,
+        containers: List<DestinationContainer>,
+        suggestions: List<DestinationSuggestion>,
+    ): Pair<List<DestinationSuggestion>, Boolean?>? {
+        val place = destinationAt(usual.place) ?: return null
+        val container =
+            DestinationSuggest.eligible(containers).firstOrNull { it.id == place.id && it.kind == place.kind } ?: return null
+        val own = setOf("startedHere", "rule")
+        val rest = suggestions.filterNot { it.destination == place && it.reason !in own }
+        val first = rest.takeWhile { it.reason in own }.size
+        if (first > 0 && rest.first().destination == place) return rest to null
+        val pattern =
+            DestinationSuggestion(false, place.kind, place.id, "pattern", count = usual.run, words = listOf(words(usual.pattern)))
+        val all = (rest.take(first) + pattern + rest.drop(first)).take(DestinationSuggest.MAX_SUGGESTIONS)
+        // Two alike is a hint, three a habit. A list others see is never chosen for the person.
+        return all to if (first == 0) usual.run > FilingPatterns.HINT && !container.shared else null
+    }
+
+    private suspend fun workOutOffer(account: String) {
+        val memory = filing(account).byItself
+        val quiet =
+            memory.placed
+                .orEmpty()
+                .takeLast(8)
+                .map { it.id }
+                .filter { id -> actions[id]?.let(::asksAbout) == true }
+                .toSet()
+        val from =
+            memory.placed.orEmpty().map { "${it.id} ${it.place}" } +
+                memory.agreed.orEmpty().map { it.id } +
+                memory.declined.orEmpty().map { it.toString() } +
+                quiet.sorted()
+        if (!mutable.value.canChoose || from == offeredFrom) return
+        val found = withContext(io) { memory.offer { it in quiet } }
+        if (scopeProvider() != account || scope != account) return
+        offeredFrom = from
+        val offer =
+            found?.let {
+                val place = destinationAt(it.place) ?: return@let null
+                val list = (applier.places(account).target(place) as? InboxPlaces.Target.Into)?.list ?: return@let null
+                FilingOffer(it, words(it.pattern), list.name, list.isSharedRemotely)
+            }
+        mutable.update { it.copy(offer = offer) }
+    }
+
+    /** A pattern in words ("T-Shirt from Abercrombie & Fitch"). */
+    public fun words(pattern: FilingPattern): String = pattern.words(kinds())
+
+    /** The pattern something in the row was filed by, in words. */
+    public fun filedAbout(row: InboxRow): String? =
+        filing()
+            .byItself.itself
+            ?.firstOrNull { one -> one.rule != null && row.actions.any { it.id == one.id } }
+            ?.about
+
+    /** "Yes, File Them": from now on, and what waits already goes there too. "Not Now" asks again after more of them. */
+    public suspend fun answer(
+        offer: FilingOffer,
+        yes: Boolean,
+    ) {
+        filing().changeByItself { if (yes) it.agree(offer.found, offer.shared) else it.decline(offer.found) }
+        mutable.update { it.copy(offer = null) }
+        learningChanged()
+        if (yes) refresh() else workOutOffer(scopeProvider())
     }
 
     /** One page of the state: `inbox_state_v2` while ClearList V2 is on and the server has it, else `inbox_state`. */
@@ -565,14 +787,16 @@ public class InboxStore(
         return api.state(cursor, pageSize)
     }
 
-    private suspend fun readLevels(account: String) {
+    /** False where choosing is off, and while the person's levels aren't known: then nothing is saved by itself. */
+    private suspend fun readLevels(account: String): Boolean {
         if (!mutable.value.canChoose) {
             mutable.update { it.copy(levels = emptyMap()) }
-            return
+            return false
         }
-        val read = quietly { api.autonomy() } ?: return
-        if (scopeProvider() != account || scope != account) return
+        val read = quietly { api.autonomy() } ?: return false
+        if (scopeProvider() != account || scope != account) return false
         mutable.update { state -> state.copy(levels = read.mapNotNull { row -> row.level?.let { row.type to it } }.toMap()) }
+        return true
     }
 
     private suspend fun <T> quietly(block: suspend () -> T): T? =
@@ -724,7 +948,8 @@ public class InboxStore(
             }
         if (scopeProvider() != account) return InboxDecisionOutcome.Failed(InboxApiError.Cancelled)
         absorb(result, account)
-        forgetChoice(actions[action.id] ?: result.action, account)
+        if (!filing(account).byItself.isSelfFiled(action.id)) forgetChoice(actions[action.id] ?: result.action, account)
+        notePlaced(account)
         applier.compensate(actions[action.id] ?: result.action.copy(accountScope = account))
         applier.undoReports[id]?.takeIf { it.kept.isNotEmpty() }?.let { report ->
             mutable.update { it.copy(keptByUndo = it.keptByUndo + (action.id.lowercase() to report.kept)) }
@@ -841,13 +1066,15 @@ public class InboxStore(
 
     /**
      * The person saved [action], as they read it, to [destination]. [inGroup] is the list picked inside a chosen group;
-     * [payload] carries their corrections. The choice is online only; only its acknowledgement waits.
+     * [payload] carries their corrections. The choice is online only; only its acknowledgement waits. [rule]: the pattern they
+     * agreed to, where ClearList does this by itself.
      */
     public suspend fun choose(
         action: InboxActionRow,
         destination: Destination,
         inGroup: UUID? = null,
         payload: JsonElement? = null,
+        rule: AgreedPattern? = null,
     ): InboxChoiceOutcome {
         val account = scopeProvider()
         val id = Ids.parse(action.id)
@@ -857,6 +1084,13 @@ public class InboxStore(
         // A second tap while the first is under way does nothing.
         if (!inFlight.add(action.id)) return InboxChoiceOutcome.Done()
         try {
+            // Said first, so a filing finished after a kill still teaches nothing.
+            if (rule != null || filing(account).byItself.isSelfFiled(action.id)) {
+                val about = rule?.let { words(it.pattern) }
+                filing(account).changeByItself {
+                    if (rule != null) it.filedItself(action.id, rule, about) else it.notItself(action.id)
+                }
+            }
             val kind = destination.kind
             var picked = inGroup
             // The device's own targets are checked first, so nothing is claimed for one that can't take the item.
@@ -894,7 +1128,12 @@ public class InboxStore(
                 }
             if (scopeProvider() != account) return refused(problem(InboxApiError.Cancelled))
             absorb(reply, account)
-            return file(action.id, account)
+            val outcome = file(action.id, account)
+            if (rule == null && scopeProvider() == account && scope == account) {
+                notePlaced(account)
+                workOutOffer(account)
+            }
+            return outcome
         } finally {
             inFlight.remove(action.id)
         }
@@ -924,9 +1163,11 @@ public class InboxStore(
                 }
                 else -> Unit
             }
+            // What ClearList put there by itself is not the person's word.
+            val learns = !filing(account).byItself.isSelfFiled(id)
             if (row.kind.startsWith("item.")) {
-                noteItemChoice(row, destination, account)
-            } else if (!destination.calendar) {
+                noteItemChoice(row, destination, account, learns)
+            } else if (learns && !destination.calendar) {
                 learn(row, destination, account)
             }
         }
@@ -1018,12 +1259,7 @@ public class InboxStore(
      * Takes over a choice left unfinished, here or (once its claim has run out) on another device: the target is checked again,
      * then filed.
      */
-    public suspend fun resume(action: InboxActionRow): InboxChoiceOutcome = resume(action, refreshOnRefusal = true)
-
-    private suspend fun resume(
-        action: InboxActionRow,
-        refreshOnRefusal: Boolean,
-    ): InboxChoiceOutcome {
+    public suspend fun resume(action: InboxActionRow): InboxChoiceOutcome {
         val account = scopeProvider()
         val id = Ids.parse(action.id)
         if (account == ClearList.GUEST_SCOPE || action.accountScope != account || id == null || !inFlight.add(action.id)) {
@@ -1037,8 +1273,7 @@ public class InboxStore(
                     throw e
                 } catch (e: Throwable) {
                     val error = InboxApiError.from(e)
-                    // Not from inside a refresh, which would wait for itself.
-                    if (refreshOnRefusal && error is InboxApiError.Refused && scopeProvider() == account) refresh()
+                    if (error is InboxApiError.Refused && scopeProvider() == account) refresh()
                     return refused(problem(error))
                 }
             if (scopeProvider() != account || scope != account) return refused(problem(InboxApiError.Cancelled))
@@ -1077,7 +1312,7 @@ public class InboxStore(
                 val applied = InboxAppliedLedger(applier.prefs, account).recorded(id) ?: emptyMap()
                 journal.update(id) { it.copy(applied = applied, unsent = true) }
             } else {
-                resume(action, refreshOnRefusal = false)
+                resume(action)
             }
             if (scopeProvider() != account || scope != account) return
         }
@@ -1101,17 +1336,21 @@ public class InboxStore(
     public suspend fun choiceModel(action: InboxActionRow): InboxChoiceModel {
         val account = action.accountScope.ifEmpty { scopeProvider() }
         val type = itemType(action)
-        return InboxChoiceModel.make(
-            action = action,
-            details = imports[action.importId]?.details,
-            places = applier.places(account),
-            type = type,
-            sender = sender(action),
-            learning = InboxLearningStore(applier.prefs, account).state,
-            level = mutable.value.levels[type],
-            calendarAvailable = calendarDrafts(action).isNotEmpty(),
-            today = TripTime.localDate(clock(), zone()),
-        )
+        val model =
+            InboxChoiceModel.make(
+                action = action,
+                details = imports[action.importId]?.details,
+                places = applier.places(account),
+                type = type,
+                sender = sender(action),
+                learning = InboxLearningStore(applier.prefs, account).state,
+                level = mutable.value.levels[type],
+                calendarAvailable = calendarDrafts(action).isNotEmpty(),
+                today = TripTime.localDate(clock(), zone()),
+            )
+        val usual = if (model.dated) null else usual(action)
+        val (suggestions, preselect) = usual?.let { lead(it, model.containers, model.suggestions) } ?: return model
+        return model.copy(suggestions = suggestions, preselect = preselect ?: model.preselect)
     }
 
     /** A place's name, for a choice already made. */
@@ -1147,11 +1386,12 @@ public class InboxStore(
     public fun forgetLearning() {
         InboxLearningStore.removeAll(scopeProvider(), applier.prefs)
         filing().forgetLearning()
+        mutable.update { it.copy(offer = null) }
         learningChanged()
     }
 
     /** What this phone remembers about things of any kind, for the signed-in account. */
-    public fun filing(account: String = scopeProvider()): FilingMemory = FilingMemory(applier.prefs, account)
+    public fun filing(account: String = scopeProvider()): FilingMemory = FilingMemory(applier.prefs, account, clock)
 
     /** The lists a filing rule can point to, by name: groups and "Kept for later" aren't among them. */
     public suspend fun rulePlaces(): List<DestinationContainer> =
@@ -1485,26 +1725,29 @@ public class InboxStore(
         val places = applier.places(account)
         val items = applier.allItems(account)
         val understanding = imports[action.importId]?.understanding
-        return saveModel(
-            save,
-            imports[action.importId]?.origin,
-            places.containers,
-            places.lists,
-            { items[it.key].orEmpty() },
-            account,
-            TripTime.localDate(clock(), zone()),
-            InboxLearningStore(applier.prefs, account).state,
-            InboxMeaningStore(applier.prefs, account).state,
-            subjectWords(understanding, save.facts, "belongs"),
-            filing(account).rules.map { it.rule },
-            filing(account).chosen,
-            filing(account).keptUnder,
-            filing(account).about,
-            ListAboutReader.choice(subjectOf(understanding, save.facts)?.get("choice"), places, items, filing(account)),
-        ).copy(
-            missing = missingLabels(understanding, save.facts),
-            contradictions = subjectWords(understanding, save.facts, "contradictions"),
-        )
+        val model =
+            saveModel(
+                save,
+                imports[action.importId]?.origin,
+                places.containers,
+                places.lists,
+                { items[it.key].orEmpty() },
+                account,
+                TripTime.localDate(clock(), zone()),
+                InboxLearningStore(applier.prefs, account).state,
+                InboxMeaningStore(applier.prefs, account).state,
+                subjectWords(understanding, save.facts, "belongs"),
+                filing(account).rules.map { it.rule },
+                filing(account).chosen,
+                filing(account).keptUnder,
+                filing(account).about,
+                ListAboutReader.choice(subjectOf(understanding, save.facts)?.get("choice"), places, items, filing(account)),
+            ).copy(
+                missing = missingLabels(understanding, save.facts),
+                contradictions = subjectWords(understanding, save.facts, "contradictions"),
+            )
+        val (suggestions, preselect) = usual(action)?.let { lead(it, places.containers, model.suggestions) } ?: return model
+        return model.copy(suggestions = suggestions, preselect = preselect ?: model.preselect, newList = null)
     }
 
     /** What accepting will do beside `facts`; kept until the action is undone. */
@@ -1526,6 +1769,7 @@ public class InboxStore(
         action: InboxActionRow,
         choice: Destination,
         account: String,
+        learns: Boolean = true,
     ) {
         val save = InboxItemPayloads.save(action.payload)
         val item = save?.itemId ?: InboxItemPayloads.details(action.payload)?.item ?: return
@@ -1533,7 +1777,7 @@ public class InboxStore(
         val id = Ids.parse(action.id) ?: return
         val journal = InboxChoiceJournal(applier.prefs, account)
         // "Kept for later" says nothing about where things go.
-        if (save == null || choice.kind == "keep" || journal.entry(id)?.learned == true) return
+        if (!learns || save == null || choice.kind == "keep" || journal.entry(id)?.learned == true) return
         val meaning = meaningOf(action) ?: return
         val today = CivilDate.day(TripTime.localDate(clock(), zone())) ?: return
         val belongs = subjectWords(imports[action.importId]?.understanding, save.facts, "belongs")
@@ -1609,9 +1853,16 @@ public class InboxStore(
             mutable.update { it.copy(rows = emptyList(), unresolvedCount = 0) }
             return
         }
+        val itself =
+            filing(scope)
+                .byItself.itself
+                .orEmpty()
+                .mapTo(HashSet()) { it.id }
         val live =
             actions.values
                 .filter { it.isLive && it.accountScope == scope }
+                // Listed, and undone, as what was filed without asking.
+                .map { if (it.id in itself && it.state == "applied") it.copy(policy = JsonPrimitive("auto")) else it }
                 .groupBy { it.importId }
                 .mapValues { (_, rows) -> rows.sortedWith(compareBy({ it.ordinal ?: 0 }, { it.createdAt.orEmpty() })) }
         val items = outbox()?.let { box -> withContext(io) { runCatching { box.items(scope) }.getOrNull().orEmpty() } }.orEmpty()
@@ -1735,6 +1986,13 @@ public class InboxStore(
                 "bill.draft_split",
             )
         private val BOOKING_KINDS = setOf("trip.add_plans", "trip.update_plans", "trip.cancel_plans")
+
+        private val NO_KINDS = ThingKinds("", ItemIconLibrary(""))
+
+        /** Marks what a refresh runs (iOS `isInRefresh`). */
+        private object InRefresh : AbstractCoroutineContextElement(InRefreshKey)
+
+        private object InRefreshKey : CoroutineContext.Key<CoroutineContext.Element>
 
         /** Most pages one refresh will read (a runaway `more` can't loop forever). */
         public const val MAX_PAGES: Int = 50

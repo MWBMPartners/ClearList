@@ -83,6 +83,8 @@
     <!-- UtilitiesInboxDestination.swift:233 -->
     <string name="inbox_reason_learned_sender">You saved the last %1$s from this sender here.</string>
     <!-- UtilitiesInboxDestination.swift:234 -->
+    <!-- UtilitiesInboxDestination.swift:269. OWNER REVIEW -->
+    <string name="inbox_reason_pattern">The last %1$s like it went here: %2$s.</string>
     <string name="inbox_reason_learned_type">You saved the last %1$s like this here.</string>
     <!-- UtilitiesInboxDestination.swift:236 -->
     <string name="inbox_reason_dates_place">The dates and the place match this trip.</string>

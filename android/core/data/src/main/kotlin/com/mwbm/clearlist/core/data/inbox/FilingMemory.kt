@@ -12,6 +12,8 @@ import com.mwbm.clearlist.core.sync.json
 import com.mwbm.clearlist.core.sync.putJson
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /** A rule the person wrote, or accepted from what was learned ([origin]: written or accepted). */
@@ -76,6 +78,7 @@ public data class AiListState(
 public class FilingMemory(
     private val prefs: PreferenceStore,
     private val account: String,
+    private val clock: () -> Instant = Instant::now,
 ) {
     @Serializable
     private data class Kept(
@@ -93,6 +96,8 @@ public class FilingMemory(
         val withdrawsAbout: Boolean = false,
         /** The switch that lets the AI see the lists, and the locks. Absent: never touched. */
         val ai: AiListState? = null,
+        /** What the inbox filed by itself, and what the person's own filing showed. */
+        val byItself: FilingLearned = FilingLearned(),
     )
 
     private val meanings = InboxMeaningStore(prefs, account)
@@ -118,6 +123,10 @@ public class FilingMemory(
 
     /** Turned off here, and the server is still to be told. */
     public val withdrawsAbout: Boolean get() = load().withdrawsAbout
+
+    public val byItself: FilingLearned get() = load().byItself
+
+    public fun changeByItself(body: (FilingLearned) -> FilingLearned): Unit = change { it.copy(byItself = body(it.byItself)) }
 
     /** [AiListState]; null when never touched. */
     public val ai: AiListState? get() = load().ai
@@ -149,6 +158,7 @@ public class FilingMemory(
         rules.isEmpty() &&
             keptUnder.isEmpty() &&
             about?.lists?.values?.any { it.words.isNotEmpty() } != true &&
+            byItself.placed.isNullOrEmpty() &&
             meanings.state.state.entries
                 .isEmpty()
 
@@ -288,8 +298,9 @@ public class FilingMemory(
     /** Rules and what was learned, both gone. The setting for reading the lists stays as the person has it. */
     public fun reset() {
         meanings.state = meanings.state.copy(state = DestinationLearningState())
-        val left = load().let { Kept(about = it.about?.cleared(), withdrawsAbout = it.withdrawsAbout, ai = it.ai) }
-        if (left == Kept()) prefs.remove(key(account)) else change { left }
+        // What the inbox already holds isn't learned from again.
+        val since = FilingLearned(placedSince = clock().truncatedTo(ChronoUnit.SECONDS).toString())
+        change { Kept(about = it.about?.cleared(), withdrawsAbout = it.withdrawsAbout, ai = it.ai, byItself = since) }
     }
 
     /** "Forget What You've Learned": a rule the person wrote isn't something learned, so it stays. */

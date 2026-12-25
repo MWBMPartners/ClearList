@@ -28,6 +28,7 @@ import com.mwbm.clearlist.core.database.RoomInboxMarkers
 import com.mwbm.clearlist.core.database.RoomRecipeStore
 import com.mwbm.clearlist.core.datastore.EncryptedInboxCaptureKeyStore
 import com.mwbm.clearlist.core.datastore.EncryptedSecretStore
+import com.mwbm.clearlist.core.designsystem.component.ItemIcons
 import com.mwbm.clearlist.core.featureslogic.ItemRules
 import com.mwbm.clearlist.core.network.AskClients
 import com.mwbm.clearlist.core.network.AuthClient
@@ -222,6 +223,7 @@ object InboxModule {
             destinations = { v2.isOn },
             noteUniversal = { on -> runCatching { InboxReadsBlocks.set(settings, on) } },
             calendar = calendar,
+            kinds = { ItemIcons.kinds(context) },
         )
 
     /** Adding to the phone's calendar (A9): what is there, what was added, and Undo. */

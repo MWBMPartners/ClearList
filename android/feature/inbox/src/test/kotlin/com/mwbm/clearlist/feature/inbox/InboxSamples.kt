@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.inbox
 
+import com.mwbm.clearlist.core.data.inbox.FilingOffer
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxDecision
 import com.mwbm.clearlist.core.data.inbox.InboxDecisionOutcome
@@ -7,6 +8,8 @@ import com.mwbm.clearlist.core.data.inbox.InboxRow
 import com.mwbm.clearlist.core.data.inbox.InboxStatus
 import com.mwbm.clearlist.core.data.inbox.InboxStoreState
 import com.mwbm.clearlist.core.data.inbox.InboxTripChoice
+import com.mwbm.clearlist.core.featureslogic.FilingPattern
+import com.mwbm.clearlist.core.featureslogic.FilingPatterns
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import kotlinx.serialization.json.JsonObject
 import java.io.File
@@ -189,6 +192,15 @@ object InboxSamples {
             url = "https://example.com/mug",
             capturedAt = "2026-12-17T12:00:00Z",
             actions = listOf(action(6, "list.add_link", mug, "applied")),
+        )
+
+    /** "File These by Itself?", for a list others see. */
+    val offer =
+        FilingOffer(
+            FilingPatterns.Found(FilingPattern(kind = "T-Shirt", by = "Abercrombie & Fitch"), "list:summer", 5),
+            "T-Shirt from Abercrombie & Fitch",
+            "Summer",
+            shared = false,
         )
 
     fun state(

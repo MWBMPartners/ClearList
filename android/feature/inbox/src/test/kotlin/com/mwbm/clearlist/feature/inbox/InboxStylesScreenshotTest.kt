@@ -34,6 +34,7 @@ import com.mwbm.clearlist.core.featureslogic.InboxBooking
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +42,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -253,6 +255,32 @@ class InboxStylesScreenshotTest(
             val sheetState = rememberClearlistSheetState(InboxDetents, SheetDetent.Large)
             InboxSheet(state, host, InboxOpeners(bookingSheet = { _, _, _ -> }, learnedRules = {}), onDismiss = {}, sheetState = sheetState)
         }
+    }
+
+    /** ClearList V2: "File These by Itself?" at the top, and what was filed after a yes. */
+    @Test
+    fun filingOffer() = shoot("filing-offer", offerSheet())
+
+    /** The same at the largest text, once each style. */
+    @Test
+    fun filingOfferLarge() {
+        assumeFalse(dark)
+        shoot("filing-offer-large") {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) { offerSheet()() }
+        }
+    }
+
+    private fun offerSheet(): @Composable () -> Unit {
+        val saved = InboxSamples.organised
+        // Filed within the week, which "Filed by Itself This Week" counts from now.
+        val now = Instant.now().toString()
+        val row = saved.copy(actions = saved.actions.map { it.copy(policy = JsonPrimitive("auto"), updatedAt = now) })
+        val host =
+            object : InboxHost by FakeInboxHost() {
+                override fun filedAbout(row: InboxRow) = InboxSamples.offer.about
+            }
+        return sheet(InboxSamples.state(row).copy(canChoose = true, offer = InboxSamples.offer.copy(shared = true)), host)
     }
 
     private fun finding(

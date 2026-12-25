@@ -104,6 +104,10 @@ internal class InboxLearnedViewModel
             val memory = store.filing()
             val about = memory.about
             return FilingState(
+                memory.byItself.agreed.orEmpty().map { rule ->
+                    val place = containers.firstOrNull { it.id == rule.place.substringAfter(':') }?.name
+                    AgreedRow(rule.id, store.words(rule.pattern), place)
+                },
                 memory.learned(store.learnedToday()).map { it to memory.words(it) },
                 memory.rules,
                 keptUnder,
@@ -118,6 +122,7 @@ internal class InboxLearnedViewModel
 
         val filingActions =
             FilingActions(
+                stop = { id -> store.filing().changeByItself { it.stop(id) }.also { publish() } },
                 accept = { store.filing().accept(it).also { publish() } },
                 forget = { store.filing().forgetLearned(it).also { publish() } },
                 remove = { store.filing().remove(it).also { publish() } },
@@ -278,6 +283,7 @@ internal fun inboxLearnedSections(
                 state.rules.map { rule -> { position: RowPosition -> PlaceRow(position, context, rule, state.containers, forget) } },
                 footer = stringResource(InboxR.string.inbox_learned_kept),
                 rowKeys = state.rules.map { it.key },
+                styledHeader = true,
             )
     }
     return sections
