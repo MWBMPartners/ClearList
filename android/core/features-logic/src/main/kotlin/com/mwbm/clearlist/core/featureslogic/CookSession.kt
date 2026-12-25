@@ -67,6 +67,8 @@ public data class CookingRequest(
     public val planId: UUID? = null,
     /** Tells one opening from the next. */
     public val id: UUID = UUID.randomUUID(),
+    /** Ask for a serving time first, rather than cooking step by step. */
+    public val atSetTime: Boolean = false,
 )
 
 /**
@@ -302,6 +304,9 @@ public data class CookSessionState(
     /** False: a step has no time or the steps can't be put in order, so they are only listed and ticked off. */
     public val isScheduled: Boolean get() = payload.isComplete && CookPlan.validate(input) == null
 
+    /** Cooking alone with no serving time: one step at a time, at the cook's own pace. */
+    public val isStepByStep: Boolean get() = !isShared && !isScheduled
+
     /**
      * What [CookPlan] is given. Without a schedule, the missing answers are stand-ins that are never shown: no timer is
      * offered for such a step ([isTimed]) and nothing is planned.
@@ -399,7 +404,7 @@ public data class CookSessionState(
         picked: String?,
     ): String? {
         if (picked != null && payload.steps.any { it.id == picked }) return picked
-        if (!isShared && !isScheduled && shown != null && payload.steps.any { it.id == shown }) return shown
+        if (isStepByStep && shown != null && payload.steps.any { it.id == shown }) return shown
         val mine = live.cooks.firstOrNull { it.id == me }
         (mine?.current ?: mine?.next ?: live.readyWaiting.firstOrNull())?.let { return it }
         // Something to do before someone else's timer.
@@ -705,7 +710,8 @@ public fun CookSessionState.wallTime(time: Long): Long = time - anchor.time + an
 
 /**
  * The one step the notification and the watch show (iOS `CookingGlance.make`): the step in hand and its timer, and no more
- * of the recipe. Null when nothing is cooking or every step is done.
+ * of the recipe. Cooking step by step, a running timer comes first, the one that ends soonest: it is what a phone put
+ * down is waiting for. Null when nothing is cooking or every step is done.
  */
 public fun CookingGlance.Companion.make(
     state: CookSessionState?,
@@ -713,11 +719,20 @@ public fun CookingGlance.Companion.make(
 ): CookingGlance? {
     if (state == null || state.isExpired(now)) return null
     val live = state.live(state.plan, now)
-    if (live.steps.all { it.status == CookPlan.Status.DONE }) return null
-    val focus = state.focus(live, null) ?: return null
+    val open = live.steps.filter { it.status != CookPlan.Status.DONE }
+    val timer =
+        if (state.isStepByStep) {
+            open
+                .filter { it.status == CookPlan.Status.RUNNING && state.isTimed(it.id) }
+                .minWithOrNull(compareBy({ it.remaining ?: 0 }, { it.id }))
+        } else {
+            null
+        }
+    val shown = state.focus(live, null)?.takeIf { id -> open.any { it.id == id } }
+    val focus = timer?.id ?: shown ?: open.firstOrNull()?.id ?: return null
     val number = state.payload.steps.indexOfFirst { it.id == focus }
     val step = live.steps.firstOrNull { it.id == focus } ?: return null
-    if (number < 0 || step.status == CookPlan.Status.DONE) return null
+    if (number < 0) return null
     val status =
         when (step.status) {
             CookPlan.Status.RUNNING -> CookingGlance.Status.RUNNING

@@ -130,4 +130,33 @@ class RecipeScreensTest {
         val record = assertNotNull(MealShoppingRecord("k", "eggs", null, null, link = old.toString()).encoded())
         assertEquals(new.toString(), MealShoppingRecord.decode(assertNotNull(MealLinks.movedShopping(record, ids)))?.link)
     }
+
+    @Test
+    fun `an amount stands apart only where the words begin with it`() {
+        fun columns(
+            line: String,
+            wanted: Int = 2,
+        ) = RecipeLineText.columns(RecipeDocument.Ingredient.reading(line, "i1"), 2, wanted)
+        assertEquals(RecipeLineText.Columns("200 g", "spaghetti"), columns("200 g spaghetti"))
+        assertEquals(RecipeLineText.Columns("400 g", "spaghetti"), columns("200 g spaghetti", 4))
+        assertEquals(RecipeLineText.Columns("2", "lemons"), columns("2 lemons"))
+        assertEquals(RecipeLineText.Columns(null, "a little pepper"), columns("a little pepper"))
+        assertEquals(RecipeLineText.Columns(null, "salt"), columns("salt"))
+    }
+
+    @Test
+    fun `times read short and long`() {
+        assertEquals(listOf("5 min", "1 h", "1 h 30"), listOf(5, 60, 90).map { RecipeLineText.time(it) })
+        assertNull(RecipeLineText.time(RecipeDocument(title = "Toast")))
+        assertEquals("25 min", RecipeLineText.time(RecipeDocument(title = "Toast", prepMinutes = 5, cookMinutes = 20)))
+    }
+
+    @Test
+    fun `a recipe's colour comes from its name`() {
+        assertEquals("#FF2D55", RecipeHue.hex("Tomato Pasta"))
+        assertEquals("#FF2D55", RecipeHue.hex("tomato pasta"))
+        assertEquals("#5856D6", RecipeHue.hex("Green Curry"))
+        assertEquals("#FF9500", RecipeHue.hex("Crème brûlée"))
+        assertEquals("#30B0C7", RecipeHue.hex(""))
+    }
 }

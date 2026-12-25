@@ -174,6 +174,34 @@ class KitchenVectorsTest {
         assertNull(CookingGlance.make(state, 1_000_100))
     }
 
+    @Test
+    fun `step by step, the timer that ends soonest is what shows`() {
+        val document =
+            RecipeDocument(
+                title = "Pasta",
+                seq = 3,
+                steps =
+                    listOf(
+                        RecipeDocument.Step("s1", "Simmer for 10 minutes."),
+                        RecipeDocument.Step("s2", "Rest for 5 minutes."),
+                        RecipeDocument.Step("s3", "Serve."),
+                    ),
+            )
+        val payload = CookPayload.stepByStep(listOf(CookingDish(document)))
+        val (simmer, rest, serve) = payload.steps.map { it.id }
+        val anchor = CookAnchor(1_000_000, CookClock(5_000_000, 10, "a"))
+        var state = CookSessionState(payload, startedAt = 1_000_000, cooks = listOf("me"), me = "me", anchor = anchor, shown = serve)
+        assertEquals(serve, CookingGlance.make(state, 1_000_000)!!.stepId)
+
+        state =
+            state.copy(
+                events = listOf(CookEvent("1", "started", simmer, 1_000_000, "me"), CookEvent("2", "started", rest, 1_000_000, "me")),
+            )
+        val shown = CookingGlance.make(state, 1_000_060)!!
+        assertEquals(rest, shown.stepId)
+        assertEquals(240, shown.remaining)
+    }
+
     private companion object {
         const val FILE = "KitchenVectors.json"
     }

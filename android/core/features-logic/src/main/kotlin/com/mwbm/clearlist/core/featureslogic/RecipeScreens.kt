@@ -66,6 +66,75 @@ public object RecipeLineText {
         if (ingredient.optional) text += " (optional)"
         return Line(text, ingredient.text)
     }
+
+    /** "25 min", "1 h 30". */
+    public fun time(minutes: Int): String {
+        val h = minutes / 60
+        val m = minutes % 60
+        return if (h == 0) {
+            "$m min"
+        } else if (m == 0) {
+            "$h h"
+        } else {
+            "$h h $m"
+        }
+    }
+
+    /** What a recipe takes from start to finish, as far as it says. */
+    public fun time(document: RecipeDocument): String? {
+        val known = listOfNotNull(document.prepMinutes, document.cookMinutes)
+        return if (known.isEmpty()) document.cookText ?: document.prepText else time(known.sum())
+    }
+
+    /** An ingredient in two columns. */
+    public data class Columns(
+        public val amount: String?,
+        public val words: String,
+    )
+
+    /**
+     * The source's own words are only parted where its amount ends, never rewritten: an amount written another way
+     * stays in the words.
+     */
+    public fun columns(
+        ingredient: RecipeDocument.Ingredient,
+        servings: Int?,
+        wanted: Int?,
+    ): Columns {
+        if (line(ingredient, servings, wanted).asWritten != null && servings != null && wanted != null) {
+            RecipeMath.scale(ingredient.read, servings.toLong(), wanted.toLong())?.let { scaled ->
+                var words = ingredient.name
+                ingredient.note?.let { words += ", $it" }
+                if (ingredient.optional) words += " (optional)"
+                return Columns(amount(scaled.amount, scaled.unit, scaled.pack), words)
+            }
+        }
+        val text = ingredient.text
+        val whole = Columns(null, text)
+        val amount = amount(ingredient.amount, ingredient.unit, ingredient.pack) ?: return whole
+        var at = 0
+        for (character in amount) {
+            if (character == ' ') continue
+            while (at < text.length && text[at] == ' ') at++
+            if (at >= text.length || !text[at].equals(character, ignoreCase = true)) return whole
+            at++
+        }
+        // "2 l" is not the start of "2 lemons".
+        if (text.getOrNull(at) != ' ') return whole
+        return Columns(text.substring(0, at), text.substring(at).trim())
+    }
+}
+
+/** A recipe's colour, always the same for its name (iOS `RecipeHue`: the same sum and the same list). */
+public object RecipeHue {
+    private val all =
+        listOf("#FF2D55", "#34C759", "#FF9500", "#007AFF", "#AF52DE", "#30B0C7", "#FF3B30", "#5856D6")
+
+    public fun hex(name: String): String {
+        var sum = 2_166_136_261u
+        for (byte in name.lowercase().toByteArray()) sum = (sum xor byte.toUByte().toUInt()) * 16_777_619u
+        return all[(sum % all.size.toUInt()).toInt()]
+    }
 }
 
 // A list item's quantity
