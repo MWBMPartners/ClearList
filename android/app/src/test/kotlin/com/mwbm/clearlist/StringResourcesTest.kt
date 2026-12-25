@@ -563,9 +563,20 @@ class StringResourcesTest {
                 "checkbox_action_uncollect" to "\"Double-tap to uncollect\"",
                 // VoiceOver's hints, worded to follow TalkBack's "Double-tap to" (M14a).
                 "archive_row_hint" to ".accessibilityHint(\"Shows the list's items\")",
+                // Answers from the receipts: iOS puts them together from these pieces.
+                "ask_receipts_none" to "\"No receipts\\(about)\"",
+                "ask_receipts_spent" to "\"\\(total.asCurrency) spent\\(about)\"",
+                "ask_receipts_bought" to "\"Bought\\(about)\"",
+                "ask_receipts_at" to "\" at \\(quoted(question.store))\"",
+                "ask_receipts_on" to "? \"on\" : \"for\"",
+                "ask_receipts_for" to "? \"on\" : \"for\"",
+                "ask_receipts_when" to "\" \\(${'$'}0.words)\"",
+                "ask_receipts_paid" to "(\"Paid with\", receipt.paymentMethod)",
+                "ask_receipts_address" to "(\"Address\", receipt.storeAddress)",
+                "ask_receipts_notes" to "(\"Notes\", receipt.notes)",
                 // A receipt's card as one line (FL2-S7): iOS interpolates the verified tail, TalkBack takes it whole.
                 "receipt_spoken" to
-                    "\\(receipt.storeName), \\(receipt.receiptDate.formatted(date: .long, time: .omitted)), \\(receipt.itemCount) item, " +
+                    "\\(receipt.storeName), \\(receipt.receiptDate.formatted(date: .long, time: .omitted)), \\(items(receipt)), " +
                     "\\(receipt.total.asCurrency)",
                 "receipt_spoken_verified" to "\\(receipt.isFullyVerified ? \", verified\" : \"\")",
                 "receipt_shows_hint" to ".accessibilityHint(\"Shows the receipt\")",

@@ -1,20 +1,25 @@
 package com.mwbm.clearlist.feature.analytics
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.AnalyticsInputs
 import com.mwbm.clearlist.core.featureslogic.AnalyticsSection
 import com.mwbm.clearlist.core.featureslogic.Receipt
+import com.mwbm.clearlist.testing.screenshot.TextFit
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
@@ -256,6 +261,61 @@ internal class AnalyticsStatesScreenshotTest(
         }
         capture("receipt-bottom")
     }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun styles(): List<Array<Any>> = ClearlistStyle.entries.map { arrayOf(it) }
+    }
+}
+
+/**
+ * The Receipts page, one receipt (top and foot) and the empty page at twice the text size, and the empty page dark, in
+ * each style: …/receipts-<style>-large.png, receipt-<style>-large.png, receipt-bottom-<style>-large.png,
+ * receipts-empty-<style>-large.png and -dark.png. No words may be cut off.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = ANALYTICS_QUALIFIERS)
+internal class ReceiptsLargeTextScreenshotTest(
+    private val style: ClearlistStyle,
+) : LondonTest() {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun shoot(
+        name: String,
+        large: Boolean = true,
+        content: @Composable (Modifier) -> Unit,
+    ) {
+        if (large) RuntimeEnvironment.setFontScale(2f)
+        compose.setContentForCapture {
+            ClearlistTheme(style = style, darkMode = !large) {
+                AnalyticsTabFrame { _, modifier -> content(modifier) }
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        assertEquals(emptyList<String>(), TextFit.problems(compose, compose.density))
+        compose.captureRoot("src/test/screenshots/analytics/$name-${style.raw}-${if (large) "large" else "dark"}.png")
+    }
+
+    @Test fun receipts() = shoot("receipts") { ReceiptsFrame(AnalyticsSamples.receiptsState(), ReceiptsActions(), it) }
+
+    @Test
+    fun receipt() = shoot("receipt") { ReceiptDetailFrame(ReceiptSamples.detail(), ReceiptDetailActions(onBuyAgain = {}), it) }
+
+    @Test
+    fun receiptBottom() {
+        val scroll = ScrollState(Int.MAX_VALUE)
+        shoot("receipt-bottom") { ReceiptDetailFrame(ReceiptSamples.detail(), ReceiptDetailActions(onBuyAgain = {}), it, scroll) }
+    }
+
+    private val none: @Composable (Modifier) -> Unit =
+        { ReceiptsFrame(AnalyticsSamples.receiptsState(emptyList<Receipt>()), ReceiptsActions(), it) }
+
+    @Test fun emptyLarge() = shoot("receipts-empty", content = none)
+
+    @Test fun emptyDark() = shoot("receipts-empty", large = false, content = none)
 
     companion object {
         @JvmStatic
