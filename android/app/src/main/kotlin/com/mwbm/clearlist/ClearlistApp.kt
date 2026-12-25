@@ -28,6 +28,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxStore
 import com.mwbm.clearlist.core.data.inbox.InboxUploader
 import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.designsystem.AppLocales
+import com.mwbm.clearlist.core.designsystem.component.ItemIcons
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.ErrorText
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
@@ -129,6 +130,8 @@ class ClearlistApp : Application() {
         inboxAccounts.follow()
         // And the inbox is read about every four hours while the app is closed, while there is smart filing and an account.
         followInboxRefresh()
+        // The items' pictures, read before a list first asks for one (iOS `ItemIcons.load`).
+        scope.launch(Dispatchers.IO) { ItemIcons.library(this@ClearlistApp) }
         // A Smart Inbox export left in the cache when the app was closed with the share sheet open (it holds the person's data).
         scope.launch(Dispatchers.IO) {
             removeStaleInboxExports(this@ClearlistApp)

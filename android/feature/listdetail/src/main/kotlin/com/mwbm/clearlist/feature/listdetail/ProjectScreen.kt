@@ -63,6 +63,7 @@ import com.mwbm.clearlist.core.designsystem.component.StyleProgressBar
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.rememberItemPictures
 import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.ItemRules
@@ -488,11 +489,14 @@ private fun TaskRow(
             .clickable(role = Role.Button) { onOpen(item.id) }
             .padding(horizontal = 12.dp),
     ) {
+        val emoji = ItemEmoji.shown(item.emoji, item.name, emptyMap())
+        val picture = rememberItemPictures().shown(emoji, item.name, item.category, page.list.listType)
         ItemRowFor(
             item,
             rows,
             RowLook(
-                emoji = ItemEmoji.shown(item.emoji, item.name, emptyMap()),
+                emoji = picture?.emoji,
+                drawing = picture?.drawing,
                 assignee = assignee,
                 hasPhoto = false,
                 isNew = false,

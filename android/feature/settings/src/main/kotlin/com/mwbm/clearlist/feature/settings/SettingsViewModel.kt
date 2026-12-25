@@ -243,6 +243,7 @@ public class SettingsViewModel
             /** Every switch Settings shows, in its order (Shopping, Features, AI & Automation, Travel, Lists). */
             public val SWITCHES: List<AppSetting<Boolean>> =
                 listOf(
+                    AppSetting.ITEM_PICTURES,
                     AppSetting.SHAKE_ENABLED,
                     AppSetting.KEEP_SCREEN_ON,
                     AiSettings.MASTER,
@@ -258,7 +259,7 @@ public class SettingsViewModel
             /** How long "Saved" shows (iOS `asyncAfter(deadline: .now() + 2)`). */
             internal const val KEY_SAVED_MILLIS: Long = 2_000
 
-            /** The settings Settings binds: the 15 of iOS's on-screen 16 Android has (Find Receipts in Photos is iPhone-only). */
+            /** The settings Settings binds: the 16 of iOS's on-screen 17 Android has (Find Receipts in Photos is iPhone-only). */
             internal val BOUND: List<AppSetting<*>> =
                 listOf(
                     AppSetting.APP_STYLE,

@@ -83,6 +83,7 @@
     <string name="settings_scheme_system">System</string>
     <string name="settings_scheme_light">Light</string>
     <string name="settings_scheme_dark">Dark</string>
+    <string name="settings_item_pictures">Pictures Next to Items</string>
     <string name="settings_default_accent">Default Accent Colour</string>
     <string name="settings_accent_auto_mark">A</string>
     <string name="settings_accent_auto">Auto</string>

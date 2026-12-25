@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.NamedItemPicture
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -213,7 +214,7 @@ private fun ItemsCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicText(row.item.emoji, style = appText(24f, colors.text))
+                NamedItemPicture(row.item.displayName, 28f)
                 Line(AnalyticsText.capitalized(row.item.displayName), appText(15f, colors.text, FontWeight.Medium), Modifier.weight(1f))
                 val latest = row.latest
                 if (latest != null) {
@@ -262,7 +263,7 @@ private fun HighlightRow(
     ) {
         BasicText(symbol, style = body(colors.text))
         BasicText(label, style = body(colors.textSecondary), maxLines = 1)
-        Line("${change.emoji} ${AnalyticsText.capitalized(change.name)}", appText(15f, colors.text, FontWeight.Medium), Modifier.weight(1f))
+        Line(AnalyticsText.capitalized(change.name), appText(15f, colors.text, FontWeight.Medium), Modifier.weight(1f))
         // The change read in the row's words as one phrase, the direction in words, in place of its number (iOS's label).
         Row(
             Modifier.semantics { contentDescription = changeLabel },

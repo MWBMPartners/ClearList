@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
+import com.mwbm.clearlist.core.designsystem.component.NamedItemPicture
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formBody
@@ -94,9 +95,10 @@ public fun PendingTickRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PendingTickMark()
+        NamedItemPicture(state.name, 26f, emoji = state.emoji)
         Column(Modifier.weight(1f)) {
             BasicText(
-                if (state.emoji.isEmpty()) state.name else "${state.emoji} ${state.name}",
+                state.name,
                 style = formBody(colors.text),
                 maxLines = 1,
             )
@@ -176,9 +178,10 @@ public fun PendingTicksSheet(
                 rows.forEachIndexed { index, row ->
                     FormRow(FormRowPosition.of(index, rows.size), vertical = 8.dp) {
                         PendingTickMark()
+                        NamedItemPicture(row.name, 26f, Modifier.padding(start = 12.dp), emoji = row.emoji)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             BasicText(
-                                if (row.emoji.isEmpty()) row.name else "${row.emoji} ${row.name}",
+                                row.name,
                                 style = formBody(ClearlistTheme.colors.text),
                                 maxLines = 1,
                             )

@@ -73,6 +73,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Contrast
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.NamedItemPicture
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -424,7 +425,7 @@ private fun LineRow(
                 Modifier.wrapContentSize(unbounded = true),
             )
         }
-        BasicText(emoji, Modifier.clearAndSetSemantics {}, style = appText(20f, colors.text))
+        NamedItemPicture(name, 26f, emoji = emoji)
         BasicText(name, Modifier.weight(1f).clearAndSetSemantics {}, style = appText(16f, colors.text))
     }
 }

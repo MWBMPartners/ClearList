@@ -339,8 +339,8 @@ class ItemDetailSheetTest {
         show()
         compose.onNodeWithText("Each").assert(hasRole(Role.DropdownList)).performClick()
         compose.onNodeWithText("Kilogram").performClick()
-        compose.onNodeWithText("📦  Other").assert(hasRole(Role.DropdownList)).performClick()
-        compose.onNodeWithText("🥛  Dairy & Eggs").performClick()
+        compose.onNodeWithText("Other").assert(hasRole(Role.DropdownList)).performClick()
+        compose.onNodeWithText("Dairy & Eggs").performClick()
         assertEquals(listOf("unit kg", "category ${AisleCategory.DAIRY.raw}"), calls)
     }
 

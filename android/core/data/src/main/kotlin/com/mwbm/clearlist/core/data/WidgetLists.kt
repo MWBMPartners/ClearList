@@ -7,9 +7,11 @@ import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.featureslogic.WidgetGroupSnapshot
 import com.mwbm.clearlist.core.featureslogic.WidgetInboxSnapshot
 import com.mwbm.clearlist.core.featureslogic.WidgetSnapshots
+import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.AuthClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -60,6 +62,10 @@ public class WidgetLists(
     private val approved: Flow<Set<String>> = flowOf(emptySet()),
     /** Where the shared reading runs while anything collects it; null: no sharing. */
     sharing: CoroutineScope? = null,
+    /** An item's drawing for its name (the app reads the pictures; this module can't). */
+    private val drawing: (String, AisleCategory, ListType) -> String? = { _, _, _ -> null },
+    /** Pictures Next to Items: a change makes the snapshots again, so the widgets are republished. */
+    private val pictures: Flow<Boolean> = flowOf(true),
 ) {
     public constructor(
         store: ListStore,
@@ -71,6 +77,7 @@ public class WidgetLists(
         auth: AuthClient? = null,
         inbox: Flow<WidgetInboxSnapshot> = flowOf(WidgetInboxSnapshot(count = 0, enabled = false)),
         approved: Flow<Set<String>> = flowOf(emptySet()),
+        drawing: (String, AisleCategory, ListType) -> String? = { _, _, _ -> null },
     ) : this(
         store::activeLists,
         store::visibleItems,
@@ -84,15 +91,19 @@ public class WidgetLists(
         inbox,
         approved,
         sharing,
+        drawing,
+        settings.flow(AppSetting.ITEM_PICTURES),
     )
 
     private val reading: Flow<ScopedWidgetData> =
         accountScope
             .distinctUntilChanged()
             .flatMapLatest { scope ->
-                combine(lists(scope), items(scope), remembered, nativeGroceryListId, actors) { lists, items, remembered, grocery, actor ->
+                // The emoji chosen and whether anything shows them, read together (`combine` takes five).
+                val looks = combine(remembered, pictures, ::Pair)
+                combine(lists(scope), items(scope), looks, nativeGroceryListId, actors) { lists, items, look, grocery, actor ->
                     val ordered = ListDetail.inHomeOrder(lists)
-                    val data = WidgetSnapshots.of(ordered, items, remembered, scope, grocery, actor, me())
+                    val data = WidgetSnapshots.of(ordered, items, look.first, scope, grocery, actor, me(), drawing, look.second)
                     ScopedWidgetData(scope, data, WidgetSnapshots.groups(WidgetSnapshots.visibleGroups(ordered, scope), data))
                 }
             }.combine(approved) { read, ids -> if (ids.isEmpty()) read else read.copy(data = WidgetApprovals.show(read.data, ids)) }

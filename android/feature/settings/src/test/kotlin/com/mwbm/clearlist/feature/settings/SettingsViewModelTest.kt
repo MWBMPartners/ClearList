@@ -324,6 +324,7 @@ class SettingsViewModelTest {
             assertEquals(ListType.GROCERY, state.defaultListType)
             assertEquals(
                 mapOf(
+                    AppSetting.ITEM_PICTURES to true,
                     AppSetting.SHAKE_ENABLED to true,
                     AppSetting.KEEP_SCREEN_ON to true,
                     AppSetting.AI_ENABLED to false,
@@ -374,6 +375,7 @@ class SettingsViewModelTest {
                     "clearlist.defaultAccentHex" to "#FF6B6B",
                     "clearlist.currencyCode" to "EUR",
                     "clearlist.defaultListType" to "todo",
+                    "clearlist.itemPictures" to false,
                     "clearlist.shakeEnabled" to false,
                     "clearlist.keepScreenOn" to false,
                     "clearlist.ai.enabled" to true,

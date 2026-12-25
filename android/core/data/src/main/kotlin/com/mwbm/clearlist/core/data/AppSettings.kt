@@ -100,6 +100,9 @@ public class AppSetting<T> private constructor(
         public val COLOR_SCHEME: AppSetting<AppColorScheme> =
             choice("clearlist.colorScheme", AppColorScheme.SYSTEM, AppColorScheme::fromRaw) { it.raw }
 
+        /** Appearance ▸ Pictures Next to Items. Off, no item shows a picture or an emoji (iOS `ItemPictureSetting`). */
+        public val ITEM_PICTURES: AppSetting<Boolean> = bool("clearlist.itemPictures", true)
+
         /**
          * Appearance ▸ Default Accent Color: a colour hex, or "" for Auto (the list
          * kind's own colour; ViewsSettingsView.swift:21, ViewsNewListSheet.swift:46-48).
@@ -333,6 +336,7 @@ public class AppSetting<T> private constructor(
             listOf(
                 APP_STYLE,
                 COLOR_SCHEME,
+                ITEM_PICTURES,
                 DEFAULT_ACCENT_HEX,
                 CURRENCY_CODE,
                 SHAKE_ENABLED,

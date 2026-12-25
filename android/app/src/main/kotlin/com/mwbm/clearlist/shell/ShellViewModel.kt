@@ -16,6 +16,7 @@ import com.mwbm.clearlist.core.data.LinkWriteNotice
 import com.mwbm.clearlist.core.data.PendingLinkAction
 import com.mwbm.clearlist.core.data.RecipeLinkImports
 import com.mwbm.clearlist.core.data.RecipeLinkNotice
+import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.ShortcutReply
 import com.mwbm.clearlist.core.data.ShortcutRunner
 import com.mwbm.clearlist.core.data.V2Switch
@@ -24,6 +25,7 @@ import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyRequests
 import com.mwbm.clearlist.core.data.inbox.InboxNotifyRoute
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.component.ItemPictureSettings
 import com.mwbm.clearlist.core.featureslogic.CookingRequest
 import com.mwbm.clearlist.core.featureslogic.ShellRouting
 import com.mwbm.clearlist.core.featureslogic.ShellTab
@@ -113,6 +115,7 @@ class ShellViewModel
         private val v2Switch: V2Switch,
         private val homeFeed: HomeFeedStore,
         private val cookingLauncher: CookingLauncher,
+        rememberedEmoji: RememberedEmoji,
     ) : ViewModel() {
         private val leases = FirstLeaseGuard(ClearList.GUEST_SCOPE) { router.accountChanged() }
 
@@ -126,6 +129,11 @@ class ShellViewModel
             combine(settings.flow(AppSetting.APP_STYLE), settings.flow(AppSetting.COLOR_SCHEME)) { style, scheme ->
                 ThemeChoice(style.clearlistStyle(), scheme)
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeChoice.of(settings))
+
+        /** What item pictures are drawn by. */
+        val pictures: StateFlow<ItemPictureSettings> =
+            combine(settings.flow(AppSetting.ITEM_PICTURES), rememberedEmoji.observe(), ::ItemPictureSettings)
+                .stateIn(viewModelScope, SharingStarted.Eagerly, ItemPictureSettings(settings[AppSetting.ITEM_PICTURES]))
 
         val gate: StateFlow<Gate> =
             combine(auth.account, settings.flow(AppSetting.SKIPPED_AUTH), Gate::of)

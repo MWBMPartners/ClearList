@@ -110,7 +110,7 @@ class StyleMetricsTest {
                 listOf(
                     m.itemRow.minHeight.n(),
                     m.itemRow.spacing.n(),
-                    m.itemRow.emojiSize,
+                    m.itemRow.pictureSize,
                     m.itemRow.name.size to
                         m.itemRow.name.weight
                             .n(),
@@ -183,7 +183,7 @@ class StyleMetricsTest {
                     listOf("LARGE_TITLE_SUMMARY", null, 16f, true, 14f, 6f, 56f, 0f, 0f, 0f, 30f, 17f to 400, 17f, false),
                 "listDetail" to
                     listOf("TITLE_AND_SUMMARY", Triple(30f, 700, -0.3f), true, 20f, 4f, 8f, "PLAIN", 20f, 20f, true, null),
-                "itemRow" to listOf(48f, 12f, 20f, 17f to 400, 13f to false),
+                "itemRow" to listOf(48f, 12f, 30f, 17f to 400, 13f to false),
                 "checkbox" to listOf(22f, null, 0.55f, 1.6f, "#FFFFFF"),
                 "tabBar" to listOf("SYSTEM", 0f, 0f, 0f, 400, 400, 0f, 0f, true, null, 0f, 0f, 0f, "none", "none"),
                 "sectionTitle" to listOf(13f, 400, 0.3f, true, "none", 0f),
@@ -208,7 +208,7 @@ class StyleMetricsTest {
                     listOf("BIG_COUNT", 15f to 600, 24f, false, 20f, 0f, 0f, 0f, 14f, 0f, 0f, 19f to 500, 19f, true),
                 "listDetail" to
                     listOf("TITLE_AND_PEOPLE", Triple(30f, 500, -0.5f), false, 24f, 12f, 4f, "CANVAS", 24f, 24f, true, null),
-                "itemRow" to listOf(52f, 12f, 20f, 17f to 400, 13f to false),
+                "itemRow" to listOf(52f, 12f, 30f, 17f to 400, 13f to false),
                 "checkbox" to listOf(20f, 2f, 1f, 1.5f, "#FFFFFF"),
                 "tabBar" to listOf("LEDGER", 24f, 6f, 15f, 400, 500, 0f, 24f, false, 15f to 500, 48f, 0f, 0f, "none", "none"),
                 "sectionTitle" to listOf(12f, 500, 1.2f, true, "#111111", 8f),
@@ -233,7 +233,7 @@ class StyleMetricsTest {
                     listOf("BRAND_TITLE", null, 16f, false, 14f, 6f, 0f, 16f, 14f, 5f, 40f, 17f to 600, null, true),
                 "listDetail" to
                     listOf("MARKER_AND_TITLE", Triple(28f, 700, -0.5f), false, 20f, 4f, 20f, "LIST_WASH", 16f, 16f, true, null),
-                "itemRow" to listOf(50f, 12f, 20f, 17f to 400, 13f to false),
+                "itemRow" to listOf(50f, 12f, 30f, 17f to 400, 13f to false),
                 "checkbox" to listOf(22f, null, 0.55f, 1.6f, "#FFFFFF"),
                 "tabBar" to listOf("TINT", 16f, 8f, 14f, 500, 600, 40f, 32f, true, 16f to 600, 52f, 0f, 0f, "none", "none"),
                 "sectionTitle" to listOf(13f, 600, 0f, false, "none", 0f),
@@ -258,7 +258,7 @@ class StyleMetricsTest {
                     listOf("GREETING", null, 20f, false, 14f, 6f, 0f, 18f, 16f, 0f, 10f, 17f to 600, null, true),
                 "listDetail" to
                     listOf("PROGRESS_AND_TITLE", Triple(28f, 700, -0.5f), false, 20f, 8f, 4f, "CANVAS", 36f, 24f, false, 20f),
-                "itemRow" to listOf(50f, 12f, 20f, 16f to 400, 13f to false),
+                "itemRow" to listOf(50f, 12f, 30f, 16f to 400, 13f to false),
                 "checkbox" to listOf(22f, null, 0.55f, 1.6f, "#FFFFFF"),
                 "tabBar" to
                     listOf("SOFT", 20f, 6f, 15f, 400, 600, 0f, 0f, false, 22f to 600, 56f, 4f, 56f, "capsule", "capsule"),
@@ -284,7 +284,7 @@ class StyleMetricsTest {
                     listOf("QUICK_ADD", 22f to 700, 8f, false, 14f, 6f, 48f, 12f, 0f, 0f, 8f, 15f to 600, 13f, false),
                 "listDetail" to
                     listOf("PEOPLE_AND_PROGRESS", null, false, 20f, 6f, 4f, "CANVAS", 20f, 20f, false, null),
-                "itemRow" to listOf(44f, 10f, 17f, 15f to 500, 12f to true),
+                "itemRow" to listOf(44f, 10f, 24f, 15f to 500, 12f to true),
                 "checkbox" to listOf(20f, 5f, 0.55f, 1.6f, "#FFFFFF"),
                 "tabBar" to
                     listOf("COMPACT", 16f, 6f, 14f, 600, 600, 44f, 0f, true, null, 0f, 4f, 0f, "r14", "r10"),

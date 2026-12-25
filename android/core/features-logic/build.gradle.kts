@@ -21,13 +21,15 @@ dependencies {
     testImplementation(project(":testing:ios-sources"))
 }
 
-// The vector tests read the iOS tree's shared vectors and two of the backend's: an edit to any of them reruns the tests.
+// The vector tests read the iOS tree's shared vectors, three of the backend's and the item pictures: an edit to any of them reruns the tests.
 val sharedVectors =
     rootProject.layout.projectDirectory.run {
         files(
             dir("../ios/ClearlistTests").asFileTree.matching { include("*.json") },
             file("../supabase/tests/redact-plan-vectors.json"),
             file("../supabase/tests/list-matter-vectors.json"),
+            file("../supabase/tests/item-icon-vectors.json"),
+            file("core/designsystem/src/main/assets/item-icons.txt"),
         )
     }
 tasks.withType<Test>().configureEach {
