@@ -1080,11 +1080,12 @@ final class ClearlistUITests: PortraitUITestCase {
         app.buttons["create-list"].tapWhenStill()
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))
-        for item in ["Semi-skimmed organic milk", "Bread"] {
+        for item in ["Semi-skimmed organic milk", "6 bananas"] {
             addItem.tap()
             addItem.typeText(item + "\n")
         }
         app.closeKeyboard()
+        capture("List, largest text", app: app)
         app.startSoloShopping()
         let close = app.buttons["Close Shopping Mode"]
         XCTAssertTrue(close.waitForExistence(timeout: 5))

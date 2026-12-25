@@ -16,6 +16,14 @@ How good it is, on made-up and saved test data, not on real people: the suggeste
 
 **Checked:** on iOS 27.2 and 26.5, on a build with less memory than a phone gives it, the unit tests of the inbox and its learning and the screen tests of the inbox, its question and its calendar; on Android the inbox's store, screens and pictures, and the same learning cases as the iPhone (`supabase/tests/filing-pattern-vectors.json`); the pages looked at in all five styles, light, dark and at the largest text; the server's tests that use the changed code. **Not done:** a real phone, Android on any device, the real Haiku reading a link, the full suites.
 
+## 25 December 2026, 22:00: the 43 failing Android tests, and what they were hiding
+
+The outline pictures left 42 saved pictures out of date and one comparison with the iPhone failing (GitHub issue #44). The pictures are recorded again; three faults came out on the way:
+
+- **At the largest text an item's picture took the room its name needed** ("Bana / nas"), on both phones. A picture now keeps its size whatever the text's, and at the largest text the amount goes under the name, on a list and in shopping mode.
+- **Android's widgets drew the pictures at about half size** wherever a row has a tick box: the gap after the picture was taken out of the picture. The Chores and Today widgets had it too.
+- **Android's widget picker still showed coloured emojis** in its sample. It now shows the outline pictures, as the iPhone's does.
+
 ## 25 December 2026, evening: every item has a small outline picture
 
 The owner's request, for both phones. The look, chosen from samples: plain black outlines, white in dark mode, the same in all five styles.

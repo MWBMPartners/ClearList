@@ -87,6 +87,7 @@ import com.mwbm.clearlist.core.designsystem.component.PromptTextField
 import com.mwbm.clearlist.core.designsystem.component.SwipeToConfirmRow
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.isLargeText
 import com.mwbm.clearlist.core.designsystem.component.rememberHighContrastText
 import com.mwbm.clearlist.core.designsystem.component.rememberItemPictures
 import com.mwbm.clearlist.core.designsystem.component.rememberSheetClose
@@ -585,6 +586,18 @@ private fun ShoppingRow(
         tween(CROSS_OUT_MILLIS, easing = ClearlistEasing.EaseInOut),
         label = "crossed out",
     )
+    // At the largest text the amount goes under the name, as on the list.
+    val large = isLargeText()
+    val quantity = @Composable {
+        val amount = QuantityFormat.text(row.quantity, row.unit, LocalLocale.current.platformLocale)
+        if (amount.isNotEmpty()) {
+            BasicText(
+                amount,
+                Modifier.alpha(fade),
+                style = appText(AppTextStyle.BODY, colors.textSecondary, FontWeight.Medium).copy(fontFeatureSettings = "tnum"),
+            )
+        }
+    }
     Row(
         Modifier.fillMaxWidth().background(background).padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -611,15 +624,9 @@ private fun ShoppingRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (large) quantity()
         }
-        val quantity = QuantityFormat.text(row.quantity, row.unit, LocalLocale.current.platformLocale)
-        if (quantity.isNotEmpty()) {
-            BasicText(
-                quantity,
-                Modifier.alpha(fade),
-                style = appText(AppTextStyle.BODY, colors.textSecondary, FontWeight.Medium).copy(fontFeatureSettings = "tnum"),
-            )
-        }
+        if (!large) quantity()
     }
 }
 

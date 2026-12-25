@@ -214,14 +214,14 @@ private extension AisleCategory {
 
 // MARK: - View
 
-/// An item's picture, `size` points across and growing with Dynamic Type.
+/// An item's picture, `size` points across at every text size: grown with the text, it took the room the name needs.
 struct ItemPictureView: View {
     let picture: ItemPicture
-    @ScaledMetric private var size: CGFloat
+    let size: CGFloat
 
-    init(_ picture: ItemPicture, size: CGFloat, relativeTo style: Font.TextStyle = .title3) {
+    init(_ picture: ItemPicture, size: CGFloat) {
         self.picture = picture
-        _size = ScaledMetric(wrappedValue: size, relativeTo: style)
+        self.size = size
     }
 
     var body: some View {

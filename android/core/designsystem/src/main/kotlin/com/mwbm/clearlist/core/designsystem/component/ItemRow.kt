@@ -137,6 +137,21 @@ public fun ItemRow(
         }
     }
     val mine = isMine && !isChecked && !isCrossedOut
+    // At the largest text the amount goes under the name, which needs the row's width.
+    val large = isLargeText()
+    val quantity = @Composable {
+        if (quantityText.isNotEmpty()) {
+            BasicText(
+                quantityText,
+                words
+                    .alpha(fade)
+                    .background(colors.field, StyleMetrics.Capsule)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                style = row.quantity.style(colors.textSecondary),
+                maxLines = 1,
+            )
+        }
+    }
 
     Row(
         modifier
@@ -190,6 +205,7 @@ public fun ItemRow(
             // The name carries the fade; "Crossed out by Sam" stays readable (faded, it was 1.7:1).
             secondLine?.let { Box(Modifier.alpha(if (it is ItemSecondLine.CrossedOutBy) 1f else fade)) { SecondLine(it, ink, words) } }
             detail?.let { BasicText(it, Modifier.alpha(fade).then(words), style = appText(12f, colors.textSecondary, FontWeight.Medium)) }
+            if (large) quantity()
         }
         // SwiftUI's Spacer(minLength: 6) between the text and what follows.
         Spacer(Modifier.width(6.dp))
@@ -202,17 +218,7 @@ public fun ItemRow(
             )
         }
         if (link != null) LinkChip(name, link, isChecked, Modifier.alpha(fade))
-        if (quantityText.isNotEmpty()) {
-            BasicText(
-                quantityText,
-                words
-                    .alpha(fade)
-                    .background(colors.field, StyleMetrics.Capsule)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                style = row.quantity.style(colors.textSecondary),
-                maxLines = 1,
-            )
-        }
+        if (!large) quantity()
         assignControl()
     }
 }

@@ -656,7 +656,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
         let details = [item.quantityText, item.shoppingSubtitle ?? ""].filter { !$0.isEmpty }
         return VStack(spacing: 6) {
             if showsPicture, let picture = item.picture {
-                ItemPictureView(picture, size: 72, relativeTo: .largeTitle)
+                ItemPictureView(picture, size: 72)
             }
             Label(focus.aisle.displayName, systemImage: "location.fill")
                 .font(.app(.subheadline, weight: .semibold))
@@ -928,6 +928,8 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    /// At the largest text the amount goes under the name, as on the list.
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Crossed out: struck through and faded, still on the list (UtilitiesCrossOut.swift).
     private var fade: Double { RowFade.opacity(isCrossedOut: item.isCrossedOut, highContrast: reduceTransparency || contrast == .increased) }
@@ -956,17 +958,12 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
                         .lineLimit(2)
                         .opacity(fade)
                 }
+                if typeSize.isAccessibilitySize { quantity }
             }
 
             Spacer()
 
-            if !item.quantityText.isEmpty {
-                Text(item.quantityText)
-                    .font(.app(.body, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .opacity(fade)
-            }
+            if !typeSize.isAccessibilitySize { quantity }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
@@ -978,6 +975,16 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
             }
         }
         .animation(.easeOut(duration: 0.3), value: isFlashing)
+    }
+
+    @ViewBuilder private var quantity: some View {
+        if !item.quantityText.isEmpty {
+            Text(item.quantityText)
+                .font(.app(.body, weight: .medium))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .opacity(fade)
+        }
     }
 }
 

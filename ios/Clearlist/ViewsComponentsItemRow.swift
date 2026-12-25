@@ -33,6 +33,8 @@ struct ItemRow<AssignControl: View>: View {
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    /// At the largest text the amount goes under the name, which needs the row's width.
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// A crossed-out row fades (0.45, or 0.7 under Increase Contrast / Reduce
     /// Transparency); the strike carries the meaning. The checkbox and assign
@@ -46,7 +48,6 @@ struct ItemRow<AssignControl: View>: View {
         let colors = theme.listColors(item.list?.accentColorHex ?? "#8E8E93")
         let base = colors.base
         let compact = theme.style == .compact
-        let quantityText = item.quantityText
         let name = nameFont(theme)
         HStack(spacing: compact ? 10 : 12) {
             CheckboxButton(itemName: item.name, isChecked: item.isChecked, color: base, isPending: item.isTickPending,
@@ -87,6 +88,7 @@ struct ItemRow<AssignControl: View>: View {
                         .opacity(fade)
                         .accessibilityIdentifier("item-details-\(item.name)")
                 }
+                if typeSize.isAccessibilitySize { quantity(theme) }
             }
 
             Spacer(minLength: 6)
@@ -106,22 +108,7 @@ struct ItemRow<AssignControl: View>: View {
                     .opacity(fade)
             }
 
-            // ── Quantity ───────────────────────────────────────────────
-            if !quantityText.isEmpty {
-                // Grows with Dynamic Type, as the name beside it does.
-                Group {
-                    if compact {
-                        Text(quantityText).appNumberFont(size: 12, weight: .medium)
-                    } else {
-                        Text(quantityText).appFont(size: 13, weight: .medium)
-                    }
-                }
-                .foregroundStyle(theme.textSecondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(theme.field, in: Capsule())
-                .opacity(fade)
-            }
+            if !typeSize.isAccessibilitySize { quantity(theme) }
 
             assignControl
         }
@@ -152,6 +139,25 @@ struct ItemRow<AssignControl: View>: View {
             withAnimation(.easeOut(duration: 1.0).delay(0.15)) {
                 glowOpacity = 0
             }
+        }
+    }
+
+    /// How much to get, in a capsule; it grows with Dynamic Type, as the name does.
+    @ViewBuilder private func quantity(_ theme: Theme) -> some View {
+        let text = item.quantityText
+        if !text.isEmpty {
+            Group {
+                if theme.style == .compact {
+                    Text(text).appNumberFont(size: 12, weight: .medium)
+                } else {
+                    Text(text).appFont(size: 13, weight: .medium)
+                }
+            }
+            .foregroundStyle(theme.textSecondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(theme.field, in: Capsule())
+            .opacity(fade)
         }
     }
 

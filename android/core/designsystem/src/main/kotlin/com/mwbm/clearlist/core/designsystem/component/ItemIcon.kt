@@ -27,7 +27,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.catalog.ItemCatalog
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -196,8 +196,9 @@ public fun NamedItemPicture(
 }
 
 /**
- * An item's picture, [size] points across and growing with the font size (iOS `ItemPictureView`): the [emoji] someone
- * chose for it, else the [drawing] for its name; nothing without either. Decorative: the name beside it says what it is.
+ * An item's picture, [size] points across at every font size (iOS `ItemPictureView`; grown with the text, it took the room
+ * the name needs): the [emoji] someone chose for it, else the [drawing] for its name; nothing without either. Decorative:
+ * the name beside it says what it is.
  */
 @Composable
 public fun ItemPicture(
@@ -207,11 +208,12 @@ public fun ItemPicture(
     modifier: Modifier = Modifier,
     ink: Color = ClearlistTheme.colors.text,
 ) {
-    val side = with(LocalDensity.current) { size.sp.toDp() }
+    val side = size.dp
     if (emoji != null) {
         // An emoji's glyph is wider than its point size; the names beside both start at the same place.
         Box(modifier.widthIn(min = side).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-            BasicText(emoji, style = AppFont.app(size * 0.8f).copy(color = ink))
+            val points = with(LocalDensity.current) { (size * 0.8f).dp.toSp().value }
+            BasicText(emoji, style = AppFont.app(points).copy(color = ink))
         }
     } else if (drawing != null) {
         Canvas(modifier.size(side).clearAndSetSemantics {}) {
