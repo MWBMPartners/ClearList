@@ -477,6 +477,9 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
 
+            Toggle("Pictures Next to Items", isOn: Bindable(ItemPictureSetting.shared).isOn)
+                .accessibilityIdentifier("item-pictures")
+
             // Default accent color
             VStack(alignment: .leading, spacing: 10) {
                 Text("Default Accent Colour")

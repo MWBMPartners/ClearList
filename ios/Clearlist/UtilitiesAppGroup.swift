@@ -669,6 +669,8 @@ nonisolated struct WidgetItemSnapshot: Codable, Equatable, Identifiable {
     /// The item is assigned to this person; encoded only when true.
     var assignedToMe: Bool? = nil
     var dueAt: Date? = nil
+    /// The item's drawing (`ItemIcon.drawing`) where it has no emoji. It goes to the phone's widgets, not to the Watch.
+    var drawing: String? = nil
 
     var quantityText: String { QuantityFormat.text(quantity, unit: unit) }
 
@@ -691,6 +693,7 @@ nonisolated struct WidgetItemSnapshot: Codable, Equatable, Identifiable {
         try container.encodeIfPresent(assignee, forKey: .assignee)
         try container.encodeIfPresent(assignedToMe == true ? true : nil, forKey: .assignedToMe)
         try container.encodeIfPresent(dueAt, forKey: .dueAt)
+        try container.encodeIfPresent(drawing, forKey: .drawing)
     }
 }
 
@@ -702,20 +705,43 @@ extension WidgetListSnapshot {
             id: "preview", name: "Groceries", emoji: "🛒",
             accentColorHex: "#34C759", isPinned: true,
             items: [
-                WidgetItemSnapshot(id: "1", name: "Milk",         emoji: "🥛", quantity: 2,   unit: "L",    isChecked: false, category: "dairy"),
-                WidgetItemSnapshot(id: "2", name: "Eggs",         emoji: "🥚", quantity: 12,  unit: "each", isChecked: true,  category: "dairy"),
-                WidgetItemSnapshot(id: "3", name: "Broccoli",     emoji: "🥦", quantity: 1,   unit: "each", isChecked: false, category: "produce"),
-                WidgetItemSnapshot(id: "4", name: "Cheddar",      emoji: "🧀", quantity: 200, unit: "g",    isChecked: false, category: "dairy"),
-                WidgetItemSnapshot(id: "5", name: "Sourdough",    emoji: "🍞", quantity: 1,   unit: "each", isChecked: true,  category: "bakery"),
-                WidgetItemSnapshot(id: "6", name: "Orange Juice", emoji: "🧃", quantity: 1,   unit: "L",    isChecked: false, category: "beverages"),
-                WidgetItemSnapshot(id: "7", name: "Pasta",        emoji: "🍝", quantity: 500, unit: "g",    isChecked: false, category: "cannedPantry"),
-                WidgetItemSnapshot(id: "8", name: "Tomatoes",     emoji: "🍅", quantity: 4,   unit: "each", isChecked: false, category: "produce"),
+                WidgetItemSnapshot(id: "1", name: "Milk",         emoji: "", quantity: 2,   unit: "L",    isChecked: false, category: "dairy"),
+                WidgetItemSnapshot(id: "2", name: "Eggs",         emoji: "", quantity: 12,  unit: "each", isChecked: true,  category: "dairy"),
+                WidgetItemSnapshot(id: "3", name: "Broccoli",     emoji: "", quantity: 1,   unit: "each", isChecked: false, category: "produce"),
+                WidgetItemSnapshot(id: "4", name: "Cheddar",      emoji: "", quantity: 200, unit: "g",    isChecked: false, category: "dairy"),
+                WidgetItemSnapshot(id: "5", name: "Sourdough",    emoji: "", quantity: 1,   unit: "each", isChecked: true,  category: "bakery"),
+                WidgetItemSnapshot(id: "6", name: "Orange Juice", emoji: "", quantity: 1,   unit: "L",    isChecked: false, category: "beverages"),
+                WidgetItemSnapshot(id: "7", name: "Pasta",        emoji: "", quantity: 500, unit: "g",    isChecked: false, category: "cannedPantry"),
+                WidgetItemSnapshot(id: "8", name: "Tomatoes",     emoji: "", quantity: 4,   unit: "each", isChecked: false, category: "produce"),
             ]
         )
         list.canAdd = true; list.isAdmin = true; list.isShared = false; list.needsApproval = false; list.listType = "grocery"
-        list.items = list.items.map { var item = $0; item.tick = "allowed"; return item }
+        list.items = list.items.map { var item = $0; item.tick = "allowed"; item.drawing = WidgetItemSnapshot.sampleDrawings[item.name]; return item }
         return list
     }
+}
+
+nonisolated extension WidgetItemSnapshot {
+    /// The samples' pictures, for a phone without a list yet and the widget picker: each its line in item-icons.txt, which
+    /// widgets don't carry (`ItemIconTests` compares them).
+    static let sampleDrawings = [
+        "Milk": "M12 20 17 11H31L36 20V41c0 1.5-1 2.5-2.5 2.5h-19C13 43.5 12 42.5 12 41Z|M16 4.5H32V11H16ZM12 28.5c4-3 8 3 12 0s8 3 12 0V37H12Z|M12 20H36|",
+        "Eggs": "M17.5 28V24.5C17.5 18 20 10.5 24 10.5S30.5 18 30.5 24.5V28ZM7 28V24.5C7 18.5 9.5 12 13.5 12S20 18.5 20 24.5V28ZM28 28V24.5C28 18.5 30.5 12 34.5 12S41 18.5 41 24.5V28Z|M4.5 27H43.5L40.5 40c-.3 1.2-1.2 2-2.5 2H10c-1.3 0-2.2-.8-2.5-2Z|M17.5 33V37M30.5 33V37|",
+        "Broccoli": "M11 29C5 29.500 2 23 6 19C4 13 10 9 15 11C16 4 27 2 30.500 8C36 5 43 9 41.500 15C47 18 46 27 39 28C37 32 31 32 28.500 29C26 32 21 32 19 29C17 31.500 13 31.500 11 29Z|M18.500 33 21 34.500 24 33.500 27 34.500 30 33 29 43C29 44 28 44.500 27 44.500H21.500C20.500 44.500 19.500 44 19.500 43Z|M12 19C13 17 15 16 17 16.500M24 13C26 12 28 12.500 29 14M32 21C34 20 36 20.500 37 22M19 24C21 23 23 23.500 24 24.500|",
+        "Cheddar": "M3 21l13-10h20L25 21zM3 21h22v20H3zM25 21l11-10v19L25 41zM40 23l5-3v18l-5 4z||M8 28h1M17 34h1M16 26h1|",
+        "Sourdough": "M3 34C3 20 12 9 24 9S45 20 45 34C45 39 42 41 38 41H10C6 41 3 39 3 34Z|M11 30C14 18 26 12 37 17C28 19 20 24 11 30Z|M22 31C27 27 32 25 39 25M10 35H11M17 36H18|",
+        "Orange Juice": "M11 16 16 9H32L37 16V41C37 42.500 36 43.500 34.500 43.500H13.500C12 43.500 11 42.500 11 41Z|M20 4H28V9H20ZM34 30.5a10 10 0 1 1 -20 0 10 10 0 1 1 20 0ZM31 30.5a7 7 0 1 0 -14 0 7 7 0 1 0 14 0Z|M11 16H37M24 25V36M19 28 29 33M29 28 19 33|",
+        "Pasta": "M5 10 8.5 12.5 11 9.5 19 18C21 17 27 17 29 18L37 9.5 39.5 12.5 43 10V38L39.5 35.5 37 38.5 29 30C27 31 21 31 19 30L11 38.5 8.5 35.5 5 38Z||M11 17 17 22M11 31 17 26M37 17 31 22M37 31 31 26|",
+        "Tomatoes": "M24 11C35 9 44 15 44 27S35 44 24 44 4 39 4 27 13 9 24 11Z|M24 8 27 12 35 9.500 31 14.500 36 19 28 17.500 24 22 20 17.500 12 19 17 14.500 13 9.500 21 12Z|M10 27C10 23.500 11.500 21 14 19.500|M24 10V3.500",
+        "Take out bins": "M11 16H37L34.500 41C34.300 43 33 44 31 44H17C15 44 13.700 43 13.500 41Z|M8 9H40V15H8ZM18 4H30V9H18Z|M18 22 19 37M24 22V37M30 22 29 37|M31 44H40",
+        "Empty dishwasher": "M3 4H33V27H3Z M3 27H33L36 37H2Z|M39 19Q40 25 46 26Q40 27 39 33Q38 27 32 26Q38 25 39 19Z|M7 9H29 M8 24V19 M14 24V17 M20 24V17 M26 24V19 M5 23H31 M5 37V44 M31 37V44 M36 14Q36 5 45 6 M41 3L45.5 6.5L41 10|",
+        "Water plants": "M12 19H27V35H12Z M31 34H43L41 44H33Z|M37 31Q29 30 30 23Q37 23 37 31Q37 24 44 23Q45 30 37 31Z|M12 22Q3 22 4 28Q5 33 12 32M15 19Q15 10 22 11M27 27L37 16M34 13L40 19M42 21v1M44 17v1|",
+        "Hoover stairs": "M14 14H26V33H14Z M9 33H31L34 42H6Z|M17 18H23V28H17Z|M20 14V7C20 3 26 2 29 5M31 42H45M38 33h1M42 36h1M37 38h1|",
+        "Fold washing": "M16 4H20C21 9 27 9 28 4H32L43 11L39 18L35 16V26H13V16L9 18L5 11Z M7 30H41V36H7Z M5 38H43V44H5Z|||",
+        "Feed the cat": "M9 34H39L43 43H5Z M12 22L14 6L20 11H28L34 6L36 22Q35 30 24 30Q13 30 12 22Z|M22 22H26L24 25Z|M19 18v1M29 18v1M4 20H12M4 25L12 23M44 20H36M44 25L36 23|",
+        "Post parcel": "M27 14C27 3 45 3 45 14Z M29 14H43V40H29Z M26 40H45V45H26Z M3 24H22V42H3Z|M32 19H40V23H32Z|M12.5 24V42M3 32H22M5 13H18M14 8L19 13L14 18|",
+        "Wipe the table": "M5 27L29 27L32 35L3 35Z|M11 26C11 21 16 20 19 20L23 14C25 11 29 12 28 15L27 18L32 14L45 4V16L32 24C29 27 20 27 11 26Z M38 27C39 32 40 33 45 34C40 35 39 36 38 41C37 36 36 35 31 34C36 33 37 32 38 27Z|M3 43H45M4 13H11M3 19H9|",
+    ]
 }
 
 // MARK: - Snapshot v2 types (docs/widgets/DESIGN.md §4.3)

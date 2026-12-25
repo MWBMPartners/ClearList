@@ -837,8 +837,7 @@ struct AnalyticsView: View {
 
     private func nutritionLeaderboardCard(item: AnalyticsService.ItemNutrition) -> some View {
         VStack(spacing: 6) {
-            Text(item.emoji)
-                .font(.app(.title2))
+            NamedItemPicture(name: item.name, size: 28)
             // The whole name, wrapped to two lines in the 80 pt card.
             Text(item.name)
                 .font(.app(.caption))
@@ -1120,8 +1119,7 @@ struct AnalyticsView: View {
                     ForEach(changes) { change in
                         let changeText = "\(String(format: "%.0f", abs(change.changePercent)))%"
                         HStack(spacing: 10) {
-                            Text(change.emoji)
-                                .appFont(size: 24)
+                            NamedItemPicture(name: change.name, size: 28)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(change.name.capitalized)
                                     .appFont(size: 15, weight: .medium)
@@ -1182,7 +1180,7 @@ struct AnalyticsView: View {
                                 Circle()
                                     .fill(item.category.color)
                                     .frame(width: 12, height: 12)
-                                Text("\(item.category.emoji) \(item.category.displayName)")
+                                Text(item.category.displayName)
                                     .appFont(size: 14, weight: .medium)
                                 Spacer()
                                 Text("\((item.amount).asCurrency)")
@@ -1289,8 +1287,7 @@ struct AnalyticsView: View {
                                     .foregroundStyle(.secondary)
                                     .frame(minWidth: 20)
 
-                                Text(item.emoji)
-                                    .appFont(size: 24)
+                                NamedItemPicture(name: item.name, size: 28)
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.name.capitalized)
@@ -1354,8 +1351,7 @@ struct AnalyticsView: View {
     private func itemStatsView(_ stats: ItemStats, priceHistory: [(date: Date, price: Double)]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(stats.emoji)
-                    .appFont(size: 32)
+                NamedItemPicture(name: stats.name, size: 36)
                 Text(stats.name.capitalized)
                     .appFont(size: 18, weight: .bold)
                 Spacer()
@@ -1431,8 +1427,7 @@ struct AnalyticsView: View {
                             .foregroundStyle(.secondary)
                             .frame(minWidth: 20)
 
-                        Text(item.emoji)
-                            .appFont(size: 24)
+                        NamedItemPicture(name: item.name, size: 28)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.name.capitalized)
@@ -1473,8 +1468,7 @@ struct AnalyticsView: View {
     private func checkOffItemStatsView(_ item: AnalyticsService.CheckOffFrequencyItem) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(item.emoji)
-                    .appFont(size: 32)
+                NamedItemPicture(name: item.name, size: 36)
                 Text(item.name.capitalized)
                     .appFont(size: 18, weight: .bold)
                 Spacer()

@@ -194,7 +194,7 @@ struct OCRScanSheet: View {
                                         .appFont(size: 22)
                                         .foregroundStyle(item.isSelected
                                                          ? accentColor : Color.systemGray3)
-                                    Text(item.emoji).appFont(size: 20)
+                                    NamedItemPicture(name: item.name, emoji: item.emoji, size: 26)
                                     Text(item.name).appFont(size: 16)
                                     Spacer()
                                 }

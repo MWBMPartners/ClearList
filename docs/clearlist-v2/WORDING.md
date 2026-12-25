@@ -13,14 +13,14 @@ If you only have ten minutes, read this part. Everything after it is the full li
 - **Collected or ticked:** the list rule says "Members can clear ticked items" [ViewsListRulesView.swift:78] and the list says "Cleared {number} ticked items" [ViewsListDetailView.swift:1755], while the button is "Clear {number} Collected" [ViewsListDetailView.swift:714, not itself marked].
 - **Delete or remove:** "Only admins can delete items others added." [ModelsItemRules.swift:207] and "only admins remove items" [ModelsItemRules.swift:43].
 - **Hand over ownership:** "hand over ownership" [ServicesMembership.swift:410] and "Transfer the folder instead." [ServicesMembership.swift:238].
-- **Notifications off, three phrasings:** "so it won't ring." [ViewsHomeAsk.swift:199], "so this won't arrive." [ViewsWhenWhere.swift:107] and "so reminders won't arrive." [ViewsWhenWhere.swift:310].
+- **Notifications off, three phrasings:** "so it won't ring." [ViewsHomeAsk.swift:201], "so this won't arrive." [ViewsWhenWhere.swift:107] and "so reminders won't arrive." [ViewsWhenWhere.swift:310].
 - **Snooze options named differently:** "In 1 Hour" / "Tomorrow" in the app [ViewsWhenWhere.swift:164] and "Snooze 1 Hour" / "Remind Me Tomorrow" on the notification [ServicesWhenWhere.swift:398–399].
-- **Capitals differ:** "New Folder" [ViewsNewGroupSheet.swift:94] / "New folder" [ViewsNewGroupSheet.swift:85]; "Ticks to approve" [ViewsPendingTicksSheet.swift:136] / "Ticks to Approve" [UtilitiesHomeCardText.swift:35].
+- **Capitals differ:** "New Folder" [ViewsNewGroupSheet.swift:94] / "New folder" [ViewsNewGroupSheet.swift:85]; "Ticks to approve" [ViewsPendingTicksSheet.swift:137] / "Ticks to Approve" [UtilitiesHomeCardText.swift:35].
 - **Cancel by, three forms:** "Cancel By" [ViewsCancelByRow.swift:129], "Cancel by" [UtilitiesItemDetailText.swift:108], "Cancel-by Date" [ViewsCancelByRow.swift:25].
-- **Phone Calendar, two capitals:** "Phone calendar" [UtilitiesInboxDestination.swift:233] and "Phone Calendar" [ViewsInboxDestination.swift:333].
-- **"Kept for later" vs "Keep for Later":** the list name [ServicesInboxItemActions.swift:194, UtilitiesInboxDestination.swift:239] and the button [ViewsInboxItemPlaces.swift:85].
+- **Phone Calendar, two capitals:** "Phone calendar" [UtilitiesInboxDestination.swift:233] and "Phone Calendar" [ViewsInboxDestination.swift:329].
+- **"Kept for later" vs "Keep for Later":** the list name [ServicesInboxItemActions.swift:194, UtilitiesInboxDestination.swift:239] and the button [ViewsInboxItemPlaces.swift:86].
 - **Full stop differs:** "You started here." / "Your rule." [UtilitiesInboxDestination.swift:271–272] and "You started here" / "Your rule" [ViewsInboxItemPlaces.swift:175–176].
-- **Reason worded two ways:** "It belongs with something you saved here." [UtilitiesInboxDestination.swift:272] and "It belongs with something here" [ViewsInboxItemPlaces.swift:176].
+- **Reason worded two ways:** "It belongs with something you saved here." [UtilitiesInboxDestination.swift:272] and "It belongs with something here" [ViewsInboxItemPlaces.swift:177].
 - **Device named two ways:** "this iPhone" [ViewsInboxLearned.swift:85] and "this phone" [ViewsSmartCapture.swift:266].
 - **Smart filing capitals:** "Smart filing" [ViewsSmartCapture.swift:197] and "Smart Filing" [ViewsInboxSettingsSection.swift:44].
 - **Meal plan called "plan" and "project":** "You can only view this plan." [ServicesRecipeSharing.swift:131] and "You can't do this on this plan." [ServicesRecipeSharing.swift:133], against "Edit Project…" [ViewsMealPlanPage.swift:177] and "Everyone on this project sees the steps and ingredients." [UtilitiesCookSession.swift:459].
@@ -70,37 +70,37 @@ If you only have ten minutes, read this part. Everything after it is the full li
 ### A new list from the Smart Inbox
 
 - [ ] "New list “{name}”" with "None of your lists fit this." [UtilitiesInboxDestination.swift:248]
-- [ ] "Make New List" [ViewsInboxDestination.swift:176]
-- [ ] "Choose Where to Save" [ViewsInboxDestination.swift:194]
-- [ ] "New List…" — always in the picker [ViewsInboxDestination.swift:198]
-- [ ] "Make List" — the picker's button once a new list has a name [ViewsInboxDestination.swift:312]
+- [ ] "Make New List" [ViewsInboxDestination.swift:166]
+- [ ] "Choose Where to Save" [ViewsInboxDestination.swift:184]
+- [ ] "New List…" — always in the picker [ViewsInboxDestination.swift:188]
+- [ ] "Make List" — the picker's button once a new list has a name [ViewsInboxDestination.swift:308]
 
 ## Home and lists
 
 ### Home
 
 - [ ] "Home" [ViewsDashboardView.swift:65]
-- [ ] "Inbox" [ViewsDashboardView.swift:440]
-- [ ] "Settings" [ViewsDashboardView.swift:476]
+- [ ] "Inbox" [ViewsDashboardView.swift:441]
+- [ ] "Settings" [ViewsDashboardView.swift:477]
 - [ ] "Add or ask anything…" — hint in the quick add box [ViewsDashboardView.swift:253]
 - [ ] "Add or ask anything" — VoiceOver name of the box [ViewsDashboardView.swift:253]
-- [ ] "Ask" — button that appears once you type [ViewsHomeView.swift:1809]
-- [ ] "Ask ClearList" — VoiceOver name of the Ask button [ViewsHomeView.swift:1809]
+- [ ] "Ask" — button that appears once you type [ViewsHomeView.swift:1793]
+- [ ] "Ask ClearList" — VoiceOver name of the Ask button [ViewsHomeView.swift:1793]
 - [ ] "Needs attention: {titles}" — VoiceOver announces a new urgent card [ViewsDashboardView.swift:157]
 - [ ] "Needs Attention" — section [UtilitiesHomeCardText.swift:14]
 - [ ] "Today" — section [UtilitiesHomeCardText.swift:15]
 - [ ] "Pinned" — section [UtilitiesHomeCardText.swift:16]
 - [ ] "Active Plans" — section [UtilitiesHomeCardText.swift:17]
 - [ ] "Suggestions" — section [UtilitiesHomeCardText.swift:18]
-- [ ] "Recent" — replaces "Pinned" when no list is pinned [ViewsDashboardView.swift:355]
-- [ ] "{number} more" [ViewsDashboardView.swift:309]
-- [ ] "{number} more in {section}" — VoiceOver [ViewsDashboardView.swift:323]
+- [ ] "Recent" — replaces "Pinned" when no list is pinned [ViewsDashboardView.swift:356]
+- [ ] "{number} more" [ViewsDashboardView.swift:310]
+- [ ] "{number} more in {section}" — VoiceOver [ViewsDashboardView.swift:324]
 - [ ] "Private. Things kept: {number}" — under the private kept list [ViewsDashboardView.swift:231]
-- [ ] "Nothing needs you" — empty Home [ViewsDashboardView.swift:354]
-- [ ] "Pinned lists, plans and anything due will show here." [ViewsDashboardView.swift:355]
-- [ ] "Go to Lists" [ViewsDashboardView.swift:357]
-- [ ] "List Not Available" [ViewsDashboardView.swift:373]
-- [ ] "It was deleted, archived or is no longer shared with you." [ViewsDashboardView.swift:374]
+- [ ] "Nothing needs you" — empty Home [ViewsDashboardView.swift:355]
+- [ ] "Pinned lists, plans and anything due will show here." [ViewsDashboardView.swift:356]
+- [ ] "Go to Lists" [ViewsDashboardView.swift:358]
+- [ ] "List Not Available" [ViewsDashboardView.swift:374]
+- [ ] "It was deleted, archived or is no longer shared with you." [ViewsDashboardView.swift:375]
 - [ ] "Customise Home" [ViewsDashboardView.swift:194]
 
 #### Home card titles and lines
@@ -140,11 +140,11 @@ If you only have ten minutes, read this part. Everything after it is the full li
 
 #### Home card menu and "Why Am I Seeing This?"
 
-- [ ] "Hide Until Tomorrow" [ViewsDashboardView.swift:552]
-- [ ] "Stop Showing {card type}" [ViewsDashboardView.swift:553]
-- [ ] "Why Am I Seeing This?" [ViewsDashboardView.swift:555]
-- [ ] "More for {card title}" — VoiceOver [ViewsDashboardView.swift:563]
-- [ ] "Add {item} to {list}" — VoiceOver on a suggestion's Add [ViewsDashboardView.swift:547]
+- [ ] "Hide Until Tomorrow" [ViewsDashboardView.swift:553]
+- [ ] "Stop Showing {card type}" [ViewsDashboardView.swift:554]
+- [ ] "Why Am I Seeing This?" [ViewsDashboardView.swift:556]
+- [ ] "More for {card title}" — VoiceOver [ViewsDashboardView.swift:564]
+- [ ] "Add {item} to {list}" — VoiceOver on a suggestion's Add [ViewsDashboardView.swift:548]
 - [ ] "This booking's cancel-by date is within 3 days." [UtilitiesHomeCardText.swift:54]
 - [ ] "This shared list has unticked items due within 3 days that nobody is assigned to." [UtilitiesHomeCardText.swift:55]
 - [ ] "This meal is planned for today." [UtilitiesHomeCardText.swift:56]
@@ -170,13 +170,13 @@ If you only have ten minutes, read this part. Everything after it is the full li
 
 #### Customise Home
 
-- [ ] "Customise Home" [ViewsDashboardView.swift:619]
-- [ ] "Show on Home" [ViewsDashboardView.swift:590]
-- [ ] "Home is worked out on this device from your own lists. It doesn't use AI." [ViewsDashboardView.swift:592]
-- [ ] "Stopped" — heading over card types you turned off [ViewsDashboardView.swift:606]
-- [ ] "Show Again" [ViewsDashboardView.swift:600]
-- [ ] "Reset Home" [ViewsDashboardView.swift:611]
-- [ ] "Shows every section again, and anything you dismissed or stopped." [ViewsDashboardView.swift:614]
+- [ ] "Customise Home" [ViewsDashboardView.swift:620]
+- [ ] "Show on Home" [ViewsDashboardView.swift:591]
+- [ ] "Home is worked out on this device from your own lists. It doesn't use AI." [ViewsDashboardView.swift:593]
+- [ ] "Stopped" — heading over card types you turned off [ViewsDashboardView.swift:607]
+- [ ] "Show Again" [ViewsDashboardView.swift:601]
+- [ ] "Reset Home" [ViewsDashboardView.swift:612]
+- [ ] "Shows every section again, and anything you dismissed or stopped." [ViewsDashboardView.swift:615]
 - [ ] "Cancel-by Dates" [UtilitiesHomeCardText.swift:27]
 - [ ] "Unassigned Items" [UtilitiesHomeCardText.swift:28]
 - [ ] "Today's Meals" [UtilitiesHomeCardText.swift:29]
@@ -202,9 +202,9 @@ If you only have ten minutes, read this part. Everything after it is the full li
 
 #### Ask ClearList reply card (on Home)
 
-- [ ] "Add as Item" [ViewsHomeAsk.swift:70]
-- [ ] "Opened" — card title after a command opened a list [ViewsHomeAsk.swift:156]
-- [ ] "Notifications are off for ClearList, so it won't ring." [ViewsHomeAsk.swift:199]
+- [ ] "Add as Item" [ViewsHomeAsk.swift:72]
+- [ ] "Opened" — card title after a command opened a list [ViewsHomeAsk.swift:158]
+- [ ] "Notifications are off for ClearList, so it won't ring." [ViewsHomeAsk.swift:201]
 
 #### Voice input (quick add microphone)
 
@@ -463,8 +463,8 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 
 ### Empty state (every list is in a folder)
 
-- [ ] "All Your Lists Are in Folders" [ViewsHomeView.swift:1892]
-- [ ] "Open the Folders tab to see them, or make a new list here." [ViewsHomeView.swift:1897]
+- [ ] "All Your Lists Are in Folders" [ViewsHomeView.swift:1876]
+- [ ] "Open the Folders tab to see them, or make a new list here." [ViewsHomeView.swift:1881]
 
 ## Folders and people
 
@@ -594,19 +594,19 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 ### Ticks waiting for approval
 
 - [ ] "1 tick to approve" / "{number} ticks to approve" — banner on the list [ViewsPendingTicksSheet.swift:33]
-- [ ] "Ticks to approve" [ViewsPendingTicksSheet.swift:136]
-- [ ] "Approve {item}" — VoiceOver [ViewsPendingTicksSheet.swift:83]
-- [ ] "Reject {item}" — VoiceOver [ViewsPendingTicksSheet.swift:78]
-- [ ] "Approve all" [ViewsPendingTicksSheet.swift:104]
-- [ ] "Nothing is waiting." [ViewsPendingTicksSheet.swift:95]
-- [ ] "Waiting for approval" / "Waiting for approval · {name}" — under the item [ViewsComponentsItemRow.swift:188]
+- [ ] "Ticks to approve" [ViewsPendingTicksSheet.swift:137]
+- [ ] "Approve {item}" — VoiceOver [ViewsPendingTicksSheet.swift:84]
+- [ ] "Reject {item}" — VoiceOver [ViewsPendingTicksSheet.swift:79]
+- [ ] "Approve all" [ViewsPendingTicksSheet.swift:105]
+- [ ] "Nothing is waiting." [ViewsPendingTicksSheet.swift:96]
+- [ ] "Waiting for approval" / "Waiting for approval · {name}" — under the item [ViewsComponentsItemRow.swift:186]
 
 ### Done and removed
 
-- [ ] "Done and removed" [ViewsItemHistoryView.swift:100]
+- [ ] "Done and removed" [ViewsItemHistoryView.swift:101]
 - [ ] "Nothing has been removed lately." [ViewsItemHistoryView.swift:34]
 - [ ] "Removed items show here for {number} days." [ViewsItemHistoryView.swift:43]
-- [ ] "Items removed so far can't be restored afterwards." — confirming empty history [ViewsItemHistoryView.swift:108]
+- [ ] "Items removed so far can't be restored afterwards." — confirming empty history [ViewsItemHistoryView.swift:109]
 
 ### Activity feed (each line follows a person's name)
 
@@ -687,20 +687,20 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 
 ### Add Detail / Edit Detail
 
-- [ ] "Add Detail" / "Edit Detail" [ViewsItemDetails.swift:426]
-- [ ] "Name, like Size or Seat" [ViewsItemDetails.swift:444]
-- [ ] "Value" [ViewsItemDetails.swift:482]
-- [ ] "Kind" [ViewsItemDetails.swift:474]
-- [ ] "Kind of Date" [ViewsItemDetails.swift:393]
-- [ ] "Name" [ViewsItemDetails.swift:400]
-- [ ] "Address" [ViewsItemDetails.swift:401]
-- [ ] "Link" [ViewsItemDetails.swift:403]
-- [ ] "Status" [ViewsItemDetails.swift:409]
-- [ ] "Yes" — switch label [ViewsItemDetails.swift:461]
-- [ ] "Currency" [ViewsItemDetails.swift:468]
-- [ ] "Date" [ViewsItemDetails.swift:489]
-- [ ] "Time" [ViewsItemDetails.swift:491]
-- [ ] "Detail added" / "Detail changed" / "Detail removed" — Undo messages [ViewsItemDetails.swift:417]
+- [ ] "Add Detail" / "Edit Detail" [ViewsItemDetails.swift:433]
+- [ ] "Name, like Size or Seat" [ViewsItemDetails.swift:451]
+- [ ] "Value" [ViewsItemDetails.swift:489]
+- [ ] "Kind" [ViewsItemDetails.swift:481]
+- [ ] "Kind of Date" [ViewsItemDetails.swift:400]
+- [ ] "Name" [ViewsItemDetails.swift:407]
+- [ ] "Address" [ViewsItemDetails.swift:408]
+- [ ] "Link" [ViewsItemDetails.swift:410]
+- [ ] "Status" [ViewsItemDetails.swift:415]
+- [ ] "Yes" — switch label [ViewsItemDetails.swift:468]
+- [ ] "Currency" [ViewsItemDetails.swift:475]
+- [ ] "Date" [ViewsItemDetails.swift:496]
+- [ ] "Time" [ViewsItemDetails.swift:497]
+- [ ] "Detail added" / "Detail changed" / "Detail removed" — Undo messages [ViewsItemDetails.swift:424]
 
 ### Detail words (rows and pickers)
 
@@ -898,15 +898,15 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 
 ### Suggested place card (inbox review)
 
-- [ ] "Suggested" [ViewsInboxDestination.swift:131]
-- [ ] "Your choice" [ViewsInboxDestination.swift:131]
+- [ ] "Suggested" [ViewsInboxDestination.swift:121]
+- [ ] "Your choice" [ViewsInboxDestination.swift:121]
 - [ ] "Based on: {words}" [UtilitiesInboxLearned.swift:70]
-- [ ] "Change…" [ViewsInboxDestination.swift:171]
-- [ ] "Make New Trip" [ViewsInboxDestination.swift:183]
+- [ ] "Change…" [ViewsInboxDestination.swift:161]
+- [ ] "Make New Trip" [ViewsInboxDestination.swift:173]
 - [ ] "Make new trip to {place}" — VoiceOver [ViewsInboxDestination.swift:175]
 - [ ] "Save to {place}" — VoiceOver [ViewsInboxDestination.swift:178]
-- [ ] "Choose Where to Save" [ViewsInboxDestination.swift:194]
-- [ ] "That can't be saved. Check the details." [ViewsInboxDestination.swift:223]
+- [ ] "Choose Where to Save" [ViewsInboxDestination.swift:184]
+- [ ] "That can't be saved. Check the details." [ViewsInboxDestination.swift:219]
 - [ ] "Phone calendar" [UtilitiesInboxDestination.swift:233]
 - [ ] "New trip “{name}”" [UtilitiesInboxDestination.swift:235]
 - [ ] "New trip" [UtilitiesInboxDestination.swift:235]
@@ -973,29 +973,29 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 
 ### Save To picker
 
-- [ ] "Save To" [ViewsInboxDestination.swift:310]
-- [ ] "Make Trip" [ViewsInboxDestination.swift:312]
-- [ ] "Phone Calendar" [ViewsInboxDestination.swift:333]
-- [ ] "You check the entry before it's added." [ViewsInboxDestination.swift:336]
-- [ ] "No list or trip" [ViewsInboxDestination.swift:342]
-- [ ] "New Trip “{name}”" [ViewsInboxDestination.swift:344]
-- [ ] "New Trip" [ViewsInboxDestination.swift:344]
-- [ ] "Suggested" — section heading [ViewsInboxDestination.swift:353]
-- [ ] "Lists" [ViewsInboxDestination.swift:354]
-- [ ] "Projects" [ViewsInboxDestination.swift:356]
-- [ ] "Trips" [ViewsInboxDestination.swift:357]
-- [ ] "Folders" [ViewsInboxDestination.swift:401]
-- [ ] "Shared: others will see it" [ViewsInboxDestination.swift:409]
+- [ ] "Save To" [ViewsInboxDestination.swift:306]
+- [ ] "Make Trip" [ViewsInboxDestination.swift:308]
+- [ ] "Phone Calendar" [ViewsInboxDestination.swift:329]
+- [ ] "You check the entry before it's added." [ViewsInboxDestination.swift:332]
+- [ ] "No list or trip" [ViewsInboxDestination.swift:338]
+- [ ] "New Trip “{name}”" [ViewsInboxDestination.swift:340]
+- [ ] "New Trip" [ViewsInboxDestination.swift:340]
+- [ ] "Suggested" — section heading [ViewsInboxDestination.swift:349]
+- [ ] "Lists" [ViewsInboxDestination.swift:350]
+- [ ] "Projects" [ViewsInboxDestination.swift:352]
+- [ ] "Trips" [ViewsInboxDestination.swift:353]
+- [ ] "Folders" [ViewsInboxDestination.swift:397]
+- [ ] "Shared: others will see it" [ViewsInboxDestination.swift:405]
 
 ### After you choose a place
 
-- [ ] "Saved to: {place}" [ViewsInboxDestination.swift:463]
-- [ ] "Saving to: {place}" [ViewsInboxDestination.swift:463]
-- [ ] "Finish on This iPhone" — another device's turn has run out [ViewsInboxDestination.swift:475]
-- [ ] "Being added on another device." [ViewsInboxDestination.swift:477]
-- [ ] "Adding…" [ViewsInboxDestination.swift:482]
-- [ ] "Add to Calendar" [ViewsInboxDestination.swift:497]
-- [ ] "Not Now" — calendar only, stops waiting [ViewsInboxDestination.swift:499]
+- [ ] "Saved to: {place}" [ViewsInboxDestination.swift:459]
+- [ ] "Saving to: {place}" [ViewsInboxDestination.swift:459]
+- [ ] "Finish on This iPhone" — another device's turn has run out [ViewsInboxDestination.swift:471]
+- [ ] "Being added on another device." [ViewsInboxDestination.swift:473]
+- [ ] "Adding…" [ViewsInboxDestination.swift:478]
+- [ ] "Add to Calendar" [ViewsInboxDestination.swift:493]
+- [ ] "Not Now" — calendar only, stops waiting [ViewsInboxDestination.swift:495]
 - [ ] "Undo can't remove a calendar entry. You can delete it in Calendar." [UtilitiesInboxDestination.swift:292]
 - [ ] "Not in your calendar yet." [UtilitiesInboxDestination.swift:293]
 - [ ] "Added to your calendar." [UtilitiesInboxDestination.swift:297]
@@ -1037,19 +1037,19 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 
 ### Places list for an item
 
-- [ ] "Save to" [ViewsInboxItemPlaces.swift:73]
-- [ ] "Give it a name first." [ViewsInboxItemPlaces.swift:76]
-- [ ] "Both of these fit. Which one?" [ViewsInboxItemPlaces.swift:100]
-- [ ] "Show all" [ViewsInboxItemPlaces.swift:113]
-- [ ] "Keep for Later" [ViewsInboxItemPlaces.swift:85]
-- [ ] "A private list for things with no other home" [ViewsInboxItemPlaces.swift:86]
-- [ ] "Suggested" [ViewsInboxItemPlaces.swift:148]
-- [ ] "You started here" [ViewsInboxItemPlaces.swift:174]
-- [ ] "Your rule" [ViewsInboxItemPlaces.swift:175]
-- [ ] "It belongs with something here" [ViewsInboxItemPlaces.swift:176]
-- [ ] "Fits: {words}" [ViewsInboxItemPlaces.swift:177]
-- [ ] "Chosen for things like it, in a row: {count}" [ViewsInboxItemPlaces.swift:179]
-- [ ] "That can't be saved. Check the details." [ViewsInboxItemPlaces.swift:189]
+- [ ] "Save to" [ViewsInboxItemPlaces.swift:74]
+- [ ] "Give it a name first." [ViewsInboxItemPlaces.swift:77]
+- [ ] "Both of these fit. Which one?" [ViewsInboxItemPlaces.swift:101]
+- [ ] "Show all" [ViewsInboxItemPlaces.swift:114]
+- [ ] "Keep for Later" [ViewsInboxItemPlaces.swift:86]
+- [ ] "A private list for things with no other home" [ViewsInboxItemPlaces.swift:87]
+- [ ] "Suggested" [ViewsInboxItemPlaces.swift:149]
+- [ ] "You started here" [ViewsInboxItemPlaces.swift:175]
+- [ ] "Your rule" [ViewsInboxItemPlaces.swift:176]
+- [ ] "It belongs with something here" [ViewsInboxItemPlaces.swift:177]
+- [ ] "Fits: {words}" [ViewsInboxItemPlaces.swift:178]
+- [ ] "Chosen for things like it, in a row: {count}" [ViewsInboxItemPlaces.swift:180]
+- [ ] "That can't be saved. Check the details." [ViewsInboxItemPlaces.swift:190]
 - [ ] "Kept for later" — name of the private list it creates [ServicesInboxItemActions.swift:194]
 
 ### Inbox item review card (new item)
@@ -1721,7 +1721,7 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 - [ ] "Pages" — section heading, and "Page 1" on each [ViewsRecipeImport.swift:169]
 - [ ] "Continue" [ViewsRecipeImport.swift:76]
 - [ ] "Paste the whole recipe. It's read on this device; nothing is sent. You can check it before saving." [ViewsRecipeImport.swift:65]
-- [ ] "Scan Pages" / "Choose Photos" [ViewsRecipeImport.swift:191]
+- [ ] "Scan Pages" / "Choose Photos" [ViewsRecipeImport.swift:194]
 - [ ] "Choose a File" [ViewsRecipeImport.swift:198]
 - [ ] "Reading" — VoiceOver on the spinner [ViewsRecipeImport.swift:210]
 
@@ -2274,8 +2274,8 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 
 - [ ] "List" — name in the widget gallery [ClearlistWidget.swift:73]
 - [ ] "Your list at a glance, with ticking." — gallery description [ClearlistWidget.swift:74]
-- [ ] "Add items in ClearList" — when the list has no items [ClearlistWidgetViews.swift:520]
-- [ ] "All done" — Lock Screen rectangle, when nothing is left [ClearlistWidgetViews.swift:422]
+- [ ] "Add items in ClearList" — when the list has no items [ClearlistWidgetViews.swift:518]
+- [ ] "All done" — Lock Screen rectangle, when nothing is left [ClearlistWidgetViews.swift:420]
 - [ ] "in {group}" — under a list's name when choosing which list to show [SelectListIntent.swift:25]
 - [ ] "Style" — widget setting [SelectListIntent.swift:60]
 - [ ] "Hide on Lock Screen" — widget setting [SelectListIntent.swift:64]
@@ -2440,11 +2440,11 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 
 ### Settings: Ask ClearList
 
-- [ ] "Ask ClearList" [ViewsHomeAsk.swift:346]
-- [ ] "You agreed that questions, and what is shown before you send them, may be shared with Anthropic." [ViewsHomeAsk.swift:368]
-- [ ] "Withdraw Agreement" [ViewsHomeAsk.swift:361]
-- [ ] "Withdrawn. Ask ClearList will ask you again before anything is sent." [ViewsHomeAsk.swift:346]
-- [ ] "ClearList couldn't withdraw it. Check your connection and try again." [ViewsHomeAsk.swift:348]
+- [ ] "Ask ClearList" [ViewsHomeAsk.swift:348]
+- [ ] "You agreed that questions, and what is shown before you send them, may be shared with Anthropic." [ViewsHomeAsk.swift:370]
+- [ ] "Withdraw Agreement" [ViewsHomeAsk.swift:363]
+- [ ] "Withdrawn. Ask ClearList will ask you again before anything is sent." [ViewsHomeAsk.swift:348]
+- [ ] "ClearList couldn't withdraw it. Check your connection and try again." [ViewsHomeAsk.swift:350]
 
 ### Settings: Smart Features and Open ClearList on
 
@@ -2455,7 +2455,7 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 
 ### Settings: receipt AI
 
-- [ ] "Forget AI Scan Choice" [ViewsSettingsView.swift:782]
+- [ ] "Forget AI Scan Choice" [ViewsSettingsView.swift:785]
 
 ### Account
 

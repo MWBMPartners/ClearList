@@ -154,9 +154,7 @@ struct BarcodeScannerSheet: View {
             List {
                 ForEach(found) { scanned in
                     HStack(spacing: 12) {
-                        Text(scanned.product.category.emoji)
-                            .appFont(size: 24)
-                            .accessibilityHidden(true)
+                        NamedItemPicture(name: scanned.product.name, aisle: scanned.product.category, size: 28)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(scanned.product.name)
                                 .font(.app(.body, weight: .semibold))

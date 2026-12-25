@@ -9,8 +9,8 @@ import SwiftUI
 
 // MARK: - Item Row
 
-/// One item on a list: the checkbox first, then its name (after an emoji only
-/// if someone chose one for it), with a second line only when there's something to say (whose it is, a recipe, a
+/// One item on a list: the checkbox first, then its picture (`ItemPicture`) and
+/// its name, with a second line only when there's something to say (whose it is, a recipe, a
 /// due date or note, who collected it). Sizes and the checkbox's shape follow
 /// the style; Compact puts who added it and when at the trailing edge.
 struct ItemRow<AssignControl: View>: View {
@@ -53,11 +53,9 @@ struct ItemRow<AssignControl: View>: View {
                            onToggle: onToggle)
                 .accessibilityIdentifier("item-toggle-\(item.name)")
 
-            if let emoji = ItemEmoji.shown(for: item) {
-                Text(emoji)
-                    .appFont(size: compact ? 17 : 20)
+            if let picture = ItemPicture.shown(for: item) {
+                ItemPictureView(picture, size: compact ? 24 : 30)
                     .opacity(item.isChecked ? 0.45 : fade)
-                    .accessibilityHidden(true)
             }
 
             VStack(alignment: .leading, spacing: 2) {

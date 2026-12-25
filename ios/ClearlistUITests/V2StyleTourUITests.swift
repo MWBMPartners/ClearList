@@ -242,6 +242,16 @@ final class V2StyleTourUITests: XCTestCase {
         ])
     }
 
+    /// The items' own pictures.
+    @MainActor
+    func testItemPictures() {
+        tour([
+            Page(name: "pictures", key: "pictures", marker: "item-toggle-Bananas"),
+            Page(name: "pictures-jobs", key: "pictures-jobs", marker: "item-toggle-Walk the dog"),
+            Page(name: "pictures-shopping", key: "pictures-shopping", marker: "Bananas"),
+        ])
+    }
+
     // MARK: The tour
 
     @MainActor

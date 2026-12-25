@@ -267,32 +267,31 @@ struct ItemDetailSheet: View {
 
     private var headerSection: some View {
         VStack(spacing: 12) {
-            // Emoji
-            Button { showEmojiPicker = true } label: {
-                Group {
-                    if let emoji = ItemEmoji.shown(for: item) {
-                        Text(emoji).font(.app(size: 52))
-                    } else {
-                        Image(systemName: "face.smiling")
-                            .font(.app(size: 30, weight: .light))
+            // Its picture; a tap chooses an emoji instead.
+            if let picture = ItemPicture.shown(for: item) {
+                Button { showEmojiPicker = true } label: {
+                    Group {
+                        switch picture {
+                        case .emoji(let emoji): Text(emoji).font(.app(size: 52))
+                        case .icon(let icon): ItemIconView(icon: icon, ink: Theme.current.text, size: 54)
+                        }
+                    }
+                    .frame(width: 76, height: 76)
+                    .background(accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: picture.emoji == nil ? "plus.circle.fill" : "pencil.circle.fill")
+                            .font(.app(size: 20))
                             .foregroundStyle(accentColor)
+                            .background(Theme.current.surface, in: Circle())
+                            .offset(x: 4, y: 4)
                     }
                 }
-                .frame(width: 76, height: 76)
-                .background(accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: ItemEmoji.shown(for: item) == nil ? "plus.circle.fill" : "pencil.circle.fill")
-                        .font(.app(size: 20))
-                        .foregroundStyle(accentColor)
-                        .background(Theme.current.surface, in: Circle())
-                        .offset(x: 4, y: 4)
-                }
+                .buttonStyle(.plain)
+                .disabled(isReadOnly)
+                .accessibilityLabel(picture.emoji == nil ? "Add Emoji" : "Change Emoji")
+                .accessibilityValue(picture.emoji ?? "None")
+                .accessibilityIdentifier("item-emoji")
             }
-            .buttonStyle(.plain)
-            .disabled(isReadOnly)
-            .accessibilityLabel(ItemEmoji.shown(for: item) == nil ? "Add Emoji" : "Change Emoji")
-            .accessibilityValue(ItemEmoji.shown(for: item) ?? "None")
-            .accessibilityIdentifier("item-emoji")
 
             ItemNameField(name: ListViewSafety.isAvailable(item, in: modelContext) ? item.name : "", accentColor: accentColor,
                           isReadOnly: isReadOnly, renames: renames, save: { name in
@@ -531,7 +530,7 @@ struct ItemDetailSheet: View {
                     Spacer()
                     Picker("Category", selection: editableBinding(\.category)) {
                         ForEach(AisleCategory.allCases) { cat in
-                            Text("\(cat.emoji)  \(cat.displayName)").tag(cat)
+                            Text(cat.displayName).tag(cat)
                         }
                     }
                     .labelsHidden()

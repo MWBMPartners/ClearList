@@ -2,6 +2,24 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 25 December 2026, evening: every item has a small outline picture
+
+The owner's request, for both phones. The look, chosen from samples: plain black outlines, white in dark mode, the same in all five styles.
+
+- **3,936 pictures** for groceries, household things, clothes, tools, hobbies, animals, places, people and jobs to do. The file adds about 0.4 MB to each app once zipped.
+- **Every item gets one by itself,** from its name. "Order more cat litter" shows cat litter; "Call Sam about the cake" a phone. A shopping item with no picture of its own shows its aisle's, a to-do shows a checklist.
+- **An emoji someone chose still wins** over the drawing.
+- **Settings ▸ Appearance ▸ Pictures Next to Items** turns them all off, chosen emojis too, in the app and its widgets. It is on to start with.
+- **They replace the coloured emojis** beside item names in lists, Shopping mode, archived lists, item details, Buy Again, receipts, the basket tracker, item history, scanning, Insights and the widgets. Category names are words only. The Watch shows names only, and a shopping Live Activity only an emoji someone chose.
+- **How a name finds its picture:** the file is `item-icons.txt`, one line a picture, with the same copy in both apps; the rules are at the top of `ServicesItemIcons.swift` and `ItemIconLibrary.kt`, checked against the same 769 names (`supabase/tests/item-icon-vectors.json`). To add a picture, add its line to both copies.
+
+How good they are, measured by AI helpers, not by people. 900 everyday items thought up by one that had not seen the pictures: 97% had a
+picture of their own before anything was tuned to that list. Pictures shown without their names, strictly marked: the 263 newest were named
+at the first guess 65% of the time and within two guesses 71%; a random 240 of the others 48% and 56%. Many of the misses are close
+("scalpel" for Operation). The weakest that people list often were drawn again afterwards and not tested again.
+
+**Checked:** on iOS 27.2 and 26.5, the unit tests that use the changed code and the screen tests of lists, archived lists, Shopping mode at the largest text, receipts, Buy Again, the basket tracker, the switch, and every widget in all five styles, light and dark; the pages were looked at. That look found receipts, Buy Again and the basket tracker still showing their aisles' coloured emojis, and the widgets' sample lists too: both fixed. On Android, the module, screen and picture tests of the changed pages. **Not done:** the full suites of either app, a real phone, Android on any device.
+
 ## 25 December 2026, afternoon: recipes from their pictures, new lists from the inbox, and a Receipts section
 
 The owner's requests after trying V2. On both phones unless it says otherwise. **The server parts are written and tested but not live: they need the owner's yes.**

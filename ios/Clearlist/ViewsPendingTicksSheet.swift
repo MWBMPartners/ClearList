@@ -64,8 +64,9 @@ struct PendingTicksContent: View {
             Section {
                 ForEach(rows) { row in
                     HStack(spacing: 10) {
+                        NamedItemPicture(name: row.itemName, emoji: row.emoji, size: 26)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(row.emoji.isEmpty ? row.itemName : "\(row.emoji) \(row.itemName)")
+                            Text(row.itemName)
                                 .appFont(size: 16, weight: .semibold)
                             Text(ItemRow<EmptyView>.pendingText(by: row.tickerName))
                                 .appFont(size: 12)

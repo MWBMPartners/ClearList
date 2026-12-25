@@ -232,7 +232,7 @@ struct ReceiptDetailView: View {
             if receipt.itemCount == 0 { PageRow(title: "No items were read from it", isProse: true) {} trailing: {} }
             ForEach(groupedItems, id: \.category) { group in
                 if shelves {
-                    Text("\(group.category.emoji) \(group.category.displayName)")
+                    Text(group.category.displayName)
                         .appFont(size: theme.noteSize, weight: .semibold)
                         .foregroundStyle(theme.textSecondary)
                         .padding(.top, 14)
@@ -241,7 +241,7 @@ struct ReceiptDetailView: View {
                 }
                 ForEach(group.items) { item in
                     PageRow(title: item.name, detail: item.quantity > 1 ? "\(item.quantity) × \(item.formattedUnitPrice)" : nil) {
-                        if pictures { Text(item.emoji).appFont(size: 22).iconColumn(28).accessibilityHidden(true) }
+                        if pictures { NamedItemPicture(name: item.name, aisle: item.category, size: 26) }
                     } trailing: { price(item.formattedPrice) }
                         .accessibilityElement(children: .combine)
                 }

@@ -591,10 +591,11 @@ struct ContentView: View {
                   let author = item.addedByUserID, author.lowercased() != me else { return nil }
             return ServerBounds.text(by, limit: ServerBounds.displayNameLength)
         }()
+        let picture = ItemPicture.shown(for: item)
         return WidgetItemSnapshot(
             id:        item.id.uuidString,
             name:      item.name,
-            emoji:     ItemEmoji.shown(for: item) ?? "",
+            emoji:     picture?.emoji ?? "",
             quantity:  ServerBounds.quantity(item.quantity),
             unit:      item.unit,
             isChecked: item.isChecked,
@@ -608,7 +609,8 @@ struct ContentView: View {
             addedBy:   adder,
             assignee:  item.assignedTo.flatMap { $0.isEmpty ? nil : ServerBounds.text($0, limit: ServerBounds.displayNameLength) },
             assignedToMe: me != nil && item.assignedToUserID?.lowercased() == me ? true : nil,
-            dueAt:     item.dueDate
+            dueAt:     item.dueDate,
+            drawing:   picture?.icon?.drawing
         )
     }
 

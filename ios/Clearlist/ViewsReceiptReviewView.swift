@@ -306,9 +306,7 @@ struct ReceiptReviewView: View {
             }
         } label: {
             HStack(spacing: 12) {
-                Text(item.wrappedValue.emoji)
-                    .appFont(size: 28)
-                    .frame(minWidth: 36)
+                NamedItemPicture(name: item.wrappedValue.name, aisle: item.wrappedValue.category, size: 30)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.wrappedValue.name.isEmpty ? "New Item" : item.wrappedValue.name)
@@ -459,7 +457,7 @@ struct ReceiptReviewView: View {
 
                 Picker("", selection: item.category) {
                     ForEach(AisleCategory.allCases) { cat in
-                        Text("\(cat.emoji) \(cat.displayName)").tag(cat)
+                        Text(cat.displayName).tag(cat)
                     }
                 }
                 .labelsHidden()

@@ -289,7 +289,7 @@ private struct ListWidgetHeader: View {
     }
 }
 
-/// One row: its glyph, emoji, name, chips and quantity. On the large widget it is a button when a tap does something.
+/// One row: its glyph, picture, name, chips and quantity. On the large widget it is a button when a tap does something.
 private struct ListWidgetRow: View {
     let look: WidgetLook
     let list: WidgetListSnapshot
@@ -328,9 +328,7 @@ private struct ListWidgetRow: View {
                 // Medium rows aren't tappable: only the clock and the bullet say anything.
                 WidgetCheckbox(look: look, state: state, size: 11)
             }
-            Text(item.emoji)
-                .font(.system(size: large ? look.pt(14, compact: 12) : look.pt(15, compact: 13)))
-                .sensitive(hide)
+            WidgetItemPicture(item: item, look: look, size: large ? look.pt(14, compact: 12) : look.pt(15, compact: 13)).sensitive(hide)
             Text(item.name)
                 .font(look.font(large ? look.pt(14, compact: 13) : look.pt(13, compact: 12)))
                 .foregroundStyle(item.isChecked ? look.tickedText : look.text)
@@ -555,23 +553,23 @@ extension View {
 extension WidgetListSnapshot {
     /// A shared chores list as a member sees it: chips, a held tick, a refused row, a due date and "+".
     static var previewShared: WidgetListSnapshot {
-        func item(_ id: String, _ name: String, _ emoji: String, checked: Bool = false, tick: String = "allowed", quantity: Double = 1,
+        func item(_ id: String, _ name: String, checked: Bool = false, tick: String = "allowed", quantity: Double = 1,
                   unit: String = "each", pending: Bool = false, assignee: String? = nil, mine: Bool = false, by: String? = nil) -> WidgetItemSnapshot {
-            var item = WidgetItemSnapshot(id: id, name: name, emoji: emoji, quantity: quantity, unit: unit, isChecked: checked,
+            var item = WidgetItemSnapshot(id: id, name: name, emoji: "", quantity: quantity, unit: unit, isChecked: checked,
                                           isPending: pending ? true : nil, tick: tick)
-            item.assignee = assignee; item.assignedToMe = mine ? true : nil; item.addedBy = by
+            item.assignee = assignee; item.assignedToMe = mine ? true : nil; item.addedBy = by; item.drawing = WidgetItemSnapshot.sampleDrawings[name]
             return item
         }
         var list = WidgetListSnapshot(
             id: "preview-shared", name: "Home chores", emoji: "🧹", accentColorHex: "#2DD4BF", isPinned: false,
             items: [
-                item("1", "Take out bins", "🗑️", assignee: "Sam", mine: true),
-                item("2", "Empty dishwasher", "🍽️", tick: "pending", by: "Alex"),
-                item("3", "Water plants", "🪴", tick: "pending", pending: true, assignee: "Mia"),
-                item("4", "Hoover stairs", "🧽", tick: "refused", assignee: "Alexandria"),
-                item("5", "Fold washing", "👕", by: "Bartholomew"),
-                item("6", "Feed the cat", "🐈", checked: true, assignee: "Sam", mine: true),
-                item("7", "Post parcel", "📦", checked: true, tick: "refused"),
+                item("1", "Take out bins", assignee: "Sam", mine: true),
+                item("2", "Empty dishwasher", tick: "pending", by: "Alex"),
+                item("3", "Water plants", tick: "pending", pending: true, assignee: "Mia"),
+                item("4", "Hoover stairs", tick: "refused", assignee: "Alexandria"),
+                item("5", "Fold washing", by: "Bartholomew"),
+                item("6", "Feed the cat", checked: true, assignee: "Sam", mine: true),
+                item("7", "Post parcel", checked: true, tick: "refused"),
             ],
             accountScope: "preview", isReadOnly: false)
         list.canAdd = true; list.isAdmin = false; list.needsApproval = true; list.isShared = true; list.listType = "todo"

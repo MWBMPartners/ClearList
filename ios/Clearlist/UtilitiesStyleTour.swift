@@ -221,6 +221,10 @@ private struct StyleTourHost: View {
             }
         case "archived-list": pushed { ArchivedListDetailView(list: s.groceries, onRestore: {}, onDelete: {}) }
 
+        case "pictures": pushed { ListDestination(list: s.pictures) { _ in } }
+        case "pictures-jobs": pushed { ListDestination(list: s.jobs) { _ in } }
+        case "pictures-shopping": ShoppingModeView(list: s.pictures)
+
         case "item-details": sheet { if let boots = s.boots { ItemDetailSheet(item: boots, accentColor: .teal) } }
         case "inbox-item": sheet { TourItemCard(kind: "item.save", target: s.boots) }
         case "inbox-details": sheet { TourItemCard(kind: "item.set_details", target: s.boots) }
@@ -249,7 +253,7 @@ private struct StyleTourHost: View {
     // MARK: Fixtures
 
     private struct Seeded {
-        var groceries, project, wasProject, mealPlan: ClearList
+        var groceries, project, wasProject, mealPlan, pictures, jobs: ClearList
         var recipe: Recipe
         var receipt: Receipt
         var pages: RecipePages
@@ -275,6 +279,18 @@ private struct StyleTourHost: View {
     }
 
     /// The store is in memory, so every launch starts from exactly this.
+    private func list(_ name: String, _ type: ListType, _ names: [(String, AisleCategory)]) -> ClearList {
+        let list = ClearList(name: name)
+        list.listType = type
+        modelContext.insert(list)
+        for (index, (name, aisle)) in names.enumerated() {
+            let item = ListItem(name: name, emoji: "", category: aisle, sortOrder: index)
+            modelContext.insert(item)
+            list.addItem(item)
+        }
+        return list
+    }
+
     private func seed() async -> Seeded {
         StyleGallery.seedIfNeeded(in: modelContext)
         UITestTripSeed.seedIfRequested(in: modelContext)
@@ -372,7 +388,16 @@ private struct StyleTourHost: View {
         }
         try? modelContext.save()
 
-        var seeded = Seeded(groceries: groceries, project: project, wasProject: wasProject, mealPlan: mealPlan, recipe: recipe, receipt: receipts[0], pages: pages)
+        // Lists whose items show their pictures (`ItemIcons`): one emoji someone chose, one name without a drawing.
+        let pictures = list("Weekly shop", .grocery, [("Bananas", .produce), ("Vine tomatoes", .produce), ("Semi skimmed milk", .dairy),
+            ("Sourdough loaf", .bakery), ("Fish fingers", .frozen), ("Spaghetti", .cannedPantry), ("Baked beans", .cannedPantry),
+            ("Zzqx", .snacks), ("Washing up liquid", .cleaning), ("Toothpaste", .healthPharmacy), ("Birthday cake", .bakery)])
+        pictures.items.first { $0.name == "Birthday cake" }?.emoji = "🎂"
+        let jobs = list("This week", .todo, [("Pay the gas bill", .other), ("Call Sam about the cake", .other), ("Walk the dog", .other),
+            ("Book the dentist for Tom", .other), ("Think about the garden", .other), ("Screws", .other)])
+
+        var seeded = Seeded(groceries: groceries, project: project, wasProject: wasProject, mealPlan: mealPlan, pictures: pictures, jobs: jobs,
+                            recipe: recipe, receipt: receipts[0], pages: pages)
         seeded.trip = all.first { $0.name == UITestTripSeed.tripName && $0.parentListID == nil }
         let items = (try? modelContext.fetch(FetchDescriptor<ListItem>())) ?? []
         seeded.museum = items.first { $0.name == "British Museum" }

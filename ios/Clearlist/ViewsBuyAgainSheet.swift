@@ -171,9 +171,7 @@ struct BuyAgainSheet: View {
                         }
                     } label: {
                         HStack(spacing: 12) {
-                            Text(item.emoji)
-                                .font(.app(size: 28))
-                                .frame(width: 36)
+                            NamedItemPicture(name: item.name, aisle: item.category, size: 30)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name)

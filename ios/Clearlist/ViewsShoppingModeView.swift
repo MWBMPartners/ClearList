@@ -468,8 +468,8 @@ struct ShoppingModeView: View {
 /// A shopping-mode row: one list item (solo) or several merged ones (combined).
 protocol ShoppingModeItem: Identifiable {
     var name: String { get }
-    /// An emoji someone chose for it, if any (see `ItemEmoji`).
-    var shownEmoji: String? { get }
+    /// The chosen emoji or the drawing for its name.
+    var picture: ItemPicture? { get }
     var category: AisleCategory { get }
     var isChecked: Bool { get }
     /// Shown dimmed and struck through, never counted (a combined row never is).
@@ -487,7 +487,7 @@ protocol ShoppingModeItem: Identifiable {
 }
 
 extension ListItem: ShoppingModeItem {
-    var shownEmoji: String? { ItemEmoji.shown(for: self) }
+    var picture: ItemPicture? { .shown(for: self) }
     var shoppingSubtitle: String? { notes }
     var basketPrices: [Double] { estimatedPrice.map { [$0] } ?? [] }
     var liveActivityIDs: (item: String, list: String) { (id.uuidString, list?.id.uuidString ?? "") }
@@ -513,7 +513,7 @@ enum ShoppingLiveActivity {
                     id: item.liveActivityIDs.item,
                     listID: item.liveActivityIDs.list,
                     name: item.name,
-                    emoji: item.shownEmoji ?? "",
+                    emoji: item.picture?.emoji ?? "",
                     isChecked: item.isChecked,
                     canTick: item.liveActivityCanTick
                 )
@@ -633,9 +633,9 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                 // what's next, then the details: the item's name always shows.
                 ViewThatFits(in: .vertical) {
                     focusCard(focus)
-                    focusCard(focus, showsEmoji: false)
-                    focusCard(focus, showsEmoji: false, showsNext: false)
-                    focusCard(focus, showsEmoji: false, showsNext: false, showsDetails: false)
+                    focusCard(focus, showsPicture: false)
+                    focusCard(focus, showsPicture: false, showsNext: false)
+                    focusCard(focus, showsPicture: false, showsNext: false, showsDetails: false)
                 }
                 // Offered all the room the spacers don't need, not a third of it.
                 .layoutPriority(1)
@@ -650,15 +650,13 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
         .background(Theme.current.canvas.ignoresSafeArea())
     }
 
-    private func focusCard(_ focus: ShoppingFocus<Item>, showsEmoji: Bool = true, showsNext: Bool = true,
+    private func focusCard(_ focus: ShoppingFocus<Item>, showsPicture: Bool = true, showsNext: Bool = true,
                            showsDetails: Bool = true) -> some View {
         let item = focus.current
         let details = [item.quantityText, item.shoppingSubtitle ?? ""].filter { !$0.isEmpty }
         return VStack(spacing: 6) {
-            if showsEmoji, let emoji = item.shownEmoji {
-                Text(emoji)
-                    .font(.app(size: focusEmojiSize))
-                    .accessibilityHidden(true)
+            if showsPicture, let picture = item.picture {
+                ItemPictureView(picture, size: 72, relativeTo: .largeTitle)
             }
             Label(focus.aisle.displayName, systemImage: "location.fill")
                 .font(.app(.subheadline, weight: .semibold))
@@ -936,12 +934,9 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            if let emoji = item.shownEmoji {
-                Text(emoji)
-                    .font(.app(size: 40))
-                    .frame(width: 52)
+            if let picture = item.picture {
+                ItemPictureView(picture, size: 44)
                     .opacity(item.isChecked ? 0.45 : fade)
-                    .accessibilityHidden(true)
             }
 
             VStack(alignment: .leading, spacing: 4) {

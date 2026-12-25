@@ -304,7 +304,7 @@ private struct TodayItemRow: View {
             glyph
             Link(destination: row.list.deepLink) {
                 HStack(spacing: 6) {
-                    Text(item.emoji).font(.system(size: look.pt(14, compact: 12))).privacySensitive(hide)
+                    WidgetItemPicture(item: item, look: look, size: look.pt(14, compact: 12)).privacySensitive(hide)
                     Text(item.name).font(look.font(look.pt(13, compact: 12))).foregroundStyle(look.text)
                         .lineLimit(1).privacySensitive(hide)
                     Spacer(minLength: 4)

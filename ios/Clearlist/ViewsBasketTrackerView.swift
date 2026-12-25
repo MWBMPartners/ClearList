@@ -194,7 +194,7 @@ private struct CreateBasketSheet: View {
                                     searchText = ""
                                 } label: {
                                     HStack(spacing: 8) {
-                                        Text(match.emoji)
+                                        NamedItemPicture(name: match.name, size: 24)
                                         Text(match.name.capitalized)
                                             .foregroundStyle(Color.primary)
                                         Spacer()
@@ -211,7 +211,7 @@ private struct CreateBasketSheet: View {
                             FlowLayout(spacing: 8) {
                                 ForEach(selectedItems) { item in
                                     HStack(spacing: 4) {
-                                        Text(item.emoji)
+                                        NamedItemPicture(name: item.displayName, size: 22)
                                         Text(item.displayName.capitalized)
                                             .appFont(size: 14, weight: .medium)
                                         Button {
@@ -485,8 +485,7 @@ struct BasketDetailView: View {
 
             ForEach(basket.trackedItems, id: \.persistentModelID) { item in
                 HStack(spacing: 10) {
-                    Text(item.emoji)
-                        .appFont(size: 24)
+                    NamedItemPicture(name: item.displayName, size: 28)
 
                     Text(item.displayName.capitalized)
                         .appFont(size: 15, weight: .medium)
@@ -537,7 +536,7 @@ struct BasketDetailView: View {
                             Text("📈")
                             Text("Biggest increase:")
                                 .foregroundStyle(.secondary)
-                            Text("\(biggest.emoji) \(biggest.name.capitalized)")
+                            Text(biggest.name.capitalized)
                                 .appFont(size: 15, weight: .medium)
                             Spacer()
                             HStack(spacing: 3) {
@@ -557,7 +556,7 @@ struct BasketDetailView: View {
                             Text("📉")
                             Text("Best saving:")
                                 .foregroundStyle(.secondary)
-                            Text("\(best.emoji) \(best.name.capitalized)")
+                            Text(best.name.capitalized)
                                 .appFont(size: 15, weight: .medium)
                             Spacer()
                             HStack(spacing: 3) {
