@@ -12,7 +12,15 @@ The owner's requests after trying V2. On both phones unless it says otherwise. *
 - **What someone has decided on leaves the inbox 24 hours later,** Undo with it. What was filed without asking stays its week.
 - **Receipts have a section of their own,** beside Recipes on Lists: by month with each month's total, and a search over everything a receipt says (shop, items, date, amounts, card, address, notes).
 - **"Add or ask anything" answers from receipts** on the phone, with no AI and nothing sent: "tesco receipt", "how much did I spend on milk in November", "when did I last buy batteries". It shows the shop, date, every line, the totals and the notes. No photo is kept, so none is shown. The reader is one file with 106 shared cases (`ReceiptSearchVectors.json`).
+- **Compact's header had no room for the new button:** iOS folded the inbox, its count and Settings into a "…" menu. The custom styles' header buttons are now one group with their own spacing, so none is folded away. Android puts them on a second row where they don't fit.
+- **The keyboard goes down when "Add or ask anything" brings back an answer.** It covered a receipt's total and buttons. It stays up for adding one item after another.
+- **"Save To" keeps what was chosen.** Its page belonged to a row of the inbox, and iOS made it again, empty, when that row scrolled away. The inbox's pages now belong to the inbox itself. At the largest text its buttons no longer overlap.
 - **Not built:** Ask ClearList's AI doesn't see receipts. A question the phone can't answer from them goes to Ask as before, without them.
+
+Checked, only what uses the changed code: on iOS 27.2 and 26.5 the Ask, inbox and tidy-Lists screen tests and the inbox's pictures in every
+style, dark, largest text and right to left, all passed; the Android modules' unit, picture and wording tests passed, and the server tests for
+the inbox, recipes, Ask and the AI ledger. Not done: neither new prompt was tried with the real Haiku, nothing was tried on a real phone, and
+Android was not run on a device.
 
 ## 25 December 2026, 13:27: the Smart Inbox reads everything straight away
 

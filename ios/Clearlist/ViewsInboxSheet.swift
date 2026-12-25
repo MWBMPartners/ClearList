@@ -187,6 +187,7 @@ struct InboxSheet: View {
             }
         }
         .styledList()
+        .showsRowSheets()
         .refreshable { await store.refresh() }
     }
 

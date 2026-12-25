@@ -58,6 +58,10 @@ final class InboxDestinationUITests: UITestCase {
         let calendar = app.switches["inbox-picker-calendar"].firstMatch
         for _ in 0..<4 where !calendar.isHittable { app.swipeDown() }
         calendar.flip()
+        // Scrolling the page once made it anew, with the calendar back on and the list unpicked.
+        app.swipeUp()
+        app.swipeDown()
+        XCTAssertEqual(calendar.value as? String, "0", "Off stays off")
         element(app, "inbox-picker-save").tap()
         XCTAssertTrue(element(app, "inbox-filed").waitForExistence(timeout: 30), "Where it went, with Undo")
         XCTAssertTrue(element(app, "inbox-filed-undo").exists)
@@ -70,21 +74,21 @@ final class InboxDestinationUITests: UITestCase {
         keep(app, "saved")
     }
 
-    /// Nothing on the device fits the sourdough starter, so a list named by the reading is suggested: one tap makes it and
-    /// saves the starter to it.
+    /// Nothing on the device fits the telescope, so a list named by the reading is suggested: one tap makes it and
+    /// saves the telescope to it.
     @MainActor
     func testANewListIsSuggestedWhereNoneFits() {
-        let starter = "11111111-0000-4000-8000-0000000000a5"
+        let telescope = "11111111-0000-4000-8000-0000000000a5"
         let app = launch(newThing: true)
-        openSheet(app, showing: starter)
-        let make = element(app, "inbox-save-to-\(starter)")
+        openSheet(app, showing: telescope)
+        let make = element(app, "inbox-save-to-\(telescope)")
         app.revealInSheet(make)
-        XCTAssertTrue(element(app, "inbox-suggestion-\(starter)").label.contains("New list \u{201C}Baking\u{201D}"))
+        XCTAssertTrue(element(app, "inbox-suggestion-\(telescope)").label.contains("New list \u{201C}Stargazing\u{201D}"))
         keep(app, "new-list")
         // Another name, from the picker.
-        element(app, "inbox-change-\(starter)").tap()
+        element(app, "inbox-change-\(telescope)").tap()
         XCTAssertTrue(element(app, "inbox-picker-new-list").waitForExistence(timeout: 20))
-        XCTAssertEqual(element(app, "inbox-picker-list-name").value as? String, "Baking")
+        XCTAssertEqual(element(app, "inbox-picker-list-name").value as? String, "Stargazing")
         keep(app, "new-list-picker")
         element(app, "inbox-picker-cancel").tap()
         app.revealInSheet(make)
@@ -92,9 +96,9 @@ final class InboxDestinationUITests: UITestCase {
         XCTAssertTrue(element(app, "inbox-filed").waitForExistence(timeout: 30), "Where it went, with Undo")
         keep(app, "new-list-filed")
         element(app, "inbox-filed-close").tap()
-        let saved = element(app, "inbox-saved-to-\(starter)")
+        let saved = element(app, "inbox-saved-to-\(telescope)")
         XCTAssertTrue(saved.waitForExistence(timeout: 30) || app.swipeUpUntil(saved))
-        XCTAssertEqual(saved.label, "Saved to: Baking")
+        XCTAssertEqual(saved.label, "Saved to: Stargazing")
     }
 
     @MainActor

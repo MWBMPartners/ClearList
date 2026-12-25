@@ -28,7 +28,7 @@ struct InboxItemPlacesView: View {
     /// A list to make is suggested, or a place was picked: that card stands alone, the other places behind "Change…".
     @State private var isCard = false
     @State private var picked: Destination?
-    @State private var namesList = false
+    @Environment(RowSheets.self) private var rowSheets
 
     /// Places offered before "Show all" when nothing is suggested.
     private static let shown = 6
@@ -56,14 +56,15 @@ struct InboxItemPlacesView: View {
             // It stays once shown: the list, once made, is no longer a new one.
             if made.newListName != nil { isCard = true }
         }
-        .sheet(isPresented: $namesList) {
-            if let model {
-                InboxDestinationPicker(model: model, start: InboxChoiceModel.newList) { destination, name in
-                    let place = name.map { Destination(calendar: false, kind: "list", id: store.makeList(named: $0, isGrocery: false).uuidString.lowercased()) }
-                        ?? destination
-                    (picked, isCard) = (place, true)
-                    save(place)
-                }
+    }
+
+    private func nameList(_ model: InboxChoiceModel) {
+        rowSheets.show {
+            InboxDestinationPicker(model: model, start: InboxChoiceModel.newList) { destination, name in
+                let place = name.map { Destination(calendar: false, kind: "list", id: store.makeList(named: $0, isGrocery: false).uuidString.lowercased()) }
+                    ?? destination
+                (picked, isCard) = (place, true)
+                save(place)
             }
         }
     }
@@ -117,7 +118,7 @@ struct InboxItemPlacesView: View {
         }
         // Beside the whole list of places: none may fit.
         if showsAll || suggested.isEmpty || others.isEmpty {
-            Button { namesList = true } label: { row(symbol: "plus.circle", name: String(localized: "New List…"), why: nil, marked: false) }
+            Button { nameList(model) } label: { row(symbol: "plus.circle", name: String(localized: "New List…"), why: nil, marked: false) }
                 .buttonStyle(.plain)
                 .disabled(unnamed)
                 .accessibilityIdentifier("inbox-new-list-\(id)")

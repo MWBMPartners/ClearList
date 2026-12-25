@@ -91,15 +91,6 @@ enum InboxDestination {
     }
 }
 
-private struct ReviewedCapture: Identifiable { var id: UUID }
-
-/// The Booking Changes sheet opened for one action.
-private struct ReviewedChange: Identifiable {
-    var action: UUID
-    var request: BookingChangeRequest
-    var id: UUID { action }
-}
-
 struct InboxRowView: View {
     let row: InboxRow
     let store: InboxStore
@@ -112,9 +103,7 @@ struct InboxRowView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var original: InboxOriginalFile?
-    /// ClearList V2: the waiting capture being filed by hand.
-    @State private var byHand: ReviewedCapture?
+    @Environment(RowSheets.self) private var rowSheets
 
     @State private var editingAction: UUID?
     @State private var edits: [String: String] = [:]
@@ -126,7 +115,6 @@ struct InboxRowView: View {
     @State private var listOptions: [UUID: [(id: UUID, name: String)]] = [:]
     /// ClearList V2: confirmations about a booking already on a trip, with something to ask, by action.
     @State private var changes: [UUID: (review: InboxBooking.Review, request: BookingChangeRequest?)] = [:]
-    @State private var reviewing: ReviewedChange?
     /// What a rule made from an action says, by action ("Always do this").
     @State private var ruleSaved: [UUID: String] = [:]
 
@@ -136,13 +124,12 @@ struct InboxRowView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
             if row.importID == nil, let id = row.outboxItemID, V2Flags.shell() {
-                Button("File by Hand") { byHand = ReviewedCapture(id: id) }
-                    .buttonStyle(.borderless)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("inbox-by-hand-\(rowID)")
-                    .sheet(item: $byHand) { capture in
-                        FileByHandSheet(itemID: capture.id) { Task { await store.refresh() } }
-                    }
+                Button("File by Hand") {
+                    rowSheets.show { FileByHandSheet(itemID: id) { Task { await store.refresh() } } }
+                }
+                .buttonStyle(.borderless)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("inbox-by-hand-\(rowID)")
             }
             if let hold = InboxSheetModel.holdNote(row) {
                 Text(hold)
@@ -199,18 +186,17 @@ struct InboxRowView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("inbox-row-\(rowID)")
         .task(id: row.actions.map { "\($0.id)\($0.version)" }) { loadCandidates() }
-        .sheet(item: $reviewing) { review in
-            BookingChangeSheet(request: review.request) { _ in
+    }
+
+    private func review(_ action: InboxActionRow, _ request: BookingChangeRequest) {
+        rowSheets.show {
+            BookingChangeSheet(request: request) { _ in
                 loadCandidates()
                 // Closed only once every part is answered; otherwise the next one is still offered.
-                if let action = row.actions.first(where: { $0.id == review.action }), let closes = changes[action.id]?.review.closes {
+                if let closes = changes[action.id]?.review.closes {
                     Task { await decide(action, closes == "reviewed" ? .reviewed : .dismiss, announce: "Done") }
                 }
             }
-        }
-        .sheet(item: $original) { file in
-            InboxOriginalPreview(file: file.url)
-                .ignoresSafeArea()
         }
     }
 
@@ -345,7 +331,7 @@ struct InboxRowView: View {
                     .appFont(size: 13)
                     .fixedSize(horizontal: false, vertical: true)
                 if let request = booking.request {
-                    Button("Review Booking Changes") { reviewing = ReviewedChange(action: action.id, request: request) }
+                    Button("Review Booking Changes") { review(action, request) }
                         .prominentButton()
                         .frame(minHeight: 44)
                         .disabled(working)
@@ -677,7 +663,8 @@ struct InboxRowView: View {
         do {
             // The signed link stays in the app: checked against our storage host, fetched here, shown in Quick Look.
             let link = try await InboxSettingsAPI.live.originalLink(importID: importID)
-            original = InboxOriginalFile(url: try await InboxOriginalFetcher.live.fetch(link))
+            let file = try await InboxOriginalFetcher.live.fetch(link)
+            rowSheets.show { InboxOriginalPreview(file: file).ignoresSafeArea() }
         } catch let error as InboxOriginalError where error == .unsupported || error == .tooLarge {
             note = "ClearList can't show this original here."
         } catch {

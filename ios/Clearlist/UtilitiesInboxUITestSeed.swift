@@ -16,8 +16,8 @@
 //  two-night stay, answers `inbox_state_v2` and the choice calls (§15), and puts a list "Days Out" on the device.
 //  `-clearlist.uiTestSeedRepeats YES` adds three more concerts from the same sender, for what is learned from choices.
 //
-//  `-clearlist.uiTestSeedNewThing YES` adds a sourdough starter, which no list fits and the reading would keep under
-//  "baking" (`newThingAction`).
+//  `-clearlist.uiTestSeedNewThing YES` adds a telescope, which no list fits and the reading would keep under
+//  "stargazing" (`newThingAction`).
 //
 //  `-clearlist.uiTestSeedInboxFailsOnceEmpty YES`: the first look at the server after the last item has gone fails, as
 //  with no connection; the next one works.
@@ -87,7 +87,7 @@ enum UITestInboxSeed {
         }
         // The list the last run made for the new thing.
         if UserDefaults.standard.bool(forKey: newThingKey) {
-            for list in (try? context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.name == "Baking" }))) ?? [] { context.delete(list) }
+            for list in (try? context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.name == "Stargazing" }))) ?? [] { context.delete(list) }
         }
         let list = ClearList(name: "Days Out", emoji: "🎟️")
         list.id = daysOut
@@ -236,8 +236,8 @@ final class FakeInboxServer: InboxTransport {
                 let now = ISO8601DateFormatter().string(from: Date())
                 imports[id] = ["id": id.uuidString.lowercased(), "channel": "ios_share", "kind": "file", "status": "needs_review",
                                "source": ["title": "Photo.jpg"], "captured_at": now, "created_at": now,
-                               "understanding": ["subjects": [["belongs": ["baking", "bread"]]]]]
-                let payload: [String: Any] = ["new_ids": ["item": UITestInboxSeed.newThingItem], "title": "Sourdough starter", "facts": ["v": 1]]
+                               "understanding": ["subjects": [["belongs": ["stargazing", "hobbies"]]]]]
+                let payload: [String: Any] = ["new_ids": ["item": UITestInboxSeed.newThingItem], "title": "Telescope", "facts": ["v": 1]]
                 actions[action] = ["id": action.uuidString.lowercased(), "import_id": id.uuidString.lowercased(), "ordinal": 0, "kind": "item.save",
                                    "payload": payload, "apply": ["kind": "item.save", "payload": payload],
                                    "policy": "review", "state": "proposed", "version": 1, "created_at": now]

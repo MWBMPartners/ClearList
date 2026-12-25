@@ -330,7 +330,7 @@ struct HomeView: View, Equatable {
                 bottomBar(theme, hasLists: sections.hasAnyLists)
             }
             // Outside the bottom bar, so the rail runs the full height of the screen.
-            .styleRail(tabs: railTabs(hasLists: sections.hasAnyLists)) { listsRailHeader(theme, archivedCount: archivedCount) }
+            .styleRail(tabs: railTabs(hasLists: sections.hasAnyLists)) { listsHeaderButtons(theme, archivedCount: archivedCount) }
             .navigationTitle("Lists")
         }
         .stage { $0
@@ -503,30 +503,11 @@ struct HomeView: View, Equatable {
             }
             ToolbarItem(placement: .topBarTrailing) { settingsButton(theme) }
         } else if listsBarPlacement == .bottom {
-            if theme.style == .compact {
-                // Also at the foot of its lists, which can be a long scroll away.
-                ToolbarItem(placement: .topBarTrailing) {
-                    StyleIconButton(systemName: "plus", label: "New List") { showNewListSheet = true }
-                        .accessibilityIdentifier("new-list")
-                }
-                .sharedBackgroundVisibility(.hidden)
+            // One item: on their own the bar spaces them wide, and folds the last ones (the inbox, Settings) into "…".
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: theme.style == .soft ? 8 : 0) { listsHeaderButtons(theme, archivedCount: archivedCount) }
             }
-            if isV2 {
-                ToolbarItem(placement: .topBarTrailing) { recipesButton(theme) }
-                    .sharedBackgroundVisibility(.hidden)
-                ToolbarItem(placement: .topBarTrailing) { receiptsButton(theme) }
-                    .sharedBackgroundVisibility(.hidden)
-            }
-            if inboxShown {
-                ToolbarItem(placement: .topBarTrailing) { inboxButton(theme) }
-                    .sharedBackgroundVisibility(.hidden)
-            }
-            if archivedCount > 0 {
-                ToolbarItem(placement: .topBarTrailing) { archiveButton(theme, archivedCount: archivedCount) }
-                    .sharedBackgroundVisibility(.hidden)
-            }
-            ToolbarItem(placement: .topBarTrailing) { settingsButton(theme) }
-                .sharedBackgroundVisibility(.hidden)
+            .sharedBackgroundVisibility(.hidden)
         }
         #else
         ToolbarItem(placement: .automatic) { settingsButton(theme) }
@@ -543,10 +524,11 @@ struct HomeView: View, Equatable {
         #endif
     }
 
-    /// Lists' header buttons in the style's rail, in the navigation bar's order.
+    /// Lists' header buttons in the custom styles, along the top or in the rail.
     @ViewBuilder
-    private func listsRailHeader(_ theme: Theme, archivedCount: Int) -> some View {
+    private func listsHeaderButtons(_ theme: Theme, archivedCount: Int) -> some View {
         if theme.style == .compact {
+            // Also at the foot of its lists, which can be a long scroll away.
             StyleIconButton(systemName: "plus", label: "New List") { showNewListSheet = true }
                 .accessibilityIdentifier("new-list")
         }

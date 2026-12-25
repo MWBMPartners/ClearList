@@ -327,13 +327,20 @@ private struct DetailRow: View {
 struct ItemDetailsPresentations: ViewModifier {
     let item: ListItem
     let model: ItemDetailsModel
+    /// Set in the inbox, whose cards are rows.
+    @Environment(RowSheets.self) private var rowSheets: RowSheets?
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.editing = nil } })) {
+            .sheet(isPresented: Binding(get: { rowSheets == nil && model.editing != nil }, set: { if !$0 { model.editing = nil } })) {
                 if let part = model.editing {
                     DetailEditorSheet(item: item, model: model, part: part)
                 }
+            }
+            .onChange(of: model.editing) { _, part in
+                guard let rowSheets, let part else { return }
+                rowSheets.show { DetailEditorSheet(item: item, model: model, part: part) }
+                model.editing = nil
             }
             .overlay(alignment: .bottom) {
                 if let undo = model.undo {

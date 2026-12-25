@@ -36,7 +36,7 @@ final class V2StyleTourUITests: XCTestCase {
     private static let ask = ["-clearlist.uiTestAsk", "YES", "-clearlist.v2.startScreen", "home"]
     private static let home = ["-clearlist.v2.startScreen", "home"]
     private static let concert = "11111111-0000-4000-8000-0000000000a3"
-    private static let starter = "11111111-0000-4000-8000-0000000000a5"
+    private static let telescope = "11111111-0000-4000-8000-0000000000a5"
     private static let daysOut = "33333333-0000-4000-8000-000000000001"
 
     override func setUpWithError() throws {
@@ -198,7 +198,7 @@ final class V2StyleTourUITests: XCTestCase {
             // The sheet opens at half height, with the Save button below its edge.
             Page(name: "inbox-suggestion", key: "inbox", marker: "inbox-suggestion-\(id)", steps: [.reveal("inbox-save-to-\(id)")],
                  arguments: Self.inbox),
-            Page(name: "inbox-new-list", key: "inbox", marker: "inbox-suggestion-\(Self.starter)", steps: [.reveal("inbox-save-to-\(Self.starter)")],
+            Page(name: "inbox-new-list", key: "inbox", marker: "inbox-suggestion-\(Self.telescope)", steps: [.reveal("inbox-save-to-\(Self.telescope)")],
                  arguments: Self.inbox + ["-clearlist.uiTestSeedNewThing", "YES"]),
             Page(name: "inbox-picker", key: "inbox", marker: "inbox-picker", steps: [.tap("inbox-change-\(id)")], arguments: Self.inbox),
             // To a list alone: with the calendar on, Save opens the system's event editor, which isn't ours to look at.
@@ -284,8 +284,7 @@ final class V2StyleTourUITests: XCTestCase {
             case .tap(let id):
                 guard let target = find(id, in: app, page: page) else { return nil }
                 // A tap on the middle of a switch's row does nothing: the switch itself is at its end.
-                let inner = target.switches.firstMatch
-                if target.elementType == .switch, inner.exists { inner.tap() } else { target.tap() }
+                if target.elementType == .switch, target.switches.firstMatch.exists { target.flip() } else { target.tap() }
             case .type(let text):
                 let field = app.textFields.firstMatch
                 guard field.waitForExistence(timeout: 30) else { XCTFail("\(page.name): no text field"); return nil }

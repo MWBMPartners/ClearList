@@ -36,11 +36,10 @@ struct InboxChooserView<Extra: View>: View {
     @State private var model: InboxChoiceModel?
     /// What the person picked: a suggestion never replaces it.
     @State private var picked: Picked?
-    @State private var showPicker = false
-    @State private var picksNewList = false
     /// What the calendar already holds at the time, while the calendar is part of the place shown.
     @State private var notices: [InboxCalendarNotice] = []
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(RowSheets.self) private var rowSheets
 
     struct Picked: Equatable { var destination: Destination; var inGroup: UUID? }
 
@@ -71,15 +70,6 @@ struct InboxChooserView<Extra: View>: View {
         .task(id: "\(action.version) \(store.levels.count) \(store.learningRevision)") { load() }
         .task(id: "\(action.version) \(showsCalendar) \(store.calendarRevision) \(scenePhase == .active)") {
             notices = showsCalendar ? await store.calendarNotices(for: action) : []
-        }
-        .sheet(isPresented: $showPicker) {
-            if let model {
-                InboxDestinationPicker(model: model, start: picksNewList ? InboxChoiceModel.newList : picked?.destination ?? model.offered) { destination, name in
-                    if let name { make(name, calendar: destination.calendar); return }
-                    picked = Picked(destination: destination)
-                    Task { await save(destination, inGroup: nil) }
-                }
-            }
         }
     }
 
@@ -203,8 +193,14 @@ struct InboxChooserView<Extra: View>: View {
     }
 
     private func pick(newList: Bool = false) {
-        picksNewList = newList
-        showPicker = true
+        guard let model else { return }
+        rowSheets.show {
+            InboxDestinationPicker(model: model, start: newList ? InboxChoiceModel.newList : picked?.destination ?? model.offered) { destination, name in
+                if let name { make(name, calendar: destination.calendar); return }
+                picked = Picked(destination: destination)
+                Task { await save(destination, inGroup: nil) }
+            }
+        }
     }
 
     /// Makes the list, then saves to it. It stays the picked place, so another try never makes a second one.
