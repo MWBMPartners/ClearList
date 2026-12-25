@@ -47,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -226,6 +227,8 @@ internal class QuickAddState(
     val onChooseList: (ClearList) -> Unit,
     /** V2's Home has a microphone beside the field; null elsewhere. */
     val voice: QuickAddVoice? = null,
+    /** False when what came of Return is something to read, which the keyboard would cover. */
+    val keepsTyping: () -> Boolean = { true },
     /** Adds the text to the list; false when nothing was added (the text stays). */
     val onAdd: suspend (String, ClearList) -> Boolean,
 )
@@ -247,7 +250,7 @@ internal class QuickAddVoice(
 /**
  * Compact's field at the top of Lists (iOS `CompactQuickAdd`, ViewsHomeView.swift:1736-1809): type an item and it goes
  * on the chosen list (the primary grocery list unless another is picked in the menu chip), with the success haptic,
- * the field emptied and kept focused.
+ * the field emptied and, unless Return brought back something to read, kept focused.
  */
 @Composable
 internal fun CompactQuickAdd(
@@ -264,6 +267,7 @@ internal fun CompactQuickAdd(
     val haptics = rememberClearlistHaptics()
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     var text by rememberSaveable { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
     // Set once words have been heard, so they are added as several items; [written] is what dictation last put in.
@@ -295,7 +299,7 @@ internal fun CompactQuickAdd(
                 haptics(ClearlistHaptic.SUCCESS)
                 text = ""
                 heard = false
-                focus.requestFocus()
+                if (state.keepsTyping()) focus.requestFocus() else focusManager.clearFocus()
             }
         }
     }
@@ -357,6 +361,8 @@ internal fun CompactQuickAdd(
                     .clickable(role = Role.Button) {
                         voice?.stop?.invoke()
                         onAsk(text)
+                        // An answer or the Ask sheet is coming.
+                        focusManager.clearFocus()
                         text = ""
                         heard = false
                     }.semantics(mergeDescendants = true) { contentDescription = spoken }
