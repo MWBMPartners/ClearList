@@ -152,8 +152,11 @@ nonisolated enum InboxSheetModel {
 
     // MARK: Grouping
 
-    /// nil hides the row: a dismissed, undone or duplicate import has nothing left to review.
-    static func group(of row: InboxRow) -> InboxRowGroup? {
+    /// How long something decided stays in the inbox, with its Undo.
+    static let decidedStays: TimeInterval = 24 * 3_600
+
+    /// nil hides the row: a dismissed, undone or duplicate import has nothing left to review, nor has one decided a day ago.
+    static func group(of row: InboxRow, now: Date = Date()) -> InboxRowGroup? {
         switch row.serverStatus {
         case "dismissed", "undone", "duplicate": return nil
         default: break
@@ -162,13 +165,18 @@ nonisolated enum InboxSheetModel {
         // A choice of the calendar alone that was never saved waits for the person too.
         let awaitsCalendar = row.actions.contains { $0.state == "applying" && $0.chosen?.calendar == true && $0.chosen?.kind == nil }
         if row.hasProposal || row.isUnresolved || awaitsCalendar { return .needsYou }
-        if row.status == .filed || row.actions.contains(where: { $0.state == "applied" }) { return .organised }
+        if row.status == .filed || row.actions.contains(where: { $0.state == "applied" }) {
+            let decided = (row.resolvedAt ?? row.actions.filter { $0.state == "applied" }.compactMap(\.updatedAt).max()).flatMap(InboxPayloads.timestamp)
+            let isOver = decided.map { now.timeIntervalSince($0) > decidedStays } ?? false
+            // What was filed without asking can be undone here for the week it is listed.
+            return isOver && filedByItself([row], now: now).isEmpty ? nil : .organised
+        }
         return .onItsWay
     }
 
-    static func grouped(_ rows: [InboxRow]) -> [(group: InboxRowGroup, rows: [InboxRow])] {
+    static func grouped(_ rows: [InboxRow], now: Date = Date()) -> [(group: InboxRowGroup, rows: [InboxRow])] {
         InboxRowGroup.allCases.compactMap { group in
-            let members = rows.filter { self.group(of: $0) == group }
+            let members = rows.filter { self.group(of: $0, now: now) == group }
             return members.isEmpty ? nil : (group, members)
         }
     }

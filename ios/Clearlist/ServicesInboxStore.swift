@@ -84,6 +84,8 @@ nonisolated struct InboxRow: Identifiable, Equatable, Sendable {
     var actions: [InboxActionRow]
     /// What `inbox_state_v2` said about the item (§15.1).
     var details: InboxJSON? = nil
+    /// When everything in it had been decided.
+    var resolvedAt: String? = nil
     var isLocalOnly: Bool { importID == nil }
     /// Counts toward the toolbar number.
     var isUnresolved: Bool { status?.isUnresolved ?? false }
@@ -774,6 +776,20 @@ final class InboxStore {
         InboxPlaces.load(applier.contextProvider(), scope: account ?? scopeProvider(), canAdd: applier.canAdd)
     }
 
+    /// A list to save something to, made before the choice is sent. Its kind and colour follow its name, as New List's do.
+    func makeList(named name: String, isGrocery: Bool) -> UUID {
+        // A trip is an itinerary, not a list to keep things on.
+        let suggested = ListKind.suggested(forName: name).flatMap { $0.id == "trip" ? nil : $0 }
+        let kind = isGrocery ? ListKind.standard(for: .grocery) : suggested ?? ListKind.standard(for: .general)
+        let list = ClearList(name: ServerBounds.text(name, limit: ServerBounds.nameLength), emoji: kind.emoji, listType: kind.type,
+                             accentColorHex: kind.colorHex)
+        AccountDataMigration.bindNewPersonalList(list)
+        let context = applier.contextProvider()
+        context.insert(list)
+        try? context.save()
+        return list.id
+    }
+
     /// What the person usually chooses, on this device.
     var learning: InboxLearningStore { InboxLearningStore(defaults: applier.defaults, scope: scopeProvider()) }
 
@@ -1089,7 +1105,7 @@ final class InboxStore {
                     ?? Self.readTitle(understanding: row.understanding, actions: live[row.id] ?? []) ?? item?.fileName,
                 url: row.url ?? row.source?["url"]?.string, textPreview: row.textPreview,
                 capturedAt: row.capturedAt, lastError: row.lastError, original: Self.keptOriginal(row.original),
-                actions: live[row.id] ?? [], details: row.details)))
+                actions: live[row.id] ?? [], details: row.details, resolvedAt: row.resolvedAt)))
         }
         let known = Set(itemsByImport.values.map(\.id))
         var localUnresolved = 0

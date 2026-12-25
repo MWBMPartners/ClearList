@@ -21,6 +21,8 @@ struct InboxChoiceModel {
     /// The calendar can be chosen: a dated item with a date to put in it.
     var calendarAvailable = false
     var newTripName: String?
+    /// What a new list for this could be called (`item.save` only): none of the person's fits it.
+    var newListName: String?
     var shape: ShapeResult?
     /// The level set for this type (§15.5).
     var level: String?
@@ -33,7 +35,11 @@ struct InboxChoiceModel {
     func calendarStartsOn(_ start: Destination?) -> Bool { start?.calendar ?? (level != "ask" && calendarAvailable) }
 
     /// Nothing is preselected, or even shown, when the person asked to be asked.
-    var suggestion: DestinationSuggestion? { level == "ask" ? nil : suggestions.first }
+    var suggestion: DestinationSuggestion? { level == "ask" || newListName != nil ? nil : suggestions.first }
+
+    /// The suggested place, or a list to make. `newList` is only this app's word: the list is made before anything is sent.
+    var offered: Destination? { newListName == nil ? suggestion?.destination : Self.newList }
+    static let newList = Destination(calendar: false, kind: "newList", id: nil)
 
     func name(_ id: String?) -> String? {
         guard let id, let container = containers.first(where: { $0.id == id }) else { return nil }
@@ -44,7 +50,7 @@ struct InboxChoiceModel {
     }
 
     func title(_ destination: Destination) -> String {
-        InboxDestinationText.title(destination, name: name(destination.id), newTripName: newTripName)
+        InboxDestinationText.title(destination, name: name(destination.id), newTripName: newTripName, newListName: newListName)
     }
 
     static func make(action: InboxActionRow, details json: InboxJSON?, places: InboxPlaces, type: String, sender: String?,
@@ -129,6 +135,10 @@ struct InboxChoiceModel {
                                          items: list.items.filter { !$0.isDeleted }.sorted { $0.createdAt > $1.createdAt }.prefix(WordMeaning.maxItems).map(\.name))
             })
             result = DestinationSuggest.suggest(input)
+        }
+        if !result.suggestions.contains(where: { $0.id != nil && $0.reason != "recent" }), let word = belongs?.first,
+           !model.containers.contains(where: { $0.name.caseInsensitiveCompare(word) == .orderedSame }) {
+            model.newListName = word.prefix(1).uppercased() + word.dropFirst()
         }
         model.check = result.check
         model.suggestions = result.suggestions.filter { $0.kind != nil && $0.kind != "newTrip" && !$0.calendar }

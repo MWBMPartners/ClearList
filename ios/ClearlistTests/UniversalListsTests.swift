@@ -141,6 +141,28 @@ private let tile = #"{"v":1,"type":"tile","concepts":["bathroom","flooring"],"fi
         #expect(read.chosen.count == 2 && read.belongs == nil)
     }
 
+    @Test func whereNoListFitsANewOneIsSuggested() throws {
+        let phone = try InboxPhone()
+        let films = list("Films", on: phone)
+        _ = list("Odds and Ends", on: phone)
+        try phone.context.save()
+        let payload = try JSONDecoder().decode(InboxJSON.self, from: Data(#"{"title":"Sourdough starter","item_id":"\#(UUID().uuidString.lowercased())"}"#.utf8))
+        let action = InboxActionRow(id: UUID(), importID: UUID(), kind: "item.save", payload: payload, state: "proposed", version: 1)
+        func model(_ belongs: [String]?) -> InboxChoiceModel {
+            InboxChoiceModel.makeItem(action: action, places: InboxPlaces.load(phone.context, scope: phone.account, canAdd: { _ in true }), origin: nil,
+                                      belongs: belongs, learning: DestinationLearningState())
+        }
+        let new = model(["baking", "bread"])
+        #expect(new.newListName == "Baking" && new.offered == InboxChoiceModel.newList && !new.preselect)
+        #expect(new.title(InboxChoiceModel.newList) == "New list \u{201C}Baking\u{201D}")
+        // The lists used lately are still in the picker.
+        #expect(new.suggestions.allSatisfy { $0.reason == "recent" })
+        // Nothing to name it after, a list that fits, and a list of that name.
+        #expect(model(nil).newListName == nil && model(nil).offered?.kind != "newList")
+        #expect(model(["films"]).newListName == nil)
+        #expect(model(["films"]).offered?.id == films.id.uuidString.lowercased() || model(["films"]).offered?.kind == "list")
+    }
+
     @Test func oneItemInTwoListsCountsOnceAndOutlivesEitherPlace() throws {
         let phone = try InboxPhone()
         let restaurants = list("Restaurants", on: phone), weekend = list("Weekend", on: phone)

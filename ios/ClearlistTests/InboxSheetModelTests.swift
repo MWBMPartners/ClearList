@@ -140,6 +140,28 @@ import Testing
         #expect(groups == [.questions, .needsYou, .onItsWay, .organised])
     }
 
+    @Test func aDecidedItemLeavesADayLater() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func at(_ hours: Double) -> String { now.addingTimeInterval(-hours * 3_600).formatted(.iso8601) }
+        func shows(_ hours: Double?, policy: InboxJSON? = nil, onlyTheAction: Bool = false) -> Bool {
+            var saved = action("receipt.create", receipt, state: "applied")
+            saved.policy = policy
+            saved.updatedAt = hours.map(at)
+            var decided = row(status: .filed, server: "filed", actions: [saved])
+            if !onlyTheAction { decided.resolvedAt = hours.map(at) }
+            return InboxSheetModel.group(of: decided, now: now) == .organised
+        }
+        #expect(shows(0) && shows(23) && !shows(25))
+        #expect(shows(23, onlyTheAction: true) && !shows(25, onlyTheAction: true))
+        #expect(shows(nil))
+        // Filed without asking: it stays for the week it is listed, to be undone.
+        #expect(shows(25, policy: "auto") && !shows(8 * 24, policy: "auto"))
+        // What still waits for the person never leaves.
+        var waiting = row(status: .needsReview, server: "needs_review", actions: [action("receipt.create", receipt)])
+        waiting.resolvedAt = at(48)
+        #expect(InboxSheetModel.group(of: waiting, now: now) == .needsYou)
+    }
+
     @Test func aTripQuestionReadsItsPromptAndWhetherANewTripIsAllowed() {
         let ask = action("trip.add_plans", trip, question: ["kind": "which_trip", "prompt": " Which trip is this? ", "allow_new": false])
         #expect(InboxSheetModel.question(of: ask) == .init(prompt: "Which trip is this?", allowsNew: false))
