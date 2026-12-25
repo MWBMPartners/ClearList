@@ -11,10 +11,20 @@ Settings ▸ ClearList V2 Preview. **No such build may be promoted to production
 From `android/`:
 
 ```sh
+scripts/play-testing.sh release phone          # bump, commit, push, build, upload, roll out to internal testers
+scripts/play-testing.sh release phone --draft  # the same, but you roll it out in Play Console
+```
+
+`release` needs the Play service account key and `fastlane` (`scripts/play-testing.sh doctor` says what is
+missing). It refuses `main`, `alpha`, `beta` and `release-candidate`. The steps on their own:
+
+```sh
 scripts/play-testing.sh doctor        # what is set up and what is missing
 scripts/play-testing.sh build phone   # signed .aab, in Build Infrastructure/Releases/ClearList/Android
 scripts/play-testing.sh upload phone  # sends it to Play as a draft
 ```
+
+The GitHub fallback uploads a draft only, and builds the number already committed.
 
 Commit everything first: the script builds only committed code, and uploads only the build of the current commit.
 
