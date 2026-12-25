@@ -59,6 +59,8 @@ struct RecipeImportSheet: View {
                     }
                 }
             }
+            .styledCanvas()
+            .environment(\.pageHex, list.accentColorHex)
             .navigationTitle("Import Recipe")
             .inlineTitle()
             .toolbar {
@@ -158,11 +160,13 @@ struct RecipeImportSheet: View {
                 .padding(.horizontal, 24)
 
             VStack(spacing: 12) {
-                TextField("Recipe link", text: $urlText, prompt: Text("https://example.com/recipe"))
-                    .textFieldStyle(.roundedBorder)
-                    .urlKeyboard()
-                    .autocorrectionDisabled()
-                    .padding(.horizontal, 24)
+                PageCard {
+                    TextField("Recipe link", text: $urlText, prompt: Text("https://example.com/recipe"))
+                        .urlKeyboard()
+                        .autocorrectionDisabled()
+                        .frame(minHeight: Theme.current.rowHeight)
+                }
+                .padding(.horizontal, 24)
 
                 if let error = errorMessage {
                     Text(error)
@@ -171,20 +175,13 @@ struct RecipeImportSheet: View {
                         .padding(.horizontal, 24)
                 }
 
-                Button {
-                    fetchRecipe()
-                } label: {
+                Group {
                     if isLoading {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .accessibilityLabel("Importing")
+                        ProgressView().frame(minHeight: 52).accessibilityLabel("Importing")
                     } else {
-                        Text("Import Recipe")
-                            .accentButton(color: AppTheme.brand)
+                        PageButton(title: "Import Recipe", isPrimary: true) { fetchRecipe() }
                     }
                 }
-                .buttonStyle(.tactile)
                 .disabled(urlText.trimmingCharacters(in: .whitespaces).isEmpty || isLoading)
                 .padding(.horizontal, 24)
             }
@@ -267,10 +264,7 @@ struct RecipeImportSheet: View {
                 }
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: isSelected
-                          ? "checkmark.circle.fill"
-                          : "circle")
-                        .foregroundStyle(isSelected ? accentColor : Color.systemGray4)
+                    PageTick(isOn: isSelected)
 
                     Text(recipe.ingredients[index])
                         .appFont(size: 15)
@@ -287,28 +281,22 @@ struct RecipeImportSheet: View {
             .accessibilityAddTraits(isSelected ? .isSelected : [])
 
             if index < recipe.ingredients.count - 1 {
-                Divider().padding(.leading, 52)
+                PageLine().padding(.leading, 52)
             }
         }
     }
 
     private func addBar(_ recipe: ParsedRecipe) -> some View {
         VStack(spacing: 0) {
-            Divider()
-            Button {
-                addIngredientsToList(recipe)
-            } label: {
-                Text("Add ^[\(includedIngredients.count) Item](inflect: true) to \(list.name)")
-                    .accentButton(color: AppTheme.brand)
-            }
-            .buttonStyle(.tactile)
-            .disabled(includedIngredients.isEmpty)
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-            .padding(.bottom, 28)
-            .readableWidth()
+            PageLine()
+            PageButton(title: includedIngredients.count == 1 ? "Add 1 Item to \(list.name)" : "Add \(includedIngredients.count) Items to \(list.name)",
+                       isPrimary: true) { addIngredientsToList(recipe) }
+                .disabled(includedIngredients.isEmpty)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .readableWidth()
         }
-        .background(Theme.current.surface)
+        .background(Theme.current.canvas)
     }
 
     // MARK: Actions

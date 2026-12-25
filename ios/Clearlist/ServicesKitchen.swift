@@ -70,3 +70,29 @@ struct KitchenFacts {
         })
     }
 }
+
+extension AtHome {
+    /// From this person's own lists and what they have noted, on this device.
+    @MainActor static func page(in context: ModelContext, now: Date = .now) -> Page {
+        page(HomeFactsCollector.purchases(in: context, now: now), entries: PantryStore().entries(), now: now, calendar: .current)
+    }
+}
+
+extension ClearList {
+    /// The lists things to buy can be put on: everyday ones this person can add to, as Home orders them.
+    @MainActor static func forShopping(_ lists: [ClearList], in context: ModelContext) -> [ClearList] {
+        inHomeOrder(lists.filter {
+            ListViewSafety.isAvailable($0, in: context) && $0.isEverydayList && !$0.isGroup && !$0.isTemplate && !$0.isArchived
+                && !$0.isProject && !$0.isItinerary && $0.parentListID == nil && $0.isVisibleToCurrentAccount && !$0.isSharedViewer
+                && SharedListSyncEngine.shared.canAdd(to: $0)
+        })
+    }
+
+    @MainActor static func newGroceryList(named name: String, in context: ModelContext) -> ClearList {
+        let list = ClearList(name: name, emoji: "🛒", listType: .grocery, accentColorHex: "#34C759")
+        AccountDataMigration.bindNewPersonalList(list)
+        context.insert(list)
+        try? context.save()
+        return list
+    }
+}

@@ -11,7 +11,7 @@ import Testing
 
 private struct Vectors: Decodable {
     struct Step: Decodable { var text: String, minutes: Int?, times: [Int], timer: Int?, label: String }
-    struct Change: Decodable { var name: String, minutes: Int, status: String, remaining: Int64?, past: Int64?, change: Int, expect: Int }
+    struct Change: Decodable { var name: String, minutes: Int, status: String, remaining: Int64?, change: Int, expect: Int }
     var steps: [Step], changes: [Change]
 
     static func load() throws -> Vectors {
@@ -47,10 +47,8 @@ struct CookTimerTests {
             var payload = CookPayload(serveAt: 0, equipment: [:], dishes: [], steps: [])
             payload.steps = [.init(id: "a/1", dish: "a", text: "Simmer", minutes: c.minutes, handsOn: nil, after: [], equipment: [])]
             let status: CookPlan.Status = c.status == "running" ? .running : c.status == "paused" ? .paused : .ready
-            let now: Int64 = 5_000
-            let step = CookPlan.StepState(id: "a/1", status: status, endsAt: status == .running ? now + (c.remaining ?? 0) - (c.past ?? 0) : nil,
-                                          remaining: c.remaining)
-            #expect(state(payload).timer(step, changedBy: c.change, now: now) == c.expect, "\(c.name)")
+            let step = CookPlan.StepState(id: "a/1", status: status, remaining: c.remaining)
+            #expect(state(payload).timer(step, changedBy: c.change) == c.expect, "\(c.name)")
         }
     }
 

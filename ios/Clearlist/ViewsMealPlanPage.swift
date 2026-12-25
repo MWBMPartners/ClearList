@@ -2,11 +2,11 @@
 //  ViewsMealPlanPage.swift
 //  Clearlist
 //
-//  A week's meal plan (ClearList V2 Phase 6): a project of type meal_plan, its meals by day and time of day, and its
+//  A week's meal plan (ClearList V2 Phase 6): a project of type meal_plan, a row for each day with its meals, and its
 //  shopping list. Everything else a project does is one tap away under More. Words are OWNER REVIEW.
 //
 //  Identifiers: `meal-plan-page`, `plan-week`, `plan-previous`, `plan-next`, `plan-today`, `plan-add-<yyyy-MM-dd>`,
-//  `plan-meal-<name>`, `plan-meal-menu-<name>`, `plan-shopping`, `plan-shopping-list-<name>`, `plan-more`,
+//  `plan-meal-<name>`, `plan-cook-<time of day>`, `plan-shopping`, `plan-shopping-list-<name>`, `plan-more`,
 //  `plan-details`, `plan-open-list`, `plan-share`, `plan-edit`.
 //
 
@@ -41,7 +41,12 @@ struct MealPlanPage: View {
     @State private var reuse: [Kitchen.Reuse] = []
     @State private var reused: Recipe?
 
-    private struct Day: Identifiable { let id: String }
+    private struct Day: Identifiable {
+        let id: String
+        var meals: [MealPlanner.Meal] = []
+    }
+    @ScaledMetric private var dayWidth = 38.0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var store: ProjectLinkStore { engine.projectLinks }
     private var planner: MealPlanner { MealPlanner(plan: plan, context: modelContext) }
@@ -57,29 +62,31 @@ struct MealPlanPage: View {
         let people = people
         let days = MealWeek.days(containing: shown)
         let meals = planner.meals.filter { days.contains($0.meal.date) }
-        List {
-            weekSection(days, theme)
-            cookingSection(planner, theme)
-            ForEach(days, id: \.self) { day in
-                daySection(day, meals.filter { $0.meal.date == day }, people, planner, theme)
+        PageScroll {
+            week(days, theme)
+            PageRows(items: days.map { day in Day(id: day, meals: meals.filter { $0.meal.date == day }) }, hex: { hue($0, planner) }) {
+                row($0, people, planner, theme)
             }
-            shoppingSection(meals, planner, theme)
-            KitchenEstimateSection(estimate: estimate)
+            shopping(meals, planner, theme)
             KitchenReuseSection(reuse: reuse) { id in
                 reused = UUID(uuidString: id).flatMap { Recipe.find($0, in: modelContext) }
             }
+            KitchenEstimateLine(estimate: estimate)
         }
+        .environment(\.pageHex, plan.accentColorHex)
         .stage { $0
-            .styledList()
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
-            .styledCanvas()
             .accessibilityIdentifier("meal-plan-page")
             .navigationTitle("\(plan.emoji) \(plan.name)")
         }
         .stage { $0
             .inlineTitle()
-            .toolbar { ToolbarItem(placement: .primaryAction) { moreMenu } }
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    weekButton("chevron.backward", "Previous week", "plan-previous", by: -1)
+                    weekButton("chevron.forward", "Next week", "plan-next", by: 1)
+                }
+                ToolbarItem(placement: .primaryAction) { moreMenu }
+            }
             .sheet(item: $adding) { AddMealSheet(plan: plan, day: $0.id) }
             .sheet(item: $editing) { MealSheet(plan: plan, item: $0, people: people, days: days) }
             .sheet(isPresented: $showShopping) { ShoppingSheet(plan: plan, days: days) }
@@ -132,33 +139,6 @@ struct MealPlanPage: View {
                             excluding: Set(planned.map { $0.uuidString.lowercased() }))
     }
 
-    /// Today's meals that can be cooked, a button for each time of day: its dishes are cooked to be ready together. Words
-    /// are OWNER REVIEW.
-    @ViewBuilder private func cookingSection(_ planner: MealPlanner, _ theme: Theme) -> some View {
-        let today = planner.meals.filter { $0.meal.date == MealWeek.day(.now) && !$0.item.isChecked && canCook($0, planner) }
-        let slots = MealShopping.Slot.allCases.filter { slot in today.contains { $0.meal.slot == slot } }
-        if !slots.isEmpty {
-            Section {
-                ForEach(slots, id: \.self) { slot in
-                    Button { cook(today.filter { $0.meal.slot == slot }, planner) } label: {
-                        Label(slot == .other ? "Cook Today's Meal" : "Cook Today's \(slot.title)", systemImage: "frying.pan")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .foregroundStyle(theme.accent)
-                    .disabled(openingCooking)
-                    .accessibilityIdentifier("plan-cook-\(slot.id)")
-                }
-            } footer: {
-                Group {
-                    if let cookingError { Text(cookingError).foregroundStyle(Color.warningText) }
-                }
-                .sectionNote()
-            }
-            .styledRow()
-        }
-    }
-
     private func canCook(_ meal: MealPlanner.Meal, _ planner: MealPlanner) -> Bool {
         switch planner.source(meal.meal) {
         case .mine(let recipe): recipe.document?.steps.isEmpty == false
@@ -202,103 +182,133 @@ struct MealPlanPage: View {
             Button { showAsList = true } label: { Label("Open as List", systemImage: "list.bullet") }
                 .accessibilityIdentifier("plan-open-list")
         } label: {
-            Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
+            BarIcon("More options", systemImage: "ellipsis")
         }
         .accessibilityLabel("More options")
         .accessibilityIdentifier("plan-more")
     }
 
-    private func move(weeks: Int) {
-        shown = Calendar.current.date(byAdding: .day, value: 7 * weeks, to: shown) ?? shown
+    // MARK: The week
+
+    private func weekButton(_ symbol: String, _ label: LocalizedStringKey, _ identifier: String, by weeks: Int) -> some View {
+        Button { shown = Calendar.current.date(byAdding: .day, value: 7 * weeks, to: shown) ?? shown } label: { BarIcon(label, systemImage: symbol) }
+            .accessibilityLabel(label)
+            .accessibilityIdentifier(identifier)
     }
 
-    private func weekSection(_ days: [String], _ theme: Theme) -> some View {
-        let dates = days.compactMap { MealWeek.date($0) }
-        let title = dates.first.flatMap { first in
-            dates.last.map { "\(first.formatted(.dateTime.day().month(.abbreviated))) to \($0.formatted(.dateTime.day().month(.abbreviated)))" }
-        } ?? ""
-        return Section {
-            HStack {
-                weekButton("chevron.backward", "Previous week", "plan-previous") { move(weeks: -1) }
-                Spacer(minLength: 4)
-                Text(title).appFont(size: 17, weight: .semibold).foregroundStyle(theme.text)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("plan-week")
-                Spacer(minLength: 4)
-                weekButton("chevron.forward", "Next week", "plan-next") { move(weeks: 1) }
+    private func week(_ days: [String], _ theme: Theme) -> some View {
+        func short(_ day: String?) -> String { day.flatMap { MealWeek.date($0) }?.formatted(.dateTime.day().month(.abbreviated)) ?? "" }
+        let away = HomeDays.between(MealWeek.days(containing: .now)[0], days[0]) ?? 0
+        let title = away == 0 ? "This Week" : away == 7 ? "Next Week" : away == -7 ? "Last Week" : "Week of \(short(days.first))"
+        return VStack(alignment: .leading, spacing: 4) {
+            PageTitle(title, detail: "\(short(days.first)) to \(short(days.last))").environment(\.pageHex, nil).accessibilityIdentifier("plan-week")
+            if away != 0 {
+                Button { shown = .now } label: {
+                    Text("Back to This Week").appFont(size: 15, weight: .semibold).foregroundStyle(PageColors(plan.accentColorHex).accent)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("plan-today")
             }
-            if !days.contains(MealWeek.day(.now)) {
-                Button("This Week") { shown = .now }
-                    .frame(minHeight: 44)
-                    .foregroundStyle(theme.accent)
-                    .accessibilityIdentifier("plan-today")
+            if let cookingError { PageNote(cookingError, isWarning: true) }
+        }
+    }
+
+    /// The colour of the day's first recipe.
+    private func hue(_ day: Day, _ planner: MealPlanner) -> String? {
+        day.meals.first { $0.meal.link != nil }.map { RecipeHue.hex(planner.title($0)) }
+    }
+
+    private func row(_ day: Day, _ people: [AssignablePerson], _ planner: MealPlanner, _ theme: Theme) -> some View {
+        let isToday = day.id == MealWeek.day(.now)
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
+            date(day.id, isToday: isToday, theme)
+            VStack(alignment: .leading, spacing: 0) {
+                if day.meals.isEmpty {
+                    Text("Nothing planned").appFont(size: theme.bodySize).foregroundStyle(theme.textSecondary).frame(minHeight: 44)
+                }
+                ForEach(day.meals) { meal in
+                    AdaptiveButtons(spacing: 8) {
+                        mealButton(meal, people, planner, theme)
+                        if isToday, let first = day.meals.first(where: { $0.meal.slot == meal.meal.slot && isOpen($0, planner) }), first.id == meal.id {
+                            cookButton(day.meals.filter { $0.meal.slot == meal.meal.slot && isOpen($0, planner) }, planner, theme)
+                        }
+                    }
+                }
             }
-        }
-        .styledRow()
-    }
-
-    private func weekButton(_ symbol: String, _ label: String, _ identifier: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).foregroundStyle(Theme.current.accent).frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(identifier)
-    }
-
-    private func daySection(_ day: String, _ meals: [MealPlanner.Meal], _ people: [AssignablePerson], _ planner: MealPlanner,
-                            _ theme: Theme) -> some View {
-        Section {
-            ForEach(meals) { meal in mealRow(meal, people, planner, theme) }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if planner.canEdit {
-                Button { adding = Day(id: day) } label: { Label("Add Meal", systemImage: "plus") }
-                    .frame(minHeight: 44)
-                    .foregroundStyle(theme.accent)
-                    .accessibilityLabel("Add a meal on \(mealDayTitle(day))")
-                    .accessibilityIdentifier("plan-add-\(day)")
-            } else if meals.isEmpty {
-                Text("Nothing planned").foregroundStyle(theme.textSecondary).frame(minHeight: 44)
+                Button { adding = day } label: {
+                    Image(systemName: "plus").appFont(size: 18, weight: day.meals.isEmpty ? .semibold : .regular)
+                        .foregroundStyle(day.meals.isEmpty ? PageColors(plan.accentColorHex).accent : theme.textTertiary)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add a meal on \(mealDayTitle(day.id))")
+                .accessibilityIdentifier("plan-add-\(day.id)")
             }
-        } header: {
-            // One title: the header's detail text grows far past its title at large text sizes.
-            StyleSectionTitle(title: day == MealWeek.day(.now) ? "Today, \(mealDayTitle(day))" : mealDayTitle(day))
         }
-        .styledRow()
+        .padding(.vertical, 6)
+        .frame(minHeight: theme.style == .compact ? 48 : 62)
     }
 
-    private func mealRow(_ meal: MealPlanner.Meal, _ people: [AssignablePerson], _ planner: MealPlanner, _ theme: Theme) -> some View {
+    /// "Fri" over "25"; today in the accent.
+    private func date(_ day: String, isToday: Bool, _ theme: Theme) -> some View {
+        let date = MealWeek.date(day)
+        let ink = isToday ? PageColors(plan.accentColorHex).accent : theme.textSecondary
+        return VStack(alignment: theme.style == .ledger ? .leading : .center, spacing: 0) {
+            Text(date?.formatted(.dateTime.weekday(.abbreviated)) ?? "").appFont(size: 12, weight: .semibold)
+            Text(date?.formatted(.dateTime.day()) ?? "")
+                .appNumberFont(size: theme.style == .ledger ? 28 : theme.style == .compact ? 15 : 20, weight: theme.style == .ledger ? .light : .bold)
+        }
+        .foregroundStyle(ink)
+        .fixedSize()
+        .frame(minWidth: dayWidth, alignment: theme.style == .ledger ? .leading : .center)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isToday ? "Today, \(mealDayTitle(day))" : mealDayTitle(day))
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Not eaten, and its recipe can be followed.
+    private func isOpen(_ meal: MealPlanner.Meal, _ planner: MealPlanner) -> Bool { !meal.item.isChecked && canCook(meal, planner) }
+
+    private func cookButton(_ meals: [MealPlanner.Meal], _ planner: MealPlanner, _ theme: Theme) -> some View {
+        let slot = meals.first?.meal.slot ?? .other
+        return Button { cook(meals, planner) } label: {
+            Text("Cook").appFont(size: 15, weight: .semibold).foregroundStyle(theme.onCTA)
+                .padding(.horizontal, 18)
+                .frame(minHeight: 44)
+                .background(theme.cta, in: RoundedRectangle(cornerRadius: theme.fieldRadius, style: .continuous))
+                .fixedSize()
+        }
+        .buttonStyle(.tactile)
+        .disabled(openingCooking)
+        .accessibilityLabel(slot == .other ? "Cook today's meal" : "Cook today's \(slot.title.lowercased())")
+        .accessibilityIdentifier("plan-cook-\(slot.id)")
+    }
+
+    private func mealButton(_ meal: MealPlanner.Meal, _ people: [AssignablePerson], _ planner: MealPlanner, _ theme: Theme) -> some View {
         let title = planner.title(meal)
         let cook = meal.item.assigneeKey.flatMap { key in people.first { $0.id == key } }
-        let detail = [meal.meal.slot.title, meal.meal.servings.map { $0 == 1 ? "1 serving" : "\($0) servings" },
-                      cook.map { $0.isMe ? "You cook" : "\($0.displayName) cooks" }, meal.item.isChecked ? "Eaten" : nil]
-            .compactMap { $0 }.joined(separator: " · ")
-        return HStack(spacing: 8) {
-            Button { editing = meal.item } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).appFont(size: 16).foregroundStyle(theme.text)
-                    Text(detail).appFont(size: 12).foregroundStyle(theme.textSecondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
+        let detail = [meal.meal.slot.title, meal.meal.servings.map { "serves \($0)" },
+                      cook.map { $0.isMe ? "you cook" : "\($0.displayName) cooks" }, meal.item.isChecked ? "eaten" : nil]
+            .compactMap { $0 }.joined(separator: ", ")
+        return Button { editing = meal.item } label: {
+            PageRow(title: title, detail: detail, isQuiet: meal.item.isChecked) {} trailing: {}
+                .environment(\.pageHex, meal.meal.link == nil ? nil : RecipeHue.hex(title))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("plan-meal-\(title)")
+        .contextMenu {
+            if canCook(meal, planner) {
+                Button { self.cook([meal], planner) } label: { Label(CookingText.start, systemImage: "frying.pan") }
             }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("plan-meal-\(title)")
             if planner.canEdit {
-                Menu {
-                    if canCook(meal, planner) {
-                        Button { self.cook([meal], planner) } label: { Label(CookingText.start, systemImage: "frying.pan") }
-                    }
-                    Button { editing = meal.item } label: { Label("Change…", systemImage: "pencil") }
-                    Button { moveDay(meal, by: -1, planner) } label: { Label("Move a Day Earlier", systemImage: "arrow.up") }
-                    Button { moveDay(meal, by: 1, planner) } label: { Label("Move a Day Later", systemImage: "arrow.down") }
-                    Button(role: .destructive) { removing = meal.item } label: { Label("Remove…", systemImage: "trash") }
-                } label: {
-                    Image(systemName: "ellipsis").foregroundStyle(theme.textTertiary).frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .accessibilityLabel("More for \(title)")
-                .accessibilityIdentifier("plan-meal-menu-\(title)")
+                Button { moveDay(meal, by: -1, planner) } label: { Label("Move a Day Earlier", systemImage: "arrow.up") }
+                Button { moveDay(meal, by: 1, planner) } label: { Label("Move a Day Later", systemImage: "arrow.down") }
+                Button(role: .destructive) { removing = meal.item } label: { Label("Remove…", systemImage: "trash") }
             }
         }
     }
@@ -310,36 +320,29 @@ struct MealPlanPage: View {
         planner.change(meal.item, to: changed)
     }
 
-    private func shoppingSection(_ meals: [MealPlanner.Meal], _ planner: MealPlanner, _ theme: Theme) -> some View {
+    @ViewBuilder private func shopping(_ meals: [MealPlanner.Meal], _ planner: MealPlanner, _ theme: Theme) -> some View {
         let lists = planner.shoppingLists(among: allLists)
-        return Section {
-            ForEach(lists, id: \.persistentModelID) { list in
-                Button { opened = list } label: {
-                    Label(list.name, systemImage: "cart")
-                        .appFont(size: 16).foregroundStyle(theme.text)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
+        let hasRecipes = meals.contains { $0.meal.link != nil }
+        if !lists.isEmpty || !plan.isSharedViewer {
+            PageSection("Shopping", note: hasRecipes ? nil : "Plan a meal from a recipe to make a shopping list from it.") {
+                ForEach(lists, id: \.persistentModelID) { list in
+                    let left = list.orderedItems.filter { !$0.isChecked }.count
+                    Button { opened = list } label: {
+                        PageRow(title: list.name, detail: left == 0 ? "Nothing left to buy" : left == 1 ? "1 thing to buy" : "\(left) things to buy") {
+                            Image(systemName: "cart").appFont(size: theme.bodySize).foregroundStyle(PageColors(plan.accentColorHex).accent)
+                                .iconColumn(24).accessibilityHidden(true)
+                        } trailing: { PageChevron() }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("plan-shopping-list-\(list.name)")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("plan-shopping-list-\(list.name)")
-            }
-            if !plan.isSharedViewer {
-                Button { showShopping = true } label: {
-                    Label(lists.isEmpty ? "Make Shopping List…" : "Update Shopping List…", systemImage: "cart.badge.plus")
+                if !plan.isSharedViewer {
+                    PageAction(lists.isEmpty ? "Make Shopping List" : "Update Shopping List", symbol: "cart.badge.plus") { showShopping = true }
+                        .disabled(meals.allSatisfy { $0.meal.link == nil || $0.item.isChecked })
+                        .accessibilityIdentifier("plan-shopping")
                 }
-                .frame(minHeight: 44)
-                .foregroundStyle(theme.accent)
-                .disabled(meals.allSatisfy { $0.meal.link == nil || $0.item.isChecked })
-                .accessibilityIdentifier("plan-shopping")
             }
-        } header: {
-            StyleSectionTitle(title: "Shopping")
-        } footer: {
-            Group {
-                if meals.allSatisfy({ $0.meal.link == nil }) { Text("Plan a meal from a recipe to make a shopping list from it.") }
-            }
-            .sectionNote()
         }
-        .styledRow()
     }
 }

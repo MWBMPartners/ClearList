@@ -153,7 +153,8 @@ private struct StyleTourHost: View {
 
         case "recipes": sheet { RecipeLibraryView() }
         case "recipe": pushed { RecipePage(subject: .mine(s.recipe)) }
-        case "recipe-edit": sheet { RecipeEditorSheet(recipe: s.recipe) }
+        case "recipe-edit": sheet { RecipeEditorSheet(recipe: s.recipe, base: s.recipe.document ?? RecipeDocument()) }
+        case "pantry": pushed { PantryView() }
         case "recipe-import": sheet { RecipeImportFlow(way: .text) }
         case "recipe-import-list": sheet { RecipeImportSheet(list: s.groceries, recipe: Self.parsed) }
 
@@ -168,8 +169,9 @@ private struct StyleTourHost: View {
         case "shopping": sheet { ShoppingSheet(document: CookingDemo.document, recipeName: s.recipe.name, servings: 4) }
 
         case "cooking-choose", "cooking-stopped": CookingEntry(request: CookingRequest()).appStyled()
-        case "cooking-review": CookingEntry(request: CookingRequest(dishes: [CookingDish(document: CookingDemo.document)])).appStyled()
-        case "cooking": CookingEntry(request: CookingRequest()).appStyled()
+        case "cooking-review":
+            CookingEntry(request: CookingRequest(dishes: [CookingDish(document: CookingDemo.document)], atSetTime: true)).appStyled()
+        case "cooking", "cooking-steps", "cooking-timers": CookingEntry(request: CookingRequest()).appStyled()
 
         case "inbox": sheet { InboxSheet(store: InboxStore.shared, openList: { _ in }, launchScanner: .constant(false)) }
         // Settings shows these rows only to someone signed in, which the tour never is.
@@ -240,6 +242,16 @@ private struct StyleTourHost: View {
         ingredients: ["200 g spaghetti", "400 g chopped tomatoes", "1 clove garlic"],
         instructions: ["Simmer the tomato sauce.", "Boil the spaghetti."], sourceURL: "https://www.example.com/pasta")
 
+    /// Steps whose timers are only in their words.
+    private static var pasta: RecipeDocument {
+        var document = CookingDemo.document
+        document.steps = ["Chop the onion and garlic.", "Simmer the tomatoes for 10 minutes.", "Boil the spaghetti for 12 minutes.",
+                          "Toss the pasta through the sauce.", "Rest for 2 minutes, then serve with basil."].map {
+            RecipeDocument.Step(id: document.nextID("s"), text: $0)
+        }
+        return document
+    }
+
     /// The store is in memory, so every launch starts from exactly this.
     private func seed() async -> Seeded {
         StyleGallery.seedIfNeeded(in: modelContext)
@@ -248,7 +260,7 @@ private struct StyleTourHost: View {
 
         let recipe = Recipe(name: "Test Tomato Pasta", servings: "2", ingredients: Self.parsed.ingredients,
                             instructions: Self.parsed.instructions)
-        recipe.documentJSON = CookingDemo.document.encoded()
+        recipe.documentJSON = (key.hasPrefix("recipe") ? Self.pasta : CookingDemo.document).encoded()
         recipe.tags = ["Italian", "Weeknight"]
         recipe.isFavourite = true
         modelContext.insert(recipe)
@@ -258,6 +270,25 @@ private struct StyleTourHost: View {
             modelContext.insert(PurchaseHistory(itemName: "coffee", quantity: 1, unit: "each",
                                                 purchasedAt: Date(timeIntervalSinceNow: -Double(10 + week * 7) * 86_400),
                                                 listName: groceries.name))
+        }
+
+        // Enough habits for What's at Home: things bought at a steady gap, some lately and some due.
+        for (name, every, ago) in [("spaghetti", 14, 3), ("eggs", 9, 2), ("rice", 30, 12), ("olive oil", 40, 15), ("milk", 5, 4), ("bread", 7, 6)] {
+            for time in 0..<5 {
+                modelContext.insert(PurchaseHistory(itemName: name, quantity: 1, unit: "each",
+                                                    purchasedAt: Date(timeIntervalSinceNow: -Double(ago + time * every) * 86_400),
+                                                    listName: groceries.name))
+            }
+        }
+        // More recipes, for the list of them.
+        for (name, tags, prep, cook, lines) in [("Green Curry", ["Thai"], 10, 25, ["400 ml coconut milk", "300 g chicken", "2 tbsp curry paste"]),
+                                                ("Roast Chicken", ["Sunday"], 15, 75, ["1 chicken", "2 tbsp olive oil"]),
+                                                ("Egg Fried Rice", ["Quick"], 5, 10, ["200 g rice", "2 eggs", "1 tbsp olive oil"])] {
+            var document = RecipeDocument()
+            (document.title, document.servings, document.prepMinutes, document.cookMinutes) = (name, 4, prep, cook)
+            for line in lines { document.ingredients.append(.reading(line, id: document.nextID("i"))) }
+            document.steps = [RecipeDocument.Step(id: document.nextID("s"), text: "Cook it for \(cook) minutes.")]
+            RecipeLibrary.add(document, in: modelContext)?.tags = tags
         }
 
         let project = ProjectEdits.create(name: "Summer party", type: .general, date: Date(timeIntervalSinceNow: 12 * 86_400),
@@ -276,6 +307,7 @@ private struct StyleTourHost: View {
         for (day, name) in zip(MealWeek.days(containing: Date()), ["Tomato pasta", "Fish pie", "Vegetable curry"]) {
             planner.add(PlannedMeal(date: day, slot: .dinner, servings: 2), named: name)
         }
+        _ = try? await planner.plan(recipe, date: MealWeek.day(.now), slot: .dinner, servings: 4)
         // Groups with nothing on it.
         if key == "app-no-projects" { for made in [project, mealPlan] { made.isArchived = true } }
         // More pinned lists than Home shows, for its "more" page.
@@ -321,6 +353,17 @@ private struct StyleTourHost: View {
             var payload = CookPayload.make([CookingDish(document: CookingDemo.document)])
             payload.serveAt = engine.wall + 1800
             engine.startAlone(payload)
+        }
+        if key == "cooking-steps" || key == "cooking-timers" {
+            engine.startAlone(.stepByStep([CookingDish(document: Self.pasta)]))
+            let steps = engine.state?.payload.steps.map(\.id) ?? []
+            engine.show(steps[1])
+            // The sauce is left to simmer while the pasta boils.
+            if key == "cooking-timers" {
+                await engine.tap(.started, step: steps[1])
+                engine.show(steps[2])
+                await engine.tap(.started, step: steps[2])
+            }
         }
         if key == "cooking-stopped" { engine.notice = "This session ended on another phone." }
         if UITestInboxSeed.isActive { await InboxStore.shared.refresh() }

@@ -48,17 +48,28 @@ struct RecipeImportFlow: View {
     var body: some View {
         let theme = Theme.current
         NavigationStack {
-            List {
-                if let errorText {
-                    Section { Text(errorText).appFont(size: 13).foregroundStyle(Color.warningText) }.styledRow()
+            PageScroll {
+                if let errorText { PageNote(errorText, isWarning: true) }
+                VStack(alignment: .leading, spacing: 8) {
+                    PageCard {
+                        switch way {
+                        case .link: linkField
+                        case .text: textField
+                        case .photo: photoRows
+                        }
+                    }
+                    PageNote(note)
                 }
-                switch way {
-                case .link: linkSection
-                case .text: textSection
-                case .photo: photoSection
-                }
+                if working { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading") }
             }
-            .styledList()
+            .pageFoot(isShown: way != .photo) {
+                let isEmpty = (way == .link ? link : text).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                PageButton(title: way == .link ? "Read Recipe" : "Continue", isPrimary: true) {
+                    if way == .link { fetch() } else { open(RecipeTextDraft.read(text)) }
+                }
+                .disabled(isEmpty || working)
+                .accessibilityIdentifier("recipe-import-continue")
+            }
             .navigationTitle(way.title)
             .inlineTitle()
             .toolbar {
@@ -86,63 +97,41 @@ struct RecipeImportFlow: View {
         }
     }
 
-    private var linkSection: some View {
-        Section {
-            TextField("Recipe link", text: $link, prompt: Text("https://example.com/recipe"))
-                .urlKeyboard()
-                .autocorrectionDisabled()
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("recipe-import-link")
-            continueButton("Read Recipe", disabled: link.trimmingCharacters(in: .whitespaces).isEmpty) { fetch() }
-        } footer: {
-            Text("ClearList reads the recipe from the page. You can check it before saving.").sectionNote()
+    private var note: String {
+        switch way {
+        case .link: "ClearList reads the recipe from the page. You can check it before saving."
+        case .text: "Paste the whole recipe. It's read on this device; nothing is sent. You can check it before saving."
+        case .photo: "A PDF or a picture of a recipe. It's read on this device; nothing is sent. Check what was read before saving."
         }
-        .styledRow()
     }
 
-    private var textSection: some View {
-        Section {
-            TextEditor(text: $text)
-                .frame(minHeight: 220)
-                .scrollContentBackground(.hidden)
-                .accessibilityLabel("Recipe text")
-                .accessibilityIdentifier("recipe-import-text")
-            continueButton("Continue", disabled: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
-                open(RecipeTextDraft.read(text))
-            }
-        } footer: {
-            Text("Paste the whole recipe. It's read on this device; nothing is sent. You can check it before saving.").sectionNote()
-        }
-        .styledRow()
+    private var linkField: some View {
+        TextField("Recipe link", text: $link, prompt: Text("https://example.com/recipe"))
+            .urlKeyboard()
+            .autocorrectionDisabled()
+            .appFont(size: Theme.current.bodySize)
+            .frame(minHeight: Theme.current.rowHeight)
+            .accessibilityIdentifier("recipe-import-link")
     }
 
-    private var photoSection: some View {
-        Section {
-            PhotosPicker(selection: $photo, matching: .images) { Label("Choose a Photo", systemImage: "photo") }
-                .frame(minHeight: 44)
-                .disabled(working)
-                .accessibilityIdentifier("recipe-import-photo")
-            Button { showFiles = true } label: { Label("Choose a File", systemImage: "doc") }
-                .frame(minHeight: 44)
-                .disabled(working)
-                .accessibilityIdentifier("recipe-import-file")
-            if working { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading") }
-        } footer: {
-            Text("A PDF or a picture of a recipe. It's read on this device; nothing is sent. Check what was read before saving.").sectionNote()
-        }
-        .styledRow()
+    private var textField: some View {
+        TextEditor(text: $text)
+            .appFont(size: Theme.current.bodySize)
+            .frame(minHeight: 260)
+            .scrollContentBackground(.hidden)
+            .padding(.vertical, 8)
+            .accessibilityLabel("Recipe text")
+            .accessibilityIdentifier("recipe-import-text")
     }
 
-    private func continueButton(_ title: String, disabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Text(title).appFont(size: 16, weight: .semibold)
-                if working { Spacer(); ProgressView().accessibilityLabel("Reading") }
-            }
-        }
-        .frame(minHeight: 44)
-        .disabled(disabled || working)
-        .accessibilityIdentifier("recipe-import-continue")
+    @ViewBuilder private var photoRows: some View {
+        PhotosPicker(selection: $photo, matching: .images) { PageActionLabel(title: "Choose a Photo", symbol: "photo") }
+            .buttonStyle(.plain)
+            .disabled(working)
+            .accessibilityIdentifier("recipe-import-photo")
+        PageAction("Choose a File", symbol: "doc") { showFiles = true }
+            .disabled(working)
+            .accessibilityIdentifier("recipe-import-file")
     }
 
     private func fetch() {

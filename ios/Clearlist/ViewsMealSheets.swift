@@ -5,7 +5,7 @@
 //  Adding or replacing a meal, and one meal's details (ClearList V2 Phase 6). On a shared plan a person's recipe stays
 //  private until they choose what its members may read; until then they see "Private recipe". Words are OWNER REVIEW.
 //
-//  Identifiers: `meal-add-sheet`, `meal-source`, `meal-pick-<recipe>`, `meal-name`, `meal-plan-picker`, `meal-day`,
+//  Identifiers: `meal-add-sheet`, `meal-pick-<recipe>`, `meal-name`, `meal-plan-picker`, `meal-day`,
 //  `meal-slot`, `meal-servings`, `meal-add-save`, `meal-add-cancel`, `meal-sheet`, `meal-cook`, `meal-open-recipe`,
 //  `meal-share`, `meal-replace`, `meal-repeat`, `meal-remove`, `meal-save`, `meal-repeat-save`.
 //
@@ -36,12 +36,21 @@ private struct MealServingsStepper: View {
     @Binding var servings: Int
 
     var body: some View {
-        Stepper(value: $servings, in: 0...Int(RecipeMath.maxServings)) {
-            Text(servings == 0 ? "Servings: as written" : "Servings: \(servings)").appFont(size: 16)
+        PageField("Servings") {
+            PageStepper(text: servings == 0 ? "As written" : "Serves \(servings)", identifier: "meal-servings", value: $servings,
+                        range: 0...Int(RecipeMath.maxServings))
         }
-        .styledStepper()
-        .frame(minHeight: 44)
-        .accessibilityIdentifier("meal-servings")
+    }
+}
+
+/// Breakfast, lunch, dinner, snack or other.
+private struct MealSlotChips: View {
+    @Binding var slot: MealShopping.Slot
+
+    var body: some View {
+        PageChips(choices: Array(MealShopping.Slot.allCases), title: \.title, identifier: { "meal-slot-\($0.id)" }, chosen: $slot)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("meal-slot")
     }
 }
 
@@ -59,15 +68,12 @@ struct AddMealSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Query private var allLists: [ClearList]
     @Query(sort: \Recipe.name) private var stored: [Recipe]
-    private var recipes: [Recipe] { stored.filter(\.isVisibleToCurrentAccount) }
-
-    private enum From: String, CaseIterable, Identifiable {
-        case recipes = "Recipes", favourites = "Favourites", name = "By Name"
-        var id: String { rawValue }
+    /// Favourites first.
+    private var recipes: [Recipe] {
+        let mine = stored.filter(\.isVisibleToCurrentAccount)
+        return mine.filter(\.isFavourite) + mine.filter { !$0.isFavourite }
     }
 
-    @State private var from = From.recipes
-    @State private var chosen: UUID?
     @State private var name = ""
     @State private var search = ""
     @State private var planID: UUID?
@@ -87,30 +93,41 @@ struct AddMealSheet: View {
         })
     }
 
-    private var pickedRecipe: Recipe? {
-        recipe ?? (from == .name ? nil : recipes.first { $0.id == chosen })
-    }
-
-    private var canSave: Bool {
-        !working && (recipe != nil || (from == .name ? !name.trimmingCharacters(in: .whitespaces).isEmpty : pickedRecipe != nil))
-    }
-
     var body: some View {
         let theme = Theme.current
         NavigationStack {
-            List {
-                if let errorText {
-                    Section { Text(errorText).appFont(size: 13).foregroundStyle(Color.warningText) }.styledRow()
+            PageScroll {
+                if let errorText { PageNote(errorText, isWarning: true) }
+                if let recipe {
+                    PageTitle(recipe.name)
+                    PageCard {
+                        planPicker
+                        dayPicker
+                        MealServingsStepper(servings: $count)
+                    }
+                    MealSlotChips(slot: $slot)
+                } else {
+                    if replacing == nil {
+                        if let day { PageTitle(mealDayTitle(day)) } else { PageCard { planPicker; dayPicker } }
+                        MealSlotChips(slot: $slot)
+                    }
+                    pick(theme)
                 }
-                if recipe == nil { pickSection(theme) }
-                if replacing == nil { whenSection }
             }
-            .styledList()
+            .environment(\.pageHex, recipe.map { RecipeHue.hex($0.name) })
+            .pageFoot(isShown: recipe != nil) {
+                PageButton(title: "Add to Meal Plan", isPrimary: true) { save(recipe) }
+                    .disabled(working)
+                    .accessibilityIdentifier("meal-add-save")
+            }
             .accessibilityIdentifier("meal-add-sheet")
             .navigationTitle(replacing == nil ? "Add Meal" : "Replace Meal")
             .inlineTitle()
-            .sheetButtons(replacing == nil ? "Add" : "Replace", disabled: !canSave,
-                          cancelID: "meal-add-cancel", confirmID: "meal-add-save", cancel: { dismiss() }) { save() }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    BarButton("Cancel", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("meal-add-cancel")
+                }
+            }
             .modifier(ShareRecipeQuestion(isOn: Binding(get: { asking != nil }, set: { if !$0 { asking = nil; dismiss() } })) { share in
                 guard let asking else { return }
                 Task {
@@ -133,81 +150,82 @@ struct AddMealSheet: View {
         planID = plan?.id ?? plans.first?.id
         count = servings ?? 0
         if let day, let start = MealWeek.date(day) { date = start }
-        if recipes.isEmpty { from = .name }
     }
 
-    @ViewBuilder
-    private func pickSection(_ theme: Theme) -> some View {
-        Section {
-            Picker("Add from", selection: $from) {
-                ForEach(From.allCases) { Text($0.rawValue).tag($0) }
+    @ViewBuilder private var planPicker: some View {
+        if plan == nil, plans.count > 1 {
+            PageField("Plan") {
+                Picker("Plan", selection: $planID) { ForEach(plans, id: \.id) { Text($0.name).tag(UUID?.some($0.id)) } }
+                    .labelsHidden()
+                    .accessibilityIdentifier("meal-plan-picker")
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("meal-source")
-            if from == .name {
-                TextField("Meal name, e.g. Leftovers", text: $name)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("meal-name")
-            } else {
-                let shown = recipes.filter {
-                    (from != .favourites || $0.isFavourite)
-                        && (search.isEmpty || RecipeSearch.matches(search, title: $0.name, ingredients: $0.ingredientLines, tags: $0.tags))
+        }
+    }
+
+    private var dayPicker: some View {
+        PageField("Day") {
+            DatePicker("Day", selection: $date, displayedComponents: .date).labelsHidden().accessibilityIdentifier("meal-day")
+        }
+    }
+
+    /// A tap on a recipe is all it takes.
+    @ViewBuilder private func pick(_ theme: Theme) -> some View {
+        let recipes = recipes
+        let shown = search.isEmpty ? recipes
+            : recipes.filter { RecipeSearch.matches(search, title: $0.name, ingredients: $0.ingredientLines, tags: $0.tags) }
+        if !recipes.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                StyleSectionTitle(title: "Your recipes", hasRule: false)
+                if recipes.count > 6 {
+                    PageCard {
+                        TextField("Search recipes", text: $search).appFont(size: theme.bodySize).frame(minHeight: 48).accessibilityIdentifier("meal-search")
+                    }
                 }
-                TextField("Search recipes", text: $search).frame(minHeight: 44)
-                if shown.isEmpty {
-                    Text(from == .favourites ? "No favourites yet." : "No recipes here.")
-                        .foregroundStyle(theme.textSecondary).frame(minHeight: 44)
-                }
-                ForEach(shown, id: \.persistentModelID) { item in
-                    Button { chosen = item.id } label: {
-                        HStack {
-                            Text(item.name).appFont(size: 16).foregroundStyle(theme.text)
-                            Spacer(minLength: 8)
-                            if chosen == item.id { Image(systemName: "checkmark").foregroundStyle(theme.accent).accessibilityHidden(true) }
+                if shown.isEmpty { PageNote("Nothing matches.") }
+                PageRows(items: shown, hex: { RecipeHue.hex($0.name) }) { recipe in
+                    Button { save(recipe) } label: {
+                        PageRow(title: recipe.name, detail: recipe.tags.isEmpty ? nil : recipe.tags.joined(separator: " · ")) {
+                            if theme.style != .ledger { ColorMarker(hex: RecipeHue.hex(recipe.name), symbol: "fork.knife", size: 32) }
+                        } trailing: {
+                            if recipe.isFavourite {
+                                Image(systemName: "heart.fill").appFont(size: 13).foregroundStyle(theme.accent).accessibilityLabel("Favourite")
+                            }
                         }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(chosen == item.id ? .isSelected : [])
-                    .accessibilityIdentifier("meal-pick-\(item.name)")
+                    .disabled(working)
+                    .accessibilityIdentifier("meal-pick-\(recipe.name)")
                 }
             }
         }
-        .styledRow()
-    }
-
-    private var whenSection: some View {
-        Section {
-            if plan == nil {
-                Picker("Plan", selection: $planID) {
-                    if plans.isEmpty { Text("New meal plan").tag(UUID?.none) }
-                    ForEach(plans, id: \.id) { Text($0.name).tag(UUID?.some($0.id)) }
-                }
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("meal-plan-picker")
+        PageSection("Something else") {
+            HStack(spacing: 8) {
+                TextField("e.g. Leftovers", text: $name)
+                    .appFont(size: theme.bodySize)
+                    .submitLabel(.done)
+                    .onSubmit { if !isNameless { save(nil) } }
+                    .accessibilityLabel("Meal name")
+                    .accessibilityIdentifier("meal-name")
+                Button { save(nil) } label: { PageTag(replacing == nil ? "Add" : "Replace").frame(minHeight: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .opacity(isNameless ? 0.4 : 1)
+                    .disabled(isNameless || working)
+                    .accessibilityIdentifier("meal-name-save")
             }
-            DatePicker("Day", selection: $date, displayedComponents: .date)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("meal-day")
-            Picker("Meal", selection: $slot) {
-                ForEach(MealShopping.Slot.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .frame(minHeight: 44)
-            .accessibilityIdentifier("meal-slot")
-            MealServingsStepper(servings: $count)
+            .frame(minHeight: theme.rowHeight)
         }
-        .styledRow()
     }
 
-    private func save() {
-        guard canSave else { return }
+    private var isNameless: Bool { name.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// `picked` nil: the name typed.
+    private func save(_ picked: Recipe?) {
+        guard !working else { return }
         working = true
         errorText = nil
         let target = plan ?? allLists.first { $0.id == planID }
             ?? ProjectEdits.create(name: "Meal plan", type: .mealPlan, date: nil, budget: nil, in: modelContext)
         let planner = MealPlanner(plan: target, context: modelContext)
-        let picked = pickedRecipe
         Task {
             defer { working = false }
             do {
@@ -307,54 +325,39 @@ struct MealSheet: View {
     private func content(_ meal: MealPlanner.Meal, _ theme: Theme) -> some View {
         let source = planner.source(meal.meal)
         let canEdit = planner.canEdit
-        return List {
-            if let errorText {
-                Section { Text(errorText).appFont(size: 13).foregroundStyle(Color.warningText) }.styledRow()
-            }
-            Section {
-                Text(planner.title(meal)).appFont(size: 20, weight: .semibold).foregroundStyle(theme.text)
-                    .accessibilityAddTraits(.isHeader)
-                recipeRow(source, meal: meal, theme)
-                if case .mine(let recipe) = source, let share = planner.share(of: meal.meal), let link = meal.meal.link.flatMap(UUID.init(uuidString:)) {
-                    Picker("Others can see", selection: Binding(get: { share }, set: { change(share: $0, recipe: recipe, link: link) })) {
-                        ForEach(RecipeWire.Share.allCases) { Text($0.title).tag($0) }
+        return PageScroll {
+            if let errorText { PageNote(errorText, isWarning: true) }
+            PageTitle(planner.title(meal))
+            recipeCard(source, meal: meal)
+            VStack(alignment: .leading, spacing: 14) {
+                MealSlotChips(slot: $slot)
+                PageCard {
+                    PageField("Day") {
+                        DatePicker("Day", selection: $date, displayedComponents: .date).labelsHidden().accessibilityIdentifier("meal-day")
                     }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("meal-share")
-                }
-            }
-            .styledRow()
-            Section {
-                DatePicker("Day", selection: $date, displayedComponents: .date)
-                    .frame(minHeight: 44).accessibilityIdentifier("meal-day")
-                Picker("Meal", selection: $slot) {
-                    ForEach(MealShopping.Slot.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .frame(minHeight: 44).accessibilityIdentifier("meal-slot")
-                MealServingsStepper(servings: $count)
-                if !people.isEmpty {
-                    Picker("Who cooks", selection: $cook) {
-                        Text("Nobody").tag(String?.none)
-                        ForEach(people) { Text($0.displayName).tag(String?.some($0.id)) }
+                    MealServingsStepper(servings: $count)
+                    if !people.isEmpty {
+                        PageField("Who cooks") {
+                            Picker("Who cooks", selection: $cook) {
+                                Text("Nobody").tag(String?.none)
+                                ForEach(people) { Text($0.displayName).tag(String?.some($0.id)) }
+                            }
+                            .labelsHidden()
+                            .accessibilityIdentifier("meal-cook")
+                        }
                     }
-                    .frame(minHeight: 44).accessibilityIdentifier("meal-cook")
                 }
             }
             .disabled(!canEdit)
-            .styledRow()
             if canEdit {
-                Section {
-                    Button { showReplace = true } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") }
-                        .frame(minHeight: 44).accessibilityIdentifier("meal-replace")
-                    Button { showRepeat = true } label: { Label("Repeat on Other Days…", systemImage: "repeat") }
-                        .frame(minHeight: 44).accessibilityIdentifier("meal-repeat")
-                    Button(role: .destructive) { confirmRemove = true } label: { Label("Remove", systemImage: "trash") }
-                        .frame(minHeight: 44).accessibilityIdentifier("meal-remove")
+                PageCard {
+                    PageAction("Replace", symbol: "arrow.triangle.2.circlepath") { showReplace = true }.accessibilityIdentifier("meal-replace")
+                    PageAction("Repeat on Other Days", symbol: "repeat") { showRepeat = true }.accessibilityIdentifier("meal-repeat")
+                    PageAction("Remove", symbol: "trash", role: .destructive) { confirmRemove = true }.accessibilityIdentifier("meal-remove")
                 }
-                .styledRow()
             }
         }
-        .styledList()
+        .environment(\.pageHex, meal.meal.link == nil ? nil : RecipeHue.hex(planner.title(meal)))
         .accessibilityIdentifier("meal-sheet")
         .navigationTitle("Meal")
         .inlineTitle()
@@ -375,23 +378,39 @@ struct MealSheet: View {
     }
 
     @ViewBuilder
-    private func recipeRow(_ source: MealPlanner.Source, meal: MealPlanner.Meal, _ theme: Theme) -> some View {
+    private func recipeCard(_ source: MealPlanner.Source, meal: MealPlanner.Meal) -> some View {
         switch source {
         case .none:
             EmptyView()
         case .unavailable:
-            Text("Its recipe is private, or no longer there.").appFont(size: 14).foregroundStyle(theme.textSecondary).frame(minHeight: 44)
+            PageNote("Its recipe is private, or no longer there.")
         case .mine(let recipe):
-            link(RecipePage(subject: .mine(recipe), initialServings: meal.meal.servings))
+            PageCard {
+                link(RecipePage(subject: .mine(recipe), initialServings: meal.meal.servings))
+                if let share = planner.share(of: meal.meal), let link = meal.meal.link.flatMap(UUID.init(uuidString:)) {
+                    PageField("Others can see") {
+                        Picker("Others can see", selection: Binding(get: { share }, set: { change(share: $0, recipe: recipe, link: link) })) {
+                            ForEach(RecipeWire.Share.allCases) { Text($0.title).tag($0) }
+                        }
+                        .labelsHidden()
+                        .accessibilityIdentifier("meal-share")
+                    }
+                }
+            }
         case .shared(let id, let name):
-            link(RecipePage(subject: .shared(recipeID: id, name: name), initialServings: meal.meal.servings))
+            PageCard { link(RecipePage(subject: .shared(recipeID: id, name: name), initialServings: meal.meal.servings)) }
         }
     }
 
     private func link(_ page: RecipePage) -> some View {
-        NavigationLink { Pushed { page } } label: { Label("Open Recipe", systemImage: "book") }
-            .frame(minHeight: 44)
-            .accessibilityIdentifier("meal-open-recipe")
+        NavigationLink { Pushed { page } } label: {
+            HStack {
+                PageActionLabel(title: "Open Recipe", symbol: "book")
+                PageChevron()
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("meal-open-recipe")
     }
 
     private func change(share: RecipeWire.Share, recipe: Recipe, link: UUID) {
@@ -430,27 +449,17 @@ private struct RepeatMealSheet: View {
     var body: some View {
         let theme = Theme.current
         NavigationStack {
-            List {
-                Section {
+            PageScroll {
+                PageCard {
                     ForEach(choices, id: \.self) { day in
-                        Button {
-                            if chosen.remove(day) == nil { chosen.insert(day) }
-                        } label: {
-                            HStack {
-                                Text(mealDayTitle(day)).appFont(size: 16).foregroundStyle(theme.text)
-                                Spacer(minLength: 8)
-                                if chosen.contains(day) { Image(systemName: "checkmark").foregroundStyle(theme.accent).accessibilityHidden(true) }
-                            }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
+                        Button { if chosen.remove(day) == nil { chosen.insert(day) } } label: {
+                            PageRow(title: mealDayTitle(day)) { PageTick(isOn: chosen.contains(day)) } trailing: {}
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(chosen.contains(day) ? .isSelected : [])
                     }
                 }
-                .styledRow()
             }
-            .styledList()
             .navigationTitle("Repeat")
             .inlineTitle()
             .sheetButtons("Add", disabled: chosen.isEmpty, confirmID: "meal-repeat-save", cancel: { dismiss() }) {

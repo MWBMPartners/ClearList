@@ -208,10 +208,14 @@ nonisolated struct CookSessionState: Codable, Hashable, Sendable {
     var anchor: CookAnchor
     /// When the server's session ends by itself; nil alone.
     var expiresAt: Int64? = nil
+    /// Alone, step by step: the step on screen, so that closing the app doesn't lose the place.
+    var shown: String? = nil
 
     var isShared: Bool { projectID != nil }
     /// False: a step has no time or the steps can't be put in order, so they are only listed and ticked off.
     var isScheduled: Bool { payload.isComplete && CookPlan.validate(input) == nil }
+    /// Alone, one step after another, at the cook's own pace.
+    var isStepByStep: Bool { !isShared && !isScheduled }
 
     /// What `CookPlan` is given. Without a schedule, the missing answers are stand-ins that are never shown: no timer is
     /// offered for such a step (`isTimed`) and nothing is planned.
@@ -288,23 +292,19 @@ nonisolated struct CookSessionState: Codable, Hashable, Sendable {
     }
 
     /// How long `step`'s timer is once made `change` minutes longer or shorter. One already started keeps at least a minute
-    /// to go, and one that is up gets `change` minutes from now.
-    func timer(_ step: CookPlan.StepState, changedBy change: Int, now: Int64) -> Int {
+    /// to go.
+    func timer(_ step: CookPlan.StepState, changedBy change: Int) -> Int {
         let minutes = payload.steps.first { $0.id == step.id }?.minutes ?? 0
-        var change = change
-        if step.status == .running || step.status == .paused {
-            if change < 0 {
-                change = -min(-change, Int(max(0, (step.remaining ?? 0) - 60) / 60))
-            } else if let endsAt = step.endsAt, now > endsAt {
-                change += Int((now - endsAt + 59) / 60)
-            }
-        }
+        let isStarted = step.status == .running || step.status == .paused
+        let change = isStarted ? max(change, -Int(max(0, (step.remaining ?? 0) - 60) / 60)) : change
         return min(max(1, minutes + change), CookPlan.maxMinutes)
     }
 
     /// The step to show large: the one picked, else what this cook has in hand or should do next, else whatever is open.
     func focus(live: CookPlan.Live, picked: String?) -> String? {
-        if let picked, payload.steps.contains(where: { $0.id == picked }) { return picked }
+        for step in [picked, isStepByStep ? shown : nil] {
+            if let step, payload.steps.contains(where: { $0.id == step }) { return step }
+        }
         let mine = live.cooks.first { $0.id == me }
         if let step = mine?.current ?? mine?.next ?? live.readyWaiting.first { return step }
         // Something to do before someone else's timer.
