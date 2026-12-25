@@ -37,6 +37,12 @@ nonisolated enum AskRouting {
         return words.count > 2 && openers.contains(first)
     }
 
+    /// Nothing else understood it, so it may be about the person's receipts (`ReceiptSearch`).
+    static func mayBeReceipts(_ outcome: NativeCommand.Outcome) -> Bool {
+        if case .notUnderstood(let reason) = outcome { return ![.alreadySo, .empty, .tooLong].contains(reason) }
+        return false
+    }
+
     /// With no Ask, whatever isn't understood is added, so quick add works as it always did.
     static func route(_ text: String, _ outcome: NativeCommand.Outcome, askAvailable: Bool) -> Route {
         switch outcome {

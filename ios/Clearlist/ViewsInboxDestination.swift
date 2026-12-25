@@ -24,6 +24,8 @@ struct InboxChooserView<Extra: View>: View {
     let store: InboxStore
     let details: InboxJSON?
     let ruleNote: String?
+    /// A place the person has picked already.
+    var start: Destination?
     @Binding var working: Bool
     /// The person's corrections in the shape `inbox_choose` takes, or nil; throws when a field isn't valid.
     let correction: () throws -> InboxJSON?
@@ -90,6 +92,7 @@ struct InboxChooserView<Extra: View>: View {
         if picked == nil, let again = action.handedBack, again.reason == "cancelled" || again.reason == "failed" {
             picked = Picked(destination: again.destination)
         }
+        if picked == nil, let start { picked = Picked(destination: start) }
     }
 
     @ViewBuilder

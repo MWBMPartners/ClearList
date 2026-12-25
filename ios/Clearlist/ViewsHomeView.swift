@@ -68,6 +68,7 @@ struct HomeView: View, Equatable {
     @State private var showArchive = false
     /// ClearList V2's recipe library.
     @State private var showRecipes = false
+    @State private var showReceipts = false
     @AppStorage(V2Flags.shellKey) private var v2Stored = false
     private var isV2: Bool { V2Flags.isShellOn(stored: v2Stored) }
     /// Smart Inbox: the icon shows once smart filing is on (or the inbox holds something); the sheet is its one surface.
@@ -392,6 +393,7 @@ struct HomeView: View, Equatable {
             .sheet(isPresented: $showArchive) {
                 ArchivedListsView(archived: archivedLists, deleter: rows.deleter) { selectedList = $0 }
             }
+            .sheet(isPresented: $showReceipts) { ReceiptsSheet() }
             .sheet(isPresented: $showRecipes) {
                 RecipeLibraryView(openInbox: smartFilingOn ? { showRecipes = false; showInbox = true } : nil)
             }
@@ -491,6 +493,7 @@ struct HomeView: View, Equatable {
         if theme.style == .native {
             if isV2 {
                 ToolbarItem(placement: .topBarTrailing) { recipesButton(theme) }
+                ToolbarItem(placement: .topBarTrailing) { receiptsButton(theme) }
             }
             if inboxShown {
                 ToolbarItem(placement: .topBarTrailing) { inboxButton(theme) }
@@ -511,6 +514,8 @@ struct HomeView: View, Equatable {
             if isV2 {
                 ToolbarItem(placement: .topBarTrailing) { recipesButton(theme) }
                     .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) { receiptsButton(theme) }
+                    .sharedBackgroundVisibility(.hidden)
             }
             if inboxShown {
                 ToolbarItem(placement: .topBarTrailing) { inboxButton(theme) }
@@ -527,6 +532,7 @@ struct HomeView: View, Equatable {
         ToolbarItem(placement: .automatic) { settingsButton(theme) }
         if isV2 {
             ToolbarItem(placement: .automatic) { recipesButton(theme) }
+            ToolbarItem(placement: .automatic) { receiptsButton(theme) }
         }
         if inboxShown {
             ToolbarItem(placement: .automatic) { inboxButton(theme) }
@@ -544,7 +550,7 @@ struct HomeView: View, Equatable {
             StyleIconButton(systemName: "plus", label: "New List") { showNewListSheet = true }
                 .accessibilityIdentifier("new-list")
         }
-        if isV2 { recipesButton(theme) }
+        if isV2 { recipesButton(theme); receiptsButton(theme) }
         if inboxShown { inboxButton(theme) }
         if archivedCount > 0 { archiveButton(theme, archivedCount: archivedCount) }
         settingsButton(theme)
@@ -557,6 +563,11 @@ struct HomeView: View, Equatable {
     private func recipesButton(_ theme: Theme) -> some View {
         theme.barButton("Recipes", symbol: "book", label: "Recipes") { showRecipes = true }
             .accessibilityIdentifier("recipes-button")
+    }
+
+    private func receiptsButton(_ theme: Theme) -> some View {
+        theme.barButton("Receipts", symbol: "receipt", label: "Receipts") { showReceipts = true }
+            .accessibilityIdentifier("receipts-button")
     }
 
     /// Smart Inbox: nothing for someone who hasn't turned it on and has nothing in it.
