@@ -86,6 +86,8 @@ import Testing
         #expect(ItemPicture.shown("Zzqx")?.emoji == "🐙")
         RememberedEmoji.shared.set(nil, for: "zzqx")
         #expect(ItemPicture.shown("Zzqx")?.emoji == nil)
+        // Other tests save an emoji for milk.
+        RememberedEmoji.shared.set(nil, for: "milk")
         #expect(ItemPicture.shown("Milk")?.icon != nil)
         setting.isOn = false
         #expect(ItemPicture.shown("Zzqx", emoji: "🐙") == nil && ItemPicture.shown("Milk") == nil)

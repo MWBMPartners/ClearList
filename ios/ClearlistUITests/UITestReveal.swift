@@ -243,8 +243,9 @@ extension XCUIElement {
         tap()
         let deadline = Date().addingTimeInterval(5)
         while Date() < deadline {
-            // Sliding out comes first: XCTest fails the test when asked whether a row half off the screen is hittable.
-            if !exists || frame.minX != left || !isHittable { return }
+            // Sliding out comes first: XCTest fails the test when asked whether a row half off the screen is hittable. One
+            // reading says whether it is there and where: it also fails the test when asked where a row is that has just gone.
+            if (try? snapshot())?.frame.minX != left || !isHittable { return }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
         print("The first tap on \(identifier) did nothing: tapped again")

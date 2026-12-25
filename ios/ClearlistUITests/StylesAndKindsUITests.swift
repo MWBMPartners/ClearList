@@ -426,7 +426,10 @@ final class StylesAndKindsUITests: ItemListUITestCase {
 
     @MainActor
     private func openSettings(in app: XCUIApplication) {
-        let settings = app.buttons["Settings"]
+        let settings = app.buttons["Settings"], closeSearch = app.navigationBars["Lists"].buttons["Close"]
+        XCTAssertTrue(waitUntil { settings.exists || closeSearch.exists })
+        // The search that found a list is still open when it closes, and takes Settings' place.
+        if !settings.exists { closeSearch.tap() }
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()
     }
