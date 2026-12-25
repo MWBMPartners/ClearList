@@ -118,7 +118,7 @@ nonisolated enum ReceiptSearch {
             case "in" where question.kind == .spent || question.kind == .bought: into = \.store
             case "on" where question.kind != .find, "for" where question.kind != .find: into = \.item
             case _ where fillers.contains(word): continue
-            case "shop", "shops", "time", "visit" where question.latest: continue
+            case _ where question.latest && ["shop", "shops", "time", "visit"].contains(word): continue
             case _ where (question.kind == .find || question.kind == .spent) && generic.contains(word): continue
             default: question[keyPath: into].append(word)
             }

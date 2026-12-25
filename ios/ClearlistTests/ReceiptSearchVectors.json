@@ -92,6 +92,8 @@
   {"text": "where did I buy the toothpaste", "answer": {"line": "Toothpaste", "on": "boots"}},
   {"text": "have I bought eggs this month", "answer": {"line": "Free Range Eggs", "on": "sainsburys"}, "span": "this month"},
   {"text": "when did I last buy a tent", "answer": {"nothing": false}},
+  {"text": "when did I last buy a party platter", "answer": {"line": "Party Platter", "on": "tesco-nov"}},
+  {"text": "when did I last buy a party time platter", "answer": {"nothing": false}},
   {"text": "have I bought bread this month", "answer": {"nothing": true}, "span": "this month"},
   {"text": "when did I last go to Boots", "answer": {"found": ["boots"]}},
   {"text": "when did I last go to Rome", "answer": null},
