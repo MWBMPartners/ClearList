@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.widget
 
+import androidx.test.core.app.ApplicationProvider
+import com.mwbm.clearlist.core.designsystem.component.ItemIcons
 import com.mwbm.clearlist.core.featureslogic.NowNextEntry
 import com.mwbm.clearlist.core.featureslogic.TodayModel
 import com.mwbm.clearlist.core.featureslogic.WidgetGroupSnapshot
@@ -14,7 +16,7 @@ internal object WidgetFixtures {
 
     /** The sample as a list the person can change, offering everything, as a personal list does. */
     val groceries: WidgetListSnapshot =
-        WidgetListSnapshot.SAMPLE.copy(
+        sampleList(ItemIcons.library(ApplicationProvider.getApplicationContext())).copy(
             id = "0a1b2c3d-0000-4000-8000-000000000001",
             isReadOnly = false,
             accountScope = SCOPE,

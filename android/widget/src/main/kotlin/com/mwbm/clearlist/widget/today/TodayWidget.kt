@@ -35,6 +35,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.designsystem.component.ItemIcons
 import com.mwbm.clearlist.core.featureslogic.ListWidgetModel
 import com.mwbm.clearlist.core.featureslogic.NowNext
 import com.mwbm.clearlist.core.featureslogic.NowNextEntries
@@ -61,6 +62,7 @@ import com.mwbm.clearlist.widget.openApp
 import com.mwbm.clearlist.widget.openList
 import com.mwbm.clearlist.widget.pt
 import com.mwbm.clearlist.widget.rememberSkin
+import com.mwbm.clearlist.widget.sampleList
 import com.mwbm.clearlist.widget.theme.LookStyle
 import com.mwbm.clearlist.widget.theme.WidgetLook
 import com.mwbm.clearlist.widget.timerViews
@@ -127,9 +129,9 @@ public class TodayWidget : GlanceAppWidget() {
         widgetCategory: Int,
     ) {
         // The picker's preview: the sample list's grocery shopping and a due item.
+        val sample = sampleList(ItemIcons.library(context))
         provideContent {
             val now = Instant.now()
-            val sample = WidgetListSnapshot.SAMPLE
             TodayBody(
                 TodayModel.make(listOf(sample), emptyList(), sample.id, now, ZoneId.systemDefault()),
                 true,

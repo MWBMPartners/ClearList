@@ -356,7 +356,7 @@ private fun ApprovalRow(
             modifier = GlanceModifier.defaultWeight().clickable(openList(context, reviewLink(row.list.id))),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ItemPicture(skin, item, hide, skin.pt(16f, 14f), GlanceModifier.padding(end = 6.dp))
+            ItemPicture(skin, item, hide, skin.pt(16f, 14f), gap = 6.dp)
             Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
                     hidden(item.name, hide),

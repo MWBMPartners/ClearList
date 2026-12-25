@@ -38,7 +38,8 @@ import java.time.Instant
 @Config(qualifiers = "en-rGB-w402dp-h874dp-hdpi", fontScale = 2.0f)
 class WidgetFitTest {
     private val now = Instant.parse("2026-10-30T09:41:00Z")
-    private val sample = WidgetListSnapshot.SAMPLE.copy(isReadOnly = false)
+    private val sample =
+        WidgetListSnapshot.SAMPLE.let { it.copy(isReadOnly = false, items = it.items.map { item -> item.copy(emoji = "🥛") }) }
     private val small = DpSize(170.dp, 170.dp)
     private val medium = DpSize(364.dp, 170.dp)
     private val large = DpSize(364.dp, 382.dp)

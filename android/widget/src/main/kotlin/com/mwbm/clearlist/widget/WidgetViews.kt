@@ -56,6 +56,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.mwbm.clearlist.core.designsystem.component.ItemIcons
 import com.mwbm.clearlist.core.designsystem.icon.ClearlistIcons
+import com.mwbm.clearlist.core.featureslogic.ItemIconLibrary
 import com.mwbm.clearlist.core.featureslogic.ListWidgetModel
 import com.mwbm.clearlist.core.featureslogic.WidgetContent
 import com.mwbm.clearlist.core.featureslogic.WidgetCountdown
@@ -64,6 +65,8 @@ import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.core.featureslogic.WidgetRingColor
 import com.mwbm.clearlist.core.featureslogic.WidgetRow
 import com.mwbm.clearlist.core.featureslogic.WidgetRowState
+import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.platform.AppEntry
 import com.mwbm.clearlist.widget.theme.LookStyle
 import com.mwbm.clearlist.widget.theme.Shape
@@ -174,31 +177,43 @@ internal fun Context.spoken(
     hide: Boolean,
 ): String = if (hide) getString(R.string.widget_hidden) else spokenSummary(snapshot)
 
-/** An item's emoji at [points], or its drawing, a little larger as in the app (iOS `WidgetItemPicture`). */
+/** An item's emoji at [points], or its drawing, a little larger as in the app (iOS `WidgetItemPicture`), and the [gap] after it. */
 @Composable
 internal fun ItemPicture(
     skin: WidgetSkin,
     item: WidgetItemSnapshot,
     hide: Boolean,
     points: Float,
-    modifier: GlanceModifier = GlanceModifier,
+    gap: Dp,
 ) {
     val drawing = item.drawing
     // Neither: Pictures Next to Items is off.
     if (item.emoji.isEmpty() && drawing == null) return
     if (hide || drawing == null) {
-        Text(hidden(item.emoji, hide), style = TextStyle(fontSize = fixed(points)), modifier = modifier)
+        Text(hidden(item.emoji, hide), style = TextStyle(fontSize = fixed(points)), modifier = GlanceModifier.padding(end = gap))
         return
     }
     val context = LocalContext.current
-    val side = points * 1.3f
+    val side = (points * 1.3f).dp
     Image(
-        ImageProvider(ItemIcons.bitmap(drawing, (side * context.resources.displayMetrics.density).roundToInt())),
+        ImageProvider(ItemIcons.bitmap(drawing, (side.value * context.resources.displayMetrics.density).roundToInt())),
         contentDescription = null,
-        modifier = modifier.then(GlanceModifier.size(side.dp)),
+        // A view's padding is inside its size.
+        modifier = GlanceModifier.width(side + gap).height(side).padding(end = gap),
         colorFilter = ColorFilter.tint(if (item.isChecked) skin.palette.textTicked else skin.palette.text),
     )
 }
+
+/** The picker's sample, its items with the pictures the app gives them (iOS `sampleData`). */
+internal fun sampleList(library: ItemIconLibrary): WidgetListSnapshot =
+    WidgetListSnapshot.SAMPLE.let { list ->
+        val pictured =
+            list.items.map { item ->
+                val aisle = AisleCategory.fromRaw(item.category) ?: AisleCategory.OTHER
+                item.copy(drawing = library.drawing(item.name, aisle, ListType.GROCERY))
+            }
+        list.copy(items = pictured)
+    }
 
 /** A row's one phrase for a screen reader: "🥛 Milk, 2 L" (iOS combines the emoji, name and quantity). */
 private fun spokenRow(
@@ -208,7 +223,7 @@ private fun spokenRow(
 ): String {
     if (hide) return context.getString(R.string.widget_hidden)
     val spoken =
-        if (row.quantityText.isEmpty()) "${row.item.emoji} ${row.item.name}" else "${row.item.emoji} ${row.item.name}, ${row.quantityText}"
+        "${row.item.emoji} ${row.item.name}".trim() + if (row.quantityText.isEmpty()) "" else ", ${row.quantityText}"
     // A tick waiting for an admin says so (docs/groups/DESIGN.md D40): the clock is not read out.
     return if (row.item.isPending) "$spoken, ${context.getString(R.string.widget_pending)}" else spoken
 }
@@ -804,8 +819,7 @@ internal fun MediumWidget(
                             }
                             else -> Unit
                         }
-                        ItemPicture(skin, row.item, hide, m.mediumEmoji)
-                        Spacer(GlanceModifier.width(6.dp))
+                        ItemPicture(skin, row.item, hide, m.mediumEmoji, gap = 6.dp)
                         RowName(skin, row, hide, m.mediumText, GlanceModifier.defaultWeight())
                         ListWidgetModel.assigneeChip(row.item)?.let {
                             Spacer(GlanceModifier.width(6.dp))
@@ -974,7 +988,7 @@ private fun LargeRow(
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         // The glyph and the gaps are one child each (padding, not spacers): Glance draws at most ten children in a row.
         Box(GlanceModifier.padding(end = 8.dp)) { RowGlyph(skin, row.state, m.checkboxPoints) }
-        ItemPicture(skin, row.item, hide, m.largeEmoji, GlanceModifier.padding(end = 8.dp))
+        ItemPicture(skin, row.item, hide, m.largeEmoji, gap = 8.dp)
         RowName(skin, row, hide, m.largeText, GlanceModifier.defaultWeight())
         // The assignee, then who added it; Compact shows only the assignee.
         val chips = if (skin.look.style == LookStyle.COMPACT) listOfNotNull(ListWidgetModel.assigneeChip(row.item)) else row.chips

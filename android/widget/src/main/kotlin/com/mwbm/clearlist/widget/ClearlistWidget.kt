@@ -25,9 +25,9 @@ import androidx.glance.currentState
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.designsystem.component.ItemIcons
 import com.mwbm.clearlist.core.featureslogic.WidgetContent
 import com.mwbm.clearlist.core.featureslogic.WidgetData
-import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.widget.theme.WidgetLook
 import com.mwbm.clearlist.widget.theme.WidgetStateKeys
 import com.mwbm.clearlist.widget.theme.WidgetStyleChoice
@@ -79,7 +79,8 @@ public class ClearlistWidget : GlanceAppWidget() {
         widgetCategory: Int,
     ) {
         // The widget picker's preview: iOS's placeholder, the widget's own sample.
-        provideContent { WidgetBody(WidgetData(listOf(WidgetListSnapshot.SAMPLE), groceryId = ""), null, Instant.now(), WidgetLook.NATIVE) }
+        val sample = sampleList(ItemIcons.library(context))
+        provideContent { WidgetBody(WidgetData(listOf(sample), groceryId = ""), null, Instant.now(), WidgetLook.NATIVE) }
     }
 
     public companion object {

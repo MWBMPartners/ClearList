@@ -361,7 +361,7 @@ internal fun ListedItemRow(
             modifier = GlanceModifier.defaultWeight().clickable(openList(context, row.listLink())),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ItemPicture(skin, item, hide, skin.pt(14f, 12f), GlanceModifier.padding(end = 6.dp))
+            ItemPicture(skin, item, hide, skin.pt(14f, 12f), gap = 6.dp)
             Text(
                 hidden(item.name, hide),
                 style =

@@ -38,6 +38,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.designsystem.component.ItemIcons
 import com.mwbm.clearlist.core.featureslogic.GroupWidgetModel
 import com.mwbm.clearlist.core.featureslogic.ListWidgetModel
 import com.mwbm.clearlist.core.featureslogic.WidgetGroupSnapshot
@@ -63,6 +64,7 @@ import com.mwbm.clearlist.widget.openList
 import com.mwbm.clearlist.widget.pt
 import com.mwbm.clearlist.widget.rememberSkin
 import com.mwbm.clearlist.widget.ringBitmap
+import com.mwbm.clearlist.widget.sampleList
 import com.mwbm.clearlist.widget.theme.LookStyle
 import com.mwbm.clearlist.widget.theme.WidgetLook
 import com.mwbm.clearlist.widget.theme.WidgetStateKeys
@@ -108,8 +110,8 @@ public class GroupWidget : GlanceAppWidget() {
         context: Context,
         widgetCategory: Int,
     ) {
+        val sample = sampleList(ItemIcons.library(context))
         provideContent {
-            val sample = WidgetListSnapshot.SAMPLE
             val group = WidgetGroupSnapshot("preview-group", "Birthday weekend", "🎉", "#FF2D55", listOf(sample.id))
             GroupBody(group, listOf(sample), WidgetLook.NATIVE, false)
         }

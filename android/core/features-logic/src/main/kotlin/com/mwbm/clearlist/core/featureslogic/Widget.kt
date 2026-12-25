@@ -125,8 +125,9 @@ public data class WidgetListSnapshot(
         }
 
         /**
-         * The widget's own sample (iOS `sampleData`, UtilitiesAppGroup.swift:632-650): its preview in the widget picker. It offers
-         * everything (`canAdd`, and `tick` "allowed" on every row), as a personal list does.
+         * The widget's own sample (iOS `sampleData`, UtilitiesAppGroup.swift:702-722): its preview in the widget picker, once the
+         * widget has given its items their pictures. It offers everything (`canAdd`, and `tick` "allowed" on every row), as a
+         * personal list does.
          */
         public val SAMPLE: WidgetListSnapshot =
             WidgetListSnapshot(
@@ -137,14 +138,14 @@ public data class WidgetListSnapshot(
                 isPinned = true,
                 items =
                     listOf(
-                        WidgetItemSnapshot("1", "Milk", "🥛", 2.0, "L", isChecked = false, category = "dairy"),
-                        WidgetItemSnapshot("2", "Eggs", "🥚", 12.0, "each", isChecked = true, category = "dairy"),
-                        WidgetItemSnapshot("3", "Broccoli", "🥦", 1.0, "each", isChecked = false, category = "produce"),
-                        WidgetItemSnapshot("4", "Cheddar", "🧀", 200.0, "g", isChecked = false, category = "dairy"),
-                        WidgetItemSnapshot("5", "Sourdough", "🍞", 1.0, "each", isChecked = true, category = "bakery"),
-                        WidgetItemSnapshot("6", "Orange Juice", "🧃", 1.0, "L", isChecked = false, category = "beverages"),
-                        WidgetItemSnapshot("7", "Pasta", "🍝", 500.0, "g", isChecked = false, category = "cannedPantry"),
-                        WidgetItemSnapshot("8", "Tomatoes", "🍅", 4.0, "each", isChecked = false, category = "produce"),
+                        WidgetItemSnapshot("1", "Milk", "", 2.0, "L", isChecked = false, category = "dairy"),
+                        WidgetItemSnapshot("2", "Eggs", "", 12.0, "each", isChecked = true, category = "dairy"),
+                        WidgetItemSnapshot("3", "Broccoli", "", 1.0, "each", isChecked = false, category = "produce"),
+                        WidgetItemSnapshot("4", "Cheddar", "", 200.0, "g", isChecked = false, category = "dairy"),
+                        WidgetItemSnapshot("5", "Sourdough", "", 1.0, "each", isChecked = true, category = "bakery"),
+                        WidgetItemSnapshot("6", "Orange Juice", "", 1.0, "L", isChecked = false, category = "beverages"),
+                        WidgetItemSnapshot("7", "Pasta", "", 500.0, "g", isChecked = false, category = "cannedPantry"),
+                        WidgetItemSnapshot("8", "Tomatoes", "", 4.0, "each", isChecked = false, category = "produce"),
                     ),
             ).let { sample ->
                 sample.copy(

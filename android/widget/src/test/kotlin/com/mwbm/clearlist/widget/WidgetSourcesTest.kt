@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.widget
 
+import com.mwbm.clearlist.core.featureslogic.ItemIconLibrary
 import com.mwbm.clearlist.core.featureslogic.WidgetItemSnapshot
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.testing.iossources.AndroidStrings
@@ -43,7 +44,7 @@ class WidgetSourcesTest {
         val source = swift("Clearlist/UtilitiesAppGroup.swift")
         val item =
             Regex(
-                """WidgetItemSnapshot\(id: "(\w+)",\s*name: "([^"]+)",\s*emoji: "([^"]+)",\s*quantity: ([\d.]+),\s*unit: "(\w+)",\s*""" +
+                """WidgetItemSnapshot\(id: "(\w+)",\s*name: "([^"]+)",\s*emoji: "([^"]*)",\s*quantity: ([\d.]+),\s*unit: "(\w+)",\s*""" +
                     """isChecked: (true|false),\s*category: "(\w+)"\)""",
             )
         val items =
@@ -57,6 +58,10 @@ class WidgetSourcesTest {
         assertEquals(true, WidgetListSnapshot.SAMPLE.canAdd)
         assertTrue(source.contains("""list.canAdd = true; list.isAdmin = true"""))
         assertTrue(source.contains("""item.tick = "allowed""""))
+        // Its pictures are the ones the app gives the same items.
+        sampleList(ItemIconLibrary(swift("Clearlist/item-icons.txt"))).items.forEach {
+            assertTrue(it.name, source.contains(""""${it.name}": "${it.drawing}""""))
+        }
         assertTrue(source.contains("""id: "preview", name: "Groceries", emoji: "🛒","""))
         assertTrue(source.contains("""accentColorHex: "#34C759", isPinned: true,"""))
     }

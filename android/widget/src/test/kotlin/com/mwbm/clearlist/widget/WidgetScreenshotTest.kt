@@ -1,6 +1,8 @@
 package com.mwbm.clearlist.widget
 
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
+import androidx.test.core.app.ApplicationProvider
+import com.mwbm.clearlist.core.designsystem.component.ItemIcons
 import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import com.mwbm.clearlist.widget.theme.WidgetLook
@@ -43,7 +45,7 @@ class WidgetScreenshotTest(
 
     /** iOS `widget-preview-*`: the sample as the widget picker shows it (it offers everything, as iOS's `sampleData` does). */
     @Test
-    fun preview() = capture("widget-preview", one(WidgetListSnapshot.SAMPLE))
+    fun preview() = capture("widget-preview", one(sampleList(ItemIcons.library(ApplicationProvider.getApplicationContext()))))
 
     /** iOS `widget-budget-*`: £34 of £40, "85%", orange. */
     @Test
