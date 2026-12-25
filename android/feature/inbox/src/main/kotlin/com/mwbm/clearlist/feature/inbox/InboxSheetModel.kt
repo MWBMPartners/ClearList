@@ -176,8 +176,11 @@ public object InboxSheetModel {
 
     // MARK: Grouping
 
-    /** Null hides the row: a dismissed, undone or duplicate import has nothing left to review. */
-    public fun group(row: InboxRow): InboxRowGroup? {
+    /** Null hides the row: a dismissed, undone or duplicate import has nothing left to review, and a decided one goes a day later. */
+    public fun group(
+        row: InboxRow,
+        now: Instant = Instant.now(),
+    ): InboxRowGroup? {
         when (row.serverStatus) {
             "dismissed", "undone", "duplicate" -> return null
         }
@@ -187,13 +190,18 @@ public object InboxSheetModel {
         // A choice of the calendar alone that never reached it waits for the person too.
         val awaitsCalendar = row.actions.any { it.awaitsCalendar }
         if (row.hasProposal || row.isUnresolved || awaitsCalendar) return InboxRowGroup.NEEDS_YOU
-        if (row.status == InboxStatus.FILED || row.actions.any { it.state == "applied" }) return InboxRowGroup.ORGANISED
+        if (row.status == InboxStatus.FILED || row.actions.any { it.state == "applied" }) {
+            return InboxRowGroup.ORGANISED.takeUnless { hasLeft(row, now) }
+        }
         return InboxRowGroup.ON_ITS_WAY
     }
 
-    public fun grouped(rows: List<InboxRow>): List<Pair<InboxRowGroup, List<InboxRow>>> =
+    public fun grouped(
+        rows: List<InboxRow>,
+        now: Instant = Instant.now(),
+    ): List<Pair<InboxRowGroup, List<InboxRow>>> =
         InboxRowGroup.entries.mapNotNull { group ->
-            val members = rows.filter { group(it) == group }
+            val members = rows.filter { group(it, now) == group }
             if (members.isEmpty()) null else group to members
         }
 
@@ -210,6 +218,25 @@ public object InboxSheetModel {
                         ?.let { Duration.between(it, now) < Duration.ofDays(7) } == true
             }
         }
+
+    /**
+     * Decided more than 24 hours ago. What was filed by itself stays for its week, as "Filed by Itself This Week" says it
+     * can be undone below. A row with no date stays.
+     */
+    private fun hasLeft(
+        row: InboxRow,
+        now: Instant,
+    ): Boolean {
+        if (filedByItself(listOf(row), now).isNotEmpty()) return false
+        val decided =
+            row.resolvedAt?.let(InboxPayloads::timestamp)
+                ?: row.actions
+                    .filter { it.state == "applied" }
+                    .mapNotNull { it.updatedAt?.let(InboxPayloads::timestamp) }
+                    .maxOrNull()
+                ?: return false
+        return Duration.between(decided, now) > Duration.ofHours(24)
+    }
 
     // MARK: Actions
 
