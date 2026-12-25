@@ -285,7 +285,8 @@ class JourneyFlowTest {
         type("recipe-form-servings", "2")
         type("recipe-form-ingredient-1", "200 g spaghetti")
         type("recipe-form-step-1", "Boil the pasta for 10 minutes")
-        // A step is timed by its Minutes box; a time in the words is only offered as a suggestion.
+        // A step is timed by the Minutes box behind its timer; a time in the words is only offered as a suggestion.
+        click("recipe-form-step-timer-1")
         type("recipe-form-step-minutes-1", "10")
         click("recipe-form-save")
         waitFor("the saved recipe opens") { shown("recipe-title") }
@@ -320,12 +321,12 @@ class JourneyFlowTest {
         click("recipes-button")
         click("recipe-row-Lamb")
         click("recipe-start-cooking")
-        click("cooking-start")
-        waitFor("cooking") { shown("cooking-primary") }
-        assertTrue(showsText("Start Timer"))
-        click("cooking-primary")
-        waitFor("the step's own timer") { shown("cooking-timer") }
-        assertTrue("The timer doesn't mark the step done: the cook does", showsText("Done"))
+        // Straight to the first step, its timer already set to the step's time.
+        waitFor("cooking") { shown("cooking-timer-button") }
+        assertTrue(showsText("Start 10 Min Timer"))
+        click("cooking-timer-button")
+        waitFor("the step's own timer runs") { showsText("Pause") }
+        assertTrue("The timer doesn't mark the step done: the cook does", showsText("Finish"))
     }
 
     // endregion

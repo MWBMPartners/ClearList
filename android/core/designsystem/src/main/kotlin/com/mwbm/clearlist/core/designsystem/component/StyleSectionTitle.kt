@@ -26,6 +26,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
  * [detail] sits at the trailing edge (Compact's "13 open", Ledger's "0 / 8"). TalkBack reads it as a heading, with
  * the title as written rather than in capitals; [labelledByParent] when it's the face of a labelled button (iOS's
  * label reads in place of it, and the title would be a stop of its own inside the button), when its words are hidden.
+ * [hasRule]: false leaves Ledger's rule to a header with more than the title in it.
  */
 @Composable
 public fun StyleSectionTitle(
@@ -33,13 +34,14 @@ public fun StyleSectionTitle(
     modifier: Modifier = Modifier,
     detail: String? = null,
     labelledByParent: Boolean = false,
+    hasRule: Boolean = true,
 ) {
     val tokens = ClearlistTheme.tokens
     val metrics = tokens.metrics.sectionTitle
     val color = tokens.colors.textSecondary
     val words = if (labelledByParent) Modifier.semantics { hideFromAccessibility() } else Modifier
     Column(if (labelledByParent) modifier else modifier.semantics(mergeDescendants = true) { heading() }) {
-        Row(Modifier.padding(bottom = metrics.ruleGap), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(bottom = if (hasRule) metrics.ruleGap else 0.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicText(
                 if (metrics.uppercase) title.uppercase() else title,
                 Modifier.weight(1f).semantics { contentDescription = title }.then(words),
@@ -51,7 +53,7 @@ public fun StyleSectionTitle(
                 BasicText(detail, words, style = metrics.detail.style(color), maxLines = 1)
             }
         }
-        metrics.rule?.let { Box(Modifier.fillMaxWidth().height(1.dp).background(it)) }
+        metrics.rule?.takeIf { hasRule }?.let { Box(Modifier.fillMaxWidth().height(1.dp).background(it)) }
     }
 }
 

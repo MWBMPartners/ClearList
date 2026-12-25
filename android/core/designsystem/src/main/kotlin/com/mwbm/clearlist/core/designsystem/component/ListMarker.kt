@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.designsystem.component
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -32,6 +33,27 @@ public fun ListMarker(
     modifier: Modifier = Modifier,
     size: Dp = 30.dp,
 ) {
+    Marker(colorHex, ClearlistIcons.forList(emoji, type), modifier, size)
+}
+
+/** A colour and an icon marked as [ListMarker] marks a list (iOS `ColorMarker`), for what isn't a list: a recipe. */
+@Composable
+public fun ColorMarker(
+    colorHex: String,
+    symbol: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 30.dp,
+) {
+    Marker(colorHex, ClearlistIcons.forSymbol(symbol) ?: return, modifier, size)
+}
+
+@Composable
+private fun Marker(
+    colorHex: String,
+    @DrawableRes icon: Int,
+    modifier: Modifier,
+    size: Dp,
+) {
     val tokens = ClearlistTheme.tokens
     val marker = tokens.metrics.listMarker
     val hidden = modifier.clearAndSetSemantics {}
@@ -46,7 +68,7 @@ public fun ListMarker(
             ) {
                 // The tile is a fixed frame, so its icon doesn't follow the font scale.
                 DrawableSymbol(
-                    ClearlistIcons.forList(emoji, type),
+                    icon,
                     symbolSize(size.value * marker.iconScale, scales = false),
                     colors.onTile,
                 )

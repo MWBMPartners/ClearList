@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.sync.json
 import com.mwbm.clearlist.core.sync.putJson
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import java.util.UUID
 
 /**
  * The pantry, on this device only (ClearList V2; iOS `PantryStore`, ServicesPantryStore.swift): one JSON value for each
@@ -26,6 +27,7 @@ public class PantryStore(
         val name: String,
         val quantity: String = "",
         val day: String,
+        val gone: Boolean = false,
     )
 
     private val serializer = ListSerializer(Stored.serializer())
@@ -34,10 +36,10 @@ public class PantryStore(
         prefs
             .json(key, serializer)
             .orEmpty()
-            .map { Pantry.Entry(it.id, it.name, it.quantity, it.day) }
+            .map { Pantry.Entry(it.id, it.name, it.quantity, it.day, it.gone) }
 
     private fun write(entries: List<Pantry.Entry>) {
-        val stored = entries.map { Stored(it.id, it.name, it.quantity, it.day) }
+        val stored = entries.map { Stored(it.id, it.name, it.quantity, it.day, it.gone) }
         prefs.putJson(name, serializer, stored.ifEmpty { null })
     }
 
@@ -51,6 +53,13 @@ public class PantryStore(
     }
 
     public fun save(entry: Pantry.Entry): Unit = write(Pantry.saving(entry, entries()))
+
+    /** "Still have it" or "Used up", said today of something the app worked out. */
+    public fun say(
+        name: String,
+        gone: Boolean,
+        day: String,
+    ): Unit = write(Pantry.saying(name, gone, day, UUID.randomUUID().toString(), entries()))
 
     public fun remove(id: String): Unit = write(entries().filter { it.id != id })
 

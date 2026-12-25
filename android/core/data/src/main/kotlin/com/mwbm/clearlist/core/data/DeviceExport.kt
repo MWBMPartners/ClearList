@@ -131,6 +131,7 @@ public class DeviceExport(
                                     put("name", entry.name)
                                     put("quantity", entry.quantity)
                                     put("noted_on", entry.day)
+                                    put("used_up", entry.gone)
                                 },
                             )
                         }

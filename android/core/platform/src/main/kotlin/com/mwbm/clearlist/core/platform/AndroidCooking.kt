@@ -64,9 +64,9 @@ public class AlarmManagerCookingAlerts(
         operation.cancel()
     }
 
-    override fun post(id: String) {
-        val step = id.removePrefix(CookAlert.PREFIX)
-        ClearlistNotifications.postCookingTimer(context, id, control(context, receiver, CookControl.Action.DONE, step))
+    override fun post(alert: CookAlert) {
+        val step = alert.id.removePrefix(CookAlert.PREFIX)
+        ClearlistNotifications.postCookingTimer(context, alert, control(context, receiver, CookControl.Action.DONE, step))
     }
 
     public companion object {

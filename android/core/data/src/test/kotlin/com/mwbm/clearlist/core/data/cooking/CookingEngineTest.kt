@@ -167,6 +167,7 @@ private class FakeServer : CookingTransport {
 private class FakeAlerts : CookingAlerts {
     val armed = linkedMapOf<String, Long>()
     val posted = mutableListOf<String>()
+    val said = mutableListOf<Pair<String, String>>()
 
     override fun arm(
         id: String,
@@ -179,8 +180,9 @@ private class FakeAlerts : CookingAlerts {
         armed.remove(id)
     }
 
-    override fun post(id: String) {
-        posted.add(id)
+    override fun post(alert: CookAlert) {
+        posted.add(alert.id)
+        said.add(alert.title to alert.body)
     }
 }
 
@@ -290,6 +292,7 @@ class CookingEngineTest {
         alarms.armed.clear()
         relaunch()
         assertEquals(listOf(ALERT), alarms.posted)
+        assertEquals(listOf("Time's up: Simmer the sauce" to "Pasta. Check the food."), alarms.said)
         assertTrue(alarms.armed.isEmpty())
         relaunch()
         assertEquals(listOf(ALERT), alarms.posted)
@@ -328,6 +331,39 @@ class CookingEngineTest {
         assertEquals(500, status(FIRST)?.remaining)
         assertEquals(setOf(ALERT), alarms.armed.keys)
         assertTrue(alarms.posted.isEmpty())
+    }
+
+    @Test
+    fun restartStartsAStepsTimerAgain() {
+        alone()
+        tap(CookPlan.EventKind.STARTED)
+        tap(CookPlan.EventKind.STARTED, SECOND)
+        phone.pass(700)
+        assertTrue(current.restart(FIRST, 1))
+        assertEquals(60, status(FIRST)?.remaining)
+        assertEquals(60L, alarms.armed[ALERT])
+        // Only this step's earlier taps went.
+        assertEquals(listOf(SECOND, FIRST), current.state?.events?.map { it.step })
+        current.setTimer(FIRST, 0)
+        assertEquals(
+            1,
+            current.state
+                ?.payload
+                ?.steps
+                ?.first()
+                ?.minutes,
+        )
+    }
+
+    @Test
+    fun theStepOnScreenIsKeptWithoutASchedule() {
+        current.startAlone(CookPayload.stepByStep(listOf(CookingDish(document()))))
+        current.show(SECOND)
+        relaunch()
+        val state = checkNotNull(current.state)
+        val live = state.live(state.plan, current.now)
+        assertEquals(SECOND, state.focus(live, null))
+        assertEquals(FIRST, state.focus(live, FIRST))
     }
 
     @Test

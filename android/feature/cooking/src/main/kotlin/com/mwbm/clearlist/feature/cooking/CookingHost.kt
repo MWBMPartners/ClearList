@@ -2,17 +2,16 @@ package com.mwbm.clearlist.feature.cooking
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
@@ -23,18 +22,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
+import com.mwbm.clearlist.core.designsystem.component.ColorMarker
+import com.mwbm.clearlist.core.designsystem.component.PageButton
+import com.mwbm.clearlist.core.designsystem.component.PageChevron
+import com.mwbm.clearlist.core.designsystem.component.PageRow
+import com.mwbm.clearlist.core.designsystem.component.PageRows
+import com.mwbm.clearlist.core.designsystem.component.PageScreen
+import com.mwbm.clearlist.core.designsystem.component.PageTitle
 import com.mwbm.clearlist.core.designsystem.component.appText
-import com.mwbm.clearlist.core.designsystem.component.styledCard
 import com.mwbm.clearlist.core.featureslogic.CookPayload
 import com.mwbm.clearlist.core.featureslogic.CookingRequest
+import com.mwbm.clearlist.core.featureslogic.RecipeHue
 import com.mwbm.clearlist.core.model.Recipe
 
 /**
@@ -73,7 +80,16 @@ public fun CookingHost(
                     entry.asked.isNotEmpty() &&
                         state.payload.dishes.map { it.title } !=
                         entry.asked.take(CookPayload.MAX_DISHES).map { it.document.title }
-                CookingSession(viewModel, state, cooking.isOffline, notice, another, close)
+                CookingSession(
+                    viewModel,
+                    state,
+                    cooking.isOffline,
+                    notice,
+                    another,
+                    close,
+                    onEnded = { if (another) viewModel.again() else close() },
+                    onSetTime = if (another || entry.asked.isEmpty()) null else viewModel::planForTime,
+                )
             }
             notice != null -> CookingStopped(cookingWords().notice(notice), close)
             entry.isJoining -> CookingLoading(close)
@@ -81,7 +97,7 @@ public fun CookingHost(
                 val recipes by viewModel.recipes.collectAsStateWithLifecycle()
                 CookingChooser(recipes, viewModel::choose, close)
             }
-            else -> CookingReview(viewModel, close)
+            entry.needsPlan -> CookingReview(viewModel, close)
         }
     }
 }
@@ -99,7 +115,12 @@ internal fun CookingTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CookingTextButton(stringResource(R.string.cooking_close), onClose, Modifier.testTag("cooking-close"))
+        Box(
+            Modifier.testTag("cooking-close").heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClose),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            BasicText(stringResource(R.string.cooking_close), style = appText(17f, ClearlistTheme.colors.accent))
+        }
         BasicText(
             title,
             Modifier.weight(1f).semantics { heading() },
@@ -111,30 +132,17 @@ internal fun CookingTopBar(
     }
 }
 
-/** A title, a message and Close, in the middle of the screen. */
-@Composable
-internal fun CookingMessage(
-    title: String,
-    message: String,
-) {
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-    ) {
-        CookingText(title, 20f, Modifier.semantics { heading() }, weight = FontWeight.SemiBold)
-        CookingText(message, 15f, secondary = true)
-    }
-}
-
 @Composable
 internal fun CookingStopped(
     message: String,
     onClose: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().testTag("cooking-stopped")) {
-        CookingTopBar(stringResource(R.string.cooking_title), onClose)
-        CookingMessage(stringResource(R.string.cooking_stopped_title), message)
+    PageScreen(
+        Modifier.testTag("cooking-stopped"),
+        bar = { CookingTopBar(stringResource(R.string.cooking_title), onClose) },
+        foot = { PageButton(stringResource(R.string.cooking_close), onClose, primary = true) },
+    ) {
+        PageTitle(stringResource(R.string.cooking_stopped_title), detail = message)
     }
 }
 
@@ -148,7 +156,10 @@ private fun CookingLoading(onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
             CircularProgressIndicator(color = ClearlistTheme.colors.accent)
-            CookingText(stringResource(R.string.cooking_looking), 15f, secondary = true)
+            BasicText(
+                stringResource(R.string.cooking_looking),
+                style = appText(15f, ClearlistTheme.colors.textSecondary),
+            )
         }
     }
 }
@@ -160,28 +171,26 @@ internal fun CookingChooser(
     onChoose: (Recipe) -> Unit,
     onClose: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        CookingTopBar(stringResource(R.string.cooking_start), onClose)
-        if (recipes == null) return@Column
+    val ledger = ClearlistTheme.style == ClearlistStyle.LEDGER
+    PageScreen(bar = { CookingTopBar(stringResource(R.string.cooking_start), onClose) }) {
+        if (recipes == null) return@PageScreen
         if (recipes.isEmpty()) {
-            CookingMessage(stringResource(R.string.cooking_no_recipes), stringResource(R.string.cooking_no_recipes_body))
-            return@Column
+            PageTitle(
+                stringResource(R.string.cooking_no_recipes),
+                detail = stringResource(R.string.cooking_no_recipes_body),
+            )
+            return@PageScreen
         }
-        LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp)) {
-            item { StyleSectionTitle(stringResource(R.string.cooking_choose), Modifier.padding(vertical = 8.dp)) }
-            items(recipes, key = { it.id.toString() }) { recipe ->
-                Box(Modifier.padding(bottom = 8.dp)) {
-                    CookingTextButton(
-                        recipe.name,
-                        { onChoose(recipe) },
-                        Modifier
-                            .fillMaxWidth()
-                            .styledCard()
-                            .padding(horizontal = 16.dp)
-                            .testTag("cooking-choose-${recipe.name}"),
-                    )
-                }
-            }
+        PageTitle(stringResource(R.string.cooking_choose))
+        PageRows(recipes, hex = { RecipeHue.hex(it.name) }) { recipe ->
+            PageRow(
+                recipe.name,
+                Modifier
+                    .testTag("cooking-choose-${recipe.name}")
+                    .clickable(role = Role.Button) { onChoose(recipe) },
+                leading = if (ledger) null else ({ ColorMarker(RecipeHue.hex(recipe.name), "fork.knife", size = 34.dp) }),
+                trailing = { PageChevron() },
+            )
         }
     }
 }

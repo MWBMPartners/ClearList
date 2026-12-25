@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.featureslogic.AtHome
 import com.mwbm.clearlist.core.featureslogic.Pantry
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.featureslogic.RecipeForm
@@ -50,8 +51,20 @@ abstract class PantryAndStepsShots(
 
     private fun path(screen: String) = "src/test/screenshots/v2-$screen/${style.raw}-$variant.png"
 
+    private val page =
+        AtHome.Page(
+            listOf(
+                AtHome.Thing("milk", "", AtHome.Thing.Level.ENOUGH, 2, 7, "2026-12-20"),
+                AtHome.Thing("porridge oats", "", AtHome.Thing.Level.ENOUGH, 9, 30, "2026-12-13"),
+                AtHome.Thing("eggs", "", AtHome.Thing.Level.LOW, 8, 10, "2026-12-14"),
+                AtHome.Thing("butter", "", AtHome.Thing.Level.LOW, 20, 21, "2026-12-02"),
+            ),
+            entries,
+            isReady = true,
+        )
+
     @Composable
-    private fun Pantry() = PantryContent(entries, today, {}, {}, {}, {}, {})
+    private fun Pantry() = PantryContent(PantryUi(page, listed = setOf("butter")), today, {}, {}, {}, {}, {}, { _, _ -> }, {})
 
     @Test
     fun pantry() {
@@ -83,7 +96,7 @@ abstract class PantryAndStepsShots(
                     ),
             )
         show {
-            RecipeSheetContent("Edit Recipe", "recipe-form-cancel", {}, "recipe-form") {
+            MealSheetPage("Edit Recipe", "recipe-form-cancel", {}, "recipe-form") {
                 RecipeEditorFields(EditorState(null, RecipeDocument(), form)) {}
             }
         }

@@ -19,6 +19,8 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.InPlacePrompts
 import com.mwbm.clearlist.core.designsystem.component.LocalPromptWindow
+import com.mwbm.clearlist.core.featureslogic.CookEvent
+import com.mwbm.clearlist.core.model.Recipe
 import com.mwbm.clearlist.testing.screenshot.TextFit
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
@@ -136,8 +138,7 @@ internal class CookingScreenshotTest(
                     it.copy(
                         events =
                             listOf(
-                                com.mwbm.clearlist.core.featureslogic
-                                    .CookEvent("x", "started", "a/s2", CookingSamples.NOW, "me"),
+                                CookEvent("x", "started", "a/s2", CookingSamples.NOW, "me"),
                             ),
                     )
                 }
@@ -150,8 +151,37 @@ internal class CookingScreenshotTest(
             CookingPage(CookingSamples.together(), CookingSamples.NOW, true, null, false, {}, {}, actions)
         }
 
+    private val stepActions = StepActions({}, { _, _ -> }, { _, _ -> }, { _, _ -> }, {})
+
     @Test
-    fun bar() = shoot("bar") { CookingBarRow(listOf("Tomato pasta", "Garlic bread"), {}) }
+    fun steps() =
+        shoot("steps") {
+            CookingStepsPage(CookingSamples.stepByStep(), CookingSamples.NOW, false, {}, {}, {}, stepActions)
+        }
+
+    @Test
+    fun stepTimers() =
+        shoot("step-timers") {
+            val events =
+                listOf(
+                    CookEvent("x", "started", "a/s2", CookingSamples.NOW, "me"),
+                    CookEvent("y", "started", "a/s4", CookingSamples.NOW, "me"),
+                )
+            val state = CookingSamples.stepByStep("a/s4", events)
+            CookingStepsPage(state, CookingSamples.NOW + 603, false, {}, null, {}, stepActions)
+        }
+
+    @Test
+    fun chooser() =
+        shoot("chooser") {
+            CookingChooser(listOf(Recipe(name = "Green Curry"), Recipe(name = "Tomato pasta")), {}, {})
+        }
+
+    @Test
+    fun stopped() = shoot("stopped") { CookingStopped("This cooking session has ended.") {} }
+
+    @Test
+    fun bar() = shoot("bar") { CookingBarRow(listOf("Tomato pasta", "Garlic bread"), 597, {}) }
 
     companion object {
         @JvmStatic

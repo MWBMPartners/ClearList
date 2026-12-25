@@ -1,13 +1,20 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,12 +23,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -33,19 +47,33 @@ import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.cooking.CookingLauncher
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ContextMenu
+import com.mwbm.clearlist.core.designsystem.component.LocalPageHex
 import com.mwbm.clearlist.core.designsystem.component.MenuEntry
+import com.mwbm.clearlist.core.designsystem.component.PageAction
+import com.mwbm.clearlist.core.designsystem.component.PageButton
+import com.mwbm.clearlist.core.designsystem.component.PageCard
+import com.mwbm.clearlist.core.designsystem.component.PageNote
+import com.mwbm.clearlist.core.designsystem.component.PageScreen
+import com.mwbm.clearlist.core.designsystem.component.PageSection
+import com.mwbm.clearlist.core.designsystem.component.PageStepper
+import com.mwbm.clearlist.core.designsystem.component.PageTag
+import com.mwbm.clearlist.core.designsystem.component.PageTitle
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
-import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.bodySize
+import com.mwbm.clearlist.core.designsystem.component.isLargeText
+import com.mwbm.clearlist.core.designsystem.component.noteSize
+import com.mwbm.clearlist.core.designsystem.component.pageColors
+import com.mwbm.clearlist.core.designsystem.type.AppFont
+import com.mwbm.clearlist.core.featureslogic.CookPayload
 import com.mwbm.clearlist.core.featureslogic.CookingDish
 import com.mwbm.clearlist.core.featureslogic.CookingRequest
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
+import com.mwbm.clearlist.core.featureslogic.RecipeHue
 import com.mwbm.clearlist.core.featureslogic.RecipeLineText
 import com.mwbm.clearlist.core.featureslogic.RecipeMath
-import com.mwbm.clearlist.core.featureslogic.RecipeReading
 import com.mwbm.clearlist.core.featureslogic.document
 import com.mwbm.clearlist.core.featureslogic.tags
 import com.mwbm.clearlist.core.model.Recipe
@@ -197,9 +225,12 @@ public class RecipeViewModel
         }
 
         /** Opens cooking with this recipe for [servings], null as written; someone else's too. */
-        internal fun startCooking(servings: Int?) {
+        internal fun startCooking(
+            servings: Int?,
+            atSetTime: Boolean = false,
+        ) {
             val document = state.value?.document?.takeIf { it.steps.isNotEmpty() } ?: return
-            cooking.open(CookingRequest(listOf(CookingDish(document, servings))))
+            cooking.open(CookingRequest(listOf(CookingDish(document, servings)), atSetTime = atSetTime))
         }
 
         internal fun toggleFavourite() {
@@ -290,6 +321,7 @@ public fun RecipeScreen(
         onAddToPlan = { planning = true },
         onResolve = viewModel::resolve,
         onStartCooking = { viewModel.startCooking(wanted) },
+        onCookAtSetTime = { viewModel.startCooking(wanted, atSetTime = true) },
         modifier = modifier,
         kitchen = hints,
         onOpenRecipe = onOpenRecipe,
@@ -340,68 +372,39 @@ internal fun RecipeContent(
     onResolve: (Boolean) -> Unit,
     onStartCooking: () -> Unit,
     modifier: Modifier = Modifier,
+    onCookAtSetTime: () -> Unit = {},
     kitchen: KitchenUi = KitchenUi(),
     onOpenRecipe: (UUID) -> Unit = {},
 ) {
-    val favourite = stringResource(R.string.recipes_favourite)
-    val more = stringResource(R.string.recipe_more)
-    val edit = stringResource(R.string.recipe_edit)
-    val delete = stringResource(R.string.recipe_delete)
-    var menu by remember { mutableStateOf(false) }
     val mine = ui.mine.takeUnless { ui.gone }
-    RecipeScaffold(
-        stringResource(R.string.recipe_bar),
-        "recipe-page",
-        onBack,
-        modifier,
-        actions = {
-            if (mine != null) {
-                StyleIconButton(
-                    if (mine.isFavourite) "heart.fill" else "heart",
-                    favourite,
-                    onFavourite,
-                    Modifier.testTag("recipe-favourite").semantics { selected = mine.isFavourite },
-                )
-                androidx.compose.foundation.layout.Box {
-                    StyleIconButton("ellipsis.circle", more, { menu = true }, Modifier.testTag("recipe-more"))
-                    ContextMenu(
-                        menu,
-                        onDismiss = { menu = false },
-                        entries =
-                            listOf(
-                                MenuEntry(
-                                    edit,
-                                    "pencil",
-                                    enabled = ui.document?.isReadOnly == false,
-                                    tag = "recipe-edit",
-                                    onClick = onEdit,
-                                ),
-                                MenuEntry(delete, "trash", destructive = true, tag = "recipe-delete", onClick = onDelete),
-                            ),
-                    )
+    val document = ui.document.takeUnless { ui.gone }
+    val hasSteps = document?.steps?.isNotEmpty() == true
+    val start = stringResource(R.string.recipe_start_cooking)
+    CompositionLocalProvider(LocalPageHex provides RecipeHue.hex(ui.title)) {
+        PageScreen(
+            modifier,
+            "recipe-page",
+            bar = {
+                RecipeBar(null, "recipe-page", onBack) {
+                    if (mine != null) RecipeButtons(mine, document, onFavourite, onEdit, onDelete, onAddToPlan, onCookAtSetTime)
                 }
-            }
-        },
-    ) {
-        val document = ui.document
-        when {
-            ui.gone ->
-                item { RecipeNotice(stringResource(R.string.recipe_gone_title), stringResource(R.string.recipe_gone_body)) }
-            document != null -> {
-                recipeBody(
-                    ui,
-                    document,
-                    wanted ?: document.servings,
-                    onWanted,
-                    onAddIngredients,
-                    onAddToPlan,
-                    onResolve,
-                    onStartCooking,
-                )
-                kitchenSections(kitchen, onOpenRecipe)
-            }
-            ui.unreadable != null ->
-                item {
+            },
+            // A recipe with no steps has nothing to follow.
+            foot =
+                if (hasSteps) {
+                    { PageButton(start, onStartCooking, Modifier.testTag("recipe-start-cooking"), primary = true) }
+                } else {
+                    null
+                },
+        ) {
+            when {
+                ui.gone -> RecipeNotice(stringResource(R.string.recipe_gone_title), stringResource(R.string.recipe_gone_body))
+                document != null -> {
+                    RecipeBody(ui, document, wanted ?: document.servings, onWanted, onAddIngredients, onResolve)
+                    KitchenSections(kitchen, onOpenRecipe)
+                    RecipeSmallPrint(ui, document)
+                }
+                ui.unreadable != null -> {
                     val why =
                         when (val unreadable = ui.unreadable) {
                             Unreadable.NoDetails -> stringResource(R.string.recipe_no_details)
@@ -409,223 +412,274 @@ internal fun RecipeContent(
                         }
                     RecipeNotice(stringResource(R.string.recipe_gone_title), why)
                 }
-            mine != null ->
-                item {
+                mine != null ->
                     RecipeNotice(stringResource(R.string.recipe_too_large_title), stringResource(R.string.recipe_too_large))
-                }
-            else -> item { RecipeNotice(stringResource(R.string.recipe_opening), "") }
+                else -> RecipeNotice(stringResource(R.string.recipe_opening), "")
+            }
         }
     }
 }
 
-private fun LazyListScope.recipeBody(
+/** The pencil, the heart and the rest: what can be done with a recipe of one's own. */
+@Composable
+private fun RecipeButtons(
+    mine: Recipe,
+    document: RecipeDocument?,
+    onFavourite: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onAddToPlan: () -> Unit,
+    onCookAtSetTime: () -> Unit,
+) {
+    val edit = stringResource(R.string.recipe_edit)
+    val editable = document?.isReadOnly == false
+    StyleIconButton(
+        "pencil",
+        edit,
+        { if (editable) onEdit() },
+        Modifier
+            .testTag("recipe-edit")
+            .alpha(if (editable) 1f else 0.4f)
+            .semantics { if (!editable) disabled() },
+    )
+    StyleIconButton(
+        if (mine.isFavourite) "heart.fill" else "heart",
+        stringResource(R.string.recipes_favourite),
+        onFavourite,
+        Modifier.testTag("recipe-favourite").semantics { selected = mine.isFavourite },
+    )
+    val addToPlan = stringResource(R.string.recipe_add_to_plan)
+    val setTime = stringResource(R.string.recipe_cook_set_time)
+    val delete = stringResource(R.string.recipe_delete)
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        StyleIconButton("ellipsis", stringResource(R.string.recipe_more), { menu = true }, Modifier.testTag("recipe-more"))
+        ContextMenu(
+            menu,
+            onDismiss = { menu = false },
+            entries =
+                listOfNotNull(
+                    MenuEntry(addToPlan, "calendar.badge.plus", tag = "recipe-add-to-plan", onClick = onAddToPlan),
+                    MenuEntry(setTime, "clock", tag = "recipe-cook-set-time", onClick = onCookAtSetTime)
+                        .takeIf { document?.steps?.isNotEmpty() == true },
+                    MenuEntry(delete, "trash", destructive = true, tag = "recipe-delete", onClick = onDelete),
+                ),
+        )
+    }
+}
+
+/** A step's timer: the recipe's time, else the first its words give. */
+internal fun stepTimer(step: RecipeDocument.Step): Int? = step.minutes ?: CookPayload.timers(step.text).firstOrNull()
+
+@Composable
+private fun RecipeBody(
     ui: RecipeUi,
     document: RecipeDocument,
     servings: Int?,
     onWanted: (Int) -> Unit,
     onAddIngredients: () -> Unit,
-    onAddToPlan: () -> Unit,
     onResolve: (Boolean) -> Unit,
-    onStartCooking: () -> Unit,
 ) {
     ui.failure?.let { failure ->
-        item(key = "failure") {
-            val text =
-                if (failure.notDeleted) stringResource(R.string.recipe_not_deleted, failure.message) else failure.message
-            BasicText(text, style = appText(13f, WarningText.color()))
-        }
+        PageNote(
+            if (failure.notDeleted) stringResource(R.string.recipe_not_deleted, failure.message) else failure.message,
+            warning = true,
+        )
     }
     if (ui.conflict) {
-        item(key = "conflict") {
-            RecipeCard {
-                BasicText(stringResource(R.string.recipe_conflict), style = appText(15f, ClearlistTheme.colors.text))
-                RecipeLink(stringResource(R.string.recipe_keep_this), { onResolve(true) }, Modifier.testTag("recipe-conflict-mine"))
-                RecipeLink(stringResource(R.string.recipe_use_other), { onResolve(false) }, Modifier.testTag("recipe-conflict-theirs"))
-            }
-        }
-    }
-    item(key = "header") { RecipeHeader(ui.title, document) }
-    item(key = "servings") { RecipeServings(document, servings, onWanted) }
-    if (ui.mine != null) {
-        item(key = "add-ingredients") {
-            RecipeAction(
-                stringResource(R.string.recipe_add_ingredients),
-                "cart.badge.plus",
-                onAddIngredients,
-                Modifier.testTag("recipe-add-ingredients"),
-                enabled = document.ingredients.isNotEmpty(),
-            )
-        }
-        item(key = "add-to-plan") {
-            RecipeAction(
-                stringResource(R.string.recipe_add_to_plan),
-                "calendar.badge.plus",
-                onAddToPlan,
-                Modifier.testTag("recipe-add-to-plan"),
+        PageCard {
+            RecipeWords(stringResource(R.string.recipe_conflict))
+            PageAction(stringResource(R.string.recipe_keep_this), "iphone", { onResolve(true) }, Modifier.testTag("recipe-conflict-mine"))
+            PageAction(
+                stringResource(R.string.recipe_use_other),
+                "arrow.triangle.2.circlepath",
+                { onResolve(false) },
+                Modifier.testTag("recipe-conflict-theirs"),
             )
         }
     }
-    // A recipe with no steps has nothing to follow.
-    if (document.steps.isNotEmpty()) {
-        item(key = "start-cooking") {
-            RecipeAction(
-                stringResource(R.string.recipe_start_cooking),
-                "frying.pan",
-                onStartCooking,
-                Modifier.testTag("recipe-start-cooking"),
-            )
-        }
+    val timers = document.steps.count { stepTimer(it) != null }
+    val detail =
+        (
+            listOf(RecipeLineText.time(document)) + ui.mine?.tags.orEmpty() +
+                (if (timers == 0) null else pluralStringResource(R.plurals.recipe_timers_ready, timers, timers))
+        ).filterNotNull().joinToString(" · ")
+    PageTitle(ui.title, Modifier.testTag("recipe-title"), detail = detail.ifEmpty { null })
+    RecipeIngredients(document, servings, onWanted, onAddIngredients.takeIf { ui.mine != null })
+    RecipeMethod(document)
+    ui.mine?.notes?.takeIf { it.isNotEmpty() }?.let { notes ->
+        PageSection(stringResource(R.string.editor_notes)) { RecipeWords(notes) }
     }
-    item(key = "ingredients-title") { StyleSectionTitle(stringResource(R.string.recipe_ingredients), Modifier.padding(top = 8.dp)) }
-    if (document.ingredients.isEmpty()) {
-        item { RecipeCard { BasicText(stringResource(R.string.recipe_no_ingredients), style = recipeSecondary()) } }
-    }
-    itemsIndexed(document.ingredients, key = { index, it -> "ingredient-$index-${it.id}" }) { index, ingredient ->
-        val line = RecipeLineText.line(ingredient, document.servings, servings)
-        RecipeCard(Modifier.semantics(mergeDescendants = true) {}.testTag("recipe-ingredient-${index + 1}")) {
-            val section = ingredient.section
-            if (section != null && (index == 0 || document.ingredients[index - 1].section != section)) {
-                SubHeading(section)
-            }
-            BasicText(line.text, style = appText(16f, ClearlistTheme.colors.text))
-            val asWritten = line.asWritten
-            if (asWritten != null) {
-                BasicText(stringResource(R.string.recipe_as_written, asWritten), style = recipeSecondary())
-            } else if (servings != document.servings && ingredient.amount == null) {
-                BasicText(stringResource(R.string.recipe_unclear), style = recipeSecondary())
-            }
-        }
-    }
-    item(key = "method-title") { StyleSectionTitle(stringResource(R.string.recipe_method), Modifier.padding(top = 8.dp)) }
-    if (document.steps.isEmpty()) {
-        item { RecipeCard { BasicText(stringResource(R.string.recipe_no_method), style = recipeSecondary()) } }
-    }
-    itemsIndexed(document.steps, key = { index, it -> "step-$index-${it.id}" }) { index, step ->
-        val detail =
-            listOfNotNull(step.minutes?.let(RecipeReading::timeText), step.equipment.joinToString(", ").ifEmpty { null })
-                .joinToString(" · ")
-        RecipeCard(Modifier.semantics(mergeDescendants = true) {}) {
-            val section = step.section
-            if (section != null && (index == 0 || document.steps[index - 1].section != section)) SubHeading(section)
-            BasicText("${index + 1}. ${step.text}", style = appText(16f, ClearlistTheme.colors.text))
-            if (detail.isNotEmpty()) BasicText(detail, style = recipeSecondary())
-        }
-    }
-    val mine = ui.mine
-    if (mine != null && (mine.tags.isNotEmpty() || !mine.notes.isNullOrEmpty())) {
-        item(key = "own-title") { StyleSectionTitle(stringResource(R.string.recipe_tags_notes), Modifier.padding(top = 8.dp)) }
-        item(key = "own") {
-            RecipeCard {
-                if (mine.tags.isNotEmpty()) {
-                    BasicText(mine.tags.joinToString(" · "), style = appText(15f, ClearlistTheme.colors.text))
-                }
-                mine.notes?.takeIf { it.isNotEmpty() }?.let { BasicText(it, style = appText(15f, ClearlistTheme.colors.text)) }
-            }
-        }
-    }
-    item(key = "dietary-title") { StyleSectionTitle(stringResource(R.string.recipe_dietary), Modifier.padding(top = 8.dp)) }
-    item(key = "dietary") { RecipeDietary(document, ownRecipe = ui.mine != null, withheld = ui.dietaryWithheld) }
+    RecipeDietary(document, ownRecipe = ui.mine != null, withheld = ui.dietaryWithheld)
 }
 
+/** A paragraph on a card. */
 @Composable
-private fun SubHeading(text: String) {
+private fun RecipeWords(text: String) {
     BasicText(
         text,
-        Modifier.semantics { heading() },
-        style = appText(13f, ClearlistTheme.colors.textSecondary, FontWeight.SemiBold),
+        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        style = appText(15f, ClearlistTheme.colors.text),
     )
 }
 
-/**
- * What the link to where a recipe came from says: the address's own host, never the name its author gave the site. Null, and
- * no link, for an address that hides where it goes (iOS `RecipePage.sourceLink`).
- */
-internal fun recipeSourceHost(url: String?): String? = url?.let(ItemFacts::host)
-
-/** The title, who wrote it, and where it came from. */
+/** The heading above the first of a group of lines ("For the sauce"). */
 @Composable
-private fun RecipeHeader(
-    title: String,
-    document: RecipeDocument,
+private fun LineGroup(
+    name: String?,
+    previous: String?,
 ) {
-    val colors = ClearlistTheme.colors
-    RecipeCard {
+    if (name != null && name != previous) {
         BasicText(
-            title,
-            Modifier.semantics { heading() }.testTag("recipe-title"),
-            style = appText(24f, colors.text, FontWeight.Bold),
+            name,
+            Modifier.semantics { heading() },
+            style = appText(13f, ClearlistTheme.colors.textSecondary, FontWeight.SemiBold),
         )
-        val by = listOfNotNull(document.source.author, document.source.publisher)
-        if (by.isNotEmpty()) BasicText(stringResource(R.string.recipe_by, by.joinToString(", ")), style = recipeSecondary())
-        val url = document.source.url
-        val host = recipeSourceHost(url)
-        if (url != null && host != null) {
-            val uri = LocalUriHandler.current
-            val spoken = stringResource(R.string.recipe_original_on, host)
-            RecipeLink(
-                host,
-                { runCatching { uri.openUri(url) } },
-                Modifier.semanticsLabel(spoken).testTag("recipe-source"),
-            )
-        }
     }
 }
 
 @Composable
-private fun RecipeServings(
+private fun RecipeIngredients(
     document: RecipeDocument,
     servings: Int?,
     onWanted: (Int) -> Unit,
+    onAdd: (() -> Unit)?,
 ) {
-    val colors = ClearlistTheme.colors
-    RecipeCard {
-        val base = document.servings
-        if (base != null && servings != null) {
-            RecipeStepper(
-                stringResource(R.string.recipe_servings, servings),
-                onLess = { onWanted(servings - 1) }.takeIf { servings > 1 },
-                onMore = { onWanted(servings + 1) }.takeIf { servings < RecipeMath.MAX_SERVINGS },
-                modifier = Modifier.testTag("recipe-servings"),
-            )
-            if (servings != base) BasicText(stringResource(R.string.recipe_scaled_from, base), style = recipeSecondary())
-        } else {
-            val text =
-                document.servingsText?.let { stringResource(R.string.recipe_makes, it) }
-                    ?: stringResource(R.string.recipe_servings_unknown)
-            BasicText(text, style = appText(15f, colors.textSecondary))
+    val tokens = ClearlistTheme.tokens
+    val base = document.servings
+    val hasAmounts = document.ingredients.any { RecipeLineText.columns(it, base, servings).amount != null }
+    PageSection(
+        stringResource(R.string.recipe_ingredients),
+        note = base?.takeIf { it != servings }?.let { stringResource(R.string.recipe_scaled_from, it) },
+        trailing = {
+            if (base != null && servings != null) {
+                PageStepper(
+                    stringResource(R.string.recipe_serves, servings),
+                    "recipe-servings",
+                    servings,
+                    1..RecipeMath.MAX_SERVINGS.toInt(),
+                    onWanted,
+                )
+            } else {
+                BasicText(
+                    document.servingsText?.let { stringResource(R.string.recipe_makes, it) }
+                        ?: stringResource(R.string.recipe_servings_unknown),
+                    style = appText(13f, tokens.colors.textSecondary),
+                )
+            }
+        },
+    ) {
+        if (document.ingredients.isEmpty()) RecipeWords(stringResource(R.string.recipe_no_ingredients))
+        document.ingredients.forEachIndexed { index, ingredient ->
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                LineGroup(ingredient.section, document.ingredients.getOrNull(index - 1)?.section)
+                IngredientLine(ingredient, base, servings, hasAmounts, Modifier.testTag("recipe-ingredient-${index + 1}"))
+            }
         }
-        val prep = document.prepMinutes?.let(RecipeReading::timeText) ?: document.prepText
-        val cook = document.cookMinutes?.let(RecipeReading::timeText) ?: document.cookText
-        prep?.let { TimeLine(stringResource(R.string.recipe_preparation), it) }
-        cook?.let { TimeLine(stringResource(R.string.recipe_cooking), it) }
+        if (onAdd != null && document.ingredients.isNotEmpty()) {
+            PageAction(stringResource(R.string.recipe_add_ingredients), "cart", onAdd, Modifier.testTag("recipe-add-ingredients"))
+        }
+    }
+}
+
+/** The amount and what it is of, side by side; one under the other at the largest text. Read as one line. */
+@Composable
+private fun IngredientLine(
+    ingredient: RecipeDocument.Ingredient,
+    base: Int?,
+    servings: Int?,
+    hasAmounts: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = ClearlistTheme.tokens
+    val columns = RecipeLineText.columns(ingredient, base, servings)
+    val unclear = stringResource(R.string.recipe_unclear).takeIf { base != servings && ingredient.amount == null }
+    val spoken = RecipeLineText.line(ingredient, base, servings).text
+    val large = isLargeText()
+    val amountWidth = 76.dp * LocalDensity.current.fontScale
+    val amount: @Composable () -> Unit = {
+        if (hasAmounts && (columns.amount != null || !large)) {
+            BasicText(
+                columns.amount.orEmpty(),
+                if (large) Modifier else Modifier.width(amountWidth),
+                style = AppFont.appNumber(tokens.bodySize).copy(color = pageColors().accent),
+            )
+        }
+    }
+    val words: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(columns.words, style = appText(tokens.bodySize, tokens.colors.text))
+            if (unclear != null) BasicText(unclear, style = appText(tokens.noteSize, tokens.colors.textSecondary))
+        }
+    }
+    val read =
+        modifier.fillMaxWidth().clearAndSetSemantics {
+            contentDescription = spoken
+            unclear?.let { stateDescription = it }
+        }
+    if (large) {
+        Column(read, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            amount()
+            words()
+        }
+    } else {
+        Row(read, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            amount()
+            words()
+        }
     }
 }
 
 @Composable
-private fun TimeLine(
-    label: String,
-    value: String,
-) {
-    androidx.compose.foundation.layout.FlowRow(
-        Modifier.semantics(mergeDescendants = true) {},
-        horizontalArrangement =
-            androidx.compose.foundation.layout.Arrangement
-                .spacedBy(8.dp),
-    ) {
-        BasicText(label, style = appText(15f, ClearlistTheme.colors.text))
-        BasicText(value, style = appText(15f, ClearlistTheme.colors.textSecondary))
+private fun RecipeMethod(document: RecipeDocument) {
+    val tokens = ClearlistTheme.tokens
+    PageSection(stringResource(R.string.recipe_method)) {
+        if (document.steps.isEmpty()) RecipeWords(stringResource(R.string.recipe_no_method))
+        document.steps.forEachIndexed { index, step ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .padding(vertical = 11.dp)
+                    .semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                LineGroup(step.section, document.steps.getOrNull(index - 1)?.section)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BasicText(
+                        "${index + 1}",
+                        Modifier.widthIn(min = 20.dp),
+                        style = AppFont.appNumber(tokens.bodySize, FontWeight.SemiBold).copy(color = pageColors().accent),
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BasicText(step.text, style = appText(tokens.bodySize, tokens.colors.text))
+                        if (step.equipment.isNotEmpty()) {
+                            BasicText(step.equipment.joinToString(", "), style = appText(tokens.noteSize, tokens.colors.textSecondary))
+                        }
+                    }
+                    stepTimer(step)?.let { PageTag(RecipeLineText.time(it)) }
+                }
+            }
+        }
     }
 }
 
-/** Only what the source or the author said; nothing entered reads as unknown, never as safe. */
+/** What was stated about diet. Nothing stated is said in the small print: it is unknown, never safe. */
 @Composable
 private fun RecipeDietary(
     document: RecipeDocument,
     ownRecipe: Boolean,
     withheld: Boolean,
 ) {
-    val colors = ClearlistTheme.colors
-    RecipeCard(Modifier.semantics(mergeDescendants = true) {}.testTag("recipe-dietary")) {
+    if (document.dietary.isEmpty() && !withheld) return
+    PageSection(
+        stringResource(R.string.recipe_dietary),
+        Modifier.testTag("recipe-dietary"),
+        note = stringResource(R.string.recipe_no_check),
+    ) {
         for (note in document.dietary) {
             val who =
                 stringResource(
@@ -635,10 +689,46 @@ private fun RecipeDietary(
                         else -> R.string.recipe_author_note
                     },
                 )
-            BasicText("$who: ${note.text}", style = appText(15f, colors.text))
+            RecipeWords("$who: ${note.text}")
         }
-        if (withheld) BasicText(stringResource(R.string.recipe_withheld), style = appText(15f, WarningText.color()))
-        if (document.dietary.isEmpty()) BasicText(stringResource(R.string.recipe_unknown), style = appText(15f, colors.text))
-        BasicText(stringResource(R.string.recipe_no_check), style = appText(13f, colors.textSecondary))
+        if (withheld) RecipeWords(stringResource(R.string.recipe_withheld))
     }
 }
+
+/** The times, who wrote it and where it came from. */
+@Composable
+private fun RecipeSmallPrint(
+    ui: RecipeUi,
+    document: RecipeDocument,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (document.dietary.isEmpty() && !ui.dietaryWithheld) {
+            PageNote(stringResource(R.string.recipe_allergens_unstated), Modifier.testTag("recipe-dietary"))
+        }
+        val prep = document.prepMinutes
+        val cook = document.cookMinutes
+        if (prep != null && cook != null) {
+            PageNote(stringResource(R.string.recipe_times, RecipeLineText.time(prep), RecipeLineText.time(cook)))
+        }
+        val by = listOfNotNull(document.source.author, document.source.publisher)
+        if (by.isNotEmpty()) PageNote(stringResource(R.string.recipe_by, by.joinToString(", ")))
+        val url = document.source.url
+        val host = recipeSourceHost(url)
+        if (url != null && host != null) {
+            val uri = LocalUriHandler.current
+            val spoken = stringResource(R.string.recipe_original_on, host)
+            PageAction(
+                host,
+                "link",
+                { runCatching { uri.openUri(url) } },
+                Modifier.semantics { contentDescription = spoken }.testTag("recipe-source"),
+            )
+        }
+    }
+}
+
+/**
+ * What the link to where a recipe came from says: the address's own host, never the name its author gave the site. Null, and
+ * no link, for an address that hides where it goes (iOS `RecipePage.sourceLink`).
+ */
+internal fun recipeSourceHost(url: String?): String? = url?.let(ItemFacts::host)

@@ -22,7 +22,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlarmManager
 import java.time.Duration
 
-/** Cooking's timer alarms and their alert (ClearList V2 P6-4): on the clock since boot, and naming no recipe or step. */
+/** Cooking's timer alarms and their alert (ClearList V2 P6-4): on the clock since boot, and saying which step. */
 @RunWith(AndroidJUnit4::class)
 class CookingAlarmsTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
@@ -30,6 +30,8 @@ class CookingAlarmsTest {
     private val alarms = shadowOf(context.getSystemService(AlarmManager::class.java))
     private val cooking = AlarmManagerCookingAlerts(context, Receiver::class.java)
     private val id = CookAlert.PREFIX + "a/s2"
+
+    private val alert = CookAlert(id, 0, "Time's up: Simmer the sauce", "Pasta. Check the food.")
 
     class Receiver : BroadcastReceiver() {
         override fun onReceive(
@@ -66,19 +68,19 @@ class CookingAlarmsTest {
     }
 
     @Test
-    fun `the alert says only that a timer is up, and opens cooking`() {
+    fun `the alert says which step is up, and opens cooking`() {
         shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        cooking.post(id)
+        cooking.post(alert)
         val posted = manager.activeNotifications.single()
         assertEquals(id, posted.tag)
         assertEquals(
-            "Cooking timer",
+            "Time's up: Simmer the sauce",
             posted.notification.extras
                 .getCharSequence(Notification.EXTRA_TITLE)
                 .toString(),
         )
         assertEquals(
-            "A timer is up. Check the food.",
+            "Pasta. Check the food.",
             posted.notification.extras
                 .getCharSequence(Notification.EXTRA_TEXT)
                 .toString(),
@@ -92,7 +94,7 @@ class CookingAlarmsTest {
     @Test
     fun `nothing is posted without permission`() {
         shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        cooking.post(id)
+        cooking.post(alert)
         assertTrue(manager.activeNotifications.isEmpty())
     }
 }

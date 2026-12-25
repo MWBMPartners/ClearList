@@ -173,16 +173,20 @@ public object HomeFacts {
             .eachCount()
     }
 
-    /** What was ticked off in the last [STOCK_WINDOW], by name, for those ticked often enough to judge. */
+    /**
+     * What was ticked off in the last [STOCK_WINDOW], by name, for those ticked [atLeast] times: often enough to judge,
+     * unless names that mean one thing are counted together afterwards ([AtHome]).
+     */
     public fun stock(
         records: List<PurchaseRecord>,
         now: Instant,
+        atLeast: Int = StockEstimate.MIN_DAYS,
     ): List<HomeStockFact> {
         val cutoff = now - STOCK_WINDOW
         return records
             .filter { it.purchasedAt >= cutoff && it.listName != null && it.itemName.isNotEmpty() }
             .groupBy { it.itemName }
-            .filterValues { it.size >= StockEstimate.MIN_DAYS }
+            .filterValues { it.size >= atLeast }
             .map { (name, bought) ->
                 HomeStockFact(
                     name = name,

@@ -1,11 +1,28 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,12 +30,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,13 +51,39 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.MealPlanner
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.ClearlistDatePickerDialog
+import com.mwbm.clearlist.core.designsystem.component.ColorMarker
+import com.mwbm.clearlist.core.designsystem.component.ContextMenu
+import com.mwbm.clearlist.core.designsystem.component.LocalPageHex
+import com.mwbm.clearlist.core.designsystem.component.MenuEntry
+import com.mwbm.clearlist.core.designsystem.component.PageAction
+import com.mwbm.clearlist.core.designsystem.component.PageButton
+import com.mwbm.clearlist.core.designsystem.component.PageCard
+import com.mwbm.clearlist.core.designsystem.component.PageChevron
+import com.mwbm.clearlist.core.designsystem.component.PageChips
+import com.mwbm.clearlist.core.designsystem.component.PageField
+import com.mwbm.clearlist.core.designsystem.component.PageNote
+import com.mwbm.clearlist.core.designsystem.component.PageRow
+import com.mwbm.clearlist.core.designsystem.component.PageRows
+import com.mwbm.clearlist.core.designsystem.component.PageScreen
+import com.mwbm.clearlist.core.designsystem.component.PageSection
+import com.mwbm.clearlist.core.designsystem.component.PageStepper
+import com.mwbm.clearlist.core.designsystem.component.PageTag
+import com.mwbm.clearlist.core.designsystem.component.PageTick
+import com.mwbm.clearlist.core.designsystem.component.PageTitle
+import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.bodySize
+import com.mwbm.clearlist.core.designsystem.component.pageColors
+import com.mwbm.clearlist.core.designsystem.component.rowHeight
 import com.mwbm.clearlist.core.featureslogic.MealShopping
 import com.mwbm.clearlist.core.featureslogic.MealWeek
 import com.mwbm.clearlist.core.featureslogic.PlannedMeal
+import com.mwbm.clearlist.core.featureslogic.RecipeHue
 import com.mwbm.clearlist.core.featureslogic.RecipeMath
 import com.mwbm.clearlist.core.featureslogic.RecipeSearch
 import com.mwbm.clearlist.core.featureslogic.ingredientLines
@@ -277,7 +327,25 @@ internal fun AddRecipeToPlanSheet(
     AddMealSheet(viewModel, planId = null, recipeId = recipeId, servings = servings, onDismiss = onDismiss)
 }
 
-private enum class MealFrom { RECIPES, FAVOURITES, NAME }
+/** A meal sheet's page: its bar over sections on the style's canvas. */
+@Composable
+internal fun MealSheetPage(
+    title: String,
+    cancelTag: String,
+    onDismiss: () -> Unit,
+    tag: String,
+    confirm: SheetConfirm? = null,
+    foot: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    PageScreen(
+        Modifier.imePadding(),
+        tag = tag,
+        bar = { RecipeSheetBar(title, cancelTag, onDismiss, confirm) },
+        foot = foot,
+        content = content,
+    )
+}
 
 /** Adding a meal to [planId] (null asks which plan), or replacing what [replacing] holds. */
 @Composable
@@ -296,17 +364,32 @@ internal fun AddMealSheet(
         onDismiss()
     }
     LaunchedEffect(Unit) { viewModel.reset() }
-    var from by rememberSaveable { mutableStateOf(MealFrom.RECIPES) }
-    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(ui.done) { if (ui.done) close() }
+    ClearlistBottomSheet(onDismissRequest = close) {
+        AddMealContent(ui, planId, close, viewModel::save, recipeId, servings, day, replacing)
+    }
+    if (ui.asking != null) ShareRecipeQuestion(viewModel::answer)
+}
+
+/** What [AddMealSheet] draws. A tap on a recipe is all it takes; [onSave] takes the meal and a new plan's name. */
+@Composable
+internal fun AddMealContent(
+    ui: AddMealUi,
+    planId: UUID?,
+    onDismiss: () -> Unit,
+    onSave: (MealChoice, String) -> Unit,
+    recipeId: UUID? = null,
+    servings: Int? = null,
+    day: String? = null,
+    replacing: UUID? = null,
+) {
     var name by rememberSaveable { mutableStateOf("") }
     var search by rememberSaveable { mutableStateOf("") }
     var pickedPlan by rememberSaveable { mutableStateOf(planId?.toString()) }
     var date by rememberSaveable { mutableStateOf(day ?: MealWeek.day(LocalDate.now())) }
     var slot by rememberSaveable { mutableStateOf(MealShopping.Slot.DINNER) }
     var count by rememberSaveable { mutableStateOf(servings) }
-    LaunchedEffect(ui.done) { if (ui.done) close() }
     LaunchedEffect(ui.loaded) {
-        if (ui.loaded && recipeId == null && ui.recipes.isEmpty()) from = MealFrom.NAME
         if (ui.loaded && pickedPlan == null) {
             pickedPlan =
                 ui.plans
@@ -315,98 +398,177 @@ internal fun AddMealSheet(
                     ?.toString()
         }
     }
-    val picked = recipeId ?: chosen?.takeIf { from != MealFrom.NAME }?.let(UUID::fromString)
-    val canSave = !ui.working && ui.loaded && (if (from == MealFrom.NAME && recipeId == null) name.isNotBlank() else picked != null)
     val newPlanName = stringResource(R.string.recipes_new_plan_name)
-    RecipeSheet(
+    val ready = ui.loaded && !ui.working
+    val save = { recipe: UUID? ->
+        if (ready) {
+            onSave(MealChoice(pickedPlan?.let(UUID::fromString), recipe, name, MealEdit(date, slot, count), replacing), newPlanName)
+        }
+    }
+    val recipe = ui.recipes.firstOrNull { it.id == recipeId }
+    val addToPlan = stringResource(R.string.meal_add_to_plan)
+    val planAndDay: @Composable () -> Unit = {
+        if (planId == null && ui.plans.size > 1) {
+            MealPicker(
+                stringResource(R.string.meal_plan_label),
+                pickedPlan,
+                ui.plans.map { it.id.toString() to it.name },
+                { pickedPlan = it },
+                "meal-plan-picker",
+            )
+        }
+        MealDayField(date, { date = it })
+    }
+    MealSheetPage(
         stringResource(if (replacing == null) R.string.plan_add_meal else R.string.meal_replace_title),
         "meal-add-cancel",
-        close,
+        onDismiss,
         "meal-add-sheet",
-        confirm =
-            SheetConfirm(
-                stringResource(if (replacing == null) R.string.meal_add else R.string.meal_replace_button),
-                "meal-add-save",
-                canSave,
-            ) {
-                viewModel.save(
-                    MealChoice(
-                        pickedPlan?.let(UUID::fromString),
-                        picked,
-                        name,
-                        MealEdit(date, slot, count),
-                        replacing,
-                    ),
-                    newPlanName,
-                )
+        foot =
+            recipeId?.let { id ->
+                { PageButton(addToPlan, { save(id) }, Modifier.testTag("meal-add-save"), primary = true, enabled = ready) }
             },
     ) {
-        ui.failure?.let { BasicText(it, Modifier.testTag("meal-add-failure"), style = appText(13f, WarningText.color())) }
-        if (recipeId == null) {
-            RecipeCard {
-                RecipeChoice(
-                    stringResource(R.string.meal_add_from),
-                    from,
-                    listOf(
-                        MealFrom.RECIPES to stringResource(R.string.meal_from_recipes),
-                        MealFrom.FAVOURITES to stringResource(R.string.meal_from_favourites),
-                        MealFrom.NAME to stringResource(R.string.meal_from_name),
-                    ),
-                    { from = it },
-                    "meal-source",
-                )
-                if (from == MealFrom.NAME) {
-                    RecipeField(stringResource(R.string.meal_name), name, { name = it }, "meal-name")
-                } else {
-                    RecipeField(stringResource(R.string.meal_search), search, { search = it }, "meal-search")
+        CompositionLocalProvider(LocalPageHex provides recipe?.let { RecipeHue.hex(it.name) }) {
+            ui.failure?.let { PageNote(it, Modifier.testTag("meal-add-failure"), warning = true) }
+            if (recipeId != null) {
+                if (recipe != null) PageTitle(recipe.name)
+                PageCard {
+                    planAndDay()
+                    MealServingsField(count, { count = it })
                 }
-            }
-            if (from != MealFrom.NAME) {
-                val shown =
-                    ui.recipes.filter {
-                        (from != MealFrom.FAVOURITES || it.isFavourite) &&
-                            (search.isEmpty() || RecipeSearch.matches(search, it.name, it.ingredientLines, it.tags))
-                    }
-                if (shown.isEmpty()) {
-                    val none =
-                        if (from == MealFrom.FAVOURITES) R.string.recipes_no_favourites else R.string.meal_no_recipes
-                    BasicText(stringResource(none), style = recipeSecondary())
+                MealSlotChips(slot, { slot = it })
+            } else {
+                if (replacing == null) {
+                    if (day != null) PageTitle(mealDayTitle(day)) else PageCard { planAndDay() }
+                    MealSlotChips(slot, { slot = it })
                 }
-                for (recipe in shown) {
-                    RecipeTick(
-                        recipe.name,
-                        null,
-                        chosen == recipe.id.toString(),
-                        { chosen = recipe.id.toString() },
-                        Modifier.testTag("meal-pick-${recipe.name}"),
-                        radio = true,
-                    )
-                }
-            }
-        }
-        if (replacing == null) {
-            RecipeCard {
-                if (planId == null) {
-                    val none = stringResource(R.string.meal_new_plan)
-                    RecipeChoice(
-                        stringResource(R.string.meal_plan_label),
-                        pickedPlan,
-                        if (ui.plans.isEmpty()) {
-                            listOf<Pair<String?, String>>(
-                                null to none,
-                            )
-                        } else {
-                            ui.plans.map { it.id.toString() to it.name }
-                        },
-                        { pickedPlan = it },
-                        "meal-plan-picker",
-                    )
-                }
-                MealWhenFields(date, { date = it }, slot, { slot = it }, count, { count = it })
+                YourRecipes(ui.recipes, search, { search = it }) { save(it) }
+                SomethingElse(name, { name = it }, replacing != null, ready) { save(null) }
             }
         }
     }
-    if (ui.asking != null) ShareRecipeQuestion(viewModel::answer)
+}
+
+@Composable
+private fun YourRecipes(
+    recipes: List<Recipe>,
+    search: String,
+    onSearch: (String) -> Unit,
+    onPick: (UUID) -> Unit,
+) {
+    if (recipes.isEmpty()) return
+    val tokens = ClearlistTheme.tokens
+    // Favourites first.
+    val shown =
+        recipes
+            .filter { search.isEmpty() || RecipeSearch.matches(search, it.name, it.ingredientLines, it.tags) }
+            .sortedByDescending { it.isFavourite }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        StyleSectionTitle(stringResource(R.string.meal_your_recipes), hasRule = false)
+        if (recipes.size > SEARCH_FROM) {
+            val words = stringResource(R.string.meal_search)
+            PageCard { MealTextField(search, onSearch, words, words, "meal-search") }
+        }
+        if (shown.isEmpty()) PageNote(stringResource(R.string.meal_nothing_matches))
+        val favourite = stringResource(R.string.meal_favourite)
+        PageRows(shown, hex = { RecipeHue.hex(it.name) }) { recipe ->
+            PageRow(
+                recipe.name,
+                Modifier
+                    .clickable(role = Role.Button) { onPick(recipe.id) }
+                    .semantics(mergeDescendants = true) {}
+                    .testTag("meal-pick-${recipe.name}"),
+                detail = recipe.tags.joinToString(" · ").ifEmpty { null },
+                leading =
+                    if (tokens.style == ClearlistStyle.LEDGER) {
+                        null
+                    } else {
+                        { ColorMarker(RecipeHue.hex(recipe.name), "fork.knife", size = 32.dp) }
+                    },
+                trailing =
+                    if (recipe.isFavourite) {
+                        {
+                            Box(Modifier.semantics { contentDescription = favourite }) {
+                                Symbol("heart.fill", 13f, tokens.colors.accent)
+                            }
+                        }
+                    } else {
+                        null
+                    },
+            )
+        }
+    }
+}
+
+private const val SEARCH_FROM = 6
+
+/** A meal by its name: "Leftovers". */
+@Composable
+private fun SomethingElse(
+    name: String,
+    onName: (String) -> Unit,
+    replacing: Boolean,
+    ready: Boolean,
+    onSave: () -> Unit,
+) {
+    val canSave = ready && name.isNotBlank()
+    PageSection(stringResource(R.string.meal_something_else)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = ClearlistTheme.tokens.rowHeight),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MealTextField(
+                name,
+                onName,
+                stringResource(R.string.meal_name_hint),
+                stringResource(R.string.meal_name),
+                "meal-name",
+                Modifier.weight(1f),
+                onDone = { if (canSave) onSave() },
+            )
+            Box(
+                Modifier
+                    .heightIn(min = 44.dp)
+                    .alpha(if (name.isBlank()) 0.4f else 1f)
+                    .clickable(enabled = canSave, role = Role.Button, onClick = onSave)
+                    .testTag("meal-name-save"),
+                contentAlignment = Alignment.Center,
+            ) {
+                PageTag(stringResource(if (replacing) R.string.meal_replace_button else R.string.meal_add))
+            }
+        }
+    }
+}
+
+/** A field on a card with its words shown until something is typed. */
+@Composable
+private fun MealTextField(
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: String,
+    label: String,
+    tag: String,
+    modifier: Modifier = Modifier,
+    onDone: (() -> Unit)? = null,
+) {
+    val tokens = ClearlistTheme.tokens
+    Box(modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+        if (value.isEmpty()) {
+            BasicText(placeholder, Modifier.clearAndSetSemantics {}, style = appText(tokens.bodySize, tokens.colors.textTertiary))
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = appText(tokens.bodySize, tokens.colors.text),
+            cursorBrush = SolidColor(tokens.colors.accent),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
+            modifier = Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = label },
+        )
+    }
 }
 
 @Composable
@@ -421,36 +583,115 @@ internal fun slotTitle(slot: MealShopping.Slot): String =
         },
     )
 
-/** Day, time of day and servings. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Breakfast, lunch, dinner, snack or other. */
 @Composable
-internal fun MealWhenFields(
-    date: String,
-    onDate: (String) -> Unit,
+private fun MealSlotChips(
     slot: MealShopping.Slot,
     onSlot: (MealShopping.Slot) -> Unit,
-    servings: Int?,
-    onServings: (Int?) -> Unit,
+    enabled: Boolean = true,
+) {
+    PageChips(
+        MealShopping.Slot.entries,
+        title = { slotTitle(it) },
+        chosen = slot,
+        onChoose = onSlot,
+        modifier = Modifier.testTag("meal-slot"),
+        tag = { "meal-slot-${it.id}" },
+        enabled = enabled,
+    )
+}
+
+/** "Day" and its date, which opens the picker. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MealDayField(
+    date: String,
+    onDate: (String) -> Unit,
     enabled: Boolean = true,
 ) {
     var picking by remember { mutableStateOf(false) }
-    val dayLabel = stringResource(R.string.meal_day)
-    RecipeChoiceRow(dayLabel, mealDayTitle(date), "meal-day", enabled) { picking = true }
-    val slots = MealShopping.Slot.entries.map { it to slotTitle(it) }
-    RecipeChoice(stringResource(R.string.meal_meal), slot, slots, onSlot, "meal-slot", enabled = enabled)
-    val title =
-        servings?.let { stringResource(R.string.recipe_servings, it) } ?: stringResource(R.string.meal_servings_written)
-    RecipeStepper(
-        title,
-        onLess = { onServings(servings?.let { (it - 1).takeIf { n -> n > 0 } }) }.takeIf { enabled && servings != null },
-        onMore = { onServings((servings ?: 0) + 1) }.takeIf { enabled && (servings ?: 0) < RecipeMath.MAX_SERVINGS },
-        modifier = Modifier.testTag("meal-servings"),
-    )
+    val title = stringResource(R.string.meal_day)
+    val spoken = "$title, ${mealDayTitle(date)}"
+    val tokens = ClearlistTheme.tokens
+    PageField(title) {
+        Box(
+            Modifier
+                .heightIn(min = 44.dp)
+                .clickable(enabled = enabled, role = Role.Button) { picking = true }
+                .semantics { contentDescription = spoken }
+                .testTag("meal-day"),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                dayText(date, "dMMMy"),
+                Modifier
+                    .background(tokens.colors.textTertiary.copy(alpha = 0.12f), RoundedCornerShape(tokens.metrics.fieldRadius))
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .clearAndSetSemantics {},
+                style = appText(tokens.bodySize, if (enabled) tokens.colors.text else tokens.colors.textTertiary),
+            )
+        }
+    }
     if (picking) {
         ClearlistDatePickerDialog(MealWeek.date(date) ?: LocalDate.now(), stringResource(R.string.recipe_cancel), { picking = false }, {
             it?.let { day -> onDate(MealWeek.day(day)) }
             picking = false
         })
+    }
+}
+
+/** Servings on a meal: none means as the recipe is written. */
+@Composable
+private fun MealServingsField(
+    servings: Int?,
+    onServings: (Int?) -> Unit,
+    enabled: Boolean = true,
+) {
+    PageField(stringResource(R.string.meal_servings)) {
+        PageStepper(
+            servings?.let { stringResource(R.string.meal_serves, it) } ?: stringResource(R.string.meal_as_written),
+            "meal-servings",
+            value = servings ?: 0,
+            range = if (enabled) 0..RecipeMath.MAX_SERVINGS.toInt() else IntRange.EMPTY,
+            onValue = { onServings(it.takeIf { count -> count > 0 }) },
+        )
+    }
+}
+
+/** A name and the choice made for it, which opens the others. */
+@Composable
+private fun <T> MealPicker(
+    title: String,
+    selected: T,
+    options: List<Pair<T, String>>,
+    onPick: (T) -> Unit,
+    tag: String,
+    enabled: Boolean = true,
+) {
+    var open by remember { mutableStateOf(false) }
+    val value = options.firstOrNull { it.first == selected }?.second.orEmpty()
+    val colors = ClearlistTheme.colors
+    val ink = if (enabled) pageColors().accent else colors.textTertiary
+    PageField(title) {
+        Box {
+            Row(
+                Modifier
+                    .heightIn(min = 44.dp)
+                    .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
+                    .semantics(mergeDescendants = true) { contentDescription = "$title, $value" }
+                    .testTag(tag),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(value, Modifier.clearAndSetSemantics {}, style = appText(ClearlistTheme.tokens.bodySize, ink))
+                Symbol("chevron.up.chevron.down", 12f, ink)
+            }
+            ContextMenu(
+                open,
+                onDismiss = { open = false },
+                entries = options.map { (option, name) -> MenuEntry(name, null, checked = option == selected) { onPick(option) } },
+            )
+        }
     }
 }
 
@@ -467,81 +708,17 @@ internal fun MealSheet(
     onRepeat: (List<String>) -> Unit,
     onRemove: () -> Unit,
 ) {
-    val planned = meal.meal.meal
-    var date by rememberSaveable(meal.id.toString()) { mutableStateOf(planned.date) }
-    var slot by rememberSaveable(meal.id.toString()) { mutableStateOf(planned.slot) }
-    var servings by rememberSaveable(meal.id.toString()) { mutableStateOf(planned.servings) }
-    var cook by rememberSaveable(meal.id.toString()) { mutableStateOf(meal.cook?.id) }
     var repeating by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
-    val save =
-        SheetConfirm(stringResource(R.string.editor_save), "meal-save") {
-            onSave(MealEdit(date, slot, servings, cook))
-            onDismiss()
-        }
-    RecipeSheet(
-        stringResource(R.string.meal_meal),
-        "meal-cancel",
-        onDismiss,
-        "meal-sheet",
-        confirm = save.takeIf { ui.canEdit },
-    ) {
-        ui.failure?.let { BasicText(it, style = appText(13f, WarningText.color())) }
-        RecipeCard {
-            BasicText(
-                meal.title,
-                Modifier.semantics { heading() },
-                style = appText(20f, ClearlistTheme.colors.text, FontWeight.SemiBold),
-            )
-            val open = stringResource(R.string.meal_open_recipe)
-            when (val source = meal.source) {
-                MealPlanner.Source.None -> Unit
-                MealPlanner.Source.Unavailable ->
-                    BasicText(stringResource(R.string.meal_private_gone), style = recipeSecondary())
-                is MealPlanner.Source.Mine ->
-                    RecipeLink(open, { onOpenRecipe(source.recipe.id, null, planned.servings) }, Modifier.testTag("meal-open-recipe"))
-                is MealPlanner.Source.Shared ->
-                    RecipeLink(
-                        open,
-                        { onOpenRecipe(source.recipeId, source.name, planned.servings) },
-                        Modifier.testTag("meal-open-recipe"),
-                    )
-            }
-            val share = meal.share
-            if (share != null && meal.source is MealPlanner.Source.Mine) {
-                RecipeChoice(
-                    stringResource(R.string.meal_others),
-                    share,
-                    RecipeWire.Share.entries.map { it to it.title },
-                    onShare,
-                    "meal-share",
-                )
-            }
-        }
-        RecipeCard {
-            MealWhenFields(date, { date = it }, slot, { slot = it }, servings, { servings = it }, enabled = ui.canEdit)
-            if (ui.people.isNotEmpty()) {
-                val nobody = stringResource(R.string.meal_nobody)
-                RecipeChoice(
-                    stringResource(R.string.meal_who),
-                    cook,
-                    listOf<Pair<String?, String>>(null to nobody) + ui.people.map { it.id to it.displayName },
-                    { cook = it },
-                    "meal-cook",
-                    enabled = ui.canEdit,
-                )
-            }
-        }
-        if (ui.canEdit) {
-            RecipeAction(stringResource(R.string.meal_replace), "arrow.triangle.2.circlepath", onReplace, Modifier.testTag("meal-replace"))
-            RecipeAction(stringResource(R.string.meal_repeat), "repeat", { repeating = true }, Modifier.testTag("meal-repeat"))
-            RecipeAction(stringResource(R.string.meal_remove), "trash", { removing = true }, Modifier.testTag("meal-remove"))
-        }
+    ClearlistBottomSheet(onDismissRequest = onDismiss) {
+        MealContent(ui, meal, onDismiss, onSave, onShare, onOpenRecipe, onReplace, { repeating = true }, { removing = true })
     }
     if (repeating) {
-        RepeatMealSheet(ui.days, planned.date, onDismiss = { repeating = false }) {
-            repeating = false
-            onRepeat(it)
+        ClearlistBottomSheet(onDismissRequest = { repeating = false }) {
+            RepeatMealContent(ui.days, meal.meal.meal.date, onDismiss = { repeating = false }) {
+                repeating = false
+                onRepeat(it)
+            }
         }
     }
     if (removing) {
@@ -549,6 +726,119 @@ internal fun MealSheet(
             removing = false
             onRemove()
             onDismiss()
+        }
+    }
+}
+
+/** What [MealSheet] draws. */
+@Composable
+internal fun MealContent(
+    ui: PlanUi,
+    meal: PlanMeal,
+    onDismiss: () -> Unit,
+    onSave: (MealEdit) -> Unit,
+    onShare: (RecipeWire.Share) -> Unit,
+    onOpenRecipe: (UUID, String?, Int?) -> Unit,
+    onReplace: () -> Unit,
+    onRepeat: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val planned = meal.meal.meal
+    var date by rememberSaveable(meal.id.toString()) { mutableStateOf(planned.date) }
+    var slot by rememberSaveable(meal.id.toString()) { mutableStateOf(planned.slot) }
+    var servings by rememberSaveable(meal.id.toString()) { mutableStateOf(planned.servings) }
+    var cook by rememberSaveable(meal.id.toString()) { mutableStateOf(meal.cook?.id) }
+    val save =
+        SheetConfirm(stringResource(R.string.editor_save), "meal-save") {
+            onSave(MealEdit(date, slot, servings, cook))
+            onDismiss()
+        }
+    MealSheetPage(
+        stringResource(R.string.meal_meal),
+        "meal-cancel",
+        onDismiss,
+        "meal-sheet",
+        confirm = save.takeIf { ui.canEdit },
+    ) {
+        CompositionLocalProvider(LocalPageHex provides planned.link?.let { RecipeHue.hex(meal.title) }) {
+            ui.failure?.let { PageNote(it, warning = true) }
+            PageTitle(meal.title)
+            MealRecipe(meal, onShare, onOpenRecipe)
+            MealSlotChips(slot, { slot = it }, ui.canEdit)
+            PageCard {
+                MealDayField(date, { date = it }, ui.canEdit)
+                MealServingsField(servings, { servings = it }, ui.canEdit)
+                if (ui.people.isNotEmpty()) {
+                    val nobody = stringResource(R.string.meal_nobody)
+                    MealPicker(
+                        stringResource(R.string.meal_who),
+                        cook,
+                        listOf<Pair<String?, String>>(null to nobody) + ui.people.map { it.id to it.displayName },
+                        { cook = it },
+                        "meal-cook",
+                        ui.canEdit,
+                    )
+                }
+            }
+            if (ui.canEdit) {
+                PageCard {
+                    PageAction(
+                        stringResource(R.string.meal_replace_button),
+                        "arrow.triangle.2.circlepath",
+                        onReplace,
+                        Modifier.testTag("meal-replace"),
+                    )
+                    PageAction(stringResource(R.string.meal_repeat), "repeat", onRepeat, Modifier.testTag("meal-repeat"))
+                    PageAction(
+                        stringResource(R.string.meal_remove),
+                        "trash",
+                        onRemove,
+                        Modifier.testTag("meal-remove"),
+                        destructive = true,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The way to the meal's recipe, and what others on the plan can see of one's own. */
+@Composable
+private fun MealRecipe(
+    meal: PlanMeal,
+    onShare: (RecipeWire.Share) -> Unit,
+    onOpenRecipe: (UUID, String?, Int?) -> Unit,
+) {
+    val servings = meal.meal.meal.servings
+    val open: () -> Unit =
+        when (val source = meal.source) {
+            MealPlanner.Source.None -> return
+            MealPlanner.Source.Unavailable -> {
+                PageNote(stringResource(R.string.meal_private_gone))
+                return
+            }
+            is MealPlanner.Source.Mine -> ({ onOpenRecipe(source.recipe.id, null, servings) })
+            is MealPlanner.Source.Shared -> ({ onOpenRecipe(source.recipeId, source.name, servings) })
+        }
+    PageCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PageAction(
+                stringResource(R.string.meal_open_recipe),
+                "book",
+                open,
+                Modifier.weight(1f).testTag("meal-open-recipe"),
+            )
+            PageChevron()
+        }
+        val share = meal.share
+        if (share != null && meal.source is MealPlanner.Source.Mine) {
+            MealPicker(
+                stringResource(R.string.meal_others),
+                share,
+                RecipeWire.Share.entries.map { it to it.title },
+                onShare,
+                "meal-share",
+            )
         }
     }
 }
@@ -572,7 +862,7 @@ internal fun RemoveMealAlert(
 
 /** This week and the next, less the meal's own day. */
 @Composable
-private fun RepeatMealSheet(
+internal fun RepeatMealContent(
     days: List<String>,
     own: String,
     onDismiss: () -> Unit,
@@ -580,21 +870,24 @@ private fun RepeatMealSheet(
 ) {
     val choices = (days + days.mapNotNull { day -> MealWeek.date(day)?.plusWeeks(1)?.let(MealWeek::day) }).filter { it != own }
     var chosen by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    RecipeSheet(
+    MealSheetPage(
         stringResource(R.string.meal_repeat_title),
         "meal-repeat-cancel",
         onDismiss,
         "meal-repeat-sheet",
         confirm = SheetConfirm(stringResource(R.string.meal_add), "meal-repeat-save", chosen.isNotEmpty()) { onAdd(chosen) },
     ) {
-        for (day in choices) {
-            RecipeTick(
-                mealDayTitle(day),
-                null,
-                day in chosen,
-                { chosen = if (day in chosen) chosen - day else chosen + day },
-                Modifier.testTag("meal-repeat-$day"),
-            )
+        PageCard {
+            for (day in choices) {
+                val on = day in chosen
+                PageRow(
+                    mealDayTitle(day),
+                    Modifier
+                        .toggleable(on, role = Role.Checkbox) { chosen = if (on) chosen - day else chosen + day }
+                        .testTag("meal-repeat-$day"),
+                    leading = { PageTick(on) },
+                )
+            }
         }
     }
 }

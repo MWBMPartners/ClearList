@@ -31,7 +31,7 @@ public interface CookingAlerts {
     public fun cancel(id: String)
 
     /** The alert itself, now. */
-    public fun post(id: String)
+    public fun post(alert: CookAlert)
 }
 
 /** Why cooking stopped, or what was refused; the screen shows it until dismissed. */
@@ -302,6 +302,49 @@ public class CookingEngine(
         save()
     }
 
+    /** Alone only: how long a step's timer is, or a timer for a step without one. */
+    public fun setTimer(
+        step: String,
+        minutes: Int,
+    ) {
+        ensureAccount()
+        val state = state?.takeIf { !it.isShared } ?: return
+        if (state.payload.steps.none { it.id == step }) return
+        show(state.copy(payload = state.payload.timed(step, minutes)))
+        save()
+    }
+
+    /**
+     * Alone only: [step]'s timer from the start again at [minutes], for more time after it is up or another of the step's
+     * times. True when it set a timer going, as [tap].
+     */
+    public fun restart(
+        step: String,
+        minutes: Int,
+    ): Boolean {
+        ensureAccount()
+        val state = state?.takeIf { !it.isShared } ?: return false
+        if (state.payload.steps.none { it.id == step }) return false
+        show(state.copy(payload = state.payload.timed(step, minutes), events = state.events.filterNot { it.step == step }))
+        return tap(CookPlan.EventKind.STARTED, step)
+    }
+
+    /** Alone only: the step on screen, kept for a cook without a schedule. */
+    public fun show(step: String) {
+        ensureAccount()
+        val state = state?.takeIf { !it.isShared } ?: return
+        show(state.copy(shown = step))
+        save()
+    }
+
+    private fun CookPayload.timed(
+        step: String,
+        minutes: Int,
+    ): CookPayload {
+        val kept = minutes.coerceIn(1, CookPlan.MAX_MINUTES)
+        return copy(steps = steps.map { if (it.id == step) it.copy(minutes = kept) else it })
+    }
+
     // Syncing
 
     /** Sends what is queued and reads what others did. One at a time; a call made meanwhile runs again after. */
@@ -448,7 +491,8 @@ public class CookingEngine(
 
     /**
      * Makes the alarms set match the running timers. A timer that ran out with its alarm still waiting (an inexact one, or
-     * the phone was off) is announced now rather than cancelled in silence.
+     * the phone was off) is announced now rather than cancelled in silence. An alert's words come from the session kept
+     * here, so they are there after the app was killed or the phone restarted.
      */
     public fun arm() {
         if (!enabled()) {
@@ -461,18 +505,19 @@ public class CookingEngine(
         val keep = wanted.mapTo(LinkedHashSet()) { it.id }
         val ranOut =
             if (state == null || !state.canTap || state.isExpired(now)) {
-                emptySet()
+                emptyMap()
             } else {
                 state
                     .live(state.plan, now)
                     .steps
                     .filter { it.overdue && state.isTimed(it.id) }
-                    .mapTo(HashSet()) { CookAlert.PREFIX + it.id }
+                    .mapNotNull { CookAlert.of(state, it.id, 0) }
+                    .associateBy { it.id }
             }
         for (id in store.alarms().ids) {
             if (id in keep) continue
             alerts.cancel(id)
-            if (id in ranOut) alerts.post(id)
+            ranOut[id]?.let(alerts::post)
         }
         // Written first: a killed process must not leave an alarm nothing remembers.
         store.setAlarms(account(), keep)
