@@ -2,6 +2,25 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 25 December 2026, 12:21: the recipe, meal and cooking pages are new on both phones
+
+The owner's requests of the morning. The decisions are in [ARCHITECTURE.md](ARCHITECTURE.md) A6.
+
+- **A recipe is read first.** The pencil opens the editor; ingredients and steps are added, taken away and moved inside their own sections. Nothing to add sits above the recipe any more.
+- **Every page of it is redrawn from shared parts** that take the five styles: library, recipe, editor, import, week, meals, shopping, What's at Home, choosing what to cook, cooking step by step, timers, schedule.
+- **A timer has the length the recipe gives,** keeps going while the person reads other steps, and says what it was for when it ends: "Time's up: Simmer the sauce".
+- **What's at Home is worked out from what the person buys and how often.** It shows once five things have a steady habit. When a recipe goes on a grocery list, what they likely have is grey, says why, and waits for a tap.
+- **Section titles grow with the text size, across the iPhone app.** Looking at all 42 pictures at the largest size showed one title broken by what stood beside it (a project's "Overview" and its date); the second now goes under the first, on both phones.
+- **Found by looking, and put right:** at the largest text the iPhone editor's remove buttons covered the words, and Android's number boxes floated; the What's at Home tile could say "0 things you likely have".
+- **Code nothing used is gone:** the first recipe-to-schedule bridge (`RecipeCooking`) and its cases.
+- **Known, not changed:** a sheet's title on Android is cut short at the largest text ("Add to Grocery Li…"), as in every sheet there. Android shows no recipe pictures.
+
+Checked, only what uses the changed code: on iOS 27.2 and 26.5 the recipe and cooking screen tests, the dinner party journey, and
+the style tour of the pages with section titles, all passed; on Android the recipe, cooking and at-home tests, the picture
+tests of the changed pages, and lint, all passed. After the last change to the section title, the Ask, Inbox and project pages were
+run again on the iPhone (Ask on 27.2 only), and the main tabs on 26.5. Not done: nothing here was tried on a real phone, and Android
+was not run on a device.
+
 ## 25 December 2026, 10:39: V2's database changes are live
 
 The owner asked for them. All 20 waiting migrations are in production; `supabase/ROLLOUT.md` has the record and the undo. Their phone had been
