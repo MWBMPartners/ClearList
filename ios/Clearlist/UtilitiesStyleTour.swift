@@ -265,6 +265,7 @@ private struct StyleTourHost: View {
         recipe.isFavourite = true
         modelContext.insert(recipe)
         let groceries = all.first { $0.name == StyleGallery.groceriesName } ?? ClearList(name: StyleGallery.groceriesName)
+        groceries.listType = .grocery
         // Coffee bought every week, last ten days ago: running low.
         for week in 0..<5 {
             modelContext.insert(PurchaseHistory(itemName: "coffee", quantity: 1, unit: "each",

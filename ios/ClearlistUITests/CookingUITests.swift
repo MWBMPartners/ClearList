@@ -19,38 +19,43 @@ final class CookingUITests: UITestCase {
         if allow.waitForExistence(timeout: 3) { allow.tap() }
     }
 
-    /// Plan, timer, kill, carry on, both steps done, end.
+    /// Straight to the first step with its timer ready; the timer goes on through a kill and behind the next step.
     @MainActor
     private func cook(_ style: String) {
         var app = launch("fresh", ["-ClearlistStyle", style])
-        let start = app.buttons["cooking-start"]
-        XCTAssertTrue(start.waitForExistence(timeout: 30), "the plan is reviewed first")
-        capture("Cooking plan \(style)", app)
-        start.tap()
-        let primary = app.buttons["cooking-primary"]
-        XCTAssertTrue(primary.waitForExistence(timeout: 10))
-        XCTAssertEqual(primary.label, "Start Timer")
-        primary.tap()
+        let button = app.buttons["cooking-timer-button"]
+        XCTAssertTrue(button.waitForExistence(timeout: 30), "no form first")
+        XCTAssertEqual(button.label, "Start 10 Min Timer", "the recipe's own time")
+        capture("Cooking first step \(style)", app)
+        button.tap()
         allowAlerts()
-        let timer = app.staticTexts["cooking-timer"].firstMatch
-        XCTAssertTrue(timer.waitForExistence(timeout: 10))
-        capture("Cooking timer \(style)", app)
+        XCTAssertTrue(button.wait(for: \.label, toEqual: "Pause", timeout: 10))
         app.terminate()
 
         app = launch("demo", ["-ClearlistStyle", style])
-        XCTAssertTrue(app.staticTexts["cooking-timer"].firstMatch.waitForExistence(timeout: 30), "the timer is still running")
-        XCTAssertEqual(app.buttons["cooking-primary"].label, "Done")
-        app.buttons["cooking-secondary"].tap()
-        XCTAssertEqual(app.buttons["cooking-primary"].label, "Resume")
+        XCTAssertTrue(button.waitForExistence(timeout: 30))
+        XCTAssertEqual(button.label, "Pause", "the timer is still running")
+        button.tap()
+        XCTAssertTrue(button.wait(for: \.label, toEqual: "Resume", timeout: 5))
         capture("Cooking paused \(style)", app)
-        app.buttons["cooking-primary"].tap()
-        app.buttons["cooking-primary"].tap()
-        XCTAssertTrue(app.buttons["cooking-undo"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["cooking-primary"].label, "Start Timer")
+        button.tap()
+        XCTAssertTrue(button.wait(for: \.label, toEqual: "Pause", timeout: 5))
+
+        app.buttons["cooking-forward"].tap()
+        XCTAssertTrue(button.wait(for: \.label, toEqual: "Start 12 Min Timer", timeout: 5))
+        let sauce = app.buttons["cooking-strip-0"]
+        XCTAssertTrue(sauce.waitForExistence(timeout: 5), "the first timer goes on")
+        XCTAssertTrue(sauce.label.hasPrefix("Simmer the tomato sauce"), "and says what it is for: \(sauce.label)")
+        app.buttons["cooking-plus"].tap()
+        XCTAssertTrue(button.wait(for: \.label, toEqual: "Start 13 Min Timer", timeout: 5))
+        button.tap()
         capture("Cooking second step \(style)", app)
-        app.buttons["cooking-secondary"].tap()
-        XCTAssertTrue(app.staticTexts["Every step is marked done."].waitForExistence(timeout: 5))
-        capture("Cooking all done \(style)", app)
+        sauce.tap()
+        XCTAssertTrue(app.buttons["cooking-strip-1"].waitForExistence(timeout: 5), "back at the first step, the second goes on")
+        app.buttons["cooking-forward"].tap()
+        XCTAssertTrue(sauce.waitForExistence(timeout: 5))
+        app.buttons["cooking-forward"].tap()
+        app.buttons["Keep Cooking"].firstMatch.tap()
         app.buttons["cooking-close"].tap()
         XCTAssertTrue(app.buttons["cooking-bar"].waitForExistence(timeout: 5), "the way back")
         if style == "native" {

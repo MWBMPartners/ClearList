@@ -174,7 +174,7 @@ struct CookingScreen: View {
             .padding(.horizontal, theme.cardInset)
             .background(isCurrent && theme.style == .tint ? PageColors(hue).wash : theme.cardFill, in: shape)
             .overlay { if theme.style == .compact { shape.strokeBorder(theme.separator, lineWidth: 1) } }
-            .overlay(alignment: .bottom) { if theme.style == .ledger { PageLine() } }
+            .overlay(alignment: .bottom) { if theme.style == .ledger, !isCurrent { PageLine() } }
     }
 
     private var hue: String? { engine.state?.payload.dishes.first.map { RecipeHue.hex($0.title) } }
@@ -288,12 +288,10 @@ struct CookingScreen: View {
     @ViewBuilder private func nextCard(_ state: CookSessionState, _ plan: CookPlan.Plan, _ live: CookPlan.Live,
                                        after: String, _ theme: Theme) -> some View {
         if let id = state.upNext(after: after, live: live, plan: plan), let step = state.payload.steps.first(where: { $0.id == id }) {
-            card(theme) {
+            let start = state.isScheduled ? plan.steps.first { $0.id == id }?.start : nil
+            VStack(spacing: 8) {
                 heading("Next")
-                Text(step.text).appFont(size: 17).foregroundStyle(theme.text)
-                if state.isScheduled, let start = plan.steps.first(where: { $0.id == id })?.start {
-                    Text("Planned for \(time(start))").appFont(size: 13).foregroundStyle(theme.textSecondary)
-                }
+                PageCard { PageRow(title: step.text, detail: start.map { "Planned for \(time($0))" }, isProse: true) {} trailing: {} }
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("cooking-next")
@@ -492,7 +490,7 @@ struct CookingScreen: View {
                         Button(action.title) { perform(action, state, plan, step, now) }
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle").foregroundStyle(theme.accent).frame(width: 44, height: 44)
+                    Image(systemName: "ellipsis").foregroundStyle(theme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Actions for step \(number + 1)")
                 .accessibilityIdentifier("cooking-step-menu-\(number)")
@@ -533,7 +531,7 @@ struct CookingScreen: View {
                 Button { engine.leave(); ended() } label: { Label("Stop on This Phone", systemImage: "iphone.slash") }
             }
         } label: {
-            Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
+            BarIcon("More options", systemImage: "ellipsis")
         }
         .accessibilityLabel("More options")
         .accessibilityIdentifier("cooking-more")

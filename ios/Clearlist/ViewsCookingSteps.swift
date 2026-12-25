@@ -90,7 +90,7 @@ struct CookingSteps: View {
             } message: {
                 Text("Timers stop and their alerts are removed.")
             }
-            .confirmationDialog("A timer is still running", isPresented: $confirmFinish, titleVisibility: .visible) {
+            .alert("A timer is still running", isPresented: $confirmFinish) {
                 Button("Finish Anyway", role: .destructive) { finish(nil) }
                 Button("Keep Cooking", role: .cancel) {}
             } message: {
@@ -150,9 +150,10 @@ struct CookingSteps: View {
     private func strip(_ row: Row, _ theme: Theme) -> some View {
         let shape = RoundedRectangle(cornerRadius: min(theme.cardRadius, 14), style: .continuous)
         let ink = row.isUp ? colors.onFill : theme.text
-        return HStack(spacing: 10) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
             Button { engine.show(row.id) } label: {
-                HStack(spacing: 10) {
+                layout {
                     Image(systemName: row.isUp ? "bell.fill" : row.now.status == .paused ? "pause.fill" : "timer")
                         .foregroundStyle(row.isUp ? ink : colors.accent).accessibilityHidden(true)
                     Text(row.name).appFont(size: 15, weight: .medium).multilineTextAlignment(.leading)
@@ -236,7 +237,7 @@ struct CookingSteps: View {
             .frame(maxWidth: .infinity)
         case .ledger:
             VStack(alignment: .leading, spacing: 6) {
-                figures.font(.appNumber(size: row.isUp ? 52 : 92, weight: .light))
+                figures.font(.app(size: row.isUp ? 52 : 92, weight: .light))
                 StyleProgressBar(progress: share, color: colors.fill, height: 3)
             }
         case .tint, .soft, .compact:
@@ -327,7 +328,7 @@ struct CookingSteps: View {
         PageSection("Next") {
             ForEach(Array(rows)) { row in
                 Button { engine.show(row.id) } label: {
-                    PageRow(title: row.step.text, detail: row.step.dish == current.step.dish ? nil : state.payload.dishTitle(row.step.dish)) {
+                    PageRow(title: row.step.text, detail: row.step.dish == current.step.dish ? nil : state.payload.dishTitle(row.step.dish), isProse: true) {
                         Text("\(row.index + 1)").appNumberFont(size: 15, weight: .semibold).foregroundStyle(theme.textSecondary)
                             .frame(minWidth: 20, alignment: .leading)
                     } trailing: {

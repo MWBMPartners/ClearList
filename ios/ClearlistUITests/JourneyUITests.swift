@@ -195,8 +195,6 @@ final class JourneyUITests: PortraitUITestCase {
         type(app, "recipe-form-servings", "2")
         type(app, "recipe-form-ingredient-1", "200 g spaghetti")
         type(app, "recipe-form-step-1", "Boil the pasta for 10 minutes")
-        // A step is timed by its Minutes box; a time in the words is only offered as a suggestion.
-        type(app, "recipe-form-step-minutes-1", "10")
         tap(app, "recipe-form-save")
         XCTAssertTrue(element(app, "recipe-title").waitForExistence(timeout: 10))
         app.terminate()
@@ -246,15 +244,14 @@ final class JourneyUITests: PortraitUITestCase {
         tap(app, "recipes-button")
         tap(app, "recipe-row-\(recipe)")
         tap(app, "recipe-start-cooking")
-        tap(app, "cooking-start")
-        let primary = app.buttons["cooking-primary"]
-        XCTAssertTrue(primary.waitForExistence(timeout: 15))
-        XCTAssertEqual(primary.label, "Start Timer")
-        primary.tap()
+        let timer = app.buttons["cooking-timer-button"]
+        XCTAssertTrue(timer.waitForExistence(timeout: 15))
+        XCTAssertEqual(timer.label, "Start 10 Min Timer", "Read from the step's words")
+        timer.tap()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
         if allow.waitForExistence(timeout: 3) { allow.tap() }
         XCTAssertTrue(app.staticTexts["cooking-timer"].firstMatch.waitForExistence(timeout: 10))
-        XCTAssertEqual(primary.label, "Done", "The timer running out doesn't mark the step done: the cook does")
+        XCTAssertTrue(timer.wait(for: \.label, toEqual: "Pause", timeout: 5))
         capture("C cooking", app)
         app.terminate()
 

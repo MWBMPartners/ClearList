@@ -49,7 +49,7 @@ struct PageColors {
         switch theme.style {
         case .native: (tag, onTag) = (theme.accent.opacity(0.12), theme.accent)
         case .ledger: (tag, onTag) = (theme.field, theme.text)
-        case .tint: (tag, onTag) = (own?.wash ?? theme.track, own?.ink ?? theme.text)
+        case .tint: (tag, onTag) = (own?.wash ?? theme.surface, own?.ink ?? theme.text)
         case .soft: (tag, onTag) = (theme.selection, theme.onSelection)
         case .compact: (tag, onTag) = (theme.accentFill.opacity(0.15), theme.accent)
         }
@@ -221,27 +221,34 @@ struct PageRow<Leading: View, Trailing: View>: View {
     var detail: String?
     /// Something to look at before it counts.
     var isQuiet = false
+    /// A sentence to read, not a name.
+    var isProse = false
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
     @Environment(\.pageHex) private var hex
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let theme = Theme.current
-        HStack(spacing: 12) {
-            leading
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).appFont(size: theme.bodySize, weight: theme.rowWeight)
-                    .foregroundStyle(isQuiet ? theme.textSecondary : theme.text)
-                if let detail {
-                    Text(detail).appFont(size: theme.noteSize)
-                        .foregroundStyle(theme.style == .tint && hex != nil ? PageColors(hex).accent : theme.textSecondary)
+        // The largest text needs the whole width: what stands beside the words goes under them.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            HStack(spacing: 12) {
+                leading
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).appFont(size: theme.bodySize, weight: isProse ? .regular : theme.rowWeight)
+                        .foregroundStyle(isQuiet ? theme.textSecondary : theme.text)
+                    if let detail {
+                        Text(detail).appFont(size: theme.noteSize)
+                            .foregroundStyle(theme.style == .tint && hex != nil ? PageColors(hex).accent : theme.textSecondary)
+                    }
                 }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
             trailing
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, theme.style == .compact ? 8 : 10)
         .frame(minHeight: theme.rowHeight)
         .contentShape(Rectangle())
     }
@@ -275,9 +282,12 @@ struct PageField<Control: View>: View {
 /// A chevron at the end of a row that opens something.
 struct PageChevron: View {
     var symbol = "chevron.forward"
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Image(systemName: symbol).appFont(size: 13, weight: .semibold).foregroundStyle(Theme.current.textTertiary).accessibilityHidden(true)
+        if !typeSize.isAccessibilitySize {
+            Image(systemName: symbol).appFont(size: 13, weight: .semibold).foregroundStyle(Theme.current.textTertiary).accessibilityHidden(true)
+        }
     }
 }
 
@@ -463,7 +473,7 @@ struct PageStepper: View {
     var body: some View {
         HStack(spacing: 2) {
             button("minus", "Decrement", to: value - 1)
-            Text(text).appFont(size: 14, weight: .semibold).foregroundStyle(Theme.current.text)
+            Text(text).appFont(size: 14, weight: .semibold).foregroundStyle(Theme.current.text).fixedSize()
                 .accessibilityHidden(true)
             button("plus", "Increment", to: value + 1)
         }

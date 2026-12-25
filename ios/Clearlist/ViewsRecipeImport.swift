@@ -50,15 +50,12 @@ struct RecipeImportFlow: View {
         NavigationStack {
             PageScroll {
                 if let errorText { PageNote(errorText, isWarning: true) }
-                VStack(alignment: .leading, spacing: 8) {
-                    PageCard {
-                        switch way {
-                        case .link: linkField
-                        case .text: textField
-                        case .photo: photoRows
-                        }
+                PageSection(way == .link ? "Recipe link" : way == .text ? "Recipe text" : "Photo or file", note: note) {
+                    switch way {
+                    case .link: linkField
+                    case .text: textField
+                    case .photo: photoRows
                     }
-                    PageNote(note)
                 }
                 if working { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading") }
             }
@@ -119,7 +116,14 @@ struct RecipeImportFlow: View {
             .appFont(size: Theme.current.bodySize)
             .frame(minHeight: 260)
             .scrollContentBackground(.hidden)
+            .padding(.horizontal, -5)   // the editor's own inset
             .padding(.vertical, 8)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text("Tomato Pasta, 200 g spaghetti…").appFont(size: Theme.current.bodySize).foregroundStyle(Theme.current.textTertiary)
+                        .padding(.vertical, 16).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
             .accessibilityLabel("Recipe text")
             .accessibilityIdentifier("recipe-import-text")
     }

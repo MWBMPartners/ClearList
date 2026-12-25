@@ -101,15 +101,9 @@ struct CookingEntry: View {
                 CookingScreen(isAnother: another, ended: ended)
             }
         } else if let notice = engine.notice {
-            ContentUnavailableView {
-                Label("Cooking Stopped", systemImage: "frying.pan")
-            } description: {
-                Text(notice)
-            } actions: {
-                Button("Close") { close() }
-                    .prominentButton()
-            }
-            .navigationTitle("Cooking")
+            PageScroll { PageTitle("Cooking Stopped", detail: notice) }
+                .pageFoot { PageButton(title: "Close", isPrimary: true) { close() } }
+                .navigationTitle("Cooking")
         } else if isJoining {
             ProgressView("Looking for a session").frame(maxWidth: .infinity, maxHeight: .infinity)
                 .navigationTitle("Cooking")
@@ -179,8 +173,7 @@ private struct CookingChooser: View {
     var body: some View {
         Group {
             if recipes.isEmpty {
-                ContentUnavailableView("No Recipes", systemImage: "book.closed",
-                                       description: Text("Save a recipe first, then start cooking it from here."))
+                PageScroll { PageTitle("No recipes yet", detail: "Save a recipe first, then start cooking it from here.") }
             } else {
                 PageScroll {
                     PageTitle("What are you cooking?")
@@ -305,11 +298,11 @@ private struct CookingReview: View {
         .task { if let plan { try? await SharedListSyncEngine.shared.refreshMembers(listID: plan.id) } }
     }
 
-    private func what(_ draft: Draft, _ theme: Theme) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            PageTitle(draft.payload.dishes.map(\.title).joined(separator: ", "),
-                      detail: draft.payload.dishes.count == 1 ? draft.payload.dishes[0].servings.map { "Serves \($0)" } : nil)
-            if let plan = draft.plan {
+    @ViewBuilder private func what(_ draft: Draft, _ theme: Theme) -> some View {
+        PageTitle(draft.payload.dishes.map(\.title).joined(separator: ", "),
+                  detail: draft.payload.dishes.count == 1 ? draft.payload.dishes[0].servings.map { "Serves \($0)" } : nil)
+        if let plan = draft.plan {
+            VStack(alignment: .leading, spacing: 8) {
                 PageCard {
                     PageField("Serve at") {
                         DatePicker("Serve at", selection: Binding(

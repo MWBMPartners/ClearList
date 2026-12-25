@@ -28,7 +28,7 @@ struct PantryView: View {
         let theme = Theme.current
         let listed = Set((groceries?.orderedItems ?? []).filter { !$0.isChecked }.map { Kitchen.key($0.name) })
         PageScroll {
-            PageTitle("What’s at Home", detail: page.isReady ? "Worked out from how often you buy things. An estimate, not a count."
+            PageTitle("What’s at Home", detail: page.isReady ? "Worked out from how often you buy things. An estimate, so check before you rely on it."
                 : "Only what you have noted, kept on this device.")
             if !page.enough.isEmpty {
                 PageSection("Likely enough") {
@@ -58,7 +58,7 @@ struct PantryView: View {
                     }
                 }
             }
-            PageSection("You noted", note: "Check before you rely on it.") {
+            PageSection("You noted") {
                 ForEach(page.noted) { entry in
                     menu(entry.name, "pantry-row-\(entry.name)") {
                         if entry.day != today { still(entry) }

@@ -57,6 +57,32 @@ private func carbonara() -> RecipeDocument {
         #expect(RecipeLineText.line(carbonara().ingredients[0], servings: 2, wanted: 2).text == "200 g spaghetti")
     }
 
+    @Test func anAmountStandsApartOnlyWhereTheWordsBeginWithIt() {
+        func columns(_ line: String, servings: Int? = 2, wanted: Int? = 2) -> [String?] {
+            let read = RecipeLineText.columns(.reading(line, id: "i1"), servings: servings, wanted: wanted)
+            return [read.amount, read.words]
+        }
+        #expect(columns("200 g spaghetti") == ["200 g", "spaghetti"])
+        #expect(columns("200 g spaghetti", wanted: 4) == ["400 g", "spaghetti"])
+        #expect(columns("2 lemons") == ["2", "lemons"])
+        #expect(columns("a little pepper") == [nil, "a little pepper"])
+        #expect(columns("salt") == [nil, "salt"])
+    }
+
+    @Test func timesReadShortAndLong() {
+        #expect([5, 60, 90].map(RecipeLineText.time) == ["5 min", "1 h", "1 h 30"])
+        var document = carbonara()
+        #expect(RecipeLineText.time(document) == nil)
+        (document.prepMinutes, document.cookMinutes) = (5, 20)
+        #expect(RecipeLineText.time(document) == "25 min")
+    }
+
+    /// The same colour on every phone: Android has the same cases.
+    @Test func aRecipesColourComesFromItsName() {
+        #expect(["Tomato Pasta", "tomato pasta", "Green Curry", "Crème brûlée", ""].map(RecipeHue.hex)
+            == ["#FF2D55", "#FF2D55", "#5856D6", "#FF9500", "#30B0C7"])
+    }
+
     @Test func anItemThePlanAddedStaysItsOwnUntilSomeoneChangesIt() throws {
         let amount = try #require(RecipeDocument.amount("2..3"))
         let record = MealShoppingRecord(key: "k", name: "eggs", amount: amount, unit: nil, link: lower(UUID()))

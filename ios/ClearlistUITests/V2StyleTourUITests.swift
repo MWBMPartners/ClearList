@@ -146,7 +146,8 @@ final class V2StyleTourUITests: XCTestCase {
     func testMealsMore() {
         tour([
             Page(name: "meal-repeat", key: "meal", marker: "meal-repeat-save", steps: [.tap("meal-repeat")]),
-            Page(name: "shopping", key: "shopping", marker: "shopping-sheet"),
+            Page(name: "shopping", key: "shopping", marker: "shopping-row-spaghetti"),
+            Page(name: "whats-at-home", key: "pantry", marker: "pantry-thing-spaghetti"),
         ])
     }
 
@@ -156,6 +157,7 @@ final class V2StyleTourUITests: XCTestCase {
             Page(name: "cooking-choose", key: "cooking-choose", marker: "cooking-choose-Test Tomato Pasta"),
             Page(name: "cooking-review", key: "cooking-review", marker: "cooking-start"),
             Page(name: "cooking", key: "cooking", marker: "cooking-screen"),
+            Page(name: "cooking-steps", key: "cooking-timers", marker: "cooking-strip-1"),
         ])
     }
 

@@ -114,13 +114,13 @@ struct AddMealSheet: View {
                     pick(theme)
                 }
             }
+            .accessibilityIdentifier("meal-add-sheet")   // before the foot, whose button would take its name
             .environment(\.pageHex, recipe.map { RecipeHue.hex($0.name) })
             .pageFoot(isShown: recipe != nil) {
                 PageButton(title: "Add to Meal Plan", isPrimary: true) { save(recipe) }
                     .disabled(working)
                     .accessibilityIdentifier("meal-add-save")
             }
-            .accessibilityIdentifier("meal-add-sheet")
             .navigationTitle(replacing == nil ? "Add Meal" : "Replace Meal")
             .inlineTitle()
             .toolbar {
@@ -329,7 +329,7 @@ struct MealSheet: View {
             if let errorText { PageNote(errorText, isWarning: true) }
             PageTitle(planner.title(meal))
             recipeCard(source, meal: meal)
-            VStack(alignment: .leading, spacing: 14) {
+            Group {
                 MealSlotChips(slot: $slot)
                 PageCard {
                     PageField("Day") {

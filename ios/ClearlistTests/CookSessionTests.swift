@@ -189,6 +189,35 @@ private let second = "a/s3"
         #expect(rig.center.ids == [CookAlert.prefix + first])
     }
 
+    /// The owner, 25 December 2026: a timer goes on while the cook is on another step, and is still there after a restart.
+    @Test func stepByStepATimerRunsOnBehindTheStepOnScreen() async throws {
+        let rig = Rig()
+        rig.engine.startAlone(.stepByStep([CookingDish(document: document())]))
+        let state = try #require(rig.engine.state)
+        #expect(state.isStepByStep && !state.isScheduled)
+        await rig.engine.tap(.started, step: first)
+        rig.engine.show(second)
+        rig.phone.wait(60)
+        rig.relaunch()
+        let live = try #require(rig.engine.state)
+        #expect(live.focus(live: live.live(plan: live.plan, now: rig.engine.now), picked: nil) == second)
+        #expect(rig.status(first)?.status == .running && rig.status(first)?.remaining == 540)
+        #expect(rig.center.ids == [CookAlert.prefix + first])
+        // The Lock Screen counts the timer down, not the step the cook is reading.
+        #expect(CookingGlance.make(live, now: rig.engine.now)?.stepID == first)
+    }
+
+    @Test func aTimerThatRanOutIsStartedAgainForLonger() async {
+        let rig = Rig()
+        rig.engine.startAlone(.stepByStep([CookingDish(document: document())]))
+        await rig.engine.tap(.started, step: first)
+        rig.phone.wait(700)
+        #expect(rig.status(first)?.overdue == true)
+        await rig.engine.restart(first, minutes: 1)
+        #expect(rig.status(first)?.overdue == false && rig.status(first)?.remaining == 60)
+        #expect(rig.center.ids == [CookAlert.prefix + first])
+    }
+
     @Test func aDoubleTapCountsOnce() async {
         let rig = Rig()
         rig.alone()

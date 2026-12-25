@@ -249,7 +249,7 @@ struct StyleSectionTitle: View {
         VStack(spacing: 0) {
             HStack(spacing: 5) {
                 Text(theme.capitalHeaders ? title.uppercased() : title)
-                    .font(font(theme))
+                    .appFont(size: theme.style == .ledger || theme.style == .compact ? 12 : 13, weight: weight(theme))
                     .tracking(tracking(theme))
                     .accessibilityLabel(title)
                 Spacer(minLength: 8)
@@ -267,13 +267,8 @@ struct StyleSectionTitle: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private func font(_ theme: Theme) -> Font {
-        switch theme.style {
-        case .native: return .app(size: 13)
-        case .ledger: return .app(size: 12, weight: .medium)
-        case .compact: return .app(size: 12, weight: .semibold)
-        case .tint, .soft: return .app(size: 13, weight: .semibold)
-        }
+    private func weight(_ theme: Theme) -> Font.Weight {
+        theme.style == .native ? .regular : theme.style == .ledger ? .medium : .semibold
     }
 
     private func tracking(_ theme: Theme) -> CGFloat {
