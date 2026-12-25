@@ -26,11 +26,11 @@ first time both apps meet on the real backend, so record what you see, not what 
   Both apps talk to the project in `SupabaseConfig.PRODUCTION` / iOS `SupabaseManager.Config.supabaseURL`
   (`awflqeelefizohkgcopn`); a separate staging project would need both builds pointed at it. Give each account a
   display name when the app asks ("What should others call you?"), so the feed and "who's shopping" read clearly.
-- **Fresh state:** delete and reinstall the iOS app; on Android `adb shell pm clear com.mwbm.clearlist`.
+- **Fresh state:** delete and reinstall the iOS app; on Android `adb shell pm clear ltd.mwbmpartners.clearlist`.
 - **Item 1's App Link:** an https invite opens the Android app by itself only once `assetlinks.json` is published
   with the certificate of the installed build (`docs/APP_LINKS.md`). A debug build is signed with the debug key, so
   either install a Play-signed build (internal testing) or, for everything else in item 1, allow the link by hand:
-  `adb shell pm set-app-links-user-selection --user cur --package com.mwbm.clearlist true clearl1st.mwbm.io`
+  `adb shell pm set-app-links-user-selection --user cur --package ltd.mwbmpartners.clearlist true clearl1st.mwbm.io`
   (then item 1's "App Link opens the app" is not yet verified: note it).
 - **Moving a link between the phones:** the emulator shares the Mac's clipboard (copy on one, paste on the other).
   From the iPhone, Copy Link then Universal Clipboard (same Apple ID as the Mac), or AirDrop / Messages to the Mac. To
@@ -43,7 +43,7 @@ first time both apps meet on the real backend, so record what you see, not what 
   - Supabase dashboard → Table editor: `grocery_lists`, `list_items`, `list_shares`, `share_invites`,
     `list_activity`. Read-only SQL in the SQL editor where a step says so.
   - Android's local data: Android Studio → App Inspection → Database Inspector (`clearlist.db`), and
-    `adb shell run-as com.mwbm.clearlist cat files/datastore/clearlist.settings.device.preferences_pb | strings`
+    `adb shell run-as ltd.mwbmpartners.clearlist cat files/datastore/clearlist.settings.device.preferences_pb | strings`
     for settings such as `clearlist.pendingInviteToken`.
 - **Going offline on Android:** `adb shell cmd connectivity airplane-mode enable` (and `disable`). On a phone, the
   quick settings. Keep the iPhone online throughout.
@@ -65,7 +65,7 @@ iPhone, Share List's Members shows A's name ("Online now" while A has the list o
 the list".
 **Also:** opening the same link again on Android says "Couldn't Join List" / "This invite has already been used"
 (each link is single use).
-**Also, with a new link each time** (Invite Links → New Invite Link): after `adb shell pm clear com.mwbm.clearlist`,
+**Also, with a new link each time** (Invite Links → New Invite Link): after `adb shell pm clear ltd.mwbmpartners.clearlist`,
 open it on Android's sign-in screen: nothing shows, and signing in asks to confirm before it joins and opens the
 list. Again, but tap Continue without signing in first: "Couldn't Join List" / "Sign in to join this shared list. Open Settings → Account to sign in, then tap Join."; sign in from any list's Share →
 **Sign In** (Android's Settings → Account comes with M12), confirm, and it joins.

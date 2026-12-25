@@ -14,7 +14,7 @@ set -euo pipefail
 set +x # Never trace: the signing password is in the environment.
 
 cd "$(dirname "$0")/.."
-PACKAGE=com.mwbm.clearlist
+PACKAGE=ltd.mwbmpartners.clearlist
 CONFIG_DIR="$HOME/Library/Application Support/ClearList"
 KEYCHAIN_SERVICE="ClearList Android upload key"
 KEYCHAIN_ACCOUNT=clearlist-android

@@ -45,7 +45,7 @@ another string in `sha256_cert_fingerprints`.
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.mwbm.clearlist",
+      "package_name": "ltd.mwbmpartners.clearlist",
       "sha256_cert_fingerprints": [
         "<RELEASE_SIGNING_SHA256>"
       ]
@@ -54,7 +54,7 @@ another string in `sha256_cert_fingerprints`.
 ]
 ```
 
-`com.mwbm.clearlist` is the `applicationId` in `app/build.gradle.kts` (no suffix for debug or release builds).
+`ltd.mwbmpartners.clearlist` is the `applicationId` in `app/build.gradle.kts` (no suffix for debug or release builds).
 
 Android fetches it from exactly `https://clearl1st.mwbm.io/.well-known/assetlinks.json` and needs:
 
@@ -81,12 +81,12 @@ Then deploy the website as usual (Actions → Deploy website, dev, then beta, th
    `content-type: application/json`.
 2. Google's view of it (what Android's verifier reads):
    `https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://clearl1st.mwbm.io&relation=delegate_permission/common.handle_all_urls`
-   lists one statement for `com.mwbm.clearlist` with the fingerprint. For one certificate:
-   `https://digitalassetlinks.googleapis.com/v1/assetlinks:check?source.web.site=https://clearl1st.mwbm.io&relation=delegate_permission/common.handle_all_urls&target.android_app.package_name=com.mwbm.clearlist&target.android_app.certificate.sha256_fingerprint=<RELEASE_SIGNING_SHA256>`
+   lists one statement for `ltd.mwbmpartners.clearlist` with the fingerprint. For one certificate:
+   `https://digitalassetlinks.googleapis.com/v1/assetlinks:check?source.web.site=https://clearl1st.mwbm.io&relation=delegate_permission/common.handle_all_urls&target.android_app.package_name=ltd.mwbmpartners.clearlist&target.android_app.certificate.sha256_fingerprint=<RELEASE_SIGNING_SHA256>`
    answers `"linked": true`.
 3. On a phone with a build signed by that certificate (Android 12 or later):
-   - `adb shell pm verify-app-links --re-verify com.mwbm.clearlist`, wait a few seconds, then
-     `adb shell pm get-app-links com.mwbm.clearlist` shows `clearl1st.mwbm.io: verified`. (`legacy_failure` or
+   - `adb shell pm verify-app-links --re-verify ltd.mwbmpartners.clearlist`, wait a few seconds, then
+     `adb shell pm get-app-links ltd.mwbmpartners.clearlist` shows `clearl1st.mwbm.io: verified`. (`legacy_failure` or
      `1024` means the file couldn't be fetched or doesn't match the certificate.)
    - Tap an invite link in Messages or Gmail: the app opens and joins (signed out it keeps the invite and says
      "Couldn't Join List" with iOS's sign-in message; on the sign-in screen it keeps it quietly and joins after
@@ -102,5 +102,5 @@ Android verifies when the app is installed or updated, so after publishing the f
 An https invite opens in the browser, on the website's invite page, whose **Open ClearList** button is
 `clearlist://joinList?token=…` (`web/public/release.mjs`), which the app handles. On a test phone the app can also be
 allowed to open the links without verification: Settings → Apps → ClearList → Open by default → Add link, or
-`adb shell pm set-app-links-user-selection --user cur --package com.mwbm.clearlist true clearl1st.mwbm.io`
+`adb shell pm set-app-links-user-selection --user cur --package ltd.mwbmpartners.clearlist true clearl1st.mwbm.io`
 (how M5e and M8g checked them on the emulator).

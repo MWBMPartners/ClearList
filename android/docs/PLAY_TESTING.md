@@ -42,7 +42,7 @@ Use `watch` in place of `phone` for the Wear OS app (only after its track exists
    `keytool` is in `/opt/homebrew/opt/openjdk@21/bin`.
 3. **Google sign-in.** In the Google Cloud project that already holds ClearList's **Web** OAuth client:
    - put the Web client ID in `android/local.properties` (never committed): `clearlist.googleWebClientId=…`
-   - add an **Android** OAuth client for package `com.mwbm.clearlist` with the upload key's SHA-1
+   - add an **Android** OAuth client for package `ltd.mwbmpartners.clearlist` with the upload key's SHA-1
      (`keytool -list -v -keystore <the .p12> -alias clearlist-upload`).
 4. **First build and upload, by hand** (Play requires it for a new app): `scripts/play-testing.sh build phone`,
    then upload the `.aab` under **Testing ▸ Internal testing ▸ Create new release**.

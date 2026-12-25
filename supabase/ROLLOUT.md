@@ -1631,7 +1631,7 @@ tokens stay in each isolate's memory, never in the database.
 
 ## Android (`android/`)
 
-The Android app (`android/` in this repository, package `com.mwbm.clearlist`)
+The Android app (`android/` in this repository, package `ltd.mwbmpartners.clearlist`)
 uses this same project: same tables, RLS, RPCs, realtime channels and Edge
 functions. `android/docs/API_CONTRACT.md` lists what it calls.
 Server-side changes for it:
@@ -1641,7 +1641,7 @@ Server-side changes for it:
    `clearlist_register_push_device(p_token, 'production', 'fcm')`; FCM tokens are
    stored exactly as issued (they are case-sensitive). The iPhone app's
    two-argument call is unchanged. In the Firebase console create the project
-   for `com.mwbm.clearlist`, then **Project settings → Service accounts →
+   for `ltd.mwbmpartners.clearlist`, then **Project settings → Service accounts →
    Generate new private key** and set its `project_id`, `client_email` and
    `private_key` as `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY`
    (protected env file, as for APNs), then redeploy `list-notify`. Without them
@@ -1649,7 +1649,7 @@ Server-side changes for it:
    creates the notification channel `shared_lists`.
 2. **Google sign-in.** Google Cloud console: an OAuth **Web** client (its ID
    and secret go in Supabase **Authentication → Providers → Google**) and an
-   **Android** client for `com.mwbm.clearlist` with the release and upload
+   **Android** client for `ltd.mwbmpartners.clearlist` with the release and upload
    signing SHA-1s. In the Google provider, put the Web client ID first in
    **Client IDs** and leave **Skip nonce check** off: the app passes
    SHA-256(nonce) to Credential Manager and the raw nonce to

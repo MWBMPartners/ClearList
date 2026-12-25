@@ -101,7 +101,7 @@ internal object SharedIntent {
 
     /**
      * Whether [uri] names one of this app's own providers (every one is `<package>.<name>`), or no provider at all. An authority may
-     * carry a user id, `0@com.mwbm.clearlist.exports`, as a share from a work profile does: the resolver strips it before it finds
+     * carry a user id, `0@ltd.mwbmpartners.clearlist.exports`, as a share from a work profile does: the resolver strips it before it finds
      * the provider (`ContentProvider.getAuthorityWithoutUserId`), so the check reads what follows the last `@`, or a hostile
      * sender could still name this app's own files (M9b T11).
      */

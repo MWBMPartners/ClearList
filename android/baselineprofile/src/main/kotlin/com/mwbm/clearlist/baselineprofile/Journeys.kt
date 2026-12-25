@@ -6,7 +6,7 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
 
 /** The app under test (`:app`'s applicationId). */
-internal const val PACKAGE_NAME: String = "com.mwbm.clearlist"
+internal const val PACKAGE_NAME: String = "ltd.mwbmpartners.clearlist"
 
 /** The starter list every first launch makes (iOS `StarterGroceryList`; `AppLaunch`'s "Groceries"). */
 private const val STARTER_LIST = "Groceries"

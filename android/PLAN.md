@@ -105,7 +105,7 @@ Pin exact versions in `gradle/libs.versions.toml` at bootstrap. Use the latest s
 | Wear | Compose for Wear OS + Data Layer API | Watch parity |
 | Tests | JUnit, kotlinx-coroutines-test, Turbine, MockWebServer, Robolectric, Compose UI test, Roborazzi (screenshots) | |
 
-**SDK levels:** minSdk 26, target/compileSdk = latest stable (36 at the time of writing). Package / applicationId: `com.mwbm.clearlist`.
+**SDK levels:** minSdk 26, target/compileSdk = latest stable (36 at the time of writing). Package / applicationId: `ltd.mwbmpartners.clearlist`.
 
 ### 2.3 Data and accounts
 

@@ -39,7 +39,7 @@ REQUIRE_RELEASE_URL=1 VITE_RELEASE_URL="$ACTUAL_CLEARLIST_RELEASE_URL" npm run b
 ```
 
 `VITE_ANDROID_RELEASE_URL` (optional) adds a **Get ClearList for Android**
-button; only `https://play.google.com/store/apps/details?id=com.mwbm.clearlist`
+button; only `https://play.google.com/store/apps/details?id=ltd.mwbmpartners.clearlist`
 is accepted. `ANDROID_CERT_SHA256` (optional; the Play app-signing and upload
 certificates' SHA-256 fingerprints, `AA:BB:…`, comma-separated) emits
 `/.well-known/assetlinks.json` so the Android app opens `/join` and `/get`

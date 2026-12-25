@@ -84,7 +84,7 @@ baselineProfile {
 android {
     namespace = "com.mwbm.clearlist"
     defaultConfig {
-        applicationId = "com.mwbm.clearlist"
+        applicationId = "ltd.mwbmpartners.clearlist"
         // The version name and code come from ../version.properties (the application convention plugin).
         // D4: the Google web OAuth client ID Credential Manager asks for an ID token for (its Android client, this
         // package and signing certificate's SHA-1, must exist in the same Google Cloud project). Google is Android's

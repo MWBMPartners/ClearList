@@ -32,6 +32,7 @@ This app must behave exactly like the iOS app in `../ios/` and sync with it thro
 - testTags match the iOS accessibility identifiers (inventory §6).
 
 ## Workflow
+- The store identity (`applicationId`) is `ltd.mwbmpartners.clearlist` (docs/decisions/004); the Kotlin packages and namespaces stay `com.mwbm.clearlist`.
 - The version is in `version.properties`. `build` only ever goes up (`scripts/play-testing.sh bump`); never set a version in a module's build file.
 - Testing releases: docs/PLAY_TESTING.md. `offerV2` in `version.properties` puts V2 in them: not before the server has V2's changes, and such a build is never promoted to production.
 - Work on a branch of this repository, with one draft PR to `main`.

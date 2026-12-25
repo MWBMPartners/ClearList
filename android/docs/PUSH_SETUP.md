@@ -27,7 +27,7 @@ two-argument function on `main` has no `p_platform`), so no Android device is ev
 
 1. [Firebase console](https://console.firebase.google.com) → **Add project** (or open the project you use for
    ClearList). Google Analytics isn't needed.
-2. **Project settings → General → Your apps → Add app → Android**. Package name **`com.mwbm.clearlist`** (exactly;
+2. **Project settings → General → Your apps → Add app → Android**. Package name **`ltd.mwbmpartners.clearlist`** (exactly;
    debug and release builds share it). The SHA-1 is not needed for FCM. Register the app.
 3. **Download `google-services.json`** and put it at **`android/app/google-services.json`**.
    - It is git-ignored (`android/.gitignore`): never commit it. Keep a copy with the project's other secrets; a CI

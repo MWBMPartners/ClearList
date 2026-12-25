@@ -22,7 +22,7 @@
         android:shortcutLongLabel="@string/shortcut_start_shopping_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity"
             android:data="clearlist://shortcut/StartShopping" />
     </shortcut>
@@ -32,7 +32,7 @@
         app:queryPatterns="@array/shortcut_queries_add_to_grocery_list">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/AddToGroceryList{?itemNames}" />
             <parameter
@@ -48,7 +48,7 @@
         app:queryPatterns="@array/shortcut_queries_read_grocery_list">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/ReadGroceryList" />
         </intent>
@@ -59,7 +59,7 @@
         app:queryPatterns="@array/shortcut_queries_grocery_count">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/GroceryCount" />
         </intent>
@@ -70,7 +70,7 @@
         app:queryPatterns="@array/shortcut_queries_grocery_spending">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/GrocerySpending" />
         </intent>
@@ -81,7 +81,7 @@
         app:queryPatterns="@array/shortcut_queries_check_off_item">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/CheckOffItem{?itemName}" />
             <parameter
@@ -97,7 +97,7 @@
         app:queryPatterns="@array/shortcut_queries_start_shopping">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/StartShopping" />
         </intent>
@@ -108,7 +108,7 @@
         app:queryPatterns="@array/shortcut_queries_create_list">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/CreateList{?listName,listType,items}" />
             <parameter
@@ -132,7 +132,7 @@
         app:queryPatterns="@array/shortcut_queries_read_list">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/ReadList{?listName}" />
             <parameter
@@ -148,7 +148,7 @@
         app:queryPatterns="@array/shortcut_queries_generate_packing_list">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/GeneratePackingList{?destination,tripType,days,weather}" />
             <parameter
@@ -176,7 +176,7 @@
         app:queryPatterns="@array/shortcut_queries_add_items_to_list">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/AddItemsToList{?listName,itemNames,recipeSource}" />
             <parameter
@@ -201,7 +201,7 @@
         app:queryPatterns="@array/shortcut_queries_check_off_items">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/CheckOffItems{?listName,itemNames}" />
             <parameter
@@ -222,7 +222,7 @@
         app:queryPatterns="@array/shortcut_queries_get_list_summary">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/GetListSummary{?listName}" />
             <parameter
@@ -238,7 +238,7 @@
         app:queryPatterns="@array/shortcut_queries_get_spending_data">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/GetSpendingData" />
         </intent>
@@ -249,7 +249,7 @@
         app:queryPatterns="@array/shortcut_queries_get_item_price_history">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/GetItemPriceHistory{?itemName}" />
             <parameter
@@ -265,7 +265,7 @@
         app:queryPatterns="@array/shortcut_queries_get_full_analytics_export">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/GetFullAnalyticsExport" />
         </intent>
@@ -276,7 +276,7 @@
         app:queryPatterns="@array/shortcut_queries_get_nutrition_profile">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.mwbm.clearlist"
+            android:targetPackage="ltd.mwbmpartners.clearlist"
             android:targetClass="com.mwbm.clearlist.MainActivity">
             <url-template android:value="clearlist://shortcut/GetNutritionProfile" />
         </intent>

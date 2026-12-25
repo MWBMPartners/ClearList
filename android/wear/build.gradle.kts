@@ -55,7 +55,7 @@ android {
         // A manifest can't hold an `if`: while the switch is off the line asks for a normal permission the app already lives with.
         manifestPlaceholders["watchNetworkPermission"] =
             if (watchStandalone) "android.permission.INTERNET" else "android.permission.ACCESS_NETWORK_STATE"
-        applicationId = "com.mwbm.clearlist"
+        applicationId = "ltd.mwbmpartners.clearlist"
         // Wear OS 3 and later (the Data Layer, Compose for Wear OS Material 3 and Tiles all run there).
         minSdk = 30
         // The version name and code come from ../version.properties; the convention plugin offsets the watch's code.
