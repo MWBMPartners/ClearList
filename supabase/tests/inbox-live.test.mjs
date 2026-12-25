@@ -14,7 +14,7 @@ import { cannedMessage, mockClient } from "../functions/_shared/ai/mock.ts";
 import { CONTENT, PURPOSES } from "../functions/_shared/ai/purposes.ts";
 import { messagesBody } from "../functions/_shared/inbox/model.ts";
 import { SMALL_MODEL, STRONG_MODEL } from "../functions/_shared/inbox/cost.ts";
-import { buildPrompt, MAX_OUTPUT_TOKENS } from "../functions/_shared/inbox/prompts.ts";
+import { buildPrompt, MAX_OUTPUT_TOKENS, SYSTEM_PROMPTS } from "../functions/_shared/inbox/prompts.ts";
 import { SCHEMAS } from "../functions/_shared/inbox/schemas.ts";
 import { ANTHROPIC_URL } from "../functions/parse-receipt/anthropic.ts";
 import { CASES as QUESTIONS } from "../eval/ask/cases.mjs";
@@ -521,8 +521,11 @@ test("the relay's list is this checkout's prompts, every one of them passes, and
   assert.equal(prompts.length, Object.keys(SCHEMAS).length);
   // As the worker builds them, a text and a picture: what a change to a prompt or a schema would break first.
   for (const task of Object.keys(SCHEMAS)) for (const content of [undefined, { kind: "image", mime: "image/jpeg", base64: "AAAA" }]) assert.ok(await permitted(JSON.stringify(bodyFor(task, content)), { prompts }), task);
-  // Only the general reading may answer at length, and no list can raise that.
-  assert.deepEqual(prompts.filter((p) => p.maxTokens > 2_000).map((p) => p.maxTokens), [LIMITS.outputTokens]);
+  // Only the general reading and the readers that copy a whole page out may answer at length, and no list can raise that.
+  const pages = ["booking", "receipt", "recipe", "shopping_list"];
+  assert.deepEqual(Object.keys(SYSTEM_PROMPTS).filter((_, i) => prompts[i].maxTokens > 2_000).sort(),
+    ["understand", "combined", ...pages, ...pages.map((p) => `combined_${p}`)].sort());
+  assert.ok(prompts.every((p) => p.maxTokens <= LIMITS.outputTokens));
   const raised = prompts.map((p) => ({ ...p, maxTokens: 9_000 }));
   assert.equal(await permitted(JSON.stringify(bodyFor("understand", undefined, SMALL_MODEL, 4_001)), { prompts: raised }), null);
 });
