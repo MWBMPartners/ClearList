@@ -34,14 +34,14 @@ final class RecipeUITests: UITestCase {
 
     /// Types a recipe in; its page is then open.
     @MainActor
-    private func makeRecipe(_ app: XCUIApplication, _ name: String) {
+    private func makeRecipe(_ app: XCUIApplication, _ name: String, of things: (String, String) = ("spaghetti", "eggs")) {
         tap(app, "recipes-add")
         tap(app, "recipes-add-hand")
         type(app, "recipe-form-title", name)
         type(app, "recipe-form-servings", "2")
-        type(app, "recipe-form-ingredient-1", "200 g spaghetti")
+        type(app, "recipe-form-ingredient-1", "200 g \(things.0)")
         tap(app, "recipe-form-add-ingredient")
-        type(app, "recipe-form-ingredient-2", "2 eggs")
+        type(app, "recipe-form-ingredient-2", "2 \(things.1)")
         type(app, "recipe-form-step-1", "Boil the pasta for 10 minutes")
         tap(app, "recipe-form-save")
         XCTAssertTrue(element(app, "recipe-title").waitForExistence(timeout: 10), "The saved recipe opens")
@@ -72,14 +72,15 @@ final class RecipeUITests: UITestCase {
     func testNoReceiptMeansNoEstimateAndNoLineIsUnticked() {
         let app = launch([])
         openLibrary(app)
-        makeRecipe(app, "Estimate \(UUID().uuidString.prefix(4))")
+        // Nothing a receipt another test left behind could have a price for.
+        makeRecipe(app, "Estimate \(UUID().uuidString.prefix(4))", of: ("zorblini", "quibbles"))
         XCTAssertFalse(element(app, "kitchen-estimate").exists, "No price is made up")
         addToPlan(app)
         openPlan(app)
         tap(app, "plan-shopping")
         let apply = app.buttons["shopping-apply"].firstMatch
         XCTAssertTrue(apply.waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "shopping-row-spaghetti").isSelected, "A hint never unticks a line")
+        XCTAssertTrue(element(app, "shopping-row-zorblini").isSelected, "A hint never unticks a line")
         capture("g3-shopping", app)
     }
 
