@@ -70,7 +70,19 @@
 > - The new functions answer 401 `42501` to anon, and an unknown one answers 404 `PGRST202`. The API knows the new columns.
 > - It stopped the refusals a V2 app had been getting that morning (`list_items.meal`, `cancel_by`, `facts`,
 >   `grocery_lists.travellers` and `project_type` missing; `inbox_state_v2` 404).
-> - **Not deployed:** any Edge function. The ones that ran before keep running. Only step B (export-gated) is pending.
+> - Only step B (export-gated) is pending.
+>
+> **V2's Smart Inbox is live since 25 December 2026, 10:48 UTC** (the owner: yes to the inbox function, then "Put new features on").
+> - `inbox-worker` v9 and `inbox-ingest` v8 were deployed at 10:48:28 UTC from `v2-dev` (functions as of `9ba52eeee`; the server suite passed
+>   on them that day). `inbox-ingest` had to go too: the one before refuses a capture that names where it was started (`origin`),
+>   which V2 apps send once `universal` is on. `inbox-api` v5 is unchanged.
+> - The flags `destinations`, `universal` and `lanes:task` went on for everyone at 10:49 UTC, in that order. One account had ever used
+>   the inbox. `auto_file` stays off, so nothing files itself; `lists_menu` stays off.
+> - All three functions answer 401 without a session, and the worker answers 401 to a wrong secret. No capture had been read by v9
+>   when this was written: the scheduled run calls it only when something waits.
+> - Back: `select public.inbox_set_flag('<key>', 'off', '<operator>', '<reason>');` for each, then redeploy the previous worker
+>   (v8: `d0c2643b0` with `965b6c2d4` and `0a232d334`) if needed. The database can stay.
+> - **Not deployed:** `assistant` (Ask, and the lists the AI may see), and V2's small changes to `parse-receipt` and `trip-ai`.
 >
 > **`20261221100000_inbox_smart_lanes` was applied on 25 December 2026.** Smart Inbox batch SL-1 (branch
 > `claude/inbox-smart-lanes`, 20 December 2026): task-based lanes. Which of the month's 10 instant and 30 overnight tasks an

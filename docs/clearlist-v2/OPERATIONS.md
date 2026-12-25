@@ -1,6 +1,6 @@
 # ClearList V2: operations
 
-**V2's database changes are live since 25 December 2026** (`supabase/ROLLOUT.md`). No V2 server function is deployed, and everything the server can switch is off.
+**V2's database changes are live since 25 December 2026** (`supabase/ROLLOUT.md`). The Smart Inbox's functions are V2's, with `destinations`, `universal` and `lanes:task` on for everyone. `assistant` isn't deployed, and `lists_menu` and the `purpose:` flags are off.
 
 ## Flags
 
@@ -11,8 +11,8 @@
 | `purpose:assistant` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the assistant reserve AI spending |
 | `purpose:lists` | Server, `clearlist_inbox_flags` | Absent, so off | Lets the setting "Learn what my lists are for" be offered and reserve AI spending |
 | `lists_menu` | Server, `clearlist_inbox_flags` | Off | Lets the general reading be made with the person's menu of lists, so it can say which one fits. Works only while `purpose:lists` and `universal` are on too |
-| `destinations` | Server, `clearlist_inbox_flags` | Off | Lets people choose where a captured item is saved, stores each item's type, and stops a booking making a trip without asking |
-| `universal` | Server, `clearlist_inbox_flags` | Off | Reads any capture in general terms, so it can be saved even when it is none of the six kinds. Works only while `destinations` is on too. How to apply, turn on and undo it: `supabase/ROLLOUT.md`, "Universal items" |
+| `destinations` | Server, `clearlist_inbox_flags` | Off; **on in production** since 25 December 2026 | Lets people choose where a captured item is saved, stores each item's type, and stops a booking making a trip without asking |
+| `universal` | Server, `clearlist_inbox_flags` | Off; **on in production** since 25 December 2026 | Reads any capture in general terms, so it can be saved even when it is none of the six kinds. Works only while `destinations` is on too. How to apply, turn on and undo it: `supabase/ROLLOUT.md`, "Universal items" |
 
 Server flags are added with the features that need them, and refuse by default.
 
