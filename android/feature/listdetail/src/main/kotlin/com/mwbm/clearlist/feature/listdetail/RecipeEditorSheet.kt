@@ -1,13 +1,17 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -20,33 +24,49 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.WarningText
-import com.mwbm.clearlist.core.designsystem.component.ContextMenu
-import com.mwbm.clearlist.core.designsystem.component.MenuEntry
-import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
-import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
+import com.mwbm.clearlist.core.designsystem.component.FormSwitch
+import com.mwbm.clearlist.core.designsystem.component.PageAction
+import com.mwbm.clearlist.core.designsystem.component.PageCard
+import com.mwbm.clearlist.core.designsystem.component.PageField
+import com.mwbm.clearlist.core.designsystem.component.PageNote
+import com.mwbm.clearlist.core.designsystem.component.PageSection
+import com.mwbm.clearlist.core.designsystem.component.PageTag
+import com.mwbm.clearlist.core.designsystem.component.PageTick
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.bodySize
+import com.mwbm.clearlist.core.designsystem.component.pageColors
+import com.mwbm.clearlist.core.designsystem.type.AppFont
+import com.mwbm.clearlist.core.featureslogic.CookPayload
 import com.mwbm.clearlist.core.featureslogic.CookPlan
 import com.mwbm.clearlist.core.featureslogic.Kitchen
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.featureslogic.RecipeForm
 import com.mwbm.clearlist.core.featureslogic.RecipeFormProblem
+import com.mwbm.clearlist.core.featureslogic.RecipeLineText
 import com.mwbm.clearlist.core.featureslogic.StepOrder
 import com.mwbm.clearlist.core.featureslogic.applying
 import com.mwbm.clearlist.core.featureslogic.document
@@ -210,7 +230,7 @@ internal fun RecipeEditorSheet(
         viewModel.close()
         onDismiss()
     }
-    RecipeSheet(
+    RecipePageSheet(
         stringResource(if (editor.recipeId == null) R.string.editor_new else R.string.editor_edit),
         "recipe-form-cancel",
         cancel,
@@ -225,11 +245,13 @@ internal fun RecipeEditorSheet(
     }
 }
 
+/** The recipe laid out as its page is: each section is added to, taken from and put in order where it stands. */
 @Composable
 internal fun RecipeEditorFields(
     editor: EditorState,
     change: ((RecipeForm) -> RecipeForm) -> Unit,
 ) {
+    val tokens = ClearlistTheme.tokens
     val form = editor.form
     val problem =
         when {
@@ -242,119 +264,177 @@ internal fun RecipeEditorFields(
                     null -> null
                 }
         }
-    problem?.let { BasicText(it, Modifier.testTag("recipe-form-problem"), style = appText(13f, WarningText.color())) }
-    val optional = stringResource(R.string.editor_optional)
-    RecipeCard {
-        RecipeField(
-            stringResource(R.string.editor_title),
+    problem?.let { PageNote(it, Modifier.testTag("recipe-form-problem"), warning = true) }
+    // The row just added, which is then typed in.
+    var added by remember { mutableStateOf<String?>(null) }
+    PageCard {
+        RecipeInput(
             form.title,
             { value -> change { it.copy(title = value) } },
+            stringResource(R.string.editor_title),
             "recipe-form-title",
+            Modifier.fillMaxWidth(),
+            style =
+                appText(
+                    if (tokens.style == ClearlistStyle.COMPACT) 18f else 21f,
+                    tokens.colors.text,
+                    if (tokens.style == ClearlistStyle.LEDGER) FontWeight.Normal else FontWeight.Bold,
+                ),
+            height = 52.dp,
         )
-        NumberField(stringResource(R.string.editor_servings), form.servings, optional, "recipe-form-servings") { value ->
+    }
+    PageSection(stringResource(R.string.recipe_ingredients)) {
+        IngredientRows(form, added, change)
+        PageAction(
+            stringResource(R.string.editor_add_ingredient),
+            "plus",
+            {
+                val line = RecipeForm.Line()
+                added = line.key
+                change { it.copy(ingredients = it.ingredients + line) }
+            },
+            Modifier.testTag("recipe-form-add-ingredient"),
+        )
+    }
+    PageSection(stringResource(R.string.recipe_method)) {
+        StepRows(form, added, change)
+        PageAction(
+            stringResource(R.string.editor_add_step),
+            "plus",
+            {
+                val step = RecipeForm.Step()
+                added = step.key
+                change { it.copy(steps = it.steps + step) }
+            },
+            Modifier.testTag("recipe-form-add-step"),
+        )
+    }
+    PageSection(stringResource(R.string.editor_details), note = stringResource(R.string.editor_details_footer)) {
+        val optional = stringResource(R.string.editor_optional)
+        NumberRow(stringResource(R.string.editor_servings), form.servings, optional, "recipe-form-servings") { value ->
             change { it.copy(servings = value) }
         }
-        NumberField(stringResource(R.string.editor_prep), form.prepMinutes, optional, "recipe-form-prep") { value ->
+        NumberRow(stringResource(R.string.editor_prep), form.prepMinutes, optional, "recipe-form-prep") { value ->
             change { it.copy(prepMinutes = value) }
         }
-        NumberField(stringResource(R.string.editor_cook), form.cookMinutes, optional, "recipe-form-cook") { value ->
+        NumberRow(stringResource(R.string.editor_cook), form.cookMinutes, optional, "recipe-form-cook") { value ->
             change { it.copy(cookMinutes = value) }
         }
-    }
-    StyleSectionTitle(stringResource(R.string.recipe_ingredients))
-    val example = stringResource(R.string.editor_ingredient_example)
-    form.ingredients.forEachIndexed { index, line ->
-        val name = stringResource(R.string.editor_ingredient_n, index + 1)
-        RecipeCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RecipeField(
-                    name,
-                    line.text,
-                    { value ->
-                        change { f ->
-                            f.copy(
-                                ingredients =
-                                    f.ingredients.map {
-                                        if (it.key ==
-                                            line.key
-                                        ) {
-                                            it.copy(text = value)
-                                        } else {
-                                            it
-                                        }
-                                    },
-                            )
-                        }
-                    },
-                    "recipe-form-ingredient-${index + 1}",
-                    Modifier.weight(1f),
-                    placeholder = example,
-                )
-                RowMenu(
-                    name,
-                    index,
-                    form.ingredients.size,
-                    onMove = { to -> change { it.copy(ingredients = it.ingredients.swapped(index, to)) } },
-                    onRemove = { change { f -> f.copy(ingredients = f.ingredients.filter { it.key != line.key }) } },
-                )
-            }
-        }
-    }
-    RecipeAction(
-        stringResource(R.string.editor_add_ingredient),
-        "plus",
-        { change { it.copy(ingredients = it.ingredients + RecipeForm.Line()) } },
-        Modifier.testTag("recipe-form-add-ingredient"),
-    )
-    StyleSectionTitle(stringResource(R.string.recipe_method))
-    StepFields(form, change)
-    RecipeAction(
-        stringResource(R.string.editor_add_step),
-        "plus",
-        { change { it.copy(steps = it.steps + RecipeForm.Step()) } },
-        Modifier.testTag("recipe-form-add-step"),
-    )
-    RecipeCard {
-        RecipeField(
-            stringResource(R.string.editor_tags),
+        RecipeInput(
             form.tags,
             { value -> change { it.copy(tags = value) } },
+            stringResource(R.string.editor_tags),
             "recipe-form-tags",
+            Modifier.fillMaxWidth(),
         )
-        RecipeField(
-            stringResource(R.string.editor_notes),
+        RecipeInput(
             form.notes,
             { value -> change { it.copy(notes = value) } },
+            stringResource(R.string.editor_notes),
             "recipe-form-notes",
-            lines = 2,
+            Modifier.fillMaxWidth(),
         )
-    }
-    BasicText(stringResource(R.string.editor_tags_footer), style = appText(13f, ClearlistTheme.colors.textSecondary))
-    RecipeCard {
-        RecipeField(
-            stringResource(R.string.editor_dietary),
+        RecipeInput(
             form.dietary,
             { value -> change { it.copy(dietary = value) } },
+            stringResource(R.string.editor_dietary),
             "recipe-form-dietary",
-            lines = 2,
+            Modifier.fillMaxWidth(),
         )
     }
-    BasicText(stringResource(R.string.editor_dietary_footer), style = appText(13f, ClearlistTheme.colors.textSecondary))
+}
+
+/** A row's id for [ReorderColumn]. */
+private fun rowId(key: String): UUID = UUID.nameUUIDFromBytes(key.toByteArray())
+
+/** One ingredient or step: what takes it away, its words and [trailing], the grip last. */
+@Composable
+private fun EditorRow(
+    removeLabel: String,
+    removeTag: String,
+    onRemove: () -> Unit,
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    tag: String,
+    focus: Boolean,
+    trailing: @Composable () -> Unit,
+) {
+    val red = ClearlistTheme.tokens.system.red
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(focus) { if (focus) requester.requestFocus() }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            Modifier
+                .testTag(removeTag)
+                .size(width = 30.dp, height = 44.dp)
+                .clickable(role = Role.Button, onClick = onRemove)
+                .semantics { contentDescription = removeLabel },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Symbol("minus.circle.fill", 20f, red)
+        }
+        RecipeInput(value, onChange, label, tag, Modifier.weight(1f).focusRequester(requester), placeholder = placeholder)
+        trailing()
+    }
+}
+
+/** The line over every row but the first of those that move together. */
+@Composable
+private fun RowLine(position: Int) {
+    if (position > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(ClearlistTheme.colors.separator))
+}
+
+@Composable
+private fun IngredientRows(
+    form: RecipeForm,
+    added: String?,
+    change: ((RecipeForm) -> RecipeForm) -> Unit,
+) {
+    val example = stringResource(R.string.editor_ingredient_example)
+    ReorderColumn(
+        form.ingredients.map { rowId(it.key) },
+        onMove = { _, from, destination ->
+            val to = if (destination > from) destination - 1 else destination
+            change { it.copy(ingredients = it.ingredients.toMutableList().apply { add(to, removeAt(from)) }) }
+        },
+    ) { index, position, handle ->
+        val line = form.ingredients[index]
+        val name = stringResource(R.string.editor_ingredient_n, position + 1)
+        Column {
+            RowLine(position)
+            EditorRow(
+                stringResource(R.string.editor_remove_ingredient, position + 1),
+                "recipe-form-remove-ingredient-${position + 1}",
+                { change { f -> f.copy(ingredients = f.ingredients.filter { it.key != line.key }) } },
+                line.text,
+                { value -> change { f -> f.copy(ingredients = f.ingredients.map { if (it.key == line.key) it.copy(text = value) else it }) } },
+                name,
+                example,
+                "recipe-form-ingredient-${position + 1}",
+                added == line.key,
+            ) { handle(name) }
+        }
+    }
 }
 
 /**
- * The steps, each with when it can start ([StepOrder]). They move by the grip or by Move Up and Move Down; a move that
- * would put a step above one it starts after is refused and says why.
+ * The steps, each with its timer and when it can start ([StepOrder]) behind it. A move that would put a step above one
+ * it starts after is refused and says why.
  */
 @Composable
-private fun StepFields(
+private fun StepRows(
     form: RecipeForm,
+    added: String?,
     change: ((RecipeForm) -> RecipeForm) -> Unit,
 ) {
-    val optional = stringResource(R.string.editor_optional)
-    val notSaid = stringResource(R.string.editor_not_said)
-    val yes = stringResource(R.string.editor_yes)
-    val waits = stringResource(R.string.editor_waits)
+    // The step whose timer and other details are open, and the one whose "Can start after…" is.
+    var opened by remember { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf<String?>(null) }
     // The step that couldn't be moved and why, as positions.
     var refused by remember { mutableStateOf<Pair<String, StepOrder.Blocked>?>(null) }
@@ -380,67 +460,127 @@ private fun StepFields(
         }
     }
 
-    val ids = form.steps.map { UUID.nameUUIDFromBytes(it.key.toByteArray()) }
     key(refusals) {
-        val moveTo = { _: List<UUID>, from: Int, destination: Int -> move(from, if (destination > from) destination - 1 else destination) }
-        ReorderColumn(ids, onMove = moveTo) { index, position, handle ->
+        ReorderColumn(
+            form.steps.map { rowId(it.key) },
+            onMove = { _, from, destination -> move(from, if (destination > from) destination - 1 else destination) },
+        ) { index, position, handle ->
             val step = form.steps[index]
-            val name = stringResource(R.string.editor_step_n, position + 1)
+            val number = position + 1
+            val name = stringResource(R.string.editor_step_n, number)
             val set: ((RecipeForm.Step) -> RecipeForm.Step) -> Unit = { edit ->
                 change { f -> f.copy(steps = f.steps.map { if (it.key == step.key) edit(it) else it }) }
             }
-            RecipeCard(Modifier.padding(bottom = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RecipeField(
-                        name,
-                        step.text,
-                        { value -> set { it.copy(text = value) } },
-                        "recipe-form-step-${position + 1}",
-                        Modifier.weight(1f),
-                    )
-                    RowMenu(
-                        name,
-                        index,
-                        form.steps.size,
-                        onMove = { to -> move(index, to) },
-                        onRemove = { rows { StepOrder.removing(it, index) } },
-                    )
+            Column {
+                RowLine(position)
+                EditorRow(
+                    stringResource(R.string.editor_remove_step, number),
+                    "recipe-form-remove-step-$number",
+                    { rows { StepOrder.removing(it, index) } },
+                    step.text,
+                    { value -> set { it.copy(text = value) } },
+                    name,
+                    name,
+                    "recipe-form-step-$number",
+                    added == step.key,
+                ) {
+                    TimerButton(step, number, opened == step.key) { opened = step.key.takeIf { it != opened } }
                     handle(name)
                 }
                 refused?.takeIf { it.first == step.key }?.second?.let {
-                    BasicText(
+                    PageNote(
                         stringResource(R.string.step_blocked, it.later + 1, it.earlier + 1),
                         Modifier.testTag("recipe-form-step-move-notice").semantics { liveRegion = LiveRegionMode.Polite },
-                        style = appText(13f, WarningText.color()),
+                        warning = true,
                     )
                 }
-                NumberField(
-                    stringResource(R.string.editor_minutes),
-                    step.minutes,
-                    optional,
-                    "recipe-form-step-minutes-${position + 1}",
-                ) { value ->
-                    set { it.copy(minutes = value) }
-                }
-                RecipeChoice<Boolean?>(
-                    stringResource(R.string.editor_someone),
-                    step.handsOn,
-                    listOf(null to notSaid, true to yes, false to waits),
-                    { value -> set { it.copy(handsOn = value) } },
-                    "recipe-form-step-hands-${position + 1}",
-                )
-                RecipeField(
-                    stringResource(R.string.editor_equipment),
-                    step.equipment,
-                    { value -> set { it.copy(equipment = value) } },
-                    "recipe-form-step-equipment-${position + 1}",
-                    spoken = stringResource(R.string.editor_equipment_for, position + 1),
-                )
-                if (index > 0) {
-                    StepStart(form, index, choosing == step.key, { choosing = step.key.takeIf { key -> key != choosing } }, ::rows)
+                if (opened == step.key) {
+                    StepDetails(step, number, set) {
+                        if (index > 0) {
+                            StepStart(form, index, choosing == step.key, { choosing = step.key.takeIf { it != choosing } }, ::rows)
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+/** "10 min", from the step's own time or else its words; "+ Timer" without either. Opens the step's details. */
+@Composable
+private fun TimerButton(
+    step: RecipeForm.Step,
+    number: Int,
+    open: Boolean,
+    onClick: () -> Unit,
+) {
+    val minutes = step.minutes.trim().toIntOrNull() ?: CookPayload.timers(step.text).firstOrNull()
+    val label =
+        minutes?.let { stringResource(R.string.editor_timer_for, number, RecipeLineText.time(it)) }
+            ?: stringResource(R.string.editor_add_timer_to, number)
+    val state = stringResource(if (open) R.string.step_open else R.string.step_closed)
+    Box(
+        Modifier
+            .testTag("recipe-form-step-timer-$number")
+            .heightIn(min = 44.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                stateDescription = state
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.clearAndSetSemantics {}) {
+            if (minutes != null) {
+                PageTag(RecipeLineText.time(minutes))
+            } else {
+                BasicText(
+                    stringResource(R.string.editor_add_timer),
+                    style = appText(13f, ClearlistTheme.colors.textSecondary, FontWeight.SemiBold),
+                )
+            }
+        }
+    }
+}
+
+/** What an opened step holds: its timer, whether someone is needed, its equipment and then [order]. */
+@Composable
+private fun StepDetails(
+    step: RecipeForm.Step,
+    number: Int,
+    set: ((RecipeForm.Step) -> RecipeForm.Step) -> Unit,
+    order: @Composable () -> Unit,
+) {
+    val someone = stringResource(R.string.editor_someone)
+    Column(Modifier.padding(start = 34.dp, bottom = 8.dp)) {
+        NumberRow(
+            stringResource(R.string.editor_minutes),
+            step.minutes,
+            CookPayload.timers(step.text).firstOrNull()?.toString() ?: stringResource(R.string.editor_no_timer),
+            "recipe-form-step-minutes-$number",
+        ) { value -> set { it.copy(minutes = value) } }
+        PageField(someone) {
+            RecipePicker<Boolean?>(
+                someone,
+                step.handsOn,
+                listOf(
+                    null to stringResource(R.string.editor_not_said),
+                    true to stringResource(R.string.editor_yes),
+                    false to stringResource(R.string.editor_waits),
+                ),
+                { value -> set { it.copy(handsOn = value) } },
+                "recipe-form-step-hands-$number",
+            )
+        }
+        RecipeInput(
+            step.equipment,
+            { value -> set { it.copy(equipment = value) } },
+            stringResource(R.string.editor_equipment_for, number),
+            "recipe-form-step-equipment-$number",
+            Modifier.fillMaxWidth(),
+            placeholder = stringResource(R.string.editor_equipment),
+        )
+        order()
     }
 }
 
@@ -454,6 +594,7 @@ private fun StepStart(
     rows: ((List<StepOrder.Row>) -> List<StepOrder.Row>) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
+    val accent = pageColors().accent
     val current = form.stepRows
     val waiting = StepOrder.waits(current, index).toSet()
     val done = StepOrder.before(current, index)
@@ -465,6 +606,7 @@ private fun StepStart(
             else -> stringResource(R.string.step_starts_many, Kitchen.andList(numbers))
         }
     val sideBySide = StepOrder.isSideBySide(current, index)
+    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.separator))
     Row(
         Modifier
             .fillMaxWidth()
@@ -474,21 +616,25 @@ private fun StepStart(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Symbol(if (sideBySide) "checkmark.circle.fill" else "circle", 20f, if (sideBySide) colors.accent else colors.textTertiary)
         BasicText(stringResource(R.string.step_same_time, index), Modifier.weight(1f), style = appText(16f, colors.text))
+        FormSwitch(sideBySide)
     }
     val state = stringResource(if (open) R.string.step_open else R.string.step_closed)
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onOpen)
             .semantics(mergeDescendants = true) { stateDescription = state }
             .testTag("recipe-form-step-after-${index + 1}")
             .heightIn(min = 48.dp),
-        verticalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        BasicText(stringResource(R.string.step_start_after), style = appText(16f, colors.accent))
-        BasicText(starts, style = appText(13f, colors.textSecondary))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(stringResource(R.string.step_start_after), style = appText(16f, accent))
+            BasicText(starts, style = appText(13f, colors.textSecondary))
+        }
+        Symbol(if (open) "chevron.up" else "chevron.down", 13f, colors.textTertiary)
     }
     if (open) {
         for (other in 0 until index) {
@@ -496,14 +642,23 @@ private fun StepStart(
             val text = form.steps[other].text.trim()
             val title = if (text.isEmpty()) stringResource(R.string.editor_step_n, other + 1) else "${other + 1}. $text"
             val ticked = id in waiting
-            val through = if (!ticked && id in done) stringResource(R.string.step_through) else null
-            RecipeTick(
-                title,
-                through,
-                ticked,
-                { rows { StepOrder.toggled(it, index, id) } },
-                Modifier.testTag("recipe-form-step-after-${index + 1}-${other + 1}"),
-            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(ticked, role = Role.Checkbox) { rows { StepOrder.toggled(it, index, id) } }
+                    .testTag("recipe-form-step-after-${index + 1}-${other + 1}")
+                    .heightIn(min = 44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PageTick(ticked)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText(title, style = appText(16f, colors.text), maxLines = 3)
+                    if (!ticked && id in done) {
+                        BasicText(stringResource(R.string.step_through), style = appText(12f, colors.textSecondary))
+                    }
+                }
+            }
         }
         if (form.steps[index].after != null) {
             RecipeLink(stringResource(R.string.step_usual, index), { rows { StepOrder.settingSideBySide(it, index, false) } })
@@ -519,59 +674,38 @@ private fun StepStart(
             } else {
                 stringResource(R.string.step_also_many, Kitchen.andList(missed))
             }
-        RecipeLink(
+        PageAction(
             stringResource(R.string.step_suggested, also),
+            "lightbulb",
             { rows { StepOrder.accepting(it, index) } },
             Modifier.testTag("recipe-form-step-suggestion-${index + 1}"),
         )
     }
 }
 
+/** A name and the number it is set to; empty says [prompt]. */
 @Composable
-private fun NumberField(
+private fun NumberRow(
     label: String,
     value: String,
-    optional: String,
+    prompt: String,
     tag: String,
     onChange: (String) -> Unit,
 ) {
-    RecipeField(label, value, onChange, tag, placeholder = optional, keyboard = KeyboardType.Number)
-}
-
-private fun <T> List<T>.swapped(
-    a: Int,
-    b: Int,
-): List<T> {
-    if (a !in indices || b !in indices) return this
-    return toMutableList().also {
-        it[a] = this[b]
-        it[b] = this[a]
-    }
-}
-
-@Composable
-private fun RowMenu(
-    name: String,
-    index: Int,
-    count: Int,
-    onMove: (Int) -> Unit,
-    onRemove: () -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    val up = stringResource(R.string.editor_move_up)
-    val down = stringResource(R.string.editor_move_down)
-    val remove = stringResource(R.string.editor_remove)
-    Box {
-        StyleIconButton("ellipsis", stringResource(R.string.editor_more_for, name), { open = true })
-        ContextMenu(
-            open,
-            onDismiss = { open = false },
-            entries =
-                listOfNotNull(
-                    MenuEntry(up, "arrow.up") { onMove(index - 1) }.takeIf { index > 0 },
-                    MenuEntry(down, "arrow.down") { onMove(index + 1) }.takeIf { index < count - 1 },
-                    MenuEntry(remove, "minus.circle", destructive = true, onClick = onRemove),
-                ),
+    PageField(label) {
+        RecipeInput(
+            value,
+            onChange,
+            label,
+            tag,
+            Modifier.width(110.dp * LocalDensity.current.fontScale),
+            placeholder = prompt,
+            style =
+                AppFont
+                    .appNumber(ClearlistTheme.tokens.bodySize)
+                    .copy(color = ClearlistTheme.colors.text, textAlign = TextAlign.End),
+            keyboard = KeyboardType.Number,
+            height = 44.dp,
         )
     }
 }

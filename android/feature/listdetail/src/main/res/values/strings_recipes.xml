@@ -17,20 +17,14 @@
     <string name="recipes_way_photo">From a Photo or File</string>
     <!-- ViewsRecipeLibrary.swift:105. OWNER REVIEW -->
     <string name="recipes_add_inbox">Send to Smart Inbox</string>
-    <!-- ViewsRecipeLibrary.swift:136. OWNER REVIEW -->
-    <string name="recipes_meal_plans">Meal plans</string>
-    <!-- ViewsRecipeLibrary.swift:129. OWNER REVIEW -->
-    <string name="recipes_new_plan">Plan This Week\'s Meals</string>
+    <!-- ViewsRecipeLibrary.swift:212. OWNER REVIEW -->
+    <string name="recipes_new_plan">Meal Plan</string>
     <!-- ViewsRecipeLibrary.swift:125. OWNER REVIEW -->
     <string name="recipes_new_plan_name">Meal plan</string>
-    <!-- ViewsRecipeLibrary.swift:143. OWNER REVIEW -->
-    <string name="recipes_favourites">Favourites only</string>
-    <!-- ViewsRecipeLibrary.swift:148. OWNER REVIEW -->
-    <string name="recipes_none_title">No Recipes Yet</string>
-    <!-- ViewsRecipeLibrary.swift:150. OWNER REVIEW -->
-    <string name="recipes_none_body">Add one by hand, from a link, from text or from a photo.</string>
-    <!-- ViewsRecipeLibrary.swift:156. OWNER REVIEW -->
-    <string name="recipes_no_favourites">No favourites yet.</string>
+    <!-- ViewsRecipeLibrary.swift:27. OWNER REVIEW -->
+    <string name="recipes_favourites">Favourites</string>
+    <!-- ViewsRecipeLibrary.swift:155. OWNER REVIEW -->
+    <string name="recipes_no_favourites">No favourites yet. Tap the heart on a recipe.</string>
     <!-- ViewsRecipeLibrary.swift:156. OWNER REVIEW -->
     <string name="recipes_no_match">Nothing matches.</string>
     <!-- ViewsRecipeLibrary.swift:169. OWNER REVIEW -->
@@ -43,8 +37,6 @@
     <string name="plan_gone_title">Plan Not Available</string>
     <!-- ViewsRecipeLibrary.swift:83. OWNER REVIEW -->
     <string name="plan_gone_body">It was deleted or is no longer shared with you.</string>
-    <!-- ViewsRecipePage.swift:74. OWNER REVIEW -->
-    <string name="recipe_bar">Recipe</string>
     <!-- ViewsRecipePage.swift:67. OWNER REVIEW -->
     <string name="recipe_too_large_title">Recipe Too Large</string>
     <!-- ViewsRecipePage.swift:68. OWNER REVIEW -->
@@ -53,12 +45,10 @@
     <string name="recipe_opening">Opening the recipe</string>
     <!-- ViewsRecipePage.swift:89. OWNER REVIEW -->
     <string name="recipe_no_details">Its author hasn\'t added the details.</string>
-    <!-- ViewsRecipePage.swift:120. OWNER REVIEW -->
-    <string name="recipe_add_ingredients">Add Ingredients to a List</string>
-    <!-- ViewsRecipePage.swift:124. OWNER REVIEW -->
-    <string name="recipe_add_to_plan">Add to Meal Plan</string>
-    <!-- ViewsRecipePage.swift:139. OWNER REVIEW -->
-    <string name="recipe_tags_notes">Your tags and notes</string>
+    <!-- ViewsRecipePage.swift:380. OWNER REVIEW -->
+    <string name="recipe_add_ingredients">Add to Grocery List</string>
+    <!-- ViewsRecipePage.swift:274. OWNER REVIEW -->
+    <string name="recipe_add_to_plan">Add to Meal Plan…</string>
     <!-- ViewsRecipePage.swift:158. OWNER REVIEW -->
     <string name="recipe_delete_title">Delete “%1$s”?</string>
     <!-- ViewsRecipePage.swift:159. OWNER REVIEW -->
@@ -67,8 +57,8 @@
     <string name="recipe_cancel">Cancel</string>
     <!-- ViewsRecipePage.swift:162. OWNER REVIEW -->
     <string name="recipe_delete_message">Meals that use it keep their names.</string>
-    <!-- ViewsRecipePage.swift:189. OWNER REVIEW -->
-    <string name="recipe_edit">Edit Recipe…</string>
+    <!-- ViewsRecipePage.swift:256. OWNER REVIEW -->
+    <string name="recipe_edit">Edit Recipe</string>
     <!-- ViewsRecipePage.swift:192. OWNER REVIEW -->
     <string name="recipe_delete">Delete Recipe…</string>
     <!-- ViewsRecipePage.swift:198. OWNER REVIEW -->
@@ -89,20 +79,14 @@
     <string name="recipe_servings" tools:ignore="PluralsCandidate">Servings: %1$d</string>
     <!-- ViewsRecipePage.swift:277. OWNER REVIEW -->
     <string name="recipe_scaled_from" tools:ignore="PluralsCandidate">Scaled from %1$d. Cooking times and tin sizes don\'t change.</string>
-    <!-- ViewsRecipePage.swift:281. OWNER REVIEW -->
-    <string name="recipe_makes">Makes: %1$s</string>
+    <!-- ViewsRecipePage.swift:366. OWNER REVIEW -->
+    <string name="recipe_makes">Makes %1$s</string>
     <!-- ViewsRecipePage.swift:281. OWNER REVIEW -->
     <string name="recipe_servings_unknown">Servings not stated</string>
-    <!-- ViewsRecipePage.swift:285. OWNER REVIEW -->
-    <string name="recipe_preparation">Preparation</string>
-    <!-- ViewsRecipePage.swift:288. OWNER REVIEW -->
-    <string name="recipe_cooking">Cooking</string>
     <!-- ViewsRecipePage.swift:297. OWNER REVIEW -->
     <string name="recipe_no_ingredients">No ingredients listed</string>
     <!-- ViewsRecipePage.swift:317. OWNER REVIEW -->
     <string name="recipe_ingredients">Ingredients</string>
-    <!-- ViewsRecipePage.swift:309. OWNER REVIEW -->
-    <string name="recipe_as_written">As written: %1$s</string>
     <!-- ViewsRecipePage.swift:311. OWNER REVIEW -->
     <string name="recipe_unclear">Amount unclear, so not scaled</string>
     <!-- ViewsRecipePage.swift:325. OWNER REVIEW -->
@@ -117,8 +101,6 @@
     <string name="recipe_author_note">The author\'s note</string>
     <!-- ViewsRecipePage.swift:355. OWNER REVIEW -->
     <string name="recipe_withheld">Its author has notes they haven\'t shared.</string>
-    <!-- ViewsRecipePage.swift:358. OWNER REVIEW -->
-    <string name="recipe_unknown">Unknown. There\'s no dietary or allergen information for this recipe.</string>
     <!-- ViewsRecipePage.swift:361. OWNER REVIEW -->
     <string name="recipe_no_check">ClearList doesn\'t check for allergens. Check the labels yourself.</string>
     <!-- ViewsRecipePage.swift:368. OWNER REVIEW -->
@@ -129,24 +111,20 @@
     <string name="editor_edit">Edit Recipe</string>
     <!-- ViewsRecipeEditor.swift:49. OWNER REVIEW -->
     <string name="editor_title">Recipe title</string>
-    <!-- ViewsRecipeEditor.swift:52. OWNER REVIEW -->
-    <string name="editor_servings">Servings</string>
-    <!-- ViewsRecipeEditor.swift:53. OWNER REVIEW -->
-    <string name="editor_prep">Preparation, minutes</string>
-    <!-- ViewsRecipeEditor.swift:54. OWNER REVIEW -->
-    <string name="editor_cook">Cooking, minutes</string>
+    <!-- ViewsRecipeEditor.swift:70. OWNER REVIEW -->
+    <string name="editor_servings">Serves</string>
+    <!-- ViewsRecipeEditor.swift:71. OWNER REVIEW -->
+    <string name="editor_prep">Minutes to prepare</string>
+    <!-- ViewsRecipeEditor.swift:72. OWNER REVIEW -->
+    <string name="editor_cook">Minutes to cook</string>
     <!-- ViewsRecipeEditor.swift:114. OWNER REVIEW -->
     <string name="editor_optional">Optional</string>
     <!-- ViewsRecipeEditor.swift:60. OWNER REVIEW -->
     <string name="editor_tags">Tags, separated by commas</string>
     <!-- ViewsRecipeEditor.swift:62. OWNER REVIEW -->
     <string name="editor_notes">Your notes</string>
-    <!-- ViewsRecipeEditor.swift:65. OWNER REVIEW -->
-    <string name="editor_tags_footer">Tags can be a cuisine or a kind of meal. Only you see your tags and notes.</string>
     <!-- ViewsRecipeEditor.swift:69. OWNER REVIEW -->
     <string name="editor_dietary">Dietary and allergen notes, one a line</string>
-    <!-- ViewsRecipeEditor.swift:72. OWNER REVIEW -->
-    <string name="editor_dietary_footer">People on a shared plan see these only if you choose to share them.</string>
     <!-- ViewsRecipeEditor.swift:127. OWNER REVIEW -->
     <string name="editor_ingredient_example">e.g. 200 g flour</string>
     <!-- ViewsRecipeEditor.swift:128. OWNER REVIEW -->
@@ -155,8 +133,8 @@
     <string name="editor_add_ingredient">Add Ingredient</string>
     <!-- ViewsRecipeEditor.swift:150. OWNER REVIEW -->
     <string name="editor_step_n" tools:ignore="PluralsCandidate">Step %1$d</string>
-    <!-- ViewsRecipeEditor.swift:156. OWNER REVIEW -->
-    <string name="editor_minutes">Minutes</string>
+    <!-- ViewsRecipeEditor.swift:208. OWNER REVIEW -->
+    <string name="editor_minutes">Timer, minutes</string>
     <!-- ViewsRecipeEditor.swift:157. OWNER REVIEW -->
     <string name="editor_someone">Someone needed</string>
     <!-- ViewsRecipeEditor.swift:158. OWNER REVIEW -->
@@ -171,14 +149,6 @@
     <string name="editor_equipment_for" tools:ignore="PluralsCandidate">Equipment for step %1$d</string>
     <!-- ViewsRecipeEditor.swift:169. OWNER REVIEW -->
     <string name="editor_add_step">Add Step</string>
-    <!-- ViewsRecipeEditor.swift:180. OWNER REVIEW -->
-    <string name="editor_move_up">Move Up</string>
-    <!-- ViewsRecipeEditor.swift:181. OWNER REVIEW -->
-    <string name="editor_move_down">Move Down</string>
-    <!-- ViewsRecipeEditor.swift:182. OWNER REVIEW -->
-    <string name="editor_remove">Remove</string>
-    <!-- ViewsRecipeEditor.swift:187. OWNER REVIEW -->
-    <string name="editor_more_for">More for %1$s</string>
     <!-- ViewsRecipeEditor.swift:86. OWNER REVIEW -->
     <string name="editor_save">Save</string>
     <!-- ViewsRecipeEditor.swift:194. OWNER REVIEW -->
@@ -350,11 +320,7 @@
     <!-- ViewsShoppingSheet.swift:59. OWNER REVIEW -->
     <string name="shop_plan_list_name">%1$s shopping</string>
     <!-- ViewsShoppingSheet.swift:59. OWNER REVIEW -->
-    <string name="shop_default_name">Shopping</string>
-    <!-- ViewsShoppingSheet.swift:80. OWNER REVIEW -->
-    <string name="shop_nothing_changes">Nothing changes until you tap the button.</string>
-    <!-- ViewsShoppingSheet.swift:84. OWNER REVIEW -->
-    <string name="shop_add">Add</string>
+    <string name="shop_default_name">Groceries</string>
     <!-- ViewsShoppingSheet.swift:85. OWNER REVIEW -->
     <string name="shop_change">Change</string>
     <!-- ViewsShoppingSheet.swift:86. OWNER REVIEW -->
@@ -367,10 +333,6 @@
     <string name="shop_too_many">That\'s too many meals for one list. Choose a shorter week.</string>
     <!-- ViewsShoppingSheet.swift:93. OWNER REVIEW -->
     <string name="shop_working">Working out the list</string>
-    <!-- ViewsShoppingSheet.swift:109. OWNER REVIEW -->
-    <string name="shop_make" tools:ignore="PluralsCandidate">Make List (%1$d)</string>
-    <!-- ViewsShoppingSheet.swift:109. OWNER REVIEW -->
-    <string name="shop_update" tools:ignore="PluralsCandidate">Update List (%1$d)</string>
     <!-- ViewsShoppingSheet.swift:182. OWNER REVIEW -->
     <string name="shop_no_amount">no amount</string>
     <!-- ViewsShoppingSheet.swift:183. OWNER REVIEW -->
@@ -387,8 +349,6 @@
     <string name="shop_removed_before">you took it off before</string>
     <!-- ViewsShoppingSheet.swift:191. OWNER REVIEW -->
     <string name="shop_for">for %1$s</string>
-    <!-- ViewsShoppingSheet.swift:251. OWNER REVIEW -->
-    <string name="shop_good">Good to know</string>
     <!-- ViewsShoppingSheet.swift:227. OWNER REVIEW -->
     <string name="shop_left_out">Not included, as there\'s no recipe you can open: %1$s.</string>
     <!-- ViewsShoppingSheet.swift:229. OWNER REVIEW -->
@@ -412,4 +372,87 @@
     <string name="recipe_more_servings">More servings</string>
     <!-- ViewsRecipeImport.swift:93 -->
     <string name="import_link_placeholder">https://example.com/recipe</string>
+    <!-- ViewsRecipeLibrary.swift:26. OWNER REVIEW -->
+    <string name="recipes_all">All</string>
+    <!-- ViewsRecipeLibrary.swift:28. OWNER REVIEW -->
+    <string name="recipes_ready">Can Cook Now</string>
+    <!-- ViewsRecipeLibrary.swift:148. OWNER REVIEW -->
+    <string name="recipes_first">Add your first recipe</string>
+    <!-- ViewsRecipeLibrary.swift:156. OWNER REVIEW -->
+    <string name="recipes_none_ready">Every recipe needs something you may not have.</string>
+    <!-- ViewsRecipeLibrary.swift:170. OWNER REVIEW -->
+    <plurals name="recipes_count">
+        <item quantity="one">recipe</item>
+        <item quantity="other">recipes</item>
+    </plurals>
+    <!-- ViewsRecipeLibrary.swift:170. OWNER REVIEW -->
+    <string name="recipes_count_ready" tools:ignore="PluralsCandidate">%1$s, %2$d you can likely cook now</string>
+    <!-- UtilitiesAtHome.swift. OWNER REVIEW -->
+    <string name="recipes_have_all">You likely have everything</string>
+    <!-- UtilitiesAtHome.swift. OWNER REVIEW -->
+    <plurals name="recipes_to_buy">
+        <item quantity="one">%d thing to buy</item>
+        <item quantity="other">%d things to buy</item>
+    </plurals>
+    <!-- ViewsRecipeLibrary.swift:203. OWNER REVIEW -->
+    <string name="recipes_week_none">Nothing planned this week</string>
+    <!-- ViewsRecipeLibrary.swift:203. OWNER REVIEW -->
+    <plurals name="recipes_week">
+        <item quantity="one">%d meal this week</item>
+        <item quantity="other">%d meals this week</item>
+    </plurals>
+    <!-- ViewsRecipeLibrary.swift:212. OWNER REVIEW -->
+    <string name="recipes_new_plan_detail">Plan this week’s meals</string>
+    <!-- ViewsRecipeLibrary.swift:217. OWNER REVIEW -->
+    <plurals name="recipes_likely_have">
+        <item quantity="one">%d thing you likely have</item>
+        <item quantity="other">%d things you likely have</item>
+    </plurals>
+    <!-- ViewsRecipeLibrary.swift:217. OWNER REVIEW -->
+    <string name="recipes_noted">What you noted</string>
+    <!-- ViewsRecipePage.swift:277. OWNER REVIEW -->
+    <string name="recipe_cook_set_time">Cook for a Set Time…</string>
+    <!-- ViewsRecipePage.swift:343. OWNER REVIEW -->
+    <plurals name="recipe_timers_ready">
+        <item quantity="one">%d timer ready</item>
+        <item quantity="other">%d timers ready</item>
+    </plurals>
+    <!-- ViewsRecipePage.swift:363. OWNER REVIEW -->
+    <string name="recipe_serves" tools:ignore="PluralsCandidate">Serves %1$d</string>
+    <!-- ViewsRecipePage.swift:454. OWNER REVIEW -->
+    <string name="recipe_allergens_unstated">Allergens not stated. Check the labels yourself.</string>
+    <!-- ViewsRecipePage.swift:457. OWNER REVIEW -->
+    <string name="recipe_times">%1$s to prepare, %2$s to cook</string>
+    <!-- ViewsRecipeEditor.swift:68. OWNER REVIEW -->
+    <string name="editor_details">Details</string>
+    <!-- ViewsRecipeEditor.swift:68. OWNER REVIEW -->
+    <string name="editor_details_footer">Tags can be a cuisine or a kind of meal. Only you see your tags and notes. People on a shared plan see dietary and allergen notes only if you choose to share them.</string>
+    <!-- ViewsRecipeEditor.swift:209. OWNER REVIEW -->
+    <string name="editor_no_timer">None</string>
+    <!-- ViewsRecipeEditor.swift:194. OWNER REVIEW -->
+    <string name="editor_add_timer">+ Timer</string>
+    <!-- ViewsRecipeEditor.swift:201. OWNER REVIEW -->
+    <string name="editor_timer_for" tools:ignore="PluralsCandidate">Timer for step %1$d, %2$s</string>
+    <!-- ViewsRecipeEditor.swift:201. OWNER REVIEW -->
+    <string name="editor_add_timer_to" tools:ignore="PluralsCandidate">Add a timer to step %1$d</string>
+    <!-- ViewsRecipeEditor.swift. OWNER REVIEW -->
+    <string name="editor_remove_ingredient" tools:ignore="PluralsCandidate">Remove ingredient %1$d</string>
+    <!-- ViewsRecipeEditor.swift. OWNER REVIEW -->
+    <string name="editor_remove_step" tools:ignore="PluralsCandidate">Remove step %1$d</string>
+    <!-- ViewsRecipeImport.swift:123. OWNER REVIEW -->
+    <string name="import_text_example">Tomato Pasta, 200 g spaghetti…</string>
+    <!-- ViewsRecipeImport.swift:53. OWNER REVIEW -->
+    <string name="import_photo_label">Photo or file</string>
+    <!-- ViewsShoppingSheet.swift. OWNER REVIEW -->
+    <string name="shop_to_buy">To buy</string>
+    <!-- ViewsShoppingSheet.swift. OWNER REVIEW -->
+    <string name="shop_check_first">Check first</string>
+    <!-- ViewsShoppingSheet.swift. OWNER REVIEW -->
+    <string name="shop_check_first_note">You likely have enough of these. Have a look, and tap any you need.</string>
+    <!-- ViewsShoppingSheet.swift. OWNER REVIEW -->
+    <string name="shop_add_to">Add to %1$s</string>
+    <!-- ViewsShoppingSheet.swift. OWNER REVIEW -->
+    <string name="shop_add_count" tools:ignore="PluralsCandidate">Add %1$d to %2$s</string>
+    <!-- ViewsShoppingSheet.swift. OWNER REVIEW -->
+    <string name="shop_update_count" tools:ignore="PluralsCandidate">Update %1$s (%2$d)</string>
 </resources>

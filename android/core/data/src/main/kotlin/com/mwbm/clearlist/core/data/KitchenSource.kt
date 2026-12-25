@@ -1,8 +1,11 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.MinorUnits
+import com.mwbm.clearlist.core.featureslogic.AtHome
+import com.mwbm.clearlist.core.featureslogic.HomeFacts
 import com.mwbm.clearlist.core.featureslogic.Kitchen
 import com.mwbm.clearlist.core.featureslogic.MealWeek
+import com.mwbm.clearlist.core.featureslogic.Pantry
 import com.mwbm.clearlist.core.featureslogic.document
 import com.mwbm.clearlist.core.model.ProjectType
 import kotlinx.coroutines.flow.first
@@ -73,6 +76,12 @@ public class KitchenSource(
             }
         }
         return KitchenFacts(day(now), bought, prices, currency())
+    }
+
+    /** What is probably at home, from what was ticked off and what the person noted (iOS `AtHome.page(in:)`). */
+    public suspend fun home(noted: List<Pantry.Entry>): AtHome.Page {
+        val now = clock.instant()
+        return AtHome.page(HomeFacts.stock(purchases.all(), now, atLeast = 1), noted, now, zone())
     }
 
     /** The saved recipes; [planned] are those on this week's plan. */

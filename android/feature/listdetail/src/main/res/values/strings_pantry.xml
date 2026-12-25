@@ -4,12 +4,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- ViewsPantry.swift:47 -->
     <string name="pantry_title">What’s at Home</string>
-    <!-- ViewsPantry.swift:25 -->
-    <string name="pantry_none">Nothing noted yet. Add what you have, and shopping lists made from your meals will say “You may have this”.</string>
     <!-- ViewsPantry.swift:31 -->
     <string name="pantry_add">Add Something</string>
-    <!-- ViewsPantry.swift:38 -->
-    <string name="pantry_footer">This is only what you have noted, kept on this device. Check before you rely on it.</string>
     <!-- ViewsPantry.swift:82 -->
     <string name="pantry_still">Still Have It</string>
     <!-- ViewsPantry.swift:85 -->
@@ -65,6 +61,28 @@
     <string name="step_open">Open</string>
     <!-- ViewsRecipeEditor.swift:232 -->
     <string name="step_closed">Closed</string>
-    <!-- ViewsRecipeLibrary.swift:149 -->
-    <string name="recipes_pantry">What’s at Home</string>
+    <!-- ViewsPantry.swift:31. OWNER REVIEW -->
+    <string name="pantry_estimate">Worked out from how often you buy things. An estimate, so check before you rely on it.</string>
+    <!-- ViewsPantry.swift:32. OWNER REVIEW -->
+    <string name="pantry_only_noted">Only what you have noted, kept on this device.</string>
+    <!-- ViewsPantry.swift:34. OWNER REVIEW -->
+    <string name="pantry_enough">Likely enough</string>
+    <!-- ViewsPantry.swift:43. OWNER REVIEW -->
+    <string name="pantry_low">Running low</string>
+    <!-- ViewsPantry.swift:50. OWNER REVIEW -->
+    <string name="pantry_on_list">On your list</string>
+    <!-- ViewsPantry.swift:52. OWNER REVIEW -->
+    <string name="pantry_buy">Add</string>
+    <!-- ViewsPantry.swift:54. OWNER REVIEW -->
+    <string name="pantry_add_named">Add %1$s to %2$s</string>
+    <!-- ViewsPantry.swift:61. OWNER REVIEW -->
+    <string name="pantry_noted_title">You noted</string>
+    <!-- ViewsPantry.swift:101. OWNER REVIEW -->
+    <string name="pantry_menu_hint">Says whether you still have it</string>
+    <!-- ViewsPantry.swift:111. OWNER REVIEW -->
+    <string name="pantry_used_up">Used Up</string>
+    <!-- ViewsPantry.swift:113. OWNER REVIEW -->
+    <string name="pantry_add_to">Add to %1$s</string>
+    <!-- UtilitiesAtHome.swift. OWNER REVIEW -->
+    <string name="pantry_thing" tools:ignore="PluralsCandidate">Bought %1$s, usually lasts %2$d days</string>
 </resources>

@@ -40,11 +40,9 @@ import javax.inject.Inject
 internal data class KitchenUi(
     val estimate: Kitchen.Estimate? = null,
     val reuse: List<Kitchen.Reuse> = emptyList(),
-    /** By ingredient key. */
-    val atHome: Map<String, Kitchen.Hint> = emptyMap(),
 )
 
-/** Works out the hints for a recipe's page, a week's plan and the shopping sheet. */
+/** Works out the hints for a recipe's page and a week's plan. */
 @HiltViewModel
 public class KitchenViewModel
     @Inject
@@ -91,14 +89,6 @@ public class KitchenViewModel
                         reuse = facts.reuse(ingredients.map { it.name }, candidates, planned.mapTo(HashSet()) { it.toString() }),
                     )
                 }
-            }
-        }
-
-        /** What is probably at home of the shopping sheet's lines. */
-        internal fun atHome(names: List<String>) {
-            viewModelScope.launch {
-                val facts = source.facts()
-                current.update { it.copy(atHome = facts.atHome(names)) }
             }
         }
     }

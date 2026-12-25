@@ -1,11 +1,22 @@
 package com.mwbm.clearlist.feature.listdetail
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.designsystem.component.PageAction
+import com.mwbm.clearlist.core.designsystem.component.PageButton
+import com.mwbm.clearlist.core.designsystem.component.PageNote
+import com.mwbm.clearlist.core.designsystem.component.PageSection
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,8 +37,6 @@ import com.mwbm.clearlist.core.data.inbox.InboxOutbox
 import com.mwbm.clearlist.core.data.inbox.InboxSidecarReader
 import com.mwbm.clearlist.core.data.inbox.InboxTextSidecar
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.WarningText
-import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.featureslogic.RecipeForm
 import com.mwbm.clearlist.core.featureslogic.RecipeTextDraft
@@ -192,7 +201,23 @@ internal fun RecipeImportSheets(
             RecipeWay.TEXT -> R.string.recipes_way_text
             RecipeWay.PHOTO -> R.string.recipes_way_photo
         }
-    RecipeSheet(stringResource(title), "recipe-import-cancel", close, "recipe-import") {
+    val typed = if (way == RecipeWay.LINK) link else text
+    RecipePageSheet(
+        stringResource(title),
+        "recipe-import-cancel",
+        close,
+        "recipe-import",
+        foot =
+            if (way == RecipeWay.PHOTO) {
+                null
+            } else {
+                {
+                    RecipeImportButton(way, enabled = typed.isNotBlank() && !state.working) {
+                        if (way == RecipeWay.LINK) viewModel.fetch(link) else viewModel.paste(text)
+                    }
+                }
+            },
+    ) {
         RecipeImportFields(
             way,
             state,
@@ -200,12 +225,26 @@ internal fun RecipeImportSheets(
             { link = it },
             text,
             { text = it },
-            onFetch = { viewModel.fetch(link) },
-            onPaste = { viewModel.paste(text) },
             onPhoto = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             onFile = { files.launch(arrayOf("application/pdf", "image/*")) },
         )
     }
+}
+
+/** "Read Recipe" for a link, "Continue" for pasted text. */
+@Composable
+internal fun RecipeImportButton(
+    way: RecipeWay,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    PageButton(
+        stringResource(if (way == RecipeWay.LINK) R.string.import_read else R.string.import_continue),
+        onClick,
+        Modifier.testTag("recipe-import-continue"),
+        primary = true,
+        enabled = enabled,
+    )
 }
 
 @Composable
@@ -216,68 +255,65 @@ internal fun RecipeImportFields(
     onLink: (String) -> Unit,
     text: String,
     onText: (String) -> Unit,
-    onFetch: () -> Unit,
-    onPaste: () -> Unit,
     onPhoto: () -> Unit,
     onFile: () -> Unit,
 ) {
     val failure = state.failure ?: stringResource(R.string.import_no_text).takeIf { state.unreadable }
-    failure?.let { BasicText(it, Modifier.testTag("recipe-import-failure"), style = appText(13f, WarningText.color())) }
-    val footer: Int
+    failure?.let { PageNote(it, Modifier.testTag("recipe-import-failure"), warning = true) }
     when (way) {
-        RecipeWay.LINK -> {
-            footer = R.string.import_link_footer
-            RecipeCard {
-                RecipeField(
-                    stringResource(R.string.import_link_label),
+        RecipeWay.LINK ->
+            PageSection(stringResource(R.string.import_link_label), note = stringResource(R.string.import_link_footer)) {
+                RecipeInput(
                     link,
                     onLink,
+                    stringResource(R.string.import_link_label),
                     "recipe-import-link",
+                    Modifier.fillMaxWidth(),
                     placeholder = stringResource(R.string.import_link_placeholder),
                     keyboard = KeyboardType.Uri,
                 )
             }
-            RecipeAction(
-                stringResource(R.string.import_read),
-                "link",
-                onFetch,
-                Modifier.testTag("recipe-import-continue"),
-                enabled = link.isNotBlank() && !state.working,
-            )
-        }
 
-        RecipeWay.TEXT -> {
-            footer = R.string.import_text_footer
-            RecipeCard {
-                RecipeField(stringResource(R.string.import_text_label), text, onText, "recipe-import-text", lines = 8)
+        RecipeWay.TEXT ->
+            PageSection(stringResource(R.string.import_text_label), note = stringResource(R.string.import_text_footer)) {
+                RecipeInput(
+                    text,
+                    onText,
+                    stringResource(R.string.import_text_label),
+                    "recipe-import-text",
+                    Modifier.fillMaxWidth(),
+                    placeholder = stringResource(R.string.import_text_example),
+                    height = 276.dp,
+                    top = true,
+                )
             }
-            RecipeAction(
-                stringResource(R.string.import_continue),
-                "doc.on.clipboard",
-                onPaste,
-                Modifier.testTag("recipe-import-continue"),
-                enabled = text.isNotBlank() && !state.working,
-            )
-        }
 
-        RecipeWay.PHOTO -> {
-            footer = R.string.import_photo_footer
-            RecipeAction(
-                stringResource(R.string.import_choose_photo),
-                "photo",
-                onPhoto,
-                Modifier.testTag("recipe-import-photo"),
-                enabled = !state.working,
-            )
-            RecipeAction(
-                stringResource(R.string.import_choose_file),
-                "doc",
-                onFile,
-                Modifier.testTag("recipe-import-file"),
-                enabled = !state.working,
+        RecipeWay.PHOTO ->
+            PageSection(stringResource(R.string.import_photo_label), note = stringResource(R.string.import_photo_footer)) {
+                PageAction(
+                    stringResource(R.string.import_choose_photo),
+                    "photo",
+                    onPhoto,
+                    Modifier.testTag("recipe-import-photo"),
+                    enabled = !state.working,
+                )
+                PageAction(
+                    stringResource(R.string.import_choose_file),
+                    "doc",
+                    onFile,
+                    Modifier.testTag("recipe-import-file"),
+                    enabled = !state.working,
+                )
+            }
+    }
+    if (state.working) {
+        val reading = stringResource(R.string.import_reading)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                Modifier.size(20.dp).semantics { contentDescription = reading },
+                color = ClearlistTheme.colors.textSecondary,
+                strokeWidth = 2.dp,
             )
         }
     }
-    if (state.working) BasicText(stringResource(R.string.import_reading), style = recipeSecondary())
-    BasicText(stringResource(footer), style = appText(13f, ClearlistTheme.colors.textSecondary))
 }

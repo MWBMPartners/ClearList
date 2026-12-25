@@ -1,6 +1,13 @@
 package com.mwbm.clearlist.feature.listdetail
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+import com.mwbm.clearlist.core.designsystem.component.PageScreen
+import com.mwbm.clearlist.core.designsystem.component.bodySize
+import com.mwbm.clearlist.core.designsystem.component.pageColors
+import com.mwbm.clearlist.core.designsystem.component.rowHeight
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -509,5 +516,167 @@ internal fun RecipeChoiceRow(
     ) {
         BasicText(title, style = appText(13f, colors.textSecondary))
         BasicText(value, style = appText(16f, if (enabled) colors.accent else colors.text))
+    }
+}
+
+/** Back and [actions] over a page, whose title is its own (iOS `toolbar(removing: .title)`). */
+@Composable
+internal fun RecipeBar(
+    tag: String,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StyleIconButton("chevron.left", stringResource(R.string.list_back), onBack, Modifier.testTag("$tag-back"))
+        Spacer(Modifier.weight(1f))
+        actions()
+    }
+}
+
+/**
+ * A sheet drawn as a page: Cancel, a title and perhaps [confirm] over its sections, and [foot] staying in reach (iOS
+ * `PageScroll` with `pageFoot`). [keepsOpen]: only Cancel, Back or [confirm] closes it.
+ */
+@Composable
+internal fun RecipePageSheet(
+    title: String,
+    cancelTag: String,
+    onDismiss: () -> Unit,
+    tag: String,
+    confirm: SheetConfirm? = null,
+    keepsOpen: Boolean = false,
+    foot: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ClearlistBottomSheet(onDismissRequest = onDismiss, state = rememberClearlistSheetState(dismissible = !keepsOpen)) {
+        BackHandler(enabled = keepsOpen, onBack = onDismiss)
+        RecipePageSheetContent(title, cancelTag, onDismiss, tag, confirm, foot, content)
+    }
+}
+
+/** What [RecipePageSheet] draws. */
+@Composable
+internal fun RecipePageSheetContent(
+    title: String,
+    cancelTag: String,
+    onDismiss: () -> Unit,
+    tag: String,
+    confirm: SheetConfirm? = null,
+    foot: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    PageScreen(
+        Modifier.imePadding(),
+        tag,
+        bar = {
+            SheetBar(
+                title,
+                height = 56.dp,
+                leading = {
+                    SheetButton(
+                        stringResource(R.string.recipe_cancel),
+                        appText(17f, colors.text, FontWeight.SemiBold),
+                        Modifier.testTag(cancelTag),
+                        onClick = onDismiss,
+                    )
+                },
+                trailing =
+                    confirm?.let {
+                        {
+                            SheetButton(
+                                it.text,
+                                appText(17f, if (it.enabled) colors.text else colors.textTertiary, FontWeight.SemiBold),
+                                Modifier.testTag(it.tag),
+                                enabled = it.enabled,
+                                onClick = it.onClick,
+                            )
+                        }
+                    },
+            )
+        },
+        foot = foot,
+        content = content,
+    )
+}
+
+/** A field with no box of its own, on a page's card: [label] names it, [placeholder] shows while it is empty. */
+@Composable
+internal fun RecipeInput(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    tag: String,
+    modifier: Modifier = Modifier,
+    placeholder: String = label,
+    style: TextStyle = appText(ClearlistTheme.tokens.bodySize, ClearlistTheme.colors.text),
+    keyboard: KeyboardType = KeyboardType.Text,
+    height: Dp = ClearlistTheme.tokens.rowHeight,
+    top: Boolean = false,
+) {
+    val colors = ClearlistTheme.colors
+    Box(
+        modifier.heightIn(min = height).padding(vertical = 8.dp),
+        contentAlignment = if (top) Alignment.TopStart else Alignment.CenterStart,
+    ) {
+        if (value.isEmpty()) {
+            BasicText(placeholder, Modifier.fillMaxWidth().clearAndSetSemantics {}, style = style.copy(color = colors.textTertiary))
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            textStyle = style,
+            cursorBrush = SolidColor(colors.accent),
+            keyboardOptions =
+                KeyboardOptions(
+                    capitalization =
+                        if (keyboard == KeyboardType.Uri) KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
+                    keyboardType = keyboard,
+                    autoCorrectEnabled = keyboard != KeyboardType.Uri,
+                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (top) Modifier.heightIn(min = height - 16.dp) else Modifier)
+                    .testTag(tag)
+                    .semantics { contentDescription = label },
+        )
+    }
+}
+
+/** A value shown where it is set, its choices in a menu (iOS `Picker` on a page). */
+@Composable
+internal fun <T> RecipePicker(
+    label: String,
+    selected: T,
+    options: List<Pair<T, String>>,
+    onPick: (T) -> Unit,
+    tag: String,
+) {
+    val color = pageColors().accent
+    var open by remember { mutableStateOf(false) }
+    val value = options.firstOrNull { it.first == selected }?.second.orEmpty()
+    Box {
+        Row(
+            Modifier
+                .testTag(tag)
+                .heightIn(min = 44.dp)
+                .clickable(role = Role.DropdownList) { open = true }
+                .semantics(mergeDescendants = true) { contentDescription = "$label, $value" },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            BasicText(value, style = appText(ClearlistTheme.tokens.bodySize, color))
+            Symbol("chevron.up.chevron.down", 12f, color)
+        }
+        ContextMenu(
+            open,
+            onDismiss = { open = false },
+            entries = options.map { (option, name) -> MenuEntry(name, null, checked = option == selected) { onPick(option) } },
+        )
     }
 }
