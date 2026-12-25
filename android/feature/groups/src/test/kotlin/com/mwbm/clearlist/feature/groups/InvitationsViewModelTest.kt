@@ -125,8 +125,7 @@ class InvitationsViewModelTest {
         // Stored after the engine's first reconcile, which would drop shared copies the scripted server doesn't hold.
         lists.forEach { store.insertList(it, emptyList()) }
         val invites = InviteRedemption(auth, settings, engine, backgroundScope, clock = { now.toEpochMilli() })
-        val router =
-            AppLinkRouter(settings, OutgoingShare(), invites, listNames = LinkListNames { null }, clock = { now.toEpochMilli() })
+        val router = AppLinkRouter(settings, OutgoingShare(), invites, listNames = LinkListNames { null })
         val vm = InvitationsViewModel(store, auth, engine, settings, router, Clock.fixed(now, ZoneOffset.UTC))
         vm.refresh()
         settle()

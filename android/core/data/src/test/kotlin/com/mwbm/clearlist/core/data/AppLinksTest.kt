@@ -19,7 +19,11 @@ import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.RemoteList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.net.ConnectException
@@ -60,6 +64,7 @@ class AppLinksTest {
     private fun TestScope.app(
         signedIn: Boolean,
         links: WidgetLinks = WidgetLinks.NONE,
+        settings: AppSettings = this@AppLinksTest.settings,
     ): App {
         val offline = HttpTransport { _, _ -> throw IllegalStateException("no network in this test") }
         val session = if (signedIn) SupabaseSession("jwt", "r", 4_102_444_800, "USER-A") else null
@@ -92,6 +97,29 @@ class AppLinksTest {
             app.router.openOnSignIn(invite)
             assertEquals("abc123", settings[AppSetting.PENDING_INVITE_TOKEN])
             assertNull(app.invites.notice.value)
+        }
+
+    @Test
+    fun `an invite isn't dropped when the app looks for a waiting one while it is still being kept`() =
+        runTest {
+            val slow =
+                object : AppSettings by settings {
+                    override suspend fun <T> set(
+                        setting: AppSetting<T>,
+                        value: T,
+                    ) {
+                        settings.set(setting, value)
+                        delay(10)
+                    }
+                }
+            val app = app(signedIn = false, settings = slow)
+            launch { app.router.receive(invite, null, bookingExtraPresent = false, fromBrowser = true, onSignIn = true) }
+            // As MainActivity does in onStart, right after onCreate has handed over the link: between the two writes.
+            delay(5)
+            app.router.presentStoredInvite()
+            advanceUntilIdle()
+            assertEquals("abc123", settings[AppSetting.PENDING_INVITE_TOKEN])
+            assertTrue(app.router.waitingInvite.first())
         }
 
     @Test
