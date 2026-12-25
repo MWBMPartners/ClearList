@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -98,6 +99,7 @@ internal fun ReorderColumn(
     onMove: (shown: List<UUID>, from: Int, to: Int) -> Unit,
     modifier: Modifier = Modifier,
     viewport: ReorderViewport? = null,
+    gripSize: Dp = 44.dp,
     row: @Composable (index: Int, position: Int, handle: @Composable (name: String) -> Unit) -> Unit,
 ) {
     // The order shown: the stored one, or the one just dropped until the store catches up.
@@ -227,6 +229,7 @@ internal fun ReorderColumn(
                         row(index, position) { name ->
                             Grip(
                                 name,
+                                side = gripSize,
                                 canMoveUp = position > 0,
                                 canMoveDown = position < shown.size - 1,
                                 onDragStart = {
@@ -247,7 +250,7 @@ internal fun ReorderColumn(
 }
 
 /**
- * The reorder grip (UIKit's three lines at a row's trailing edge, "Reorder" and the row's name), 44 × 44. TalkBack
+ * The reorder grip (UIKit's three lines at a row's trailing edge, "Reorder" and the row's name), 44 × 44 unless said. TalkBack
  * can't drag, so it also offers Move Up and Move Down.
  */
 @Composable
@@ -260,6 +263,7 @@ private fun Grip(
     onDragEnd: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
+    side: Dp,
 ) {
     val color = ClearlistTheme.colors.textTertiary
     val label = stringResource(R.string.reorder_item, name)
@@ -270,7 +274,7 @@ private fun Grip(
     val end by rememberUpdatedState(onDragEnd)
     Box(
         Modifier
-            .size(44.dp)
+            .size(side)
             .semantics {
                 contentDescription = label
                 customActions =

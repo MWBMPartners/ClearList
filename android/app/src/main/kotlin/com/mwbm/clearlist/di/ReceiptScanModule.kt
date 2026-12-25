@@ -54,6 +54,10 @@ object ReceiptScanModule {
         auth: AuthClient,
     ): ReceiptAiSettings = ReceiptAiSettings(allowance, keys, io, notice) { if (auth.isAuthenticated) auth.accountScope else null }
 
+    /** Plan, paint, send, for a photo another screen sends itself (a recipe's pages). */
+    @Provides
+    fun photoRedaction(rpc: SupabaseRpc): PhotoRedaction = PhotoRedaction(rpc::redactPlan)
+
     @Provides
     @Singleton
     fun anthropicReceiptClient(transport: HttpTransport): AnthropicReceiptClient = AnthropicReceiptClient(transport)

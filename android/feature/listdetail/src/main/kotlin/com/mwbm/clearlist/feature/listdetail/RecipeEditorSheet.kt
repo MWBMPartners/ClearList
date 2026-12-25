@@ -91,6 +91,8 @@ internal data class EditorState(
     val form: RecipeForm,
     val problem: RecipeFormProblem? = null,
     val tooLong: Boolean = false,
+    /** Said at the top: how an import's words were read. */
+    val note: RecipeNote? = null,
 )
 
 /** A new or changed recipe (iOS `RecipeEditorSheet`, ViewsRecipeEditor.swift), however its fields were filled. */
@@ -110,6 +112,7 @@ public class RecipeEditorViewModel
         internal fun start(
             base: RecipeDocument = RecipeDocument(),
             form: RecipeForm? = null,
+            note: RecipeNote? = null,
         ) {
             if (editing.value != null) return
             val filled =
@@ -123,7 +126,7 @@ public class RecipeEditorViewModel
                         it
                     }
                 }
-            editing.value = EditorState(null, base, filled)
+            editing.value = EditorState(null, base, filled, note = note)
         }
 
         internal fun edit(recipeId: UUID) {
@@ -264,6 +267,7 @@ internal fun RecipeEditorFields(
                     null -> null
                 }
         }
+    editor.note?.let { PageNote(it.words(), Modifier.testTag("recipe-form-note")) }
     problem?.let { PageNote(it, Modifier.testTag("recipe-form-problem"), warning = true) }
     // The row just added, which is then typed in.
     var added by remember { mutableStateOf<String?>(null) }
