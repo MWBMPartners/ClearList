@@ -2,8 +2,8 @@ package com.mwbm.clearlist.feature.share
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.inbox.InboxOutbox
 import com.mwbm.clearlist.core.data.inbox.InboxReadsBlocks
 import com.mwbm.clearlist.core.data.inbox.InboxShareCapture
@@ -67,6 +67,7 @@ public class InboxShareViewModel
         private val auth: AuthClient,
         private val upload: InboxUploadTrigger,
         private val sidecars: InboxSidecarReader,
+        private val v2: V2Switch,
     ) : ViewModel() {
         private val mutable = MutableStateFlow(InboxShareState())
         public val state: StateFlow<InboxShareState> = mutable.asStateFlow()
@@ -151,7 +152,7 @@ public class InboxShareViewModel
                             scope,
                             io = io,
                             sidecars = sidecars,
-                            readCodes = settings[AppSetting.V2_SHELL],
+                            readCodes = v2.isOn,
                             readBlocks = InboxReadsBlocks.isOn(settings),
                         ).capture(inputs)
                     } catch (e: CancellationException) {

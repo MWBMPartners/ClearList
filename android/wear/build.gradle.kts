@@ -58,9 +58,7 @@ android {
         applicationId = "com.mwbm.clearlist"
         // Wear OS 3 and later (the Data Layer, Compose for Wear OS Material 3 and Tiles all run there).
         minSdk = 30
-        // Not the phone app's: every APK of one Play app needs its own version code (M14e).
-        versionCode = 1_000_001
-        versionName = "1.0"
+        // The version name and code come from ../version.properties; the convention plugin offsets the watch's code.
     }
 }
 

@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.share
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.inbox.InboxOutbox
 import com.mwbm.clearlist.core.data.inbox.InboxShareInput
 import com.mwbm.clearlist.core.data.inbox.InboxSidecar
@@ -110,6 +111,7 @@ class InboxShareViewModelTest {
                     ->
                     InboxSidecar()
                 },
+                V2Switch(settings, isOffered = true),
             )
         model.confirmationTime = 20.milliseconds
         return Rig(outbox, settings, kicks, model, auth.accountScope, auth, transport)

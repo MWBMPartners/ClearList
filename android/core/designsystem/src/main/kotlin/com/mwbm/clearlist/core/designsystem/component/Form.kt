@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -393,10 +394,13 @@ public fun FormValueRow(
 ) {
     val colors = ClearlistTheme.colors
     FormRow(position, Modifier.semantics(mergeDescendants = true) {}) {
-        BasicText(title, Modifier.weight(1f), style = formBody(colors.text))
-        // SwiftUI's Spacer keeps 8 points: at the largest font size a title ran into its value.
-        Spacer(Modifier.width(8.dp))
-        BasicText(value, style = formBody(formSecondaryText()), maxLines = 1)
+        // Beside each other when they fit, else the value under the title: a long version ("2.0.0-alpha.1 (1)") left
+        // "Version" too little width at large text, and split it across lines.
+        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+            // SwiftUI's Spacer keeps 8 points: at the largest font size a title ran into its value.
+            BasicText(title, Modifier.padding(end = 8.dp), style = formBody(colors.text))
+            BasicText(value, style = formBody(formSecondaryText()))
+        }
     }
 }
 

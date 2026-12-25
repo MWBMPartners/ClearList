@@ -1,4 +1,13 @@
-# Handoff: the branch is finished apart from simulator runs (17 December 2026)
+# Handoff: Android is set up for Play internal testing (25 December 2026)
+
+Branch `claude/android-play-testing` (from `clearlist-v2`). No pull request yet. Nothing uploaded; live server untouched.
+- **Built and checked:** signed phone and watch bundles with a throwaway key; `./gradlew check` green except `HomeStatesScreenshotTest.cards`, which also fails on the untouched base (#43).
+- **Next:** the owner's Play, Google Cloud and Supabase steps (#41, `android/docs/PLAY_TESTING.md`), then the server changes (#42), then `offerV2=true`.
+- **Standards that apply to this change:** B1, B2, B4, B6, B11, B12, B13, B14. Decisions: `docs/decisions/`.
+
+---
+
+## Earlier: the branch is finished apart from simulator runs (17 December 2026)
 
 Branch `claude/gallant-faraday-dqickt` (PR #13). Everything in this file has been pushed. GitHub CI is not used: the owner ruled it out on 17 December, so everything below was verified on the Mac mini.
 

@@ -85,9 +85,7 @@ android {
     namespace = "com.mwbm.clearlist"
     defaultConfig {
         applicationId = "com.mwbm.clearlist"
-        // iOS MARKETING_VERSION.
-        versionCode = 1
-        versionName = "1.0"
+        // The version name and code come from ../version.properties (the application convention plugin).
         // D4: the Google web OAuth client ID Credential Manager asks for an ID token for (its Android client, this
         // package and signing certificate's SHA-1, must exist in the same Google Cloud project). Google is Android's
         // only sign-in (owner decision, 2026-11-06: no Sign in with Apple on Android).
@@ -97,6 +95,10 @@ android {
         // Child accounts on a standalone watch (docs/widgets/DESIGN.md §13) wait on the owner: while false, the share sheet has no
         // "Code for a Watch". It flips with the watch apps' own switches, and with the server's (clearlist_watch_settings.standalone).
         buildConfigField("boolean", "WATCH_STANDALONE", "false")
+        // ClearList V2 is offered in debug builds, and in the builds made for Play's internal testing
+        // (`-Pclearlist.v2Offered=true`, which only scripts/play-testing.sh passes). Never for a public release.
+        val v2Offered = providers.gradleProperty("clearlist.v2Offered").orNull == "true"
+        buildConfigField("boolean", "V2_OFFERED", v2Offered.toString())
     }
     buildFeatures.buildConfig = true
     androidResources {

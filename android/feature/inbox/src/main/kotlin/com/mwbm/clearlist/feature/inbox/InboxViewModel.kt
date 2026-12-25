@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
+import com.mwbm.clearlist.core.data.V2Switch
 import com.mwbm.clearlist.core.data.inbox.FileByHand
 import com.mwbm.clearlist.core.data.inbox.FileByHandActions
 import com.mwbm.clearlist.core.data.inbox.FileByHandOutcome
@@ -141,6 +142,7 @@ public class InboxViewModel
         private val settings: AppSettings,
         private val sidecars: InboxSidecarReader,
         private val upload: InboxUploadTrigger,
+        private val v2: V2Switch,
         emoji: RememberedEmoji,
         photos: ReceiptImages,
         private val listAbout: ListAboutReader,
@@ -196,7 +198,7 @@ public class InboxViewModel
                         scope = { auth.accountScope.takeIf { auth.isAuthenticated } ?: InboxAppCapture.GUEST_SCOPE },
                         smartFilingEnabled = { InboxSmartFiling.isEnabled(settings) },
                         sidecars = sidecars,
-                        readCodes = settings[AppSetting.V2_SHELL],
+                        readCodes = v2.isOn,
                         readBlocks = InboxReadsBlocks.isOn(settings),
                     )
                 },
@@ -209,7 +211,7 @@ public class InboxViewModel
             object : InboxHost {
                 override val capture: InboxCaptureModel = captureModel
 
-                override val byHand: FileByHandActions? get() = byHandActions.takeIf { settings[AppSetting.V2_SHELL] }
+                override val byHand: FileByHandActions? get() = byHandActions.takeIf { v2.isOn }
 
                 override suspend fun refresh() = store.refresh()
 
