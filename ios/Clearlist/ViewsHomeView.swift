@@ -311,11 +311,8 @@ struct HomeView: View, Equatable {
         let inFolders = listsInFolders
         let firstGroceryList = Self.firstGroceryList(in: lists + inFolders)
         return VStack(spacing: 0) {
-            // At the accessibility text sizes the cards scroll with the lists: fixed above them, three filled the screen.
-            let cardsScroll = typeSize.isAccessibilitySize && sections.hasAnyLists
-            if !cardsScroll { topCards(lists, firstGroceryList) }
-
             if !sections.hasAnyLists {
+                Group { topCards(lists, firstGroceryList) }.padding(.horizontal, Self.sideInset(theme))
                 EmptyStateView(allInFolders: !inFolders.isEmpty, onCreateList: { showNewListSheet = true })
                     .frame(maxHeight: .infinity)
                     .transition(.opacity)
@@ -679,7 +676,6 @@ struct HomeView: View, Equatable {
         }
         .padding(12)
         .cardStyle()
-        .padding(.horizontal, 16)
         .padding(.vertical, 4)
     }
 
@@ -731,7 +727,6 @@ struct HomeView: View, Equatable {
         }
         .padding(12)
         .cardStyle()
-        .padding(.horizontal, 16)
         .padding(.vertical, 6)
     }
 
@@ -784,7 +779,6 @@ struct HomeView: View, Equatable {
         }
         .padding(12)
         .cardStyle()
-        .padding(.horizontal, 16)
         .padding(.vertical, 6)
     }
 
@@ -844,7 +838,6 @@ struct HomeView: View, Equatable {
         }
         .padding(12)
         .cardStyle()
-        .padding(.horizontal, 16)
         .padding(.vertical, 8)
     }
     #endif
@@ -1001,9 +994,10 @@ struct HomeView: View, Equatable {
                                   opens: HomeFeedStore.shared.prefs.opens, all: everyList) : nil
                 let pinned = tidied?.pinned ?? sections.pinned, regular = tidied?.regular ?? sections.regular
                 List {
-                    if searchText.isEmpty && typeSize.isAccessibilitySize {
+                    // They scroll away with the lists: fixed above them, three took half the screen.
+                    if searchText.isEmpty {
                         topCards(lists, firstGroceryList)
-                            .listRowInsets(EdgeInsets())
+                            .listRowInsets(EdgeInsets(top: 0, leading: Self.cardInset(theme), bottom: 0, trailing: Self.cardInset(theme)))
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                     }

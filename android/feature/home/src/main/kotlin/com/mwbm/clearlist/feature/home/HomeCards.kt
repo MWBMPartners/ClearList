@@ -45,7 +45,7 @@ import java.time.ZoneId
 @Composable
 private fun abbreviatedDate(instant: Instant): String = rememberMediumDate(currentLocale()).format(instant.atZone(ZoneId.systemDefault()))
 
-/** The card's frame: [content] padded 12 on the style's card, inset 16 sideways and [vertical] above and below. */
+/** The card's frame: [content] padded 12 on the style's card, in line with the lists and [vertical] above and below. */
 @Composable
 private fun CardFrame(
     vertical: Dp,
@@ -53,7 +53,7 @@ private fun CardFrame(
 ) {
     Box(
         Modifier
-            .padding(horizontal = 16.dp, vertical = vertical)
+            .padding(horizontal = sideInset(ClearlistTheme.style), vertical = vertical)
             .fillMaxWidth()
             .homeCard()
             .padding(12.dp),

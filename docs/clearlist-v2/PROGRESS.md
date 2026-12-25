@@ -2,6 +2,13 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 25 December 2026, 09:36: the cards above the lists scroll away
+
+On both phones the cards at the top of Lists (Buy Again, a receipt, a trip, a finished list) are now the first rows of the
+list, so they scroll away with it instead of holding up to half the screen (the owner's answer, 25 December). They line up
+with the lists in every style. Checked: Lists in the five styles on iOS 27.2 and 26.5, and the Android tests that use the
+changed code.
+
 ## 25 December 2026, 09:13: Android's folders and the clean-up are in V2
 
 - **One branch now.** The clean-up (`v2-dev`) has everything V2 has, Android's folders included, and is merged into V2. The owner's decision of 24 December: merge it once it is shown to work.

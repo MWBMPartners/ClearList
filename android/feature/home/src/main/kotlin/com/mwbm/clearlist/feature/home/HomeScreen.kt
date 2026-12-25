@@ -397,9 +397,8 @@ internal fun HomeScreen(
                             scope = scope,
                         )
                     }
-                    // At large text sizes the cards scroll with the lists: fixed above them, three filled the screen (as on iOS).
-                    val cardsScroll = largeText() && content.hasAnyLists
-                    if (!cardsScroll) topCards()
+                    // They scroll away with the lists: fixed above them, three took half the screen (as on iOS).
+                    if (!content.hasAnyLists) topCards()
                     when {
                         !state.loaded -> Unit
                         !content.hasAnyLists -> HomeEmptyState(actions.onNewList, content.allInFolders, Modifier.weight(1f))
@@ -412,7 +411,7 @@ internal fun HomeScreen(
                                 requests,
                                 quickAdd,
                                 Modifier.weight(1f),
-                                topCards.takeIf { cardsScroll },
+                                topCards,
                             )
                     }
                 }

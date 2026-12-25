@@ -137,7 +137,9 @@ final class FoldersUITests: UITestCase {
     @MainActor
     func testListsIsTidyInEveryStyle() {
         for style in styles {
-            let app = launch(seeded + ["-ClearlistStyle", style])
+            let app = launch(seeded + ["-ClearlistStyle", style, "-clearlist.uiTestSeedReceipts", "YES"])
+            let buyAgain = app.staticTexts["Buy Again"].firstMatch
+            XCTAssertTrue(buyAgain.waitForExistence(timeout: 30), "\(style): the card above the lists")
             let groceries = app.buttons["list-filter-grocery"].firstMatch
             XCTAssertTrue(groceries.waitForExistence(timeout: 30), "\(style): the filters")
             XCTAssertTrue(element(app, "folder-suggestion").exists, "\(style): a folder is suggested")
@@ -149,11 +151,14 @@ final class FoldersUITests: UITestCase {
             XCTAssertTrue(app.buttons["list-Groceries"].firstMatch.exists, style)
             app.buttons["list-filter-all"].firstMatch.tap()
 
-            let quiet = app.buttons["lists-quiet"].firstMatch
-            app.reveal(quiet)
-            quiet.tap()
+            // At the foot of the list iOS 27.2 gives a row on screen no point to tap, so the finger goes to its middle.
+            let quiet = app.buttons["lists-quiet"].firstMatch, bar = app.buttons["Folders"].firstMatch
+            for _ in 0..<6 where !(quiet.exists && quiet.frame.maxY < bar.frame.minY) { app.swipeUp(velocity: .slow) }
+            quiet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             let old = app.buttons["list-Old Paint Colours"].firstMatch
-            app.reveal(old)
+            for _ in 0..<6 where !(old.exists && old.frame.maxY < bar.frame.minY) { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(old.exists, "\(style): one tap opens the lists not used lately")
+            XCTAssertFalse(buyAgain.exists && buyAgain.isHittable, "\(style): the card scrolls away with the lists")
             capture("Lists not used lately in \(style)", app)
             app.terminate()
         }
