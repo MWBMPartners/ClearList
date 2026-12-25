@@ -262,8 +262,10 @@ public class RecipeImportFlowViewModel
         }
 
         internal fun remove(id: UUID) {
-            current.update { val left = it.pictures.filter { page -> page.id != id }
-                it.copy(pictures = left, dropped = false, unreadable = false, unopened = false) }
+            current.update {
+                val left = it.pictures.filter { page -> page.id != id }
+                it.copy(pictures = left, dropped = false, unreadable = false, unopened = false)
+            }
         }
 
         /** "Read Recipe". The first AI reading on this account waits for the notice. */
