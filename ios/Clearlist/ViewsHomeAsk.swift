@@ -21,6 +21,8 @@ final class AskHome {
     var session: AskSession?
     /// Receipts, open over Home.
     var receipts: ReceiptsOpening?
+    /// The keyboard stays for the next item, but not over an answer.
+    var keepsTyping: Bool { card?.rows.isEmpty != false && session == nil && receipts == nil }
     private var openRequest: UUID?
     /// The account that the status, the card and the sheet belong to.
     private var scope: String?

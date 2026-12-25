@@ -62,6 +62,7 @@ enum UITestInboxSeed {
     static let stayImport = UUID(uuidString: "11111111-0000-4000-8000-000000000004")!
     static let stayAction = UUID(uuidString: "11111111-0000-4000-8000-0000000000a4")!
     static let daysOut = UUID(uuidString: "33333333-0000-4000-8000-000000000001")!
+    fileprivate static let newThingItem = "22222222-0000-4000-8000-000000000061"
     private static let concertPlan = "22222222-0000-4000-8000-000000000031"
     private static let stayPlan = "22222222-0000-4000-8000-000000000041"
     private static let stayTrip = "22222222-0000-4000-8000-000000000042"
@@ -78,11 +79,15 @@ enum UITestInboxSeed {
 
     /// A clean list to save to, and nothing left from an earlier run.
     @MainActor static func seedPlaces(_ context: ModelContext) {
-        for id in ([concertPlan, stayPlan] + repeats.map(\.plan)).compactMap(UUID.init(uuidString:)) {
+        for id in ([concertPlan, stayPlan, newThingItem] + repeats.map(\.plan)).compactMap(UUID.init(uuidString:)) {
             for item in (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id }))) ?? [] { context.delete(item) }
         }
         for id in [daysOut, UUID(uuidString: stayTrip)!] {
             for list in (try? context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id }))) ?? [] { context.delete(list) }
+        }
+        // The list the last run made for the new thing.
+        if UserDefaults.standard.bool(forKey: newThingKey) {
+            for list in (try? context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate { $0.name == "Baking" }))) ?? [] { context.delete(list) }
         }
         let list = ClearList(name: "Days Out", emoji: "🎟️")
         list.id = daysOut
@@ -232,8 +237,9 @@ final class FakeInboxServer: InboxTransport {
                 imports[id] = ["id": id.uuidString.lowercased(), "channel": "ios_share", "kind": "file", "status": "needs_review",
                                "source": ["title": "Photo.jpg"], "captured_at": now, "created_at": now,
                                "understanding": ["subjects": [["belongs": ["baking", "bread"]]]]]
+                let payload: [String: Any] = ["new_ids": ["item": UITestInboxSeed.newThingItem], "title": "Sourdough starter", "facts": ["v": 1]]
                 actions[action] = ["id": action.uuidString.lowercased(), "import_id": id.uuidString.lowercased(), "ordinal": 0, "kind": "item.save",
-                                   "payload": ["new_ids": ["item": "22222222-0000-4000-8000-000000000051"], "title": "Sourdough starter"],
+                                   "payload": payload, "apply": ["kind": "item.save", "payload": payload],
                                    "policy": "review", "state": "proposed", "version": 1, "created_at": now]
             }
             return

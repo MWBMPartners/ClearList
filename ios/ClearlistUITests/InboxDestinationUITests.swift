@@ -21,13 +21,13 @@ final class InboxDestinationUITests: UITestCase {
     }
 
     @MainActor
-    private func openSheet(_ app: XCUIApplication) {
+    private func openSheet(_ app: XCUIApplication, showing action: String? = nil) {
         let button = element(app, "inbox-button")
         XCTAssertTrue(button.waitForExistence(timeout: 40))
         button.tap()
-        // What else is on the device can push the concert below a half-height sheet.
+        // What else is on the device can push the card below a half-height sheet.
         XCTAssertTrue(element(app, "inbox-done").waitForExistence(timeout: 30))
-        let card = element(app, "inbox-suggestion-\(concert)")
+        let card = element(app, "inbox-suggestion-\(action ?? concert)")
         XCTAssertTrue(card.waitForExistence(timeout: 10) || app.swipeUpUntil(card))
     }
 
@@ -76,7 +76,7 @@ final class InboxDestinationUITests: UITestCase {
     func testANewListIsSuggestedWhereNoneFits() {
         let starter = "11111111-0000-4000-8000-0000000000a5"
         let app = launch(newThing: true)
-        openSheet(app)
+        openSheet(app, showing: starter)
         let make = element(app, "inbox-save-to-\(starter)")
         app.revealInSheet(make)
         XCTAssertTrue(element(app, "inbox-suggestion-\(starter)").label.contains("New list \u{201C}Baking\u{201D}"))

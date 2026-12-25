@@ -1759,6 +1759,8 @@ struct CompactQuickAdd: View {
     /// V2's camera and add button; the screen attaches `smartCapture` with the same model. `capturesFor` is the origin.
     var capture: InboxCaptureModel? = nil
     var capturesFor: InboxOrigin? = nil
+    /// False when what came of Return is something to read, which the keyboard would cover.
+    var keepsTyping: () -> Bool = { true }
     /// Adds `name` to the list; false when nothing was added (the text stays).
     let onAdd: (String, ClearList) -> Bool
 
@@ -1856,7 +1858,7 @@ struct CompactQuickAdd: View {
         HapticFeedback.notification(.success)
         #endif
         text = ""
-        focused = true
+        focused = keepsTyping()
     }
 }
 

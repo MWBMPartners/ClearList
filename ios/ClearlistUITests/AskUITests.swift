@@ -45,6 +45,7 @@ final class AskUITests: UITestCase {
         type("superstore receipt", app)
         XCTAssertTrue(app.buttons["ask-card-Open Receipt"].waitForExistence(timeout: 10), "One receipt, with all it says")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Basmati Rice")).firstMatch.exists)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "The keyboard doesn't cover the answer")
         capture("One receipt", app)
         press("ask-card-Open Receipt", app)
         XCTAssertTrue(app.navigationBars["Receipt"].waitForExistence(timeout: 10))
