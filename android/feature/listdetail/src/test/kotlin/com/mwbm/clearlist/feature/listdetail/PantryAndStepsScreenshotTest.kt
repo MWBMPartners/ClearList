@@ -5,9 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.AtHome
@@ -104,7 +105,8 @@ abstract class PantryAndStepsShots(
                 RecipeEditorFields(EditorState(null, RecipeDocument(), form)) {}
             }
         }
-        compose.onNodeWithTag("recipe-form-step-timer-3").performClick()
+        // Not a touch: its ripple would fade differently in each picture.
+        compose.onNodeWithTag("recipe-form-step-timer-3").performSemanticsAction(SemanticsActions.OnClick)
         compose.mainClock.advanceTimeBy(2_000)
         compose.captureRoot(path("recipe-editor-steps"))
     }

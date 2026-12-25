@@ -1660,7 +1660,7 @@ The phone's own setting, the switch and its notice, Private Lists, what a list i
 - [ ] "Plan this week’s meals" — under the new-plan tile [ViewsRecipeLibrary.swift:212]
 - [ ] "Meal plan" — name given to a new plan [ViewsRecipeLibrary.swift:209]
 - [ ] "What’s at Home" — tile [ViewsRecipeLibrary.swift:217]
-- [ ] "{count} things you likely have" / "What you noted" — under the What’s at Home tile [ViewsRecipeLibrary.swift:217]
+- [ ] "1 thing you likely have" / "{count} things you likely have" / "1 thing running low" / "{count} things running low" / "What you noted" — under the What’s at Home tile [UtilitiesAtHome.swift:51–53]
 
 ### Importing a recipe
 

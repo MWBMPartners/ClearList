@@ -46,6 +46,12 @@ nonisolated enum AtHome {
         var low: [Thing] { things.filter { $0.level == .low } }
         /// Whether there is a page to open at all.
         var isShown: Bool { isReady || !noted.isEmpty }
+        /// Under the page's name, where it is opened from.
+        var summary: String {
+            if !enough.isEmpty { return enough.count == 1 ? "1 thing you likely have" : "\(enough.count) things you likely have" }
+            if !low.isEmpty { return low.count == 1 ? "1 thing running low" : "\(low.count) things running low" }
+            return "What you noted"
+        }
     }
 
     /// `stock` is every name ticked off, with its times; names that mean one ingredient ("egg", "eggs") count together.

@@ -320,6 +320,7 @@ class ComponentScreenshotTest(
                     StyleSectionTitle("Pinned")
                     StyleSectionTitle("Dairy & Eggs", detail = "1")
                     StyleSectionTitle("Lists", detail = "13 open")
+                    StyleSectionTitle("Overview", detail = "6 Jan 2027 at 12:05")
                 }
                 Caption("header buttons: archive with badge · settings · new list · more")
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

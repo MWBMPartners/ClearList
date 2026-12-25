@@ -214,7 +214,7 @@ struct RecipeLibraryView: View {
             }
             if home.isShown {
                 NavigationLink(value: Route.pantry) {
-                    PageTile(title: "What’s at Home", detail: home.isReady ? "\(home.enough.count) things you likely have" : "What you noted")
+                    PageTile(title: "What’s at Home", detail: home.summary)
                 }
                 .accessibilityIdentifier("recipes-pantry")
             }

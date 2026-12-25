@@ -70,6 +70,20 @@ struct AtHomeTests {
         }
     }
 
+    @Test func summaryNamesWhatThereIs() {
+        func page(_ enough: Int, _ low: Int) -> AtHome.Page {
+            let levels = Array(repeating: AtHome.Thing.Level.enough, count: enough) + Array(repeating: .low, count: low)
+            return AtHome.Page(things: levels.enumerated().map {
+                AtHome.Thing(name: "thing \($0.offset)", level: $0.element, elapsedDays: 1, typicalDays: 7, lastDay: "2026-12-24")
+            }, isReady: true)
+        }
+        #expect(page(3, 2).summary == "3 things you likely have")
+        #expect(page(1, 4).summary == "1 thing you likely have")
+        #expect(page(0, 5).summary == "5 things running low")
+        #expect(page(0, 1).summary == "1 thing running low")
+        #expect(page(0, 0).summary == "What you noted")
+    }
+
     @Test func saying() throws {
         for c in try Vectors.load().saying {
             let left = Pantry.saying(c.say, gone: c.gone, day: "2026-12-25", id: "new", in: c.entries.map(\.entry))

@@ -247,16 +247,26 @@ struct StyleSectionTitle: View {
     var body: some View {
         let theme = Theme.current
         VStack(spacing: 0) {
-            HStack(spacing: 5) {
-                Text(theme.capitalHeaders ? title.uppercased() : title)
-                    .appFont(size: theme.style == .ledger || theme.style == .compact ? 12 : 13, weight: weight(theme))
-                    .tracking(tracking(theme))
-                    .accessibilityLabel(title)
-                Spacer(minLength: 8)
+            Group {
                 if let detail {
-                    Text(detail).appNumberFont(size: 12)
+                    let note = Text(detail).appNumberFont(size: 12)
+                    // Large text: the detail goes under a title it would squeeze.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) {
+                            words(theme).lineLimit(1)
+                            Spacer(minLength: 8)
+                            note.lineLimit(1)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            words(theme)
+                            note
+                        }
+                    }
+                } else {
+                    words(theme)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(theme.textSecondary)
             .padding(.bottom, theme.style == .ledger && hasRule ? 8 : 0)
             if theme.style == .ledger && hasRule {
@@ -265,6 +275,13 @@ struct StyleSectionTitle: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+
+    private func words(_ theme: Theme) -> some View {
+        Text(theme.capitalHeaders ? title.uppercased() : title)
+            .appFont(size: theme.style == .ledger || theme.style == .compact ? 12 : 13, weight: weight(theme))
+            .tracking(tracking(theme))
+            .accessibilityLabel(title)
     }
 
     private func weight(_ theme: Theme) -> Font.Weight {
