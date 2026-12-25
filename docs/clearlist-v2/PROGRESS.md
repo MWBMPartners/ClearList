@@ -2,6 +2,13 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 25 December 2026, 13:27: the Smart Inbox reads everything straight away
+
+Two of the owner's photos sat at "Queued": sorting into instant and overnight by type (`lanes:task`, on since 10:49) had put them in the
+01:00 run, because a photo the rules can't place waits. The owner asked for both to be read now, then for the sorting to go. Both were read
+within about a minute (a recipe and an invoice, 0.12p and 0.16p). The sorting is off and all 40 readings a month are instant, at most 1.5p
+each; the record and the way back are in `supabase/ROLLOUT.md`. Still true: the app says only "Queued" when someone chooses Overnight.
+
 ## 25 December 2026, 12:21: the recipe, meal and cooking pages are new on both phones
 
 The owner's requests of the morning. The decisions are in [ARCHITECTURE.md](ARCHITECTURE.md) A6.

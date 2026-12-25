@@ -78,6 +78,10 @@
 >   which V2 apps send once `universal` is on. `inbox-api` v5 is unchanged.
 > - The flags `destinations`, `universal` and `lanes:task` went on for everyone at 10:49 UTC, in that order. One account had ever used
 >   the inbox. `auto_file` stays off, so nothing files itself; `lists_menu` stays off.
+> - **13:27 UTC: everything is read straight away** (the owner, after two photos waited for the 01:00 run). `lanes:task` is off again, and
+>   both rows of `clearlist_plan_tiers` went from 10 instant tasks to 40 and from a 2.5p task ceiling to 1.5p (40 × 1.5p = 60p, under the 70p cap).
+>   One Haiku reading of up to 100,000 tokens costs 1.13p at most, so it still fits. Overnight is only used by someone who chooses it in Settings.
+>   To go back: `instant_tasks = 10, task_ceiling_pence = 2.5`, then the flag on. No overnight batch has ever run in production.
 > - All three functions answer 401 without a session, and the worker answers 401 to a wrong secret. No capture had been read by v9
 >   when this was written: the scheduled run calls it only when something waits.
 > - Back: `select public.inbox_set_flag('<key>', 'off', '<operator>', '<reason>');` for each, then redeploy the previous worker

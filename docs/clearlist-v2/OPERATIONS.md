@@ -1,6 +1,6 @@
 # ClearList V2: operations
 
-**V2's database changes are live since 25 December 2026** (`supabase/ROLLOUT.md`). The Smart Inbox's functions are V2's, with `destinations`, `universal` and `lanes:task` on for everyone. Ask ClearList (`assistant`, `purpose:assistant`) is on for everyone who agrees. "Let the AI See My Lists" (`purpose:lists`, `lists_menu`) is on for everyone who turns it on in Settings, 30 readings a person a month.
+**V2's database changes are live since 25 December 2026** (`supabase/ROLLOUT.md`). The Smart Inbox's functions are V2's, with `destinations` and `universal` on for everyone. `lanes:task` is off: all 40 readings a month are instant, at most 1.5p each. Ask ClearList (`assistant`, `purpose:assistant`) is on for everyone who agrees. "Let the AI See My Lists" (`purpose:lists`, `lists_menu`) is on for everyone who turns it on in Settings, 30 readings a person a month.
 
 ## Flags
 
