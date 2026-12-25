@@ -46,3 +46,4 @@ machine-detectable:
 | D-002 | 2026-12-25 | [The V2 server changes come before testers use V2](002-server-changes-before-v2.md) | In force |
 | D-003 | 2026-12-25 | [Android builds are made on the Mac, with GitHub as the fallback](003-local-build-first.md) | In force |
 | D-004 | 2026-12-25 | [The Android package name is ltd.mwbmpartners.clearlist](004-android-package-name.md) | In force |
+| D-005 | 2026-12-25 | [Android test releases are automated, from the Mac first](005-releases-are-one-command.md) | In force |

@@ -8,16 +8,24 @@
 #   play-testing.sh build  phone|watch   a signed .aab in the releases folder
 #   play-testing.sh upload phone|watch   sends that .aab to Play as a DRAFT release (you roll it out in Play Console)
 #   play-testing.sh bump                 next build number, to commit before the next release
+#   play-testing.sh release phone|watch  all of it: bump, commit, push, build, upload and roll out to internal testers
+#                                        (--draft: upload only, and roll it out yourself)
 #
 # fastlane supply: https://docs.fastlane.tools/actions/supply/
 set -euo pipefail
-set +x # Never trace: the signing password is in the environment.
+set +x # Never trace: the signing password is in a variable.
+# The password is handed only to the two programs that sign or read the key, never to git, its hooks or fastlane.
+UPLOAD_PASSWORD="${CLEARLIST_UPLOAD_KEYSTORE_PASSWORD:-}"
+unset CLEARLIST_UPLOAD_KEYSTORE_PASSWORD
+export -n UPLOAD_PASSWORD # In case one of this name was already in the environment.
 
 cd "$(dirname "$0")/.."
 PACKAGE=ltd.mwbmpartners.clearlist
 CONFIG_DIR="$HOME/Library/Application Support/ClearList"
 KEYCHAIN_SERVICE="ClearList Android upload key"
 KEYCHAIN_ACCOUNT=clearlist-android
+# "completed" rolls a release out to the testing track's testers. Only `release` asks for that.
+RELEASE_STATUS=draft
 CENTRAL="$HOME/Projects/Coding & Development/Build Infrastructure/Releases"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -47,7 +55,8 @@ clean_tree() { [[ -z "$(git status --porcelain)" ]]; }
 
 # The signing certificate's SHA-256, of the upload key or of a built bundle.
 key_fingerprint() {
-  "$JAVA_HOME/bin/keytool" -J-Duser.language=en -list -v -keystore "$CLEARLIST_UPLOAD_KEYSTORE" -alias clearlist-upload \
+  CLEARLIST_UPLOAD_KEYSTORE_PASSWORD="$UPLOAD_PASSWORD" \
+    "$JAVA_HOME/bin/keytool" -J-Duser.language=en -list -v -keystore "$CLEARLIST_UPLOAD_KEYSTORE" -alias clearlist-upload \
     -storepass:env CLEARLIST_UPLOAD_KEYSTORE_PASSWORD | sed -n 's/.*SHA256: //p' | head -1
 }
 bundle_fingerprint() {
@@ -64,11 +73,10 @@ keychain_has_password() {
 }
 
 load_password() {
-  if [[ -z "${CLEARLIST_UPLOAD_KEYSTORE_PASSWORD:-}" ]]; then
+  if [[ -z "$UPLOAD_PASSWORD" ]]; then
     keychain_has_password || die "no signing password: set CLEARLIST_UPLOAD_KEYSTORE_PASSWORD or add it to the Keychain (docs/PLAY_TESTING.md)"
-    CLEARLIST_UPLOAD_KEYSTORE_PASSWORD=$(security find-generic-password -a "$KEYCHAIN_ACCOUNT" -s "$KEYCHAIN_SERVICE" -w)
+    UPLOAD_PASSWORD=$(security find-generic-password -a "$KEYCHAIN_ACCOUNT" -s "$KEYCHAIN_SERVICE" -w)
   fi
-  export CLEARLIST_UPLOAD_KEYSTORE_PASSWORD
 }
 
 artifact() { echo "$CLEARLIST_RELEASES_DIR/ClearList-$VERSION-build$BUILD-android-$1.aab"; }
@@ -92,7 +100,7 @@ doctor() {
   check "Java 21 (JAVA_HOME)" '[[ -x "${JAVA_HOME:-}/bin/java" ]]'
   check "Android SDK (ANDROID_HOME)" '[[ -d "${ANDROID_HOME:-}/platforms" ]]'
   check "Upload keystore: $CLEARLIST_UPLOAD_KEYSTORE" '[[ -f "$CLEARLIST_UPLOAD_KEYSTORE" ]]'
-  check "Signing password (environment or Keychain)" '[[ -n "${CLEARLIST_UPLOAD_KEYSTORE_PASSWORD:-}" ]] || keychain_has_password'
+  check "Signing password (environment or Keychain)" '[[ -n "$UPLOAD_PASSWORD" ]] || keychain_has_password'
   check "Google web client ID (sign-in)" '[[ -n "$(web_client_id)" ]]'
   echo "Needed to upload:"
   check "fastlane" 'command -v fastlane'
@@ -116,7 +124,7 @@ build() {
   commit=$(git rev-parse HEAD)
   # No configuration cache: it would keep the signing password on disk.
   # debugSignedRelease=false: a local setting must not swap the upload key for the debug key.
-  ./gradlew ":$module:bundleRelease" "-Pclearlist.v2Offered=$OFFER_V2" "-Pclearlist.googleWebClientId=$client" \
+  CLEARLIST_UPLOAD_KEYSTORE_PASSWORD="$UPLOAD_PASSWORD" ./gradlew ":$module:bundleRelease" "-Pclearlist.v2Offered=$OFFER_V2" "-Pclearlist.googleWebClientId=$client" \
     -Pclearlist.debugSignedRelease=false --no-configuration-cache --console=plain
   { [[ "$(git rev-parse HEAD)" == "$commit" ]] && clean_tree; } || die "the code changed during the build: build it again"
   file=$(artifact "$1")
@@ -149,15 +157,24 @@ upload() {
   cp "$file" "$copy"
   [[ "$(shasum -a 256 "$copy" | cut -d' ' -f1)" == "$(cut -d' ' -f1 "$file.sha256")" ]] ||
     die "the bundle does not match its checksum: build it again"
+  # Testing tracks only: nothing here can reach production.
   if [[ "$1" == phone ]]; then track=internal; else track=wear:qa; fi
   if [[ "${2:-}" != --yes ]]; then
-    read -r -p "Upload $(basename "$file") to Play's '$track' track as a draft? Type yes: " answer
+    read -r -p "Upload $(basename "$file") to Play's '$track' track as $RELEASE_STATUS? Type yes: " answer
     [[ "$answer" == yes ]] || die "nothing uploaded"
   fi
-  fastlane supply --aab "$copy" --package_name "$PACKAGE" --track "$track" --release_status draft --json_key "$PLAY_JSON" \
+  # fastlane also takes settings from SUPPLY_* variables, and one of them (track_promote_to) would pass the build
+  # on to a wider track. None is let through.
+  local name
+  for name in $(compgen -e | grep '^SUPPLY_' || true); do unset "$name"; done
+  fastlane supply --skip_upload_aab false --aab "$copy" --package_name "$PACKAGE" --track "$track" --release_status "$RELEASE_STATUS" --json_key "$PLAY_JSON" \
     --skip_upload_apk true --skip_upload_metadata true --skip_upload_changelogs true \
     --skip_upload_images true --skip_upload_screenshots true
-  echo "Uploaded as a draft. Testers get it when you roll it out in Play Console."
+  if [[ "$RELEASE_STATUS" == draft ]]; then
+    echo "Uploaded as a draft. Testers get it when you roll it out in Play Console."
+  else
+    echo "Released to the testers on Play's '$track' track."
+  fi
 }
 
 bump() {
@@ -171,10 +188,43 @@ bump() {
   echo "Now version $version, build $next. Commit version.properties."
 }
 
+release() {
+  local branch
+  module_for "$1" >/dev/null
+  case "${2:-}" in
+    '') RELEASE_STATUS=completed ;;
+    --draft) RELEASE_STATUS=draft ;;
+    *) die "the only option is --draft" ;;
+  esac
+  # Everything that can be checked is checked before a build number is used up.
+  branch=$(git symbolic-ref --quiet --short HEAD) || die "not on a branch"
+  case "$branch" in
+    main | alpha | beta | release-candidate) die "'$branch' is protected: release from a working branch" ;;
+  esac
+  clean_tree || die "uncommitted changes: commit them first"
+  command -v fastlane >/dev/null || die "fastlane is not installed (docs/PLAY_TESTING.md)"
+  [[ -f "$PLAY_JSON" ]] || die "no Play service account key at $PLAY_JSON (docs/PLAY_TESTING.md)"
+  [[ -f "$CLEARLIST_UPLOAD_KEYSTORE" ]] || die "no upload keystore at $CLEARLIST_UPLOAD_KEYSTORE"
+  [[ -n "$(web_client_id)" ]] || die "no Google web client ID (docs/PLAY_TESTING.md)"
+  [[ -n "$UPLOAD_PASSWORD" ]] || keychain_has_password || die "no signing password (docs/PLAY_TESTING.md)"
+  git fetch --quiet origin
+  if git rev-parse --quiet --verify "refs/remotes/origin/$branch" >/dev/null; then
+    git merge-base --is-ancestor "origin/$branch" HEAD || die "origin/$branch has newer commits: bring them in first"
+  fi
+  bump
+  VERSION=$(prop version)
+  BUILD=$(prop build)
+  git commit --quiet -m "chore(android): version $VERSION (build $BUILD)" version.properties
+  git push --quiet origin "HEAD:refs/heads/$branch"
+  build "$1"
+  upload "$1" --yes
+}
+
 case "${1:-}" in
   doctor) doctor ;;
   build) build "${2:-}" ;;
   upload) upload "${2:-}" "${3:-}" ;;
   bump) bump ;;
-  *) sed -n '3,12p' "$0"; exit 2 ;;
+  release) release "${2:-}" "${3:-}" ;;
+  *) sed -n '3,14p' "$0"; exit 2 ;;
 esac
