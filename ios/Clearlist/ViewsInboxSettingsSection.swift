@@ -10,6 +10,7 @@
 //  Inbox section of the Privacy Policy (web/src/pages/Legal.tsx #smart-inbox), in the owner's no-promises pattern: it names
 //  Anthropic, says details may still be shared, asks explicitly about sensitive details (UK GDPR Article 9(2)(a)) and says
 //  where to withdraw. Keep it in step with the policy and with Android's strings_inbox.xml. The footer is still a draft.
+//  OWNER REVIEW: new since that approval (25 Dec 2026) is the sentence on receipts, recipes and what ClearList files by itself.
 //
 //  Identifiers: `inbox-smart-filing`, `inbox-lane`, `inbox-auto-file`, `inbox-withdraw-consent`, `inbox-settings-note`, `inbox-rules-link`, `inbox-digest`, `inbox-digest-time`, `inbox-urgent-alerts`, `inbox-notify-note`.
 //  Your data (S2-14; Download My Data moved to Settings ▸ Account, ViewsAccountDownloadRows.swift): `inbox-settings-retention`, `inbox-settings-retention-note`, `inbox-settings-shortcuts-link` (help), `inbox-settings-delete`, `inbox-settings-data-note`.
@@ -25,9 +26,8 @@ struct InboxSettingsSection: View {
     @State private var data = InboxDataModel()
     @State private var confirmDelete = false
 
-    // OWNER REVIEW: consent wording.
     static let consentTitle = "Let ClearList Read What You Send?"
-    static let consentMessage = "ClearList sends what you share with Smart Inbox to Anthropic, our AI provider, to read and sort it. We remove the personal details we can, but some may still be shared, including any health or other sensitive details. Nothing is filed until you confirm it, unless you turn on automatic filing. By agreeing, you consent to this. You can change this in Settings."
+    static let consentMessage = "ClearList sends what you share with Smart Inbox to Anthropic, our AI provider, to read and sort it. We remove the personal details we can, but some may still be shared, including any health or other sensitive details. Receipts and recipes are saved in their own sections, and things you've told ClearList to file by itself go where you said. Nothing else is filed until you confirm it, unless you turn on automatic filing. By agreeing, you consent to this. You can change this in Settings."
 
     static let retentionNote = "ClearList removes the originals and text you shared after this time. Records already filed stay in ClearList."
     static let deleteMessage = "This removes everything the Smart Inbox holds for you, on our servers and on this iPhone: what you sent, what ClearList read, proposals and learned rules. Records already filed into your lists and trips stay. This can't be undone."
@@ -122,7 +122,7 @@ struct InboxSettingsSection: View {
         } footer: {
             // OWNER REVIEW: footer wording.
             Text(model.settings.smartFiling
-                 ? "Things you send to ClearList are read and proposed for you to confirm. Automatic filing only covers low-risk items, and you can undo any of it."
+                 ? "Receipts and recipes are saved in their own sections. The rest is proposed for you to confirm, until you tell ClearList to file things like it by itself. You can undo any of it."
                  : "Send a booking, receipt, recipe or link to ClearList and have it filed for you. Off by default.")
         }
         .task {

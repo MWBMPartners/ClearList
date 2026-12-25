@@ -159,6 +159,14 @@ nonisolated struct FilingMemory: Codable, Equatable, Sendable {
     var refusedAbout: [String: [String]]?
     /// The switch that lets the AI see the lists, and the locks (`ListAboutReader`). Absent: never touched.
     var ai: AIListState?
+    /// What this device filed without being asked, oldest first. This and the rest below are absent in older data.
+    var itself: [SelfFiled]?
+    /// What the person put somewhere from the inbox themselves, oldest first (`FilingPatterns`).
+    var placed: [PlacedThing]?
+    /// What was placed before this says nothing: they asked for it to be forgotten, or it is too long ago to keep. A server time.
+    var placedSince: String?
+    var agreed: [AgreedPattern]?
+    var declined: [RefusedPattern]?
 
     static let maxChosen = 500
     static let maxRules = 100
@@ -248,7 +256,8 @@ nonisolated struct FilingMemory: Codable, Equatable, Sendable {
 
     /// Nothing learned is left, only the rules in `keeping`. The setting for reading the lists stays as the person has it.
     func emptied(keeping rules: [StoredFilingRule] = []) -> FilingMemory {
-        var new = FilingMemory(rules: rules, about: about, withdrawsAbout: withdrawsAbout, offOnPhone: offOnPhone, refusedAbout: refusedAbout, ai: ai)
+        var new = FilingMemory(rules: rules, about: about, withdrawsAbout: withdrawsAbout, offOnPhone: offOnPhone, refusedAbout: refusedAbout, ai: ai,
+                               placedSince: Date().ISO8601Format())
         new.about?.clear()
         return new
     }
@@ -297,7 +306,6 @@ nonisolated struct FilingMemoryStore: @unchecked Sendable {
 
     /// "Forget What You've Learned": everything goes but the rules the person wrote, which aren't something learned.
     func forgetLearned() {
-        let left = memory.emptied(keeping: memory.rules.filter { $0.rule.origin == "written" })
-        if left == FilingMemory() { Self.removeAll(scope: scope, defaults: defaults) } else { change { $0 = left } }
+        change { $0 = $0.emptied(keeping: $0.rules.filter { $0.rule.origin == "written" }) }
     }
 }

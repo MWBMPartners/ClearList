@@ -4,11 +4,13 @@
 //
 //  What ClearList has learned on this device (ClearList V2 G8): on V1's Learned Rules screen, one switch for what learned
 //  rules file by themselves (for all filing by itself, where the server can't stop just those) and the places usually
-//  chosen, each with its reason and Forget; in the inbox, a weekly "What I learned" card.
+//  chosen, each with its reason and Forget; in the inbox, a weekly "What I learned" card, and the offer to file things by
+//  itself once the person's own filing has shown where they go.
 //  Worked out here, with no request. Words are OWNER REVIEW.
 //
 //  Identifiers: `inbox-learned-auto`, `inbox-learned-auto-note`, `inbox-learned-place-<key>`,
-//  `inbox-learned-forget-<key>`, `inbox-learned-card`, `inbox-learned-card-open`, `inbox-learned-card-dismiss`.
+//  `inbox-learned-forget-<key>`, `inbox-learned-card`, `inbox-learned-card-open`, `inbox-learned-card-dismiss`,
+//  `filing-offer`, `filing-offer-yes`, `filing-offer-no`.
 //
 
 import SwiftUI
@@ -97,6 +99,54 @@ struct InboxLearnedSections: View {
         store.resetLearned(rule.key)
         reload()
         AccessibilityNotification.Announcement("Forgotten").post()
+    }
+}
+
+/// "T-Shirt from Abercrombie & Fitch: the last 5 went to Summer": one offer at a time, and nothing changes without a yes.
+struct FilingOfferSection: View {
+    let store: InboxStore
+    @State private var working = false
+
+    var body: some View {
+        if let offer = store.offer {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: offer.about).appFont(size: 17, weight: .semibold)
+                        Text("The last \(offer.found.run) went to \(offer.list). ClearList can put the next ones there without asking.").appFont(size: 15)
+                        if offer.shared { Text("Other people see this list.").sectionNote() }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("filing-offer")
+                    AdaptiveButtons {
+                        Button("Yes, File Them") { answer(offer, yes: true) }
+                            .prominentButton()
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("filing-offer-yes")
+                        Button("Not Now") { answer(offer, yes: false) }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("filing-offer-no")
+                    }
+                }
+                .padding(.vertical, 4)
+            } header: {
+                StyleSectionTitle(title: "File These by Itself?")
+            }
+            .disabled(working)
+            .styledRow()
+        }
+    }
+
+    private func answer(_ offer: FilingOffer, yes: Bool) {
+        guard !working else { return }
+        working = true
+        Task {
+            defer { working = false }
+            await store.answer(offer, yes: yes)
+            AccessibilityNotification.Announcement(yes ? "ClearList files these by itself now" : "ClearList keeps asking").post()
+        }
     }
 }
 

@@ -80,12 +80,12 @@ struct InboxCaptureHelpView: View {
                         Text("\(index + 1). \(step)").appFont(size: 15)
                     }
                 } header: {
-                    Text(topic.title)
+                    StyleSectionTitle(title: topic.title)
                 }
                 .styledRow()
                 .accessibilityIdentifier("inbox-settings-shortcuts-\(topic.id)")
             }
-            Section {} footer: { Text(Self.footer) }
+            Section {} footer: { Text(Self.footer).sectionNote() }
         }
         .styledList()
         .navigationTitle("Capture Shortcuts")

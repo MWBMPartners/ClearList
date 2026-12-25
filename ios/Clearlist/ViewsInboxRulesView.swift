@@ -40,27 +40,31 @@ struct InboxRulesView: View {
                 InboxLearnedSections(changed: { Task { await model.load() } })
                 FilingRuleSections()
             }
-            Section {
-                if let message = model.message {
-                    Text(message)
-                        .appFont(size: 13)
-                        .foregroundStyle(Color.warningText)
-                        .accessibilityIdentifier("inbox-rules-note")
+            // V2 says what it learned above, so these are only shown once there are some.
+            if !V2Flags.shell() || !model.rules.isEmpty || model.message != nil {
+                Section {
+                    if let message = model.message {
+                        Text(message)
+                            .appFont(size: 13)
+                            .foregroundStyle(Color.warningText)
+                            .accessibilityIdentifier("inbox-rules-note")
+                    }
+                    if model.isLoaded && model.rules.isEmpty {
+                        ContentUnavailableView("No Rules Yet", systemImage: "wand.and.stars",
+                                               description: Text("When you file the same kind of item the same way a few times, ClearList suggests a rule here."))
+                            .accessibilityIdentifier("inbox-rules-empty")
+                    }
+                    ForEach(model.rules) { rule in
+                        ruleRow(rule)
+                    }
+                } footer: {
+                    Text(model.automation
+                         ? "Rules only file things by themselves while automatic filing is on. Sensitive items, payments, shared lists and anything unclear always wait for you."
+                         : "These rules only suggest while automatic filing is off.")
+                        .sectionNote()
                 }
-                if model.isLoaded && model.rules.isEmpty {
-                    ContentUnavailableView("No Rules Yet", systemImage: "wand.and.stars",
-                                           description: Text("When you file the same kind of item the same way a few times, ClearList suggests a rule here."))
-                        .accessibilityIdentifier("inbox-rules-empty")
-                }
-                ForEach(model.rules) { rule in
-                    ruleRow(rule)
-                }
-            } footer: {
-                Text(model.automation
-                     ? "Rules only file things by themselves while automatic filing is on. Sensitive items, payments, shared lists and anything unclear always wait for you."
-                     : "Automatic filing is off, so rules only suggest. You confirm each item.")
+                .styledRow()
             }
-            .styledRow()
             if !model.rules.isEmpty {
                 Section {
                     Button("Reset All Rules", role: .destructive) { confirmResetAll = true }
@@ -178,9 +182,9 @@ private struct InboxRuleEditSheet: View {
                             .accessibilityIdentifier("inbox-rules-edit-list")
                     }
                 } header: {
-                    Text(InboxRulesText.scope(rule))
+                    StyleSectionTitle(title: InboxRulesText.scope(rule))
                 } footer: {
-                    Text("A rule you edit becomes your own. It counts from today.")
+                    Text("A rule you edit becomes your own. It counts from today.").sectionNote()
                 }
                 .styledRow()
             }

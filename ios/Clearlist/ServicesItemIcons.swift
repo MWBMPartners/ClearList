@@ -64,6 +64,9 @@ nonisolated struct ItemIconLibrary: Sendable {
     }
 
     func drawing(named name: String) -> String? { byName[name].map { rows[$0].drawing } }
+    /// Where a name is in the file, and what the thing called exactly `phrase` (as `words` leaves it) is: for `ThingKinds`.
+    func place(of name: String) -> Int? { byName[name] }
+    func place(called phrase: String) -> Int? { phrases[phrase] }
 
     private func row(_ name: String, _ job: Bool) -> Int? {
         let all = Self.words(name)
@@ -148,7 +151,7 @@ enum ItemIcons {
         text: Bundle.main.url(forResource: "item-icons", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "")
 
     nonisolated static func load() {
-        Task.detached(priority: .utility) { _ = library }
+        Task.detached(priority: .utility) { _ = ThingKinds.library }
     }
 
     /// An item's drawing on a list of `type`: its name's, else its aisle's on a list of things to buy, pack or give, and a
@@ -164,6 +167,12 @@ enum ItemIcons {
     }
 
     private static var cache: [String: ItemIcon?] = [:]
+}
+
+extension ThingKinds {
+    nonisolated static let library = ThingKinds(
+        text: Bundle.main.url(forResource: "kinds", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "",
+        icons: ItemIcons.library)
 }
 
 extension ItemPicture {

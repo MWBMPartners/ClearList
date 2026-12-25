@@ -118,10 +118,10 @@ nonisolated enum InboxLearnedText {
     /// `learned`: whether learned rules may file, where the server can stop just those.
     static func approvalNote(filesByItself: Bool, learned: Bool = true) -> String {
         if filesByItself, !learned {
-            return "Anything a learned rule would file waits for you. ClearList may still file other bookings, receipts and recipes by itself when every check passes. Places you usually choose are still suggested."
+            return "Anything a learned rule would file waits for you. ClearList may still file other bookings, receipts, recipes and things you said yes to by itself. Places you usually choose are still suggested."
         }
         return filesByItself
-            ? "ClearList may file a booking, receipt or recipe by itself when every check passes. These always wait for you: events, table bookings, shared places, changes, cancellations, payments, links, sensitive items and anything unclear."
-            : "Nothing files by itself, whatever ClearList has learned. Every item waits for you to approve it. Places you usually choose are still suggested."
+            ? "ClearList may file a booking, receipt or recipe by itself when every check passes. These wait for you unless you said yes to filing things like them: events, table bookings, shared places, changes, cancellations, payments, links, sensitive items and anything unclear."
+            : "Receipts, recipes and things you said yes to are filed by themselves. Everything else waits for you to approve it. Places you usually choose are still suggested."
     }
 }

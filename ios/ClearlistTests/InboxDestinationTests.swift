@@ -21,6 +21,7 @@ final class ChoiceServer: InboxTransport {
         var kind: String, payload: InboxJSON
         var apply: InboxJSON?
         var details: InboxJSON?
+        var match: InboxJSON?
         var state = "proposed", version = 1
         var claimDevice: UUID?
         var destination: [String: Any]?
@@ -46,8 +47,8 @@ final class ChoiceServer: InboxTransport {
     func body(_ name: String) -> [String: Any]? { calls.last { $0.name == name }?.body }
 
     @discardableResult
-    func add(_ kind: String, _ payload: InboxJSON, apply: InboxJSON? = nil, details: InboxJSON? = nil) -> UUID {
-        let row = Row(kind: kind, payload: payload, apply: apply, details: details)
+    func add(_ kind: String, _ payload: InboxJSON, apply: InboxJSON? = nil, details: InboxJSON? = nil, match: InboxJSON? = nil) -> UUID {
+        let row = Row(kind: kind, payload: payload, apply: apply, details: details, match: match)
         rows[row.id] = row
         return row.id
     }
@@ -57,12 +58,21 @@ final class ChoiceServer: InboxTransport {
         return try? JSONDecoder().decode(InboxJSON.self, from: data)
     }
 
+    /// When each row last changed, one second after another.
+    private var stamps: [UUID: (version: String, at: Int)] = [:]
+    private func updated(_ r: Row) -> String {
+        let version = "\(r.state) \(r.version)"
+        if stamps[r.id]?.version != version { stamps[r.id] = (version, stamps.values.map(\.at).max().map { $0 + 1 } ?? Int(Date().timeIntervalSince1970) - 600) }
+        return Date(timeIntervalSince1970: TimeInterval(stamps[r.id]!.at)).ISO8601Format()
+    }
+
     private func action(_ r: Row) -> [String: Any] {
-        ["id": lower(r.id), "import_id": lower(r.importID), "kind": r.kind, "payload": r.payload.foundation,
+        ["updated_at": updated(r), "id": lower(r.id), "import_id": lower(r.importID), "kind": r.kind, "payload": r.payload.foundation,
          "state": r.state, "version": r.version, "claim_device": r.claimDevice.map(lower) as Any? ?? NSNull(),
          "applied_ids": r.applied as Any? ?? NSNull(), "undo_id": r.undoID.map(lower) as Any? ?? NSNull(),
          "apply": (r.apply ?? ["kind": .string(r.kind), "payload": r.payload]).foundation,
          "destination": r.destination.map { d in d.merging(["calendar_outcome": r.outcome as Any? ?? NSNull()]) { _, new in new } } as Any? ?? NSNull(),
+         "match": r.match?.foundation ?? NSNull(),
          "asked_again": r.askedAgain as Any? ?? NSNull(), "new_field": ["x": 1]]
     }
 
@@ -143,10 +153,10 @@ final class ChoiceServer: InboxTransport {
             r.version += 1
             rows[id] = r
             return answer(id)
-        case "inbox_decide" where applies && body["p_decision"] as? String == "correct":
-            guard let id, var r = rows[id], let corrected = body["p_payload"].flatMap(Self.json) else { return refuse("not_found") }
+        case "inbox_decide" where applies && ["confirm", "correct"].contains(body["p_decision"] as? String):
+            guard let id, var r = rows[id] else { return refuse("not_found") }
             guard r.version == body["p_version"] as? Int else { return refuse("stale_version") }
-            r.payload = corrected
+            r.payload = body["p_payload"].flatMap(Self.json) ?? r.payload
             r.state = "approved"
             r.version += 1
             rows[id] = r
@@ -185,7 +195,7 @@ final class ChoiceServer: InboxTransport {
 }
 
 @MainActor
-private final class Rig {
+final class ChoiceRig {
     let phone: InboxPhone
     let server = ChoiceServer()
     var v2 = true
@@ -284,7 +294,7 @@ private struct Concert {
     }
 
     @Test func aServerWithoutTheCallFallsBackAndTheSwitchOffNeverAsks() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         rig.server.missing = true
         Concert().add(to: rig.server)
         await rig.store.refresh()
@@ -292,7 +302,7 @@ private struct Concert {
         #expect(rig.server.count("inbox_state_v2") == 1 && rig.server.count("inbox_state") == 2)
         #expect(!rig.store.canChoose && rig.store.rows.count == 1)
 
-        let off = try Rig()
+        let off = try ChoiceRig()
         off.v2 = false
         Concert().add(to: off.server)
         await off.store.refresh()
@@ -300,7 +310,7 @@ private struct Concert {
     }
 
     @Test func theServersFlagOffOffersNoChoosing() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         rig.server.destinationsOn = false
         Concert().add(to: rig.server)
         await rig.store.refresh()
@@ -310,7 +320,7 @@ private struct Concert {
     // MARK: Suggestion
 
     @Test func aShortEventSuggestsTheCalendarAndAnEarlierBookingsTripComesFirst() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let concert = Concert()
         let id = concert.add(to: rig.server)
         await rig.store.refresh()
@@ -325,7 +335,7 @@ private struct Concert {
     }
 
     @Test func alwaysAskPreselectsNothing() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         rig.server.levels = [["type": "event", "level": "ask", "can_file": false]]
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
@@ -349,7 +359,7 @@ private struct Concert {
     // MARK: Filing
 
     @Test func aListGetsTheBookingWithItsDayAndTimeInTheNotes() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Days Out")
         let concert = Concert()
         let id = concert.add(to: rig.server)
@@ -369,7 +379,7 @@ private struct Concert {
     }
 
     @Test func aGroupTakesItsMostRecentListOrTheOnePicked() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let group = rig.list("Home", layout: "group")
         let old = rig.list("Old", group: group.id), new = rig.list("New", group: group.id)
         old.updatedAt = .distantPast
@@ -386,7 +396,7 @@ private struct Concert {
     }
 
     @Test func aProjectATripAndANewTripEachTakeThePlan() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let project = rig.list("Party", layout: "project")
         let trip = rig.phone.makeTrip("Leeds", place: "Leeds", from: "2027-03-11", to: "2027-03-14")
         let one = Concert(), two = Concert(), three = Concert()
@@ -405,7 +415,7 @@ private struct Concert {
     }
 
     @Test func theCalendarAloneFilesNothingUntilTheEditorSaysSaved() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
         let outcome = await rig.store.choose(rig.action(id), Destination(calendar: true))
@@ -419,7 +429,7 @@ private struct Concert {
     }
 
     @Test func cancellingTheCalendarAloneAsksAgain() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
         _ = await rig.store.choose(rig.action(id), Destination(calendar: true))
@@ -429,7 +439,7 @@ private struct Concert {
     }
 
     @Test func theCalendarAndAListFileTheListFirstThenTellTheCalendar() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Days Out")
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
@@ -443,7 +453,7 @@ private struct Concert {
     // MARK: The phone's calendar (A9)
 
     /// Chooses the calendar alone, and saves as the editor would, with the event `e`.
-    private func addedToCalendar(_ rig: Rig) async throws -> UUID {
+    private func addedToCalendar(_ rig: ChoiceRig) async throws -> UUID {
         rig.calendar.state = .full
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
@@ -455,7 +465,7 @@ private struct Concert {
     }
 
     @Test func choosingAndRefreshingNeverAskForTheCalendar() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         rig.calendar.state = .notAsked
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
@@ -470,7 +480,7 @@ private struct Concert {
     }
 
     @Test func aClashNotSeenIsAskedAboutAndOneSeenIsNot() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         rig.calendar.state = .full
         rig.calendar.clashEvents = [CalendarClashEvent(id: "s", title: "Swimming", start: 1_804_878_000, end: 1_804_881_600,
                                                        allDay: false, busy: true, declined: false, cancelled: false)]
@@ -486,7 +496,7 @@ private struct Concert {
     }
 
     @Test func withClearListV2OffTheCalendarIsNeitherAskedForNorRead() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
         let draft = try #require(rig.store.calendarDrafts(for: rig.action(id)).first)
@@ -499,7 +509,7 @@ private struct Concert {
     }
 
     @Test func undoAlsoRemovesTheEntryAndSaysSo() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let id = try await addedToCalendar(rig)
         #expect(rig.store.holdsCalendarEvent(id))
         _ = await rig.store.undo(rig.action(id))
@@ -509,7 +519,7 @@ private struct Concert {
     }
 
     @Test func undoSaysTheEntryStaysWhenAccessWasRefused() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         rig.calendar.state = .refused
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
@@ -524,7 +534,7 @@ private struct Concert {
     }
 
     @Test func undoSaysNothingOfACalendarThatWasTurnedDown() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Days Out")
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
@@ -535,7 +545,7 @@ private struct Concert {
     }
 
     @Test func undoAsksAboutAChangedEntryAndKeepLeavesIt() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let id = try await addedToCalendar(rig)
         rig.calendar.put("e", "Renamed")
         _ = await rig.store.undo(rig.action(id))
@@ -547,7 +557,7 @@ private struct Concert {
     }
 
     @Test func undoRemovesAChangedEntryWhenTheAnswerIsRemove() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let id = try await addedToCalendar(rig)
         rig.calendar.put("e", "Renamed")
         _ = await rig.store.undo(rig.action(id))
@@ -556,7 +566,7 @@ private struct Concert {
     }
 
     @Test func signingOutAndWithdrawingConsentForgetTheAddedEntry() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let id = try await addedToCalendar(rig)
         rig.store.forgetKeptCalendar()
         #expect(!rig.store.holdsCalendarEvent(id))
@@ -569,7 +579,7 @@ private struct Concert {
     }
 
     @Test func aBookingWithNoPrintedTimeIsAllDay() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let plan = UUID()
         let id = rig.server.add("trip.add_plans", ["new_ids": ["plans": [text(plan)]], "plans": [["kind": "event", "title": "Fete", "start_date": "2027-06-05"]]])
         await rig.store.refresh()
@@ -578,7 +588,7 @@ private struct Concert {
     }
 
     @Test func linksAndShoppingGoWhereChosen() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Reading")
         let item = UUID(), milk = UUID()
         let link = rig.server.add("list.add_link", ["new_ids": ["item": text(item)], "url": "https://example.com/a", "title": "A page"])
@@ -587,6 +597,77 @@ private struct Concert {
         _ = await rig.store.choose(rig.action(link), place(list, "list"))
         _ = await rig.store.choose(rig.action(shop), place(list, "list"))
         #expect(Set(rig.items.map(\.id)) == [item, milk] && rig.items.allSatisfy { $0.list?.id == list.id })
+    }
+
+    // MARK: Receipts and recipes save themselves
+
+    private func receipt(_ shop: String = "Corner Shop") -> InboxJSON {
+        ["new_ids": ["receipt": text(UUID()), "items": [text(UUID())]], "merchant": .string(shop), "purchased_on": "2026-12-01", "currency": "GBP",
+         "total_minor": 350, "items": [["name": "Milk", "total_minor": 350]]]
+    }
+    private let recipe: InboxJSON = ["new_ids": ["recipe": text(UUID())], "title": "Leek pie", "ingredients": ["3 leeks"], "steps": ["Bake it."]]
+
+    @Test func receiptsAndRecipesAreSavedWithoutATapAndNothingElseIs() async throws {
+        let rig = try ChoiceRig()
+        rig.server.applies = true
+        // What the server says of nearly everything it can't file itself is no reason to ask.
+        let paid = rig.server.add("receipt.create", receipt(), match: ["policy_reasons": ["low_evidence", "not_opted_in"], "field_flags": []])
+        let pie = rig.server.add("recipe.create", recipe, match: ["policy_reasons": ["no_action"], "field_flags": [], "show_both": true])
+        let link = rig.server.add("list.add_link", ["new_ids": ["item": text(UUID())], "url": "https://example.com/a", "title": "A page"])
+        await rig.store.refresh()
+        #expect(rig.server.rows[paid]?.state == "applied" && rig.server.rows[pie]?.state == "applied" && rig.server.rows[link]?.state == "proposed")
+        #expect(rig.phone.all(Receipt.self).map(\.storeName) == ["Corner Shop"] && rig.phone.all(Recipe.self).map(\.name) == ["Leek pie"])
+        #expect(rig.store.filed?.place == "Receipts" || rig.store.filed?.place == "Recipes")
+        // They are listed as filed without asking, and Undo leaves them undone.
+        #expect(Set(InboxSheetModel.filedByItself(rig.store.rows, now: Date()).flatMap(\.actions).map(\.id)) == [paid, pie])
+        _ = await rig.store.undo(rig.action(paid))
+        await rig.store.refresh()
+        #expect(rig.server.rows[paid]?.state == "undone" && rig.phone.all(Receipt.self).isEmpty)
+    }
+
+    @Test(arguments: [["policy_reasons": ["possible_duplicate"]], ["policy_reasons": ["validation_failed"], "field_flags": ["total_minor"]],
+                      ["possible_amendment": true], ["policy_reasons": ["rule_dismiss"]]] as [InboxJSON])
+    func aReceiptAPersonShouldLookAtFirstWaits(_ match: InboxJSON) async throws {
+        let rig = try ChoiceRig()
+        rig.server.applies = true
+        let id = rig.server.add("receipt.create", receipt(), match: match)
+        await rig.store.refresh()
+        #expect(rig.server.rows[id]?.state == "proposed" && rig.server.count("inbox_decide") == 0)
+    }
+
+    /// "Always ask" is kept to, also while the levels can't be read, and with ClearList V2 off nothing changes.
+    @Test func receiptsWaitWhereThePersonSaysSo() async throws {
+        let rig = try ChoiceRig()
+        rig.server.applies = true
+        let id = rig.server.add("receipt.create", receipt())
+        rig.server.levels = [["type": "receipt", "level": "ask", "can_file": true]]
+        await rig.store.refresh()
+        rig.server.levels = []
+        rig.server.failures["inbox_autonomy"] = URLError(.notConnectedToInternet)
+        await rig.store.refresh()
+        rig.v2 = false
+        await rig.store.refresh()
+        #expect(rig.server.rows[id]?.state == "proposed" && rig.server.count("inbox_decide") == 0)
+        rig.v2 = true
+        // Offline when it is confirmed, it is saved the next time.
+        rig.server.failures["inbox_decide"] = URLError(.notConnectedToInternet)
+        await rig.store.refresh()
+        #expect(rig.server.rows[id]?.state == "proposed")
+        await rig.store.refresh()
+        #expect(rig.server.rows[id]?.state == "applied")
+    }
+
+    /// A refresh that is refused something reads again by asking itself to: it never waits for itself.
+    @Test(.timeLimit(.minutes(1))) func aRefusalDuringARefreshDoesNotHangTheInbox() async throws {
+        let rig = try ChoiceRig()
+        rig.server.applies = true
+        let id = rig.server.add("receipt.create", receipt())
+        rig.server.onCall = { [server = rig.server] in if $0 == "inbox_autonomy" { server.rows[id]?.version += 1 } }
+        await rig.store.refresh()
+        #expect(rig.server.rows[id]?.state == "proposed")
+        rig.server.onCall = nil
+        await rig.store.refresh()
+        #expect(rig.server.rows[id]?.state == "applied")
     }
 
     // MARK: Levels, opening, retries
@@ -601,7 +682,7 @@ private struct Concert {
     }
 
     @Test func levelsAreNotReadWhereChoosingIsOff() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         rig.server.destinationsOn = false
         await rig.store.refresh()
         #expect(await rig.store.levelRows().isEmpty && rig.server.count("inbox_autonomy") == 0)
@@ -612,7 +693,7 @@ private struct Concert {
     }
 
     @Test func openGoesToTheChosenPlaceNotTheProposedTrip() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Days Out")
         let concert = Concert()
         let proposed = rig.phone.makeTrip("Leeds", place: nil, from: "2027-03-11", to: "2027-03-14")
@@ -628,7 +709,7 @@ private struct Concert {
     }
 
     @Test func aTripAlreadyThereForThisChoiceIsUsedNotMadeAgain() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let concert = Concert()
         // What a filing that stopped after making the trip would leave: the trip under the reserved id, no plans.
         let half = rig.phone.makeTrip("Leeds", place: nil, from: "2027-03-12", to: "2027-03-12")
@@ -656,7 +737,7 @@ private struct Concert {
     }
 
     @Test func onlyTheChoosingRowRewordsTheDate() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
         func when(readable: Bool) -> String? {
@@ -670,7 +751,7 @@ private struct Concert {
     // MARK: Refusals
 
     @Test func aPlaceThatCannotTakeItSaysWhy() throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let gone = UUID().uuidString.lowercased()
         let archived = rig.list("Old", archived: true), locked = rig.list("Locked"), trip = rig.phone.makeTrip("Rome", place: nil, from: "2027-03-01", to: "2027-03-02")
         let mine = rig.list("Theirs")
@@ -688,7 +769,7 @@ private struct Concert {
     }
 
     @Test func aTargetThatWentAfterChoosingIsReleasedWithItsReason() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Days Out")
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
@@ -702,7 +783,7 @@ private struct Concert {
     }
 
     @Test func aTargetAlreadyBadIsNeverClaimed() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Old", archived: true)
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
@@ -713,7 +794,7 @@ private struct Concert {
     // MARK: Exactly once
 
     @Test func aDoubleTapChoosesOnce() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Days Out")
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
@@ -725,7 +806,7 @@ private struct Concert {
     }
 
     @Test func aKillBetweenFilingAndAcknowledgingFilesOnce() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Days Out")
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
@@ -740,7 +821,7 @@ private struct Concert {
     }
 
     @Test func aKillBetweenChoosingAndFilingFinishesOnTheNextRefresh() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Days Out")
         let id = Concert().add(to: rig.server)
         rig.server.rows[id]?.state = "applying"
@@ -752,7 +833,7 @@ private struct Concert {
     }
 
     @Test func aChosenActionNeverGoesDownTheOlderPath() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         rig.v2 = false
         let id = Concert().add(to: rig.server)
         rig.server.rows[id]?.state = "applying"
@@ -765,7 +846,7 @@ private struct Concert {
 
     /// The choice never reached the server, and the item was approved some other way: it is not left waiting for ever.
     @Test func aChoiceThatNeverLandedDoesNotHoldBackAnApprovedItem() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let id = Concert().add(to: rig.server)
         let journal = InboxChoiceJournal(defaults: rig.phone.defaults, scope: "alice")
         journal.update(id) { $0.list = UUID() }
@@ -775,7 +856,7 @@ private struct Concert {
     }
 
     @Test func aChoiceStillOwedToTheServerIsLeftToIt() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let id = Concert().add(to: rig.server)
         rig.server.failures["inbox_ack_choice"] = URLError(.notConnectedToInternet)
         InboxChoiceJournal(defaults: rig.phone.defaults, scope: "alice").update(id) { $0.applied = [:]; $0.unsent = true }
@@ -785,7 +866,7 @@ private struct Concert {
     }
 
     @Test func anotherDevicesClaimIsRespected() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Days Out")
         let id = Concert().add(to: rig.server)
         rig.server.rows[id]?.state = "applying"
@@ -796,7 +877,7 @@ private struct Concert {
     }
 
     @Test func anAccountThatChangesDuringTheChoiceFilesNothing() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Days Out")
         let id = Concert().add(to: rig.server)
         await rig.store.refresh()
@@ -809,7 +890,7 @@ private struct Concert {
     // MARK: Bookings and the filed notice (G8, G1)
 
     @Test func aFiledBookingKeepsItsCancelByDateAndSaysWhereItWent() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Days Out")
         let concert = Concert()
         var details = try #require(concert.details.foundation as? [String: Any])
@@ -824,7 +905,7 @@ private struct Concert {
     }
 
     @Test func aChangedConfirmationAsksAboutTheBookingAlreadyOnATrip() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let trip = rig.phone.makeTrip("Leeds", place: "Leeds", from: "2027-03-11", to: "2027-03-14")
         let first = Concert()
         let a = first.add(to: rig.server)
@@ -845,7 +926,7 @@ private struct Concert {
     }
 
     /// A trip with "Hotel Avenida" on it, then a confirmation with that stay on another night and a flight not on the trip.
-    private func stayAndFlight(_ rig: Rig, flightReference: String = "QX7RTZ") async throws -> (action: UUID, flight: InboxJSON) {
+    private func stayAndFlight(_ rig: ChoiceRig, flightReference: String = "QX7RTZ") async throws -> (action: UUID, flight: InboxJSON) {
         let trip = rig.phone.makeTrip("Lisbon", place: "Lisbon", from: "2027-03-11", to: "2027-03-14")
         let plan = ListItem(name: "Hotel Avenida", sortOrder: 0)
         plan.bookingRef = "HTL-99"
@@ -868,7 +949,7 @@ private struct Concert {
     }
 
     @Test func anUnansweredChangeHoldsConfirmAndThenOnlyTheNewPlanIsAdded() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let (id, flight) = try await stayAndFlight(rig)
         let asked = try #require(rig.store.bookingReview(for: rig.action(id)))
         #expect(asked.request != nil && asked.review.holdsConfirm && asked.review.closes == nil)
@@ -886,7 +967,7 @@ private struct Concert {
     }
 
     @Test func theBookingsPriceIsWrittenToTheNewPlanAndUndoTakesItBack() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         rig.server.applies = true
         let (id, _) = try await stayAndFlight(rig)
         for part in try #require(rig.store.bookingReview(for: rig.action(id))).review.open {
@@ -901,7 +982,7 @@ private struct Concert {
     }
 
     @Test func dismissingAfterAnAcceptedPartClosesAsReviewed() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let (id, _) = try await stayAndFlight(rig)
         let part = try #require(rig.store.bookingReview(for: rig.action(id))?.review.open.first)
         rig.store.bookingAnswers().record(part, accepted: true, for: id)
@@ -917,7 +998,7 @@ private struct Concert {
 
     /// Both ways of filing: confirming (the device applies the correction) and choosing the trip.
     @Test(arguments: [false, true]) func undoingAfterOnlyTheNewPlanWasAddedRemovesJustThat(chosen: Bool) async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         rig.server.applies = true
         // The flight shares the stay's reference: it is added all the same, and Undo still knows it from the stay.
         let (id, _) = try await stayAndFlight(rig, flightReference: "HTL-99")
@@ -955,7 +1036,7 @@ private struct Concert {
     // MARK: Learning
 
     @Test func threeChoicesAreSuggestedFirstAndUndoOrSignOutForgetThem() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let list = rig.list("Days Out")
         var last = UUID()
         for _ in 0..<3 {
@@ -991,7 +1072,7 @@ private struct Concert {
     // MARK: Reviewed changes, printed quotes, learned filing
 
     @Test func aReviewedChangeClosesAsReviewedAndNeverAsDismissed() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         let a = Concert().add(to: rig.server)
         await rig.store.refresh()
         let action = rig.action(a)
@@ -1006,7 +1087,7 @@ private struct Concert {
     }
 
     @Test func anOlderServerDismissesInsteadButAFailureDoesNot() async throws {
-        let rig = try Rig()
+        let rig = try ChoiceRig()
         rig.server.reviews = false
         let a = Concert().add(to: rig.server), b = Concert().add(to: rig.server)
         await rig.store.refresh()

@@ -121,6 +121,8 @@ final class InboxStore {
     private(set) var levels: [String: String] = [:]
     /// Moves whenever what was learned changes, so a suggestion or card already on screen is worked out again.
     private(set) var learningRevision = 0
+    /// What ClearList could file by itself, once the person's own filing has shown it (`FilingPatterns`).
+    private(set) var offer: FilingOffer?
     /// ClearList V2: what was just filed, for "Added to … · Undo" on whichever screen the person is on.
     private(set) var filed: InboxFiledNotice?
     /// The inbox sheet covers the app, so it shows the notice itself and the app's copy waits.
@@ -163,6 +165,12 @@ final class InboxStore {
     @ObservationIgnored private var serverUnresolved = 0
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var refreshAgain = false
+    /// Set in what a refresh runs: a refresh asked for from there would wait for itself.
+    @TaskLocal private static var isInRefresh = false
+    /// What a refresh saved by itself, or tried to: not tried again until the app is next launched.
+    @ObservationIgnored private var selfTried: Set<UUID> = []
+    /// What `offer` was worked out from: it takes a moment, so only again when this changes.
+    @ObservationIgnored private var offeredFrom: [String]?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     /// Most pages one refresh will read (a runaway `more` can't loop forever).
@@ -322,6 +330,8 @@ final class InboxStore {
         v2Missing = false
         contract = 1
         inFlight = []
+        selfTried = []
+        (offer, offeredFrom) = (nil, nil)
         if account != "guest" { loadCache() }
         rebuild()
     }
@@ -331,6 +341,7 @@ final class InboxStore {
     /// Reads every page of the state, reconciles the outbox, applies what is approved, and rebuilds the rows.
     /// Calls that arrive while one is running are folded into one more pass.
     func refresh() async {
+        if Self.isInRefresh { return }
         if let task = refreshTask {
             refreshAgain = true
             await task.value
@@ -340,7 +351,7 @@ final class InboxStore {
             guard let self else { return }
             repeat {
                 self.refreshAgain = false
-                await self.refreshOnce()
+                await Self.$isInRefresh.withValue(true) { await self.refreshOnce() }
             } while self.refreshAgain
         }
         refreshTask = task
@@ -375,8 +386,135 @@ final class InboxStore {
         if applyNeeded {
             await applyApproved(scope: account)
             await resumeChoices(scope: account)
-            await readLevels(scope: account)
+            if await readLevels(scope: account) {
+                await fileOwnPlaces(scope: account)
+                notePlaced(scope: account)
+                await fileLearned(scope: account)
+                await workOutOffer(scope: account)
+            }
         }
+    }
+
+    /// Receipts and recipes go to their own place without being asked about (`InboxSelfFiling`). One that can't be saved waits, as
+    /// does everything while there is no connection.
+    private func fileOwnPlaces(scope account: String) async {
+        let ready = actions.values.filter { $0.accountScope == account && !selfTried.contains($0.id) && InboxSelfFiling.files($0, levels: levels) }
+        for action in ready.sorted(by: { ($0.createdAt ?? "") < ($1.createdAt ?? "") }) {
+            selfTried.insert(action.id)
+            let outcome = await decide(action, .confirm)
+            guard scopeProvider() == account, scope == account else { return }
+            switch outcome {
+            case .done(let now) where now.state != "proposed": filingMemory.change { $0.filedItself(action.id) }
+            case .done, .dismissed: break
+            // Not said yet, or said elsewhere: the next refresh knows.
+            case .failed, .stale, .busy: selfTried.remove(action.id)
+            }
+        }
+        rebuild()
+    }
+
+    // MARK: Filing by itself, once agreed
+
+    /// What the person put, moved or took back since the last look (`FilingMemory.look`). Where a thing is now counts, however it
+    /// got there: "Kept for later" and trips say nothing of where things like it go.
+    private func notePlaced(scope account: String) {
+        guard canChoose else { return }
+        let mine = actions.values.filter {
+            $0.accountScope == account && InboxSelfFiling.placed.contains($0.kind) && ["applied", "undone"].contains($0.state)
+                && $0.chosen?.calendar == false && ["list", "project", "group", "keep"].contains($0.chosen?.kind)
+        }
+        guard !mine.isEmpty else { return }
+        let lists = Dictionary(places(scope: account).lists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let kept = InboxKeptList.id(for: account)
+        func record(_ action: InboxActionRow) -> UUID? {
+            let ids = action.plansPayload["new_ids"]
+            return (ids?["item"] ?? ids?["items"]?.array?.first ?? ids?["plans"]?.array?.first)?.string.flatMap(UUID.init(uuidString:))
+        }
+        let wanted = mine.compactMap(record)
+        let items = (try? applier.contextProvider().fetch(FetchDescriptor<ListItem>(predicate: #Predicate { wanted.contains($0.id) }))) ?? []
+        let holding = Dictionary(items.compactMap { item in item.list.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        /// Nil where it is nowhere that says anything. An item that is gone was where it was put.
+        func place(_ action: InboxActionRow) -> String? {
+            guard let list = record(action).flatMap({ holding[$0] }).map({ lists[$0.treeRootID] ?? $0 })
+                ?? action.chosen?.id.flatMap(UUID.init(uuidString:)).flatMap({ lists[$0] }), list.id != kept else { return nil }
+            let kind = InboxPlaces.kind(of: list)
+            return kind == "list" || kind == "project" ? Destination(calendar: false, kind: kind, id: list.id.uuidString.lowercased()).place : nil
+        }
+        let standings = mine.compactMap { action -> FilingMemory.Standing? in
+            let place = action.state == "applied" ? place(action) : nil
+            guard place != nil || action.state == "undone" else { return nil }
+            return FilingMemory.Standing(id: action.id, place: place, at: action.updatedAt ?? action.createdAt ?? "")
+        }.sorted { ($0.at, $0.id.uuidString) < ($1.at, $1.id.uuidString) }
+        let before = filingMemory.memory
+        var memory = before
+        memory.look(at: standings) { id in
+            let action = actions[id]!
+            return InboxSelfFiling.thing(action, imports[action.importID], kinds: .library)
+        }
+        guard memory != before else { return }
+        filingMemory.change { $0 = memory }
+        learningRevision += 1
+    }
+
+    /// Puts what waits where the patterns the person agreed to say. A list others have joined since is asked about, and so is
+    /// something started in another list.
+    private func fileLearned(scope account: String) async {
+        let memory = filingMemory.memory, agreed = memory.agreed ?? []
+        guard canChoose, !agreed.isEmpty else { return }
+        let waiting = actions.values.filter { action in
+            action.accountScope == account && !selfTried.contains(action.id) && !InboxSelfFiling.asks(levels[itemType(of: action)])
+                && InboxSelfFiling.mayPlace(action, beside: actions.values.filter { $0.importID == action.importID })
+                && [nil, "item"].contains(imports[action.importID]?.origin?["kind"]?.string)
+        }
+        for action in waiting.sorted(by: { ($0.createdAt ?? "") < ($1.createdAt ?? "") }) {
+            let thing = InboxSelfFiling.thing(action, imports[action.importID], kinds: .library)
+            guard let rule = FilingPatterns.place(for: thing, agreed: agreed, placed: memory.placed ?? []), let place = Destination(place: rule.place),
+                  case .list(let list) = places(scope: account).target(place), rule.shared || !list.isSharedRemotely else { continue }
+            selfTried.insert(action.id)
+            _ = await choose(action, place, rule: rule)
+            guard scopeProvider() == account, scope == account else { return }
+            // Not said yet: the next refresh tries again.
+            if actions[action.id]?.state == "proposed", actions[action.id]?.handedBack == nil { selfTried.remove(action.id) }
+        }
+    }
+
+    /// Where the last things like it went, for the first suggestion. For a thing with a reading only where who makes it or whom it
+    /// is for says so: the rest `DestinationSuggest` weighs itself.
+    func usual(for action: InboxActionRow) -> FilingPatterns.Found? {
+        guard canChoose, let placed = filingMemory.memory.placed, !placed.isEmpty,
+              let found = FilingPatterns.found(for: InboxSelfFiling.thing(action, imports[action.importID], kinds: .library), in: placed,
+                                               needed: FilingPatterns.hint) else { return nil }
+        return action.kind != "item.save" || found.pattern.by != nil || found.pattern.who != nil ? found : nil
+    }
+
+    private func workOutOffer(scope account: String) async {
+        let memory = filingMemory.memory
+        let quiet = Set((memory.placed ?? []).suffix(8).map(\.id).filter { id in
+            UUID(uuidString: id).flatMap { actions[$0] }.map { InboxSelfFiling.asks(levels[itemType(of: $0)]) } ?? false
+        })
+        let from = (memory.placed ?? []).map { "\($0.id) \($0.place)" } + (memory.agreed ?? []).map(\.id)
+            + (memory.declined ?? []).map { "\($0)" } + quiet.sorted()
+        guard canChoose, from != offeredFrom else { return }
+        let found = await Task.detached(priority: .utility) { memory.offer { quiet.contains($0) } }.value
+        guard scopeProvider() == account, scope == account else { return }
+        offeredFrom = from
+        offer = found.flatMap { found in
+            guard let place = Destination(place: found.place), case .list(let list) = places(scope: account).target(place) else { return nil }
+            return FilingOffer(found: found, about: found.pattern.words(.library), list: list.name, shared: list.isSharedRemotely)
+        }
+    }
+
+    /// The pattern something in the row was filed by, in words.
+    func filedAbout(_ row: InboxRow) -> String? {
+        filingMemory.memory.itself?.first { one in one.rule != nil && row.actions.contains { $0.id == one.id } }?.about
+    }
+
+    /// "Yes, File Them": from now on, and what waits already goes there too. "Not Now" asks again after more of them.
+    func answer(_ said: FilingOffer, yes: Bool) async {
+        filingMemory.change { yes ? $0.agree(said.found, shared: said.shared) : $0.decline(said.found) }
+        offer = nil
+        learningRevision += 1
+        if yes { await refresh() } else { await workOutOffer(scope: scopeProvider()) }
     }
 
     /// One page of the state: `inbox_state_v2` while ClearList V2 is on and the server has it, else `inbox_state`.
@@ -414,10 +552,12 @@ final class InboxStore {
         return (try? await api.autonomy()) ?? []
     }
 
-    private func readLevels(scope account: String) async {
-        guard canChoose else { levels = [:]; return }
-        guard let read = try? await api.autonomy(), scopeProvider() == account, scope == account else { return }
+    /// False where choosing is off, and while the person's levels aren't known: then nothing is saved by itself.
+    private func readLevels(scope account: String) async -> Bool {
+        guard canChoose else { levels = [:]; return false }
+        guard let read = try? await api.autonomy(), scopeProvider() == account, scope == account else { return false }
         levels = Dictionary(read.compactMap { row in row.level.map { (row.type, $0) } }, uniquingKeysWith: { first, _ in first })
+        return true
     }
 
     private func merge(_ reply: InboxStateReply, scope account: String) {
@@ -529,7 +669,8 @@ final class InboxStore {
         catch { return await failure(InboxAPIError.from(thrown: error)) }
         guard scopeProvider() == account else { return .failed(.cancelled) }
         absorb(result, scope: account)
-        forgetChoice(of: actions[action.id] ?? result.action, scope: account)
+        if !filingMemory.memory.isSelfFiled(action.id) { forgetChoice(of: actions[action.id] ?? result.action, scope: account) }
+        notePlaced(scope: account)
         _ = applier.compensate(actions[action.id] ?? result.action)
         if let report = applier.undoReports[action.id], !report.kept.isEmpty { keptByUndo[action.id] = report.kept }
         saveCache()
@@ -595,15 +736,23 @@ final class InboxStore {
     }
 
     /// The person saved `action`, as they read it, to `destination`. `inGroup` is the list picked inside a chosen
-    /// group; `payload` carries their corrections. The choice is online only; only its acknowledgement waits.
+    /// group; `payload` carries their corrections. The choice is online only; only its acknowledgement waits. `rule`: the
+    /// pattern they agreed to, where ClearList does this by itself.
     func choose(_ action: InboxActionRow, _ destination: Destination, inGroup: UUID? = nil,
-                payload: InboxJSON? = nil) async -> ChoiceOutcome {
+                payload: InboxJSON? = nil, rule: AgreedPattern? = nil) async -> ChoiceOutcome {
         let account = scopeProvider()
         guard account != "guest", action.accountScope == account else { return .refused(Self.sentence(.unauthorized)) }
         // A second tap does nothing, whether the first is still under way or already done.
         if let now = actions[action.id], now.state != "proposed" || now.version != action.version { return .done(calendar: []) }
         guard inFlight.insert(action.id).inserted else { return .done(calendar: []) }
         defer { inFlight.remove(action.id) }
+        // Said first, so a filing finished after a kill still teaches nothing.
+        if rule != nil || filingMemory.memory.isSelfFiled(action.id) {
+            filingMemory.change {
+                if let rule { $0.filedItself(action.id, by: rule, about: rule.pattern.words(.library)) }
+                else { $0.itself?.removeAll { $0.id == action.id } }
+            }
+        }
         let add = newPlansOnly(action)
         let payload = add.isEmpty ? payload : InboxBooking.narrowed(payload ?? action.applyPayload, to: add)
         // The device's own targets are checked first, so nothing is claimed for one that can't take the item.
@@ -632,7 +781,12 @@ final class InboxStore {
         }
         guard scopeProvider() == account else { return .refused(Self.sentence(.cancelled)) }
         absorb(reply, scope: account)
-        return await file(action.id, scope: account)
+        let outcome = await file(action.id, scope: account)
+        if rule == nil, scopeProvider() == account, scope == account {
+            notePlaced(scope: account)
+            await workOutOffer(scope: account)
+        }
+        return outcome
     }
 
     /// Files a choice this device holds the claim for, and answers the calendar entries it still wants.
@@ -657,8 +811,10 @@ final class InboxStore {
                                              note: String(localized: "Some values had changed, so they were left as they were."))   // OWNER REVIEW
                 }
             }
-            // What fits nowhere teaches nothing, and an item's details say nothing about where things go.
-            if row.kind == "item.save" { learnItem(row, destination, scope: account) }
+            // What fits nowhere teaches nothing, an item's details say nothing about where things go, and what ClearList put there
+            // by itself is not the person's word.
+            if filingMemory.memory.isSelfFiled(id) {}
+            else if row.kind == "item.save" { learnItem(row, destination, scope: account) }
             else if !destination.calendar && !row.kind.hasPrefix("item.") { learn(row, destination, scope: account) }
         }
         let drafts = destination.calendar ? calendarDrafts(for: actions[id] ?? row) : []
@@ -874,6 +1030,7 @@ final class InboxStore {
         // A rule the person wrote isn't something learned: it stays until they remove it.
         InboxLearningStore.removeOwn(scope: scopeProvider(), defaults: applier.defaults)
         filingMemory.forgetLearned()
+        offer = nil
     }
 
     private static func sentence(_ error: InboxAPIError) -> String {
@@ -1087,7 +1244,13 @@ final class InboxStore {
             publishWidgetSnapshot()
             return
         }
-        let live = Dictionary(grouping: actions.values.filter { $0.isLive && $0.accountScope == scope }, by: \.importID)
+        let itself = Set((filingMemory.memory.itself ?? []).map(\.id))
+        let live = Dictionary(grouping: actions.values.filter { $0.isLive && $0.accountScope == scope }.map { action in
+            guard itself.contains(action.id), action.state == "applied" else { return action }
+            var filed = action
+            filed.policy = .string("auto")
+            return filed
+        }, by: \.importID)
             .mapValues { $0.sorted { ($0.ordinal ?? 0, $0.createdAt ?? "") < ($1.ordinal ?? 0, $1.createdAt ?? "") } }
         let items = (try? outbox()?.items(scope: scope)) ?? []
         var itemsByImport: [UUID: InboxOutboxItem] = [:]

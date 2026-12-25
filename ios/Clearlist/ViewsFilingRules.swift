@@ -6,7 +6,7 @@
 //  usually go, the rules the person wrote or accepted, each removable, and a reset. Kept on this device only. Words are
 //  OWNER REVIEW.
 //
-//  Identifiers: `filing-learned-<key>`, `filing-accept-<key>`, `filing-forget-<key>`, `filing-rule-<id>`,
+//  Identifiers: `filing-agreed-<id>`, `filing-stop-<id>`, `filing-learned-<key>`, `filing-accept-<key>`, `filing-forget-<key>`, `filing-rule-<id>`,
 //  `filing-remove-<id>`, `filing-add`, `filing-words`, `filing-list`, `filing-save`, `filing-reset`.
 //
 
@@ -31,6 +31,22 @@ struct FilingRuleSections: View {
 
     var body: some View {
         let learned = memory.learned(today: InboxLearningStore.today())
+        if let agreed = memory.agreed, !agreed.isEmpty {
+            Section {
+                ForEach(agreed) { rule in
+                    let about = rule.pattern.words(.library)
+                    FilingRow(title: about, place: Destination(place: rule.place).map(name), id: "filing-agreed-\(rule.id)",
+                              removing: "Ask again about \(about)", removeID: "filing-stop-\(rule.id)") {
+                        change { $0.agreed?.removeAll { $0.id == rule.id } }
+                    }
+                }
+            } header: {
+                StyleSectionTitle(title: "Filed by Itself")
+            } footer: {
+                Text("You said yes to these. Remove one, or put something it filed elsewhere, and ClearList asks again. Kept only on this iPhone.").sectionNote()
+            }
+            .styledRow()
+        }
         if !learned.isEmpty {
             Section {
                 ForEach(learned, id: \.key) { rule in
@@ -62,21 +78,9 @@ struct FilingRuleSections: View {
         if !found.isEmpty {
             Section {
                 ForEach(found, id: \.id) { list in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: list.name).appFont(size: 17, weight: .semibold)
-                            Text(verbatim: list.words.joined(separator: ", ")).sectionNote()
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("filing-words-of-\(list.id)")
-                        Spacer()
-                        Button(role: .destructive) { change { $0.forgetWords(of: list.items) } } label: {
-                            Image(systemName: "trash").frame(width: 44, height: 44).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Forget the words for \(list.name)")
-                        .accessibilityIdentifier("filing-forget-words-\(list.id)")
+                    FilingRow(title: list.name, note: list.words.joined(separator: ", "), id: "filing-words-of-\(list.id)",
+                              removing: "Forget the words for \(list.name)", removeID: "filing-forget-words-\(list.id)") {
+                        change { $0.forgetWords(of: list.items) }
                     }
                 }
             } header: {
@@ -92,27 +96,15 @@ struct FilingRuleSections: View {
         })
         Section {
             ForEach(memory.rules) { stored in
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Things about \(stored.about)").appFont(size: 17, weight: .semibold)
-                        Text(name(stored.rule.target)).appFont(size: 15)
-                        Text(stored.rule.origin == "written" ? "Written by you" : "Accepted by you").sectionNote()
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("filing-rule-\(stored.id)")
-                    Spacer()
-                    Button(role: .destructive) { change { $0.remove(rule: stored.id) } } label: {
-                        Image(systemName: "trash").frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Remove the rule for \(stored.about)")
-                    .accessibilityIdentifier("filing-remove-\(stored.id)")
+                FilingRow(title: "Things about \(stored.about)", place: name(stored.rule.target),
+                          note: stored.rule.origin == "written" ? "Written by you" : "Accepted by you", id: "filing-rule-\(stored.id)",
+                          removing: "Remove the rule for \(stored.about)", removeID: "filing-remove-\(stored.id)") {
+                    change { $0.remove(rule: stored.id) }
                 }
             }
             Button { adding = true } label: { Label("Add a Rule…", systemImage: "plus").frame(minHeight: 44) }
                 .accessibilityIdentifier("filing-add")
-            if !memory.rules.isEmpty || !memory.meaning.entries.isEmpty || !memory.chosen.isEmpty
+            if !memory.rules.isEmpty || !memory.meaning.entries.isEmpty || !memory.chosen.isEmpty || memory.placed?.isEmpty == false
                 || memory.about?.lists.values.contains(where: { !$0.words.isEmpty }) == true {
                 Button("Reset Rules and What Was Learned", role: .destructive) { confirmsReset = true }
                     .frame(minHeight: 44)
@@ -161,6 +153,40 @@ struct FilingRuleSections: View {
         store.filingMemory.change(body)
         reload()
         ListAboutWatch.shared.start()   // the menu carries these words
+    }
+}
+
+/// What a rule is about, where it sends things, and a bin: beside it, or under it at the largest text, where it would break a name.
+private struct FilingRow: View {
+    let title: String
+    var place: String?
+    var note: String?
+    let id: String
+    let removing: String
+    let removeID: String
+    let remove: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+        row {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: title).appFont(size: 17, weight: .semibold)
+                if let place { Text(verbatim: place).appFont(size: 15) }
+                if let note { Text(verbatim: note).sectionNote() }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(id)
+            Button(role: .destructive, action: remove) {
+                Image(systemName: "trash").frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(removing)
+            .accessibilityIdentifier(removeID)
+        }
     }
 }
 

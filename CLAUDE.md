@@ -20,7 +20,7 @@ One repository for the iOS app, the Android app and everything they share.
 
 ## Product rules
 
-- **Suggest, don't decide** (the owner, 10 December 2026). If it saves data, suggest it: show it as a suggestion (not by grey alone), let one tap accept it, keep changing it no harder than without the suggestion, and never replace what the user has set. If it only changes what you see, and Back undoes it, it can happen by itself. The audit and the patterns: `docs/plans/designs/F7-suggest-dont-decide.md` §0.
+- **Suggest, don't decide** (the owner, 10 December 2026). If it saves data, suggest it: show it as a suggestion (not by grey alone), let one tap accept it, keep changing it no harder than without the suggestion, and never replace what the user has set. If it only changes what you see, and Back undoes it, it can happen by itself. Three things the Smart Inbox saves without a tap in V2 (the owner, 25 December 2026): receipts, recipes, and things like those the person has said yes to after ClearList learned where they go; each can be undone. The audit and the patterns: `docs/plans/designs/F7-suggest-dont-decide.md` §0.
 
 ## Build and test
 

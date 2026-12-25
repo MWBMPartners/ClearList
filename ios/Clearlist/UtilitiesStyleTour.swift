@@ -207,6 +207,14 @@ private struct StyleTourHost: View {
                 }
             }
 
+        case "inbox-rules":
+            // Two the person said yes to, one for a list that is here with `-clearlist.uiTestSeedDestinations YES`.
+            let _ = InboxStore.shared.filingMemory.change {
+                $0.agreed = [AgreedPattern(id: "a", pattern: FilingPattern(kind: "T-Shirt", by: "Abercrombie & Fitch"), place: "list:33333333-0000-4000-8000-000000000001", shared: false),
+                             AgreedPattern(id: "b", pattern: FilingPattern(group: "clothes", who: "kids"), place: "list:33333333-0000-4000-8000-000000000001", shared: false)]
+            }
+            sheet { NavigationStack { InboxRulesView() } }
+
         case "trip": pushed { if let trip = s.trip { TripRootView(rootID: trip.id) } }
         case "trip-stay": sheet { if let trip = s.trip { StaySheet(rootID: trip.id, canEdit: true) } }
         case "trip-copy": sheet { if let trip = s.trip { TripCopySheet(rootID: trip.id) } }

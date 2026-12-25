@@ -93,7 +93,7 @@ struct InboxSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if InboxSheetModel.grouped(store.rows).isEmpty && headsUp.isEmpty && learned.isEmpty {
+                if InboxSheetModel.grouped(store.rows).isEmpty && headsUp.isEmpty && learned.isEmpty && store.offer == nil {
                     emptyState
                 } else {
                     content
@@ -157,6 +157,7 @@ struct InboxSheet: View {
     private var content: some View {
         List {
             if store.lastError != nil { refreshError.styledRow() }
+            FilingOfferSection(store: store)
             headsUpSection
             InboxLearnedCardSection(news: learned, store: store) {
                 let today = InboxLearningStore.today()
@@ -177,10 +178,10 @@ struct InboxSheet: View {
                         })
                     }
                 } header: {
-                    Text(section.group.title)
+                    StyleSectionTitle(title: section.group.title)
                 } footer: {
                     if section.group == .questions {
-                        Text("ClearList wasn't sure where these go. Nothing is filed until you answer.")
+                        Text("ClearList wasn't sure where these go. Nothing is filed until you answer.").sectionNote()
                     }
                 }
                 .styledRow()
@@ -245,12 +246,17 @@ struct InboxSheet: View {
     private var filedByItselfSection: some View {
         let filed = store.canChoose ? InboxSheetModel.filedByItself(store.rows, now: Date()) : []
         if !filed.isEmpty {
-            Section("Filed by Itself This Week") {
+            Section {
                 ForEach(filed, id: \.id) { row in
-                    Text(InboxSheetModel.title(row))
-                        .appFont(size: 15)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(InboxSheetModel.title(row))
+                            .appFont(size: 15)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        if let about = store.filedAbout(row) { Text("You said yes to: \(about)").sectionNote() }
+                    }
                 }
+            } header: {
+                StyleSectionTitle(title: "Filed by Itself This Week")
             }
             .accessibilityIdentifier("inbox-filed-by-itself")
             .styledRow()
@@ -268,9 +274,9 @@ struct InboxSheet: View {
                     })
                 }
             } header: {
-                Text("Heads Up")
+                StyleSectionTitle(title: "Heads Up")
             } footer: {
-                Text("Suggestions only. ClearList never books, pays or sends anything for you.")
+                Text("Suggestions only. ClearList never books, pays or sends anything for you.").sectionNote()
             }
             .styledRow()
         }

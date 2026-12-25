@@ -19,6 +19,9 @@
 //  `-clearlist.uiTestSeedNewThing YES` adds a telescope, which no list fits and the reading would keep under
 //  "stargazing" (`newThingAction`).
 //
+//  `-clearlist.uiTestSeedShopping <n>` adds n T-shirt links from one shop that the person put in "Days Out", and two more that wait
+//  (`shoppingAction(n)` and the next), for what is offered to be filed by itself.
+//
 //  `-clearlist.uiTestSeedInboxFailsOnceEmpty YES`: the first look at the server after the last item has gone fails, as
 //  with no connection; the next one works.
 //
@@ -40,6 +43,9 @@ enum UITestInboxSeed {
     static let newThingKey = "clearlist.uiTestSeedNewThing"
     static let newThingImport = UUID(uuidString: "11111111-0000-4000-8000-000000000005")!
     static let newThingAction = UUID(uuidString: "11111111-0000-4000-8000-0000000000a5")!
+    static var shopping: Int { UserDefaults.standard.integer(forKey: "clearlist.uiTestSeedShopping") }
+    static func shoppingAction(_ n: Int) -> UUID { UUID(uuidString: String(format: "11111111-0000-4000-8000-0000000001%02d", n))! }
+    fileprivate static func shoppingItem(_ n: Int) -> String { String(format: "22222222-0000-4000-8000-0000000001%02d", n) }
     static let failsOnceKey = "clearlist.uiTestSeedInboxFailsOnceEmpty"
     static let scope = "uitest-inbox"
 
@@ -79,7 +85,7 @@ enum UITestInboxSeed {
 
     /// A clean list to save to, and nothing left from an earlier run.
     @MainActor static func seedPlaces(_ context: ModelContext) {
-        for id in ([concertPlan, stayPlan, newThingItem] + repeats.map(\.plan)).compactMap(UUID.init(uuidString:)) {
+        for id in ([concertPlan, stayPlan, newThingItem] + (0..<9).map(shoppingItem) + repeats.map(\.plan)).compactMap(UUID.init(uuidString:)) {
             for item in (try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == id }))) ?? [] { context.delete(item) }
         }
         for id in [daysOut, UUID(uuidString: stayTrip)!] {
@@ -241,6 +247,20 @@ final class FakeInboxServer: InboxTransport {
                 actions[action] = ["id": action.uuidString.lowercased(), "import_id": id.uuidString.lowercased(), "ordinal": 0, "kind": "item.save",
                                    "payload": payload, "apply": ["kind": "item.save", "payload": payload],
                                    "policy": "review", "state": "proposed", "version": 1, "created_at": now]
+            }
+            let shopping = UITestInboxSeed.shopping
+            for (n, name) in ["Graphic", "Heavyweight", "Striped", "Vintage", "Ribbed", "Soft", "Boxy"].enumerated().prefix(shopping > 0 ? shopping + 2 : 0) {
+                let id = UITestInboxSeed.shoppingAction(n).uuidString.lowercased(), isPlaced = n < shopping
+                let now = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-3600 + 60 * Double(n)))
+                imports[UITestInboxSeed.shoppingAction(n)] = ["id": id, "channel": "ios_safari", "kind": "url", "status": isPlaced ? "filed" : "needs_review",
+                                                              "source": ["title": "\(name) T-Shirt"], "captured_at": now, "created_at": now]
+                let payload: [String: Any] = ["new_ids": ["item": UITestInboxSeed.shoppingItem(n)], "url": "https://www.example.com/p/\(n)",
+                                              "title": "\(name) T-Shirt | Harbour & Pine"]
+                var action: [String: Any] = ["id": id, "import_id": id, "ordinal": 0, "kind": "list.add_link", "payload": payload, "policy": "review",
+                                             "apply": ["kind": "list.add_link", "payload": payload], "state": isPlaced ? "applied" : "proposed",
+                                             "version": 1, "created_at": now, "updated_at": now]
+                if isPlaced { action["destination"] = ["calendar": false, "kind": "list", "id": UITestInboxSeed.daysOut.uuidString.lowercased()] as [String: Any] }
+                actions[UITestInboxSeed.shoppingAction(n)] = action
             }
             return
         }

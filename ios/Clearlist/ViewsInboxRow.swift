@@ -573,8 +573,9 @@ struct InboxRowView: View {
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("inbox-open-\(id)")
             }
-            // A rule can't remember a chosen place (A10), so none is offered for one.
-            if action.chosen == nil && InboxRulesText.canOfferAlways(action) && ruleSaved[action.id] == nil {
+            // A rule can't remember a chosen place (A10), so none is offered for one. With ClearList V2 on nobody has to say it after
+            // one item: it is learned from several, and offered then (`FilingOffer`).
+            if action.chosen == nil && !store.canChoose && InboxRulesText.canOfferAlways(action) && ruleSaved[action.id] == nil {
                 Button("Always Do This") { Task { await alwaysDo(action) } }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("inbox-rules-always-\(id)")

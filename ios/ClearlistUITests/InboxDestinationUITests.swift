@@ -8,13 +8,14 @@ final class InboxDestinationUITests: UITestCase {
     private let daysOut = "33333333-0000-4000-8000-000000000001"
 
     @MainActor
-    private func launch(style: String = "native", text: String? = nil, calendar: Bool = false, newThing: Bool = false) -> XCUIApplication {
+    private func launch(style: String = "native", text: String? = nil, calendar: Bool = false, newThing: Bool = false, shopping: Int = 0) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-ClearlistStyle", style,
                                "-clearlist.v2.shell", "YES", "-clearlist.uiTestSeedInbox", "YES",
                                "-clearlist.uiTestSeedDestinations", "YES"]
         if let text { app.launchArguments += ["-UIPreferredContentSizeCategoryName", text] }
         if newThing { app.launchArguments += ["-clearlist.uiTestSeedNewThing", "YES"] }
+        if shopping > 0 { app.launchArguments += ["-clearlist.uiTestSeedShopping", "\(shopping)"] }
         if calendar { app.launchArguments += ["-clearlist.uiTestSeedCalendar", "YES"] }
         app.launch()
         return app
@@ -101,6 +102,33 @@ final class InboxDestinationUITests: UITestCase {
         XCTAssertEqual(saved.label, "Saved to: Stargazing")
     }
 
+    /// Four T-shirts from one shop went to Days Out. The fifth is suggested there; after it ClearList offers to file them, and
+    /// after a yes the one still waiting goes by itself. Learned Rules says so and stops it.
+    @MainActor
+    func testFiveInARowAreOfferedAndAYesFilesTheNext() {
+        let fifth = "11111111-0000-4000-8000-000000000104", sixth = "11111111-0000-4000-8000-000000000105"
+        let app = launch(shopping: 4)
+        openSheet(app, showing: fifth)
+        let save = element(app, "inbox-save-to-\(fifth)")
+        app.revealInSheet(save)
+        XCTAssertTrue(element(app, "inbox-suggestion-\(fifth)").label.contains("The last 4 like it went here"))
+        XCTAssertFalse(element(app, "filing-offer").exists)
+        keep(app, "pattern-suggested")
+        save.tap()
+        XCTAssertTrue(element(app, "inbox-filed").waitForExistence(timeout: 30))
+        element(app, "inbox-filed-close").tap()
+        let yes = element(app, "filing-offer-yes")
+        app.scrollToTop(until: yes)
+        XCTAssertTrue(element(app, "filing-offer").label.contains("The last 5 went to Days Out"))
+        keep(app, "filing-offer")
+        yes.tap()
+        XCTAssertTrue(waitUntil { !yes.exists }, "One yes is enough")
+        let saved = element(app, "inbox-saved-to-\(sixth)")
+        XCTAssertTrue(saved.waitForExistence(timeout: 20) || app.swipeUpUntil(saved), "The one that waited is filed too")
+        keep(app, "filed-by-itself")
+        app.revealInSheet(element(app, "inbox-save-to-\(concert)"))   // a concert isn't one of them, so it still asks
+    }
+
     @MainActor
     func testAcceptingTheCalendarOpensTheSystemEditorAndCancelAsksAgain() {
         let app = launch()
@@ -176,7 +204,20 @@ private extension XCUIElement {
 }
 
 private extension XCUIApplication {
+    /// Back up a half-height sheet's list, in drags that start below its title: from there up they close the sheet.
+    @MainActor
+    func scrollToTop(until element: XCUIElement) {
+        // A row under the title still counts as hittable; a tap there lands on the title.
+        let title = navigationBars["Inbox"]
+        for _ in 0..<16 where !canTap(element) || element.frame.minY < title.frame.maxY {
+            coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+                .press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)),
+                       withVelocity: .default, thenHoldForDuration: 0.2)
+        }
+    }
+
     /// Swipes up a few times until `element` exists.
+    @MainActor
     func swipeUpUntil(_ element: XCUIElement) -> Bool {
         for _ in 0..<6 {
             if element.exists { return true }

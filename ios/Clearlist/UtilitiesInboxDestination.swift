@@ -266,6 +266,7 @@ nonisolated enum InboxDestinationText {
         case "typeMatch": return "Its name fits this kind of item."
         case "tripNearby": return "This trip is close to these dates."
         case "recent": return "You used it recently."
+        case "pattern": return "The last \(suggestion.count ?? FilingPatterns.hint) like it went here: \((suggestion.words ?? []).joined(separator: ", "))." // OWNER REVIEW.
         // A thing of any kind (A12). OWNER REVIEW.
         case "startedHere": return "You started here."
         case "rule": return "Your rule."
@@ -300,8 +301,9 @@ nonisolated enum InboxDestinationText {
         }
     }
 
-    static func levelLabel(_ level: String?) -> String {
-        switch level {
+    /// Receipts and recipes are saved by themselves until "Always ask" is chosen for them (`InboxSelfFiling`).
+    static func levelLabel(_ level: String?, type: String) -> String {
+        switch level ?? (InboxSelfFiling.types.values.contains(type) ? "auto" : nil) {
         case "ask": return "Always ask"
         case "suggest": return "Suggest"
         case "auto": return "File by itself"
@@ -309,7 +311,8 @@ nonisolated enum InboxDestinationText {
         }
     }
 
-    static let levelsNote = "A level is a limit, not a switch. \u{201C}File by itself\u{201D} only happens when automatic filing is on and every check passes. Events, table bookings, shared places, changes and cancellations always ask."
+    // OWNER REVIEW: the first two sentences.
+    static let levelsNote = "Receipts and recipes are saved in their own sections by themselves, unless you choose \u{201C}Always ask\u{201D}. Things you said yes to filing by themselves go to their list, unless their type is set to \u{201C}Always ask\u{201D} or \u{201C}Suggest\u{201D}. For the rest, a level is a limit, not a switch. \u{201C}File by itself\u{201D} only happens when automatic filing is on and every check passes. Events, table bookings, shared places, changes and cancellations always ask."
 }
 
 // MARK: - Calendar entries

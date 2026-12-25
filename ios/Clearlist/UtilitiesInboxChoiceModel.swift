@@ -167,6 +167,27 @@ struct InboxChoiceModel {
     }
 
     static func make(action: InboxActionRow, store: InboxStore, details: InboxJSON?, now: Date = Date()) -> InboxChoiceModel {
+        var model = made(action: action, store: store, details: details, now: now)
+        if !model.dated, model.level != "ask", let usual = store.usual(for: action) { model.lead(with: usual) }
+        return model
+    }
+
+    /// Where the last things like it went comes first, but for where it was started and a rule of the person's own.
+    mutating func lead(with usual: FilingPatterns.Found) {
+        guard let place = Destination(place: usual.place),
+              let container = DestinationSuggest.eligible(containers).first(where: { $0.id == place.id && $0.kind == place.kind }) else { return }
+        suggestions.removeAll { $0.destination == place && $0.reason != "startedHere" && $0.reason != "rule" }
+        let first = suggestions.prefix { $0.reason == "startedHere" || $0.reason == "rule" }.count
+        if first > 0, suggestions.first?.destination == place { return }
+        suggestions.insert(DestinationSuggestion(calendar: false, kind: place.kind, id: place.id, reason: "pattern", count: usual.run,
+                                                 words: [usual.pattern.words(.library)]), at: first)
+        suggestions = Array(suggestions.prefix(DestinationSuggest.maxSuggestions))
+        newListName = nil
+        // Two alike is a hint, three a habit. A list others see is never chosen for the person.
+        if first == 0 { preselect = usual.run > FilingPatterns.hint && container.shared != true }
+    }
+
+    private static func made(action: InboxActionRow, store: InboxStore, details: InboxJSON?, now: Date) -> InboxChoiceModel {
         if action.kind == "item.save" {
             let row = store.importRow(action.importID), subject = row?.subject(of: action), places = store.places()
             return makeItem(action: action, places: places, origin: row?.origin,

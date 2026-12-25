@@ -59,7 +59,7 @@ private struct InboxLevelsView: View {
             Section {
                 ForEach(levels) { row in
                     Picker(InboxDestinationText.typeLabel(row.type), selection: binding(row)) {
-                        ForEach(choices(row), id: \.self) { Text(InboxDestinationText.levelLabel($0.isEmpty ? nil : $0)).tag($0) }
+                        ForEach(choices(row), id: \.self) { Text(InboxDestinationText.levelLabel($0.isEmpty ? nil : $0, type: row.type)).tag($0) }
                     }
                     .accessibilityIdentifier("inbox-level-\(row.type)")
                 }
@@ -80,8 +80,11 @@ private struct InboxLevelsView: View {
         .inlineTitle()
     }
 
-    /// "File by itself" only where the server says it can.
-    private func choices(_ row: InboxAutonomy) -> [String] { ["", "ask", "suggest"] + (row.canFile || row.level == "auto" ? ["auto"] : []) }
+    /// "File by itself" only where the server says it can. Receipts and recipes do unless they are to ask.
+    private func choices(_ row: InboxAutonomy) -> [String] {
+        guard InboxSelfFiling.types.values.contains(row.type) else { return ["", "ask", "suggest"] + (row.canFile || row.level == "auto" ? ["auto"] : []) }
+        return ["", "ask"] + (row.level.map { ["", "ask"].contains($0) ? [] : [$0] } ?? [])
+    }
 
     private func binding(_ row: InboxAutonomy) -> Binding<String> {
         Binding(get: { levels.first { $0.type == row.type }?.level ?? "" }, set: { value in
