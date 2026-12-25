@@ -1,6 +1,6 @@
 # ClearList V2: operations
 
-**Nothing from V2 is deployed.**
+**V2's database changes are live since 25 December 2026** (`supabase/ROLLOUT.md`). No V2 server function is deployed, and everything the server can switch is off.
 
 ## Flags
 

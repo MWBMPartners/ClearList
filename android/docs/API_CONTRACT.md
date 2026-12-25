@@ -248,8 +248,8 @@ Base definition `public-schema.sql:643-664`, plus `20260927100200` (name bound),
 | `parent_list_id` | uuid | null = top level; FK `grocery_lists(id)` ON DELETE CASCADE (`grocery_lists_parent_fk`, `:26-27`) | W/R (owner only) |
 | `root_list_id` | uuid | null exactly when `parent_list_id` is null; FK `grocery_lists(id)` ON DELETE CASCADE (`grocery_lists_root_fk`, `:28-29`). **Set by the server** from the parent (the parent's root, or the parent when it is a root), whatever is sent | W (sent with the group, ignored) / R |
 | `sort_order_in_parent` | integer | null (reads as 0); CHECK `BETWEEN -1000000 AND 1000000` (`:30-31`); NULL on a top-level list (guard) | W/R (owner only) |
-| `project_type` | text | null; CHECK in `general`, `trip`, `dinner_party`, `meal_plan` (projects, `20261223100000`, NOT applied; §14) | — |
-| `project_budget_minor`, `project_budget_currency` | bigint, text | both null or both set (CHECK `grocery_lists_project_budget_pair`); 1 to 1,000,000,000 minor units and `^[A-Z]{3}$` (projects, `20261223100000`, NOT applied; §14) | — |
+| `project_type` | text | null; CHECK in `general`, `trip`, `dinner_party`, `meal_plan` (projects, `20261223100000`, applied 25 December 2026; §14) | — |
+| `project_budget_minor`, `project_budget_currency` | bigint, text | both null or both set (CHECK `grocery_lists_project_budget_pair`); 1 to 1,000,000,000 minor units and `^[A-Z]{3}$` (projects, `20261223100000`, applied 25 December 2026; §14) | — |
 
 Table CHECK `grocery_lists_tree_shape` (`20261107150000:33-37`): `parent_list_id` and `root_list_id` are both null or both set, a top-level list has no `sort_order_in_parent`, and neither id is the row's own. Indexes `idx_grocery_lists_root` and `idx_grocery_lists_parent` (partial, non-null only; `:40-41`).
 
@@ -379,8 +379,8 @@ Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `2026
 | `link_price_currency` | text | null; CHECK `~ '^[A-Z]{3}$'` (`list_items_link_price_currency_format`). Client: iOS `ModelsListItem.swift:55`, `ServicesSupabaseManager.swift:477`; Android `ListEntities.kt:165`, `RemoteListItem.kt:59` | W/R |
 | `link_price_at` | timestamptz | null; CHECK `isfinite(link_price_at)` (`list_items_link_price_at_finite`); when the price was read. Client: iOS `ModelsListItem.swift:57`, `ServicesSupabaseManager.swift:478` (a string, `SupabaseTimestamp.parse`); Android `ListEntities.kt:166` (an `Instant`), `RemoteListItem.kt:60` | W/R (whole seconds) |
 | `link_price_key` | text | null; CHECK `~ '^[0-9a-f]{16}$'` (`list_items_link_price_key_format`): the first 16 lowercase hex digits of SHA-256 of the link's UTF-8 (`LinkPriceBaseline.key`; `ServerBounds.linkPriceKeyLength = 16`). The four are all set or all null (`list_items_link_price_whole`). Client: iOS `ModelsListItem.swift:59`, `ServicesSupabaseManager.swift:479`, bounds `ServicesSharedListItemMerge.swift:41-56`; Android `ListEntities.kt:167`, `RemoteListItem.kt:61`, bounds `ServerBounds.kt:314-330` and `LinkPriceBaseline.bounded` (`LinkPriceBaseline.kt:65-77`) | W/R |
-| `meal` | text | null; CHECK 1–1,000 characters (`list_items_meal_size`). A planned meal, as JSON text (§16.1; `20261226100000`, NOT applied). Client: iOS `ListItem.mealJSON`, Android `ListItem.mealJson` | W/R |
-| `meal_shopping` | text | null; CHECK 1–10,000 characters (`list_items_meal_shopping_size`). What a week's plan added to this shopping item, as JSON text (§16.1; `20261226100000`, NOT applied). Client: iOS `ListItem.mealShoppingJSON`, Android `ListItem.mealShoppingJson` | W/R |
+| `meal` | text | null; CHECK 1–1,000 characters (`list_items_meal_size`). A planned meal, as JSON text (§16.1; `20261226100000`, applied 25 December 2026). Client: iOS `ListItem.mealJSON`, Android `ListItem.mealJson` | W/R |
+| `meal_shopping` | text | null; CHECK 1–10,000 characters (`list_items_meal_shopping_size`). What a week's plan added to this shopping item, as JSON text (§16.1; `20261226100000`, applied 25 December 2026). Client: iOS `ListItem.mealShoppingJSON`, Android `ListItem.mealShoppingJson` | W/R |
 
 `link` has no trigger, and no function lists `list_items` columns, so the migration needs no other change (`20261107120000_item_links.sql:8-9`). Realtime sends whole rows, so the column arrives with no publication change. A server without the column answers `PGRST204` to a body that carries it, and every personal backup and first share from this release carries it (`null` when unset, §5.2), so the migration must be live before any build of this release ships, TestFlight included (`supabase/ROLLOUT.md`).
 
@@ -629,10 +629,10 @@ RLS: SELECT is now **owner-only** (`20260926182918:51-54`); INSERT, UPDATE and D
 | `clearlist_live_activities(id PK, user_id → auth.users ON DELETE CASCADE, device_token → clearlist_push_devices ON DELETE CASCADE ON UPDATE CASCADE, activity_token UNIQUE, kind, list_ids uuid[], created_at, expires_at; UNIQUE (device_token, kind))` (Live Activities, `20261220100000`, applied 20 Dec 2026; docs/widgets/DESIGN.md §7.1) | one row per device and kind (`shopping`): the lists its shopping Live Activity (iPhone) or ongoing shopping notice (Android) shows (1–20), the activity's APNs push token (iPhone, lowercase hex `^[0-9a-f]{64,200}$`) or NULL (Android), and an expiry at most 12 hours after `created_at` (CHECK). It goes with its device row (sign-out, a dead token, the 20-device cap), with the account (through `user_id` and the device), when the activity ends (§3.4a), when APNs calls its token dead, and lazily once expired. RLS on, only the restrictive active-account policy, no anon or authenticated privilege, in no realtime publication. Clients reach it only through §3.4a; the tokens are never returned, exported or logged. | `20261220100000_live_activities` (applied 20 Dec 2026) |
 | `clearlist_join_codes(code_hash bytea PK, invite_id → share_invites ON DELETE CASCADE, created_by → auth.users ON DELETE CASCADE, created_at, expires_at)` and `clearlist_join_code_attempts(id PK, user_id → auth.users ON DELETE CASCADE, at)` (join codes, `20261220100100`, applied 20 Dec 2026; docs/widgets/DESIGN.md §7.6) | a join code's SHA-256 (never the code), at most 15 minutes (CHECK) and never past its invite's expiry, deleted when redeemed; and one row per redemption attempt, kept an hour (the rate limit). They go with the invite and the account, and expired rows are swept by every create and redeem. RLS on, only the restrictive active-account policy, no anon or authenticated privilege. Clients reach them only through §3.43–§3.44. | `20261220100100_join_codes` (applied 20 Dec 2026) |
 | `clearlist_watch_settings(id PK = true, standalone bool DEFAULT false, updated_at)` (join codes, `20261220100100`, applied 20 Dec 2026) | one row: the server's switch for standalone watches. **Off** until the owner decides on child accounts (DESIGN §13 question 1); while off, §3.43–§3.44 refuse with `0A000 join_codes_off`. Set by the owner with SQL, never by an app. | `20261220100100_join_codes` (applied 20 Dec 2026) |
-| `project_links(id PK, project_id → grocery_lists ON DELETE CASCADE, role, target_list_id → grocery_lists ON DELETE CASCADE, target_recipe_id → recipes ON DELETE CASCADE, created_by → auth.users ON DELETE SET NULL, created_at)` (projects, `20261223100000`, NOT applied) | what a project points to; exactly one target, one row per project, target and role. Read and written only through §14's RPCs, because a row carries a target's id | §14 |
-| `project_links.recipe_share` (recipes and meals, `20261226100000`, NOT applied) | what the recipe's author lets the project's members read: null, `recipe` or `with_dietary` | §16.5 |
-| `recipe_documents(recipe_id PK → recipes ON DELETE CASCADE, document text, revision, updated_at)` (`20261226100000`, NOT applied) | a recipe's structured document, exactly as its author's app wrote it (at most 1,000,000 bytes). Closed because it can hold dietary notes and `recipes` can be public | §16.3–§16.4 |
-| `cooking_sessions(id PK, project_id → grocery_lists ON DELETE CASCADE, started_by → auth.users ON DELETE CASCADE, plan text, created_at, expires_at, ended_at)`, `cooking_cooks(session_id, position, user_id → auth.users ON DELETE SET NULL)`, `cooking_events(session_id, seq, id, kind, step, at, by_user → auth.users ON DELETE SET NULL, created_at)` (`20261226110000`, NOT applied) | cooking together: the plan, who cooks, and the taps. At most one live session a project; deleted a day after it ends | §16.6 |
+| `project_links(id PK, project_id → grocery_lists ON DELETE CASCADE, role, target_list_id → grocery_lists ON DELETE CASCADE, target_recipe_id → recipes ON DELETE CASCADE, created_by → auth.users ON DELETE SET NULL, created_at)` (projects, `20261223100000`, applied 25 December 2026) | what a project points to; exactly one target, one row per project, target and role. Read and written only through §14's RPCs, because a row carries a target's id | §14 |
+| `project_links.recipe_share` (recipes and meals, `20261226100000`, applied 25 December 2026) | what the recipe's author lets the project's members read: null, `recipe` or `with_dietary` | §16.5 |
+| `recipe_documents(recipe_id PK → recipes ON DELETE CASCADE, document text, revision, updated_at)` (`20261226100000`, applied 25 December 2026) | a recipe's structured document, exactly as its author's app wrote it (at most 1,000,000 bytes). Closed because it can hold dietary notes and `recipes` can be public | §16.3–§16.4 |
+| `cooking_sessions(id PK, project_id → grocery_lists ON DELETE CASCADE, started_by → auth.users ON DELETE CASCADE, plan text, created_at, expires_at, ended_at)`, `cooking_cooks(session_id, position, user_id → auth.users ON DELETE SET NULL)`, `cooking_events(session_id, seq, id, kind, step, at, by_user → auth.users ON DELETE SET NULL, created_at)` (`20261226110000`, applied 25 December 2026) | cooking together: the plan, who cooks, and the taps. At most one live session a project; deleted a day after it ends | §16.6 |
 | `clearlist_notification_prefs(user_id PK, items_given, items_collected, updated_at)` | a missing row means both on | `20261018120000:25-30` |
 | `clearlist_list_notifications(list_id, actor_id, kind, sent_at)` | rate limit and cursor; `kind` in `collected`, `given`, `shopping`, `noted`, `bill` (and `pending`, `reviewed` since `20261219100100`, `progress` since `20261220100000`; applied 19 and 20 Dec 2026) | `20261018120000:34-40`, `20261107160000` (`bill`) |
 | `clearlist_api_usage` | scan reservations, and the rate-limit rows of `link-preview`, the Apple services and `fx` (endpoint `link-preview`, `places`, `eta`, `weather`, `weather-history`, `fx`, and the AI trip planner's `trip-ai` (its Apple calls) and `trip-ai-generation` (one per generation attempt, §2.16); one row per Apple call, or one for a cache hit; one per `fx` request; no URL, query, position or trip content). No CHECK on `endpoint`. | `public-schema.sql:583-594`, `20261107170000` (`fx`) |
@@ -3054,7 +3054,7 @@ The server contract is `docs/groups/DESIGN.md` §3 and §4; this section is what
 
 **Groups, rules and history (list groups and List Rules, `20261219100000` / `20261219100100`, applied 19 Dec 2026; docs/groups/DESIGN.md §4).** The `items` section also covers rows the person removed, ticked or has pending, on lists they are still on. Lists include the rule columns and `group_id`. A new last section `tick_reviews` holds the reviews of their pending ticks and those they made (server-only table `clearlist_tick_reviews`, kept a day for the `reviewed` alert). Sections keep their order, so a cursor stays valid.
 
-## 14. Projects (ClearList V2; migration `20261223100000`, NOT applied to any database)
+## 14. Projects (ClearList V2; migration `20261223100000`, applied 25 December 2026)
 
 Design: `docs/clearlist-v2/ARCHITECTURE.md` A5. Tests: `supabase/tests/projects-links.test.mjs`, `projects-lifecycle.test.mjs`. No released app calls or sends any of this.
 
@@ -3131,7 +3131,7 @@ Next step, progress, who has what, and the budget are pure functions of what the
 
 ---
 
-## 15. Smart Inbox: choosing a destination (ClearList V2; migrations `20261225100000` and `20261231100000`, NOT applied to any database)
+## 15. Smart Inbox: choosing a destination (ClearList V2; migrations `20261225100000` and `20261231100000`, applied 25 December 2026)
 
 For apps that let the person choose where a captured item is saved. Released apps keep the contract in
 `docs/universal-inbox/CONTRACT.md`: `inbox_state` and the four writers answer what they always did, byte for byte
@@ -3275,7 +3275,7 @@ person turns it off. It only matters while `inbox_settings.auto_file` is on, and
 
 ---
 
-## 16. Recipes, planned meals and cooking together (ClearList V2; migrations `20261226100000` and `20261226110000`, NOT applied to any database)
+## 16. Recipes, planned meals and cooking together (ClearList V2; migrations `20261226100000` and `20261226110000`, applied 25 December 2026)
 
 Design: `docs/clearlist-v2/ARCHITECTURE.md` A6. Tests: `supabase/tests/recipes-meals.test.mjs`, `cooking.test.mjs`. Release order: `supabase/ROLLOUT.md`. No released app calls or sends any of this. Both apps store and sync §16.1 and call §16.3-§16.5; neither calls the cooking functions (§16.6) from Android yet.
 
@@ -3439,7 +3439,7 @@ No message holds any of the content. Anon answers `42501` without a hint. A serv
 
 ---
 
-## 17. Ask ClearList (ClearList V2; Edge function `assistant`, migration `20261227100000`; NOT deployed, NOT applied)
+## 17. Ask ClearList (ClearList V2; Edge function `assistant`, migration `20261227100000`; NOT deployed, applied 25 December 2026)
 
 `POST /functions/v1/assistant`, `Authorization: Bearer <session>`, one JSON object of at most 262,144 bytes. Unknown keys are refused at every level. Source: `supabase/functions/assistant/`, `supabase/functions/_shared/ai/`. Only a question that `NativeCommand` didn't understand comes here.
 
@@ -3573,7 +3573,7 @@ Only what is named, picked or on screen goes. Notes, booking references, prices,
 
 `clearlist_assistant_look_up`, `clearlist_assistant_apply` and `clearlist_assistant_undo` run as the caller and are the function's; apps don't call them. `clearlist_ai_feature_status` and `clearlist_assistant_names` are the service role's. No table, column or export section is added: questions, answers and approvals aren't stored. The use record and the consent are in §12's export (`ai_consents`, `ai_spend`).
 
-### 17.9 What each list is for (optional; migration `20270107100000_list_about`; NOT deployed, NOT applied)
+### 17.9 What each list is for (optional; migration `20270107100000_list_about`; NOT deployed, applied 25 December 2026)
 
 The V2 setting "Learn what my lists are for": off until the person turns it on. It has its own switch (`purpose:lists`), limits, consent and use record (feature `lists`), apart from Ask's. V1 never calls these ops.
 
@@ -3605,7 +3605,7 @@ The V2 setting "Learn what my lists are for": off until the person turns it on. 
 - **On the device:** the words are kept with what filing has learned, never on the server. A list is read once, and once more if it is renamed (at most 3 readings of one list). Never sent: a list kept on this device, "Kept for later", archived lists, templates, groups, and a trip's stops. Turning the setting off, signing out, deleting the account and "Delete Smart Inbox Data" remove the words; turning it off also withdraws the consent. An app whose `lists` is answered `consent_required` turns its own setting off. A withdrawal the server couldn't be told is sent again when the app is next opened. Words the person removes stay removed, and that list isn't read again. The words are in Download My Data: `list_readings` in `clearlist-device-export.json`, `[{list_id, list, read_as, words}]`, with a `line` where the phone's own model wrote one.
 - `clearlist_lists_to_read(p_lists uuid[])` (authenticated, SECURITY INVOKER, at most 20 ids) is the function's; apps don't call it. The use record and the consent are in §12's export (`ai_tasks`, `ai_spend`, `ai_consents`, `feature: "lists"`) and go with the account.
 
-## 18. The trip hub (ClearList V2; migration `20261228100000`, NOT applied to any database)
+## 18. The trip hub (ClearList V2; migration `20261228100000`, applied 25 December 2026)
 
 Design: `docs/clearlist-v2/ARCHITECTURE.md` A11. Tests: `supabase/tests/trip-hub.test.mjs`. Release order: `supabase/ROLLOUT.md`. No RPC, table or function is added: these are ordinary fields of lists and items, so the List Rules, the export, deletion and realtime cover them. **The migration must be live before a build that offers V2's trips.**
 
@@ -3746,7 +3746,7 @@ A JSON object of at most 16,384 bytes, counted as `octet_length(facts::text)`: P
 
 `places` with role `taken`, `source`, and any part the person left out of the preview are removed before a row goes to a shared list. The server refuses a shared row that has the first two. The apps also remove what a preview doesn't show: every `said`, a place's `accuracy` and `at` (they describe the camera), and keys they don't know. `ItemFactsWire.forList` does this to every row of a shared list, whatever route it takes, and to what arrives from one; the device keeps its own quotes and unsent keys beside a row the list left as it was. The personal backup, which only its owner reads, keeps them. A value with a newer `v` can't be told apart and travels as it is. For a list the server already holds (the backup's rows), these cut rows are sent before the list row moves or anyone can join, and nothing moves until they land. Both phones run `ios/ClearlistTests/ItemFactsWireVectors.json`.
 
-### 19.3 The two columns (migration `20270101100000_universal_items`, NOT applied to any database)
+### 19.3 The two columns (migration `20270101100000_universal_items`, applied 25 December 2026)
 
 | Column | Holds | Refused by the server (`23514`) |
 | --- | --- | --- |
@@ -3837,7 +3837,7 @@ Details to add to an item that exists: what a capture started on that item found
 | `parts[].old` | What it would replace, or null for nothing. An entry that replaces another keeps its `id` |
 | `parts` empty | Nothing new was found, or nothing was recognised. Say so. The person can dismiss it, or add details by hand and send those as the parts |
 
-**About something saved before** (migration `20270106100000_inbox_worker_saved`, NOT applied; no change to the shape). A capture that was not started from an item can carry `item.set_details` rows too, after its `item.save` rows: one for each earlier capture of the same person that it seems to be about (the same printed reference; or the same name with a kind, place, detail or day in common, never one at another place), at most three for a subject. `target.item` is the `new_ids.item` of that earlier capture's `item.save`, `target.checked` is false, no part has `old`, and `match.possible_amendment` is true. The person chooses: save it as its own item, add the details to the earlier one (which shows the old value beside the new, as below), or both; two such rows are the question "which one". A capture whose proposal is `trip.add_plans` can carry such rows after it as well, only for an earlier capture with the same printed reference: that booking's first message was saved as an item. **The earlier capture may still be waiting in the inbox**: its item then isn't on the device yet, and the row can only be accepted once it is. Nothing is ever changed, cancelled or dismissed by the server for this.
+**About something saved before** (migration `20270106100000_inbox_worker_saved`, applied 25 December 2026; no change to the shape). A capture that was not started from an item can carry `item.set_details` rows too, after its `item.save` rows: one for each earlier capture of the same person that it seems to be about (the same printed reference; or the same name with a kind, place, detail or day in common, never one at another place), at most three for a subject. `target.item` is the `new_ids.item` of that earlier capture's `item.save`, `target.checked` is false, no part has `old`, and `match.possible_amendment` is true. The person chooses: save it as its own item, add the details to the earlier one (which shows the old value beside the new, as below), or both; two such rows are the question "which one". A capture whose proposal is `trip.add_plans` can carry such rows after it as well, only for an earlier capture with the same printed reference: that booking's first message was saved as an item. **The earlier capture may still be waiting in the inbox**: its item then isn't on the device yet, and the row can only be accepted once it is. Nothing is ever changed, cancelled or dismissed by the server for this.
 
 **What the device does.** Match each new entry with the item's own: a field by its label (without case or accents) and kind, a date or place by its role, a link by its address. Leave out what is already there with the same value. Offer `type`, `look`, `summary` and `concepts` only when the item has none. **A value that is there already shows both, and one with `basis` `you` stays unless the person picks the new one.** For `checked: true` the server has done the matching; do it again if the item has changed since.
 
@@ -3880,7 +3880,7 @@ The ingest envelope takes one more optional key, `origin`: `{"kind": "list"|"gro
 
 ## 20. Lists the AI may see (V2, off)
 
-The design is `docs/clearlist-v2/AI_LISTS.md` (A13). Edge function `assistant`, migration `20270108100000_ai_lists`; NOT deployed, NOT applied. One switch and a lock on each list. It adds to §17.9 (the ops `lists_status`, `lists_consent`, `lists`) and to §19.4 (a subject's `choice`). Every answer has `v: 1`; every refusal is `{ error, code }` as in §17.6, and `error` is not for display. Unknown keys in a request are refused. Ids are UUIDs, answered in lower case.
+The design is `docs/clearlist-v2/AI_LISTS.md` (A13). Edge function `assistant`, migration `20270108100000_ai_lists`; NOT deployed, applied 25 December 2026. One switch and a lock on each list. It adds to §17.9 (the ops `lists_status`, `lists_consent`, `lists`) and to §19.4 (a subject's `choice`). Every answer has `v: 1`; every refusal is `{ error, code }` as in §17.6, and `error` is not for display. Unknown keys in a request are refused. Ids are UUIDs, answered in lower case.
 
 ### 20.1 Ops
 

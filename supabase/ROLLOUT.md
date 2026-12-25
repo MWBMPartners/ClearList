@@ -57,41 +57,56 @@
 > - The standalone-watch switch stays off (`clearlist_watch_settings.standalone = false`), so both join-code RPCs refuse with `0A000 join_codes_off`.
 > - Only step B (export-gated) is pending.
 >
-> **`20261221100000_inbox_smart_lanes` is NOT applied to any database.** Smart Inbox batch SL-1 (branch
+> **Every V2 migration is live since 25 December 2026, 10:38 to 10:39 UTC** (the owner asked for it), with
+> `20261221100000_inbox_smart_lanes`, which they build on: 20 files, `20261221100000` to `20270110100000`.
+> - Before: that day's backup finished at 03:22:29 UTC; no list had layout `project`; no inbox job was waiting.
+> - The files went in from a staged copy in eight pushes, each after a dry run that listed only its own files, with the saves
+>   of "Undoing the V2 migrations" in between. `clearlist_rollout.saved` also holds the three functions the recipes file edits
+>   and the one the cooking file edits, under those files' numbers, so no `before-….sql` files were made, and all 331
+>   functions as they were before the first file, under `before-v2`. The schema is closed to the apps' roles.
+> - After: history has 98 versions, `20270110100000` the newest; 64 lists and 524 items, as before; every table in `public` has
+>   row security; the flags `lanes:task`, `destinations`, `universal` and `lists_menu` are off, `purpose:assistant` and
+>   `purpose:lists` are absent, and the limits of `assistant` and `lists` are 0, so nothing new can spend.
+> - The new functions answer 401 `42501` to anon, and an unknown one answers 404 `PGRST202`. The API knows the new columns.
+> - It stopped the refusals a V2 app had been getting that morning (`list_items.meal`, `cancel_by`, `facts`,
+>   `grocery_lists.travellers` and `project_type` missing; `inbox_state_v2` 404).
+> - **Not deployed:** any Edge function. The ones that ran before keep running. Only step B (export-gated) is pending.
+>
+> **`20261221100000_inbox_smart_lanes` was applied on 25 December 2026.** Smart Inbox batch SL-1 (branch
 > `claude/inbox-smart-lanes`, 20 December 2026): task-based lanes. Which of the month's 10 instant and 30 overnight tasks an
 > import uses depends on what it is, not on whether it came first, behind a new inbox flag `lanes:task` (seeded off).
 > Apply it first, then deploy `inbox-worker`, then turn the flag on; see "Smart Inbox task-based lanes" below.
 >
-> **`20261223100000_projects` is NOT applied to any database.** ClearList V2 phase 2 (branch `v2/projects`, 22 December
+> **`20261223100000_projects` was applied on 25 December 2026.** ClearList V2 phase 2 (branch `v2/projects`, 22 December
 > 2026): a project is a list with layout `project`; its type, its budget and its links. See "Projects" below.
 >
-> **`20261224100000_ai_gateway_ledger` is NOT applied to any database.** ClearList V2 phase 3 (branch `v2/gateway`, 22 December
+> **`20261224100000_ai_gateway_ledger` was applied on 25 December 2026.** ClearList V2 phase 3 (branch `v2/gateway`, 22 December
 > 2026): the AI ledger takes a second feature, `assistant`, off and with limits of 0. See "AI gateway ledger" below.
 >
-> **`20261225100000_inbox_destinations` is NOT applied to any database.** ClearList V2 phase 4 (branch `v2/inbox-destinations`,
+> **`20261225100000_inbox_destinations` was applied on 25 December 2026.** ClearList V2 phase 4 (branch `v2/inbox-destinations`,
 > 22 December 2026): choosing where a captured item is saved, behind a new inbox flag `destinations` (seeded off). See
 > "Smart Inbox destinations" below.
 >
-> **`20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions` are NOT applied to any database.** ClearList V2
+> **`20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions` were applied on 25 December 2026.** ClearList V2
 > phase 6 (branch `v2/meals`, 22 December 2026): recipes shared on a project, planned meals and cooking together. See
 > "Recipes, meals and cooking" below.
 >
-> **`20261227100000_assistant_records` is NOT applied to any database, and the Edge function `assistant` is NOT deployed.**
+> **`20261227100000_assistant_records` was applied on 25 December 2026. The Edge function `assistant` is NOT deployed.**
 > ClearList V2 step P5-1 (branch `v2/ask-server`, 22 December 2026): Ask ClearList's server half, off. See "Ask ClearList"
 > below.
 >
-> **`20261228100000_trip_hub` is NOT applied to any database.** ClearList V2 phase 7 (branch `v2/trip-hub`, 22 December 2026):
+> **`20261228100000_trip_hub` was applied on 25 December 2026.** ClearList V2 phase 7 (branch `v2/trip-hub`, 22 December 2026):
 > a plan's cancel-by date, how many people go on a trip, and the draft of where to stay. See "Trip hub" below.
 >
-> **`20261229100000_haiku_first` is NOT applied to any database.** Production already uses Haiku (22 December 2026); the file makes it the default. See "Haiku" below.
+> **`20261229100000_haiku_first` was applied on 25 December 2026.** Production already uses Haiku (22 December 2026); the file makes it the default. See "Haiku" below.
 >
-> **`20261230100000_ai_measures` is NOT applied to any database.** ClearList V2 package G11: the daily AI report. See "AI measures" below.
+> **`20261230100000_ai_measures` was applied on 25 December 2026.** ClearList V2 package G11: the daily AI report. See "AI measures" below.
 >
-> **`20261231100000_inbox_reviewed` is NOT applied to any database.** ClearList V2 phase 4 (branch `v2/inbox-reviewed`, 22
+> **`20261231100000_inbox_reviewed` was applied on 25 December 2026.** ClearList V2 phase 4 (branch `v2/inbox-reviewed`, 22
 > December 2026): closing a reviewed booking change, short printed quotes and a switch for learned filing. See "Smart Inbox
 > reviewed" below.
 >
-> **`20270101100000_universal_items` is NOT applied to any database.** ClearList V2 package UNI (branch `v2/uni-server`, 22
+> **`20270101100000_universal_items` was applied on 25 December 2026.** ClearList V2 package UNI (branch `v2/uni-server`, 22
 > December 2026): details on any item, and saving any capture, behind a new inbox flag `universal` (seeded off). See
 > "Universal items" below.
 >
@@ -405,10 +420,8 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order. Since 22 December 2026 every file but these twelve is live, so the
-# dry run lists only these. They are dated before 20270102100000_inbox_dismiss_needs_review, which is live, so without
-# --include-all the CLI refuses them (NOT applied; push projects, the gateway ledger, the trip hub, inbox reviewed and universal items one at a time, with the saves of
-# "Undoing the V2 migrations" before each, and the two meals files as their section says):
+# Expected: nothing ("Remote database is up to date"). Everything but step B is live since 25 December 2026. These went in
+# last, in this order, with the saves of "Undoing the V2 migrations" between them:
 #   20261221100000_inbox_smart_lanes: "Smart Inbox task-based lanes"
 #   20261223100000_projects: "Projects"
 #   20261224100000_ai_gateway_ledger: "AI gateway ledger"
@@ -2722,7 +2735,7 @@ GRANT EXECUTE ON FUNCTION public.inbox_dismiss_import(uuid) TO authenticated;
 
 ## AI stopped by the provider: the probe and the waiting words (`20270104100000_inbox_breaker_probe`, `20270105100000_inbox_paused_reason`)
 
-**Neither is applied to any database.** Neither has a flag: both only act while the shared breaker is open or a cap
+**Both applied to production on 25 December 2026.** Neither has a flag: both only act while the shared breaker is open or a cap
 is reached, and an app that doesn't know `last_error = 'ai_paused'` shows "Queued" as before.
 
 - `20270104100000_inbox_breaker_probe` adds `clearlist_inbox_ops.breaker_probe_at` and `breaker_probe_task`, three
@@ -2762,7 +2775,7 @@ them. Evidence for the migrations: `supabase/tests/ai-account-outage.test.mjs`.
 
 ## A capture about something saved before (`20270106100000_inbox_worker_saved`)
 
-**Not applied to any database.** One read-only function for the service role, `inbox_worker_saved(job, token)`: the
+**Applied to production on 25 December 2026.** One read-only function for the service role, `inbox_worker_saved(job, token)`: the
 `item.save` proposals of the same person's other captures that are waiting or were accepted, newest first, at most 100.
 The worker asks it only for a person with `universal` and `destinations` on, and a worker that finds no such function
 saves the capture as its own item, as before. It needs `20270101100000_universal_items`. Undo:
@@ -2771,7 +2784,7 @@ saves the capture as its own item, as before. It needs `20270101100000_universal
 
 ## Reading what each list is for (`20270107100000_list_about`)
 
-**Not applied to any database.** The optional V2 setting "Learn what my lists are for" (`docs/clearlist-v2/ARCHITECTURE.md` A12,
+**Applied to production on 25 December 2026.** The optional V2 setting "Learn what my lists are for" (`docs/clearlist-v2/ARCHITECTURE.md` A12,
 "Reading the lists themselves"; `android/docs/API_CONTRACT.md` §17.9). No table and no column: the AI ledger and the consent
 record accept a third feature, `lists`, and one read-only function for the signed-in person, `clearlist_lists_to_read(ids)`,
 says what may be read of each list. It needs `20261224100000_ai_gateway_ledger`, `20261227100000_assistant_records` and
@@ -2823,7 +2836,7 @@ Then `supabase migration repair --status reverted 20270107100000 --linked`. Evid
 
 ## Lists the AI may see (`20270108100000_ai_lists`)
 
-**Not applied to any database.** Design: `docs/clearlist-v2/AI_LISTS.md` (A13); contract: `android/docs/API_CONTRACT.md` §20. Two
+**Applied to production on 25 December 2026.** Design: `docs/clearlist-v2/AI_LISTS.md` (A13); contract: `android/docs/API_CONTRACT.md` §20. Two
 tables (a person's menu of lists, and the lists they locked or opened), one column, `clearlist_ai_feature_limits.oldest_consent_version`,
 the flag `lists_menu` (off), a daily job that deletes a menu 90 days after it was last sent, and service-role functions.
 "Delete Smart Inbox Data" also deletes the menu, and the account export gains both. It needs `20270107100000_list_about`.
@@ -2889,7 +2902,7 @@ Then `supabase migration repair --status reverted 20270108100000 --linked`. Evid
 
 ## A feature's cap for the month (`20270109100000_ai_feature_month_cap`)
 
-**Not applied to any database.** One column, `clearlist_ai_feature_limits.monthly_total_cap_pence`: what the whole feature may cost
+**Applied to production on 25 December 2026.** One column, `clearlist_ai_feature_limits.monthly_total_cap_pence`: what the whole feature may cost
 in a calendar month (UTC), for everybody together. NULL, which every row gets, is no cap of its own; the shared caps hold either
 way. `clearlist_ai_feature_refusal` is edited in place to check it, and answers `feature_monthly_cap`. It needs
 `20261224100000_ai_gateway_ledger` and changes nothing until a number is set.
@@ -2925,7 +2938,7 @@ Then `supabase migration repair --status reverted 20270109100000 --linked`.
 
 ## A renamed list is locked again (`20270110100000_ai_list_renamed`)
 
-**Not applied to any database.** One trigger on `grocery_lists`, its function and one index. When somebody else renames a shared
+**Applied to production on 25 December 2026.** One trigger on `grocery_lists`, its function and one index. When somebody else renames a shared
 list that a person had opened to the AI, that person's `open` goes back to nothing said and the list leaves their menu, so it's held
 as shared until they open it again. A rename itself is never refused, and only an update that changes a name does anything. It needs
 `20270108100000_ai_lists`; apply it with that file, before `lists_menu` is turned on. No function has to be deployed with it.
@@ -2944,7 +2957,7 @@ Then `supabase migration repair --status reverted 20270110100000 --linked`. Evid
 
 ## Smart Inbox task-based lanes (`20261221100000_inbox_smart_lanes`)
 
-**Status: NOT applied to any database.** Written on 20 December 2026 by Smart Inbox batch SL-1 (branch
+**Status: applied to production on 25 December 2026.** Written on 20 December 2026 by Smart Inbox batch SL-1 (branch
 `claude/inbox-smart-lanes`; `docs/universal-inbox/CONTRACT.md` §13 "Lanes by task" and §16.1, PLAN.md §5). It needs
 `20261218120000_inbox_s1_fixes` and `20261218150100_gdpr_inbox_minimise`, both live. Step A: non-destructive and
 re-runnable (`ON CONFLICT DO NOTHING`, `DROP FUNCTION IF EXISTS`, `CREATE OR REPLACE`). No client contract changes
@@ -3001,7 +3014,7 @@ worker), and the updated surface lists in `inbox-fixture.mjs` and `inbox-redteam
 
 ## Projects (`20261223100000_projects`)
 
-**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 2 (branch `v2/projects`;
+**Status: applied to production on 25 December 2026.** Written on 22 December 2026 for ClearList V2 phase 2 (branch `v2/projects`;
 `docs/clearlist-v2/ARCHITECTURE.md` A5, `android/docs/API_CONTRACT.md` §14). It needs `20261219100000_list_groups` and
 `20261220100000_live_activities`, both live. Step A: non-destructive and re-runnable; no row changes.
 
@@ -3032,7 +3045,7 @@ export tests.
 
 ## AI gateway ledger (`20261224100000_ai_gateway_ledger`)
 
-**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 3 (branch `v2/gateway`;
+**Status: applied to production on 25 December 2026.** Written on 22 December 2026 for ClearList V2 phase 3 (branch `v2/gateway`;
 `docs/clearlist-v2/ARCHITECTURE.md` A7). It needs `20261218100100_inbox_queue_ledger` and
 `20261220100000_live_activities`, both live. Step A: it removes no row and no column.
 
@@ -3069,7 +3082,7 @@ assistant has been used, don't undo it: turn it off with `select public.inbox_se
 
 ## Smart Inbox destinations (`20261225100000_inbox_destinations`)
 
-**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 4 (branch
+**Status: applied to production on 25 December 2026.** Written on 22 December 2026 for ClearList V2 phase 4 (branch
 `v2/inbox-destinations`; `docs/clearlist-v2/ARCHITECTURE.md` A10, `android/docs/API_CONTRACT.md` §15). It needs every inbox
 migration up to `20261221100000`, and `20261223100000_projects`. Step A: non-destructive; no existing row changes.
 
@@ -3115,7 +3128,7 @@ Evidence: `supabase/tests/inbox-v1-wire.test.mjs` (a released app's answers, rec
 
 ## Recipes, meals and cooking (`20261226100000_recipes_and_meals`, `20261226110000_cooking_sessions`)
 
-**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 6 (branch `v2/meals`;
+**Status: applied to production on 25 December 2026.** Written on 22 December 2026 for ClearList V2 phase 6 (branch `v2/meals`;
 `docs/clearlist-v2/ARCHITECTURE.md` A6, `android/docs/API_CONTRACT.md` §16). Both need `20261223100000_projects`; the
 second doesn't need the first. Step A: non-destructive and re-runnable; no row changes.
 
@@ -3183,7 +3196,7 @@ export tests.
 
 ## Ask ClearList (`20261227100000_assistant_records`, Edge function `assistant`)
 
-**Status: NOT applied and NOT deployed.** Written on 22 December 2026 for ClearList V2 step P5-1 (branch `v2/ask-server`;
+**Status: applied to production on 25 December 2026; the function is NOT deployed.** Written on 22 December 2026 for ClearList V2 step P5-1 (branch `v2/ask-server`;
 contract `android/docs/API_CONTRACT.md` §17). It needs `20261224100000_ai_gateway_ledger`. Step A: it adds eight functions
 and no table, column, trigger or policy, and it changes nothing that exists.
 
@@ -3223,7 +3236,7 @@ details, and stay. Evidence: `supabase/tests/assistant-records.test.mjs`, `assis
 
 ## Trip hub (`20261228100000_trip_hub`)
 
-**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 7 (branch `v2/trip-hub`;
+**Status: applied to production on 25 December 2026.** Written on 22 December 2026 for ClearList V2 phase 7 (branch `v2/trip-hub`;
 `docs/clearlist-v2/ARCHITECTURE.md` A11, `android/docs/API_CONTRACT.md` §18). It needs `20261219100100_item_rules_history`,
 which is live. The apps' trip budget uses the columns of `20261223100000_projects`. Step A: non-destructive and re-runnable; no
 row changes.
@@ -3252,7 +3265,7 @@ an app that holds a cancel-by date would get `PGRST204`. Turn V2 off instead. Ev
 
 ## Haiku (`20261229100000_haiku_first`)
 
-**Status: the file is NOT applied, but production already uses Haiku.** On 22 December 2026 the owner asked for V1 to move to
+**Status: applied to production on 25 December 2026; production already used Haiku.** On 22 December 2026 the owner asked for V1 to move to
 Haiku. `parse-receipt` and `trip-ai` were deployed from `fix/v1-haiku` (`main` with only the model changed), and
 `clearlist_inbox_ops` was set by hand to `claude-haiku-5-5` for both roles, no escalation. The `inbox-worker` already live
 knows Haiku 5.5, so it wasn't redeployed. Applying the file later only moves the columns' defaults to match.
@@ -3291,7 +3304,7 @@ Evidence: `supabase/tests/haiku-first.test.mjs`, `inbox-confidence.test.mjs`, `a
 
 ## AI measures (`20261230100000_ai_measures`)
 
-**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 package G11. It needs
+**Status: applied to production on 25 December 2026.** Written on 22 December 2026 for ClearList V2 package G11. It needs
 `20261218100100_inbox_queue_ledger`, which is live, and the report also needs `20261225100000_inbox_destinations`.
 Additive: no existing table, function or row changes, and nothing is locked.
 
@@ -3321,7 +3334,7 @@ Then `supabase migration repair --status reverted 20261230100000 --linked`. Evid
 
 ## Smart Inbox reviewed (`20261231100000_inbox_reviewed`)
 
-**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 phase 4 (branch `v2/inbox-reviewed`;
+**Status: applied to production on 25 December 2026.** Written on 22 December 2026 for ClearList V2 phase 4 (branch `v2/inbox-reviewed`;
 `android/docs/API_CONTRACT.md` §15). It needs `20261225100000_inbox_destinations` and `20261230100000_ai_measures`. Step A:
 non-destructive; no existing row changes.
 
@@ -3357,7 +3370,7 @@ Evidence: `supabase/tests/inbox-reviewed.test.mjs`, `inbox-v1-wire.test.mjs`, `v
 
 ## Universal items (`20270101100000_universal_items`)
 
-**Status: NOT applied to any database.** Written on 22 December 2026 for ClearList V2 package UNI (branch `v2/uni-server`;
+**Status: applied to production on 25 December 2026.** Written on 22 December 2026 for ClearList V2 package UNI (branch `v2/uni-server`;
 `docs/clearlist-v2/ARCHITECTURE.md` A12, `android/docs/API_CONTRACT.md` §19). It needs every migration up to
 `20261231100000`. Step A: non-destructive; no existing row changes.
 

@@ -42,7 +42,7 @@ A project is a `ClearList` with layout `project`, as a group is one with layout 
 
 This would change if a project ever needs members different from both its group's and its own.
 
-**Tested on 22 December 2026; the decision holds** (migration `20261223100000_projects`, not applied; contract: `android/docs/API_CONTRACT.md` §14). What testing it against the released apps and the live rules showed:
+**Tested on 22 December 2026; the decision holds** (migration `20261223100000_projects`, applied 25 December 2026; contract: `android/docs/API_CONTRACT.md` §14). What testing it against the released apps and the live rules showed:
 
 - **An older app can un-make a project, but loses nothing.** Its owner still sees "Make This a Trip", and outside a group the server allows it: it's their list. The type, budget and links stay. A list with a `project_type` but another layout was a project, so V2 can suggest making it one again. In a group the server refuses, as for any list.
 - **Turning a shared list into a project removed its admins.** The rule that drops trip admins ran on any change of layout. The migration limits it: a list keeps its admins when it becomes a project, or stops being one.
@@ -54,7 +54,7 @@ This would change if a project ever needs members different from both its group'
 - **For V2 clients to handle:** a project looks like an everyday list to code that picks a default list (quick add, the inbox); and clearing ticked items removes finished tasks from its progress.
 
 ## A6. Meals and cooking
-CloudKit can't serve shared cooking, because Android has no access to it. The outline said that a week plan and a cooking session are both lists. **Tested on 22 December 2026: it holds for the week plan and fails for the session** (migrations `20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions`, not applied; contract: `android/docs/API_CONTRACT.md` §16).
+CloudKit can't serve shared cooking, because Android has no access to it. The outline said that a week plan and a cooking session are both lists. **Tested on 22 December 2026: it holds for the week plan and fails for the session** (migrations `20261226100000_recipes_and_meals` and `20261226110000_cooking_sessions`, applied 25 December 2026; contract: `android/docs/API_CONTRACT.md` §16).
 
 **The week's plan is a project** of type `meal_plan` (A5), and a planned meal is one of its items. Two people editing a week is ordinary list editing: names, ticks, assignees, history, offline edits and merging already work. An item lacks two values, both optional JSON text that merges whole:
 
@@ -223,7 +223,7 @@ The review screen shows the first of these that applies, and only that one:
 **No new prompt yet** (superseded by A12, 22 December). The page's own markup, the provider table and plain words name most types without AI. A new prompt and schema could add the kinds the reader lacks (hire car, coach, ferry, restaurant, appointment, delivery), a quoted cancel-by date and the type of an unknown document. It would go behind its own flag. A live test would first need to show, on the evaluation set, that types improve while dates, references and amounts are no worse, sensitive items are still held, and the cost per item stays within the present ceiling.
 
 ## A11. What a trip stores
-The trip hub needed five things. Three small columns hold what nothing did (migration `20261228100000_trip_hub`, not applied; contract: `android/docs/API_CONTRACT.md` §18).
+The trip hub needed five things. Three small columns hold what nothing did (migration `20261228100000_trip_hub`, applied 25 December 2026; contract: `android/docs/API_CONTRACT.md` §18).
 
 | Fact | Where it is | Personal trip | Shared trip |
 | --- | --- | --- | --- |

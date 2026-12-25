@@ -2,6 +2,11 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 25 December 2026, 10:39: V2's database changes are live
+
+The owner asked for them. All 20 waiting migrations are in production; `supabase/ROLLOUT.md` has the record and the undo. Their phone had been
+refused that morning because the new columns weren't there. No server function was deployed, and nothing was switched on.
+
 ## 25 December 2026, 09:36: the cards above the lists scroll away
 
 On both phones the cards at the top of Lists (Buy Again, a receipt, a trip, a finished list) are now the first rows of the
