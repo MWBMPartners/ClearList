@@ -1,16 +1,14 @@
 package com.mwbm.clearlist.feature.listdetail
 
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.common.MinorUnits
@@ -18,9 +16,10 @@ import com.mwbm.clearlist.core.data.KitchenSource
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.MealPlanner
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
-import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
-import com.mwbm.clearlist.core.designsystem.component.appText
+import com.mwbm.clearlist.core.designsystem.component.PageChevron
+import com.mwbm.clearlist.core.designsystem.component.PageNote
+import com.mwbm.clearlist.core.designsystem.component.PageRow
+import com.mwbm.clearlist.core.designsystem.component.PageSection
 import com.mwbm.clearlist.core.featureslogic.Kitchen
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.network.AuthClient
@@ -93,40 +92,29 @@ public class KitchenViewModel
         }
     }
 
-/** "Estimated cost" and "Use up what you bought", at the foot of a recipe or a week. */
-internal fun LazyListScope.kitchenSections(
+/** "Use up what you bought" and the price estimate, at the foot of a recipe or a week. */
+@Composable
+internal fun KitchenSections(
     ui: KitchenUi,
     onOpen: (UUID) -> Unit,
 ) {
-    val estimate = ui.estimate
-    if (estimate != null) {
-        item(key = "estimate-title") {
-            StyleSectionTitle(stringResource(R.string.kitchen_estimated_cost), Modifier.padding(top = 8.dp))
-        }
-        item(key = "estimate") {
-            RecipeCard(Modifier.semantics(mergeDescendants = true) {}.testTag("kitchen-estimate")) {
-                val amount = MinorUnits.text(estimate.minor, estimate.currency, LocalLocale.current.platformLocale)
-                BasicText(
-                    stringResource(R.string.kitchen_about, amount),
-                    style = appText(17f, ClearlistTheme.colors.text, FontWeight.SemiBold),
-                )
-                BasicText(
-                    stringResource(R.string.kitchen_estimate_detail, estimate.priced, estimate.of, Kitchen.age(estimate.oldestDays)),
-                    style = recipeSecondary(),
-                )
+    if (ui.reuse.isNotEmpty()) {
+        PageSection(stringResource(R.string.kitchen_use_up)) {
+            for (found in ui.reuse) {
+                PageRow(
+                    if (found.planned) stringResource(R.string.kitchen_on_plan, found.name) else found.name,
+                    Modifier
+                        .clickable(role = Role.Button) { onOpen(UUID.fromString(found.id)) }
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("kitchen-reuse-${found.name}"),
+                    detail = stringResource(R.string.kitchen_uses, Kitchen.andList(found.shared), Kitchen.ago(found.days)),
+                ) { PageChevron() }
             }
         }
     }
-    if (ui.reuse.isEmpty()) return
-    item(key = "reuse-title") { StyleSectionTitle(stringResource(R.string.kitchen_use_up), Modifier.padding(top = 8.dp)) }
-    for (found in ui.reuse) {
-        item(key = "reuse-${found.id}") {
-            RecipeRow(
-                if (found.planned) stringResource(R.string.kitchen_on_plan, found.name) else found.name,
-                stringResource(R.string.kitchen_uses, Kitchen.andList(found.shared), Kitchen.ago(found.days)),
-                { onOpen(UUID.fromString(found.id)) },
-                Modifier.testTag("kitchen-reuse-${found.name}"),
-            )
-        }
-    }
+    val estimate = ui.estimate ?: return
+    val amount = MinorUnits.text(estimate.minor, estimate.currency, LocalLocale.current.platformLocale)
+    val about = stringResource(R.string.kitchen_about, amount)
+    val detail = stringResource(R.string.kitchen_estimate_detail, estimate.priced, estimate.of, Kitchen.age(estimate.oldestDays))
+    PageNote("$about. $detail", Modifier.testTag("kitchen-estimate"))
 }

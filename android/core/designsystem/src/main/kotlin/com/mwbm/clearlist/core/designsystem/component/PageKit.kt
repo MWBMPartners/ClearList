@@ -159,7 +159,11 @@ public fun PageScreen(
     Column(modifier.fillMaxSize().background(tokens.colors.canvas)) {
         bar()
         Box(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .then(if (foot == null) Modifier.navigationBarsPadding() else Modifier)
+                .verticalScroll(scroll),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(
@@ -578,6 +582,7 @@ public fun <T> PageChips(
     onChoose: (T) -> Unit,
     modifier: Modifier = Modifier,
     tag: (T) -> String = { "chip-$it" },
+    enabled: Boolean = true,
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
@@ -589,7 +594,10 @@ public fun <T> PageChips(
                 else -> 22.dp
             },
         )
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).alpha(if (enabled) 1f else DISABLED_ALPHA),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         choices.forEach { choice ->
             val on = choice == chosen
             val fill =
@@ -608,7 +616,7 @@ public fun <T> PageChips(
                     .clip(shape)
                     .background(fill, shape)
                     .border(1.dp, outline, shape)
-                    .selectable(on, role = Role.RadioButton) { onChoose(choice) }
+                    .selectable(on, enabled, role = Role.RadioButton) { onChoose(choice) }
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {

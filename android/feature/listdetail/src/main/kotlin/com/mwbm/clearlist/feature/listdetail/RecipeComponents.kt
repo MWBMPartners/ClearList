@@ -4,7 +4,6 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
-import com.mwbm.clearlist.core.designsystem.component.PageScreen
 import com.mwbm.clearlist.core.designsystem.component.bodySize
 import com.mwbm.clearlist.core.designsystem.component.pageColors
 import com.mwbm.clearlist.core.designsystem.component.rowHeight
@@ -97,15 +96,7 @@ internal fun RecipeScaffold(
             .imePadding()
             .testTag(tag),
     ) {
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StyleIconButton("chevron.left", stringResource(R.string.list_back), onBack, Modifier.testTag("$tag-back"))
-            BasicText(title, Modifier.weight(1f).semantics { heading() }, style = appText(17f, colors.text, FontWeight.SemiBold))
-            actions()
-        }
+        RecipeBar(title, tag, onBack, actions)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 Modifier.widthIn(max = 720.dp).fillMaxSize().navigationBarsPadding(),
@@ -115,6 +106,33 @@ internal fun RecipeScaffold(
                 content = content,
             )
         }
+    }
+}
+
+/** A page's bar: back, what it can do, and [title] unless the page draws its own (iOS `toolbar(removing: .title)`). */
+@Composable
+internal fun RecipeBar(
+    title: String?,
+    tag: String,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StyleIconButton("chevron.left", stringResource(R.string.list_back), onBack, Modifier.testTag("$tag-back"))
+        if (title == null) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            BasicText(
+                title,
+                Modifier.weight(1f).semantics { heading() },
+                style = appText(17f, ClearlistTheme.colors.text, FontWeight.SemiBold),
+            )
+        }
+        actions()
     }
 }
 
@@ -453,32 +471,8 @@ internal fun RecipeSheetContent(
     bottom: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = ClearlistTheme.colors
     Column(Modifier.fillMaxSize().imePadding().testTag(tag)) {
-        SheetBar(
-            title,
-            height = 56.dp,
-            leading = {
-                SheetButton(
-                    stringResource(R.string.recipe_cancel),
-                    appText(17f, colors.text, FontWeight.SemiBold),
-                    Modifier.testTag(cancelTag),
-                    onClick = onDismiss,
-                )
-            },
-            trailing =
-                confirm?.let {
-                    {
-                        SheetButton(
-                            it.text,
-                            appText(17f, if (it.enabled) colors.text else colors.textTertiary, FontWeight.SemiBold),
-                            Modifier.testTag(it.tag),
-                            enabled = it.enabled,
-                            onClick = it.onClick,
-                        )
-                    }
-                },
-        )
+        RecipeSheetBar(title, cancelTag, onDismiss, confirm)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier
@@ -493,6 +487,41 @@ internal fun RecipeSheetContent(
         }
         bottom?.invoke()
     }
+}
+
+/** Cancel, the title and perhaps [confirm]. */
+@Composable
+internal fun RecipeSheetBar(
+    title: String,
+    cancelTag: String,
+    onDismiss: () -> Unit,
+    confirm: SheetConfirm? = null,
+) {
+    val colors = ClearlistTheme.colors
+    SheetBar(
+        title,
+        height = 56.dp,
+        leading = {
+            SheetButton(
+                stringResource(R.string.recipe_cancel),
+                appText(17f, colors.text, FontWeight.SemiBold),
+                Modifier.testTag(cancelTag),
+                onClick = onDismiss,
+            )
+        },
+        trailing =
+            confirm?.let {
+                {
+                    SheetButton(
+                        it.text,
+                        appText(17f, if (it.enabled) colors.text else colors.textTertiary, FontWeight.SemiBold),
+                        Modifier.testTag(it.tag),
+                        enabled = it.enabled,
+                        onClick = it.onClick,
+                    )
+                }
+            },
+    )
 }
 
 /** A value that opens something to change it (a day's picker). */
@@ -519,24 +548,6 @@ internal fun RecipeChoiceRow(
     }
 }
 
-/** Back and [actions] over a page, whose title is its own (iOS `toolbar(removing: .title)`). */
-@Composable
-internal fun RecipeBar(
-    tag: String,
-    onBack: () -> Unit,
-    actions: @Composable RowScope.() -> Unit = {},
-) {
-    Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        StyleIconButton("chevron.left", stringResource(R.string.list_back), onBack, Modifier.testTag("$tag-back"))
-        Spacer(Modifier.weight(1f))
-        actions()
-    }
-}
-
 /**
  * A sheet drawn as a page: Cancel, a title and perhaps [confirm] over its sections, and [foot] staying in reach (iOS
  * `PageScroll` with `pageFoot`). [keepsOpen]: only Cancel, Back or [confirm] closes it.
@@ -554,54 +565,8 @@ internal fun RecipePageSheet(
 ) {
     ClearlistBottomSheet(onDismissRequest = onDismiss, state = rememberClearlistSheetState(dismissible = !keepsOpen)) {
         BackHandler(enabled = keepsOpen, onBack = onDismiss)
-        RecipePageSheetContent(title, cancelTag, onDismiss, tag, confirm, foot, content)
+        MealSheetPage(title, cancelTag, onDismiss, tag, confirm, foot, content)
     }
-}
-
-/** What [RecipePageSheet] draws. */
-@Composable
-internal fun RecipePageSheetContent(
-    title: String,
-    cancelTag: String,
-    onDismiss: () -> Unit,
-    tag: String,
-    confirm: SheetConfirm? = null,
-    foot: (@Composable () -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val colors = ClearlistTheme.colors
-    PageScreen(
-        Modifier.imePadding(),
-        tag,
-        bar = {
-            SheetBar(
-                title,
-                height = 56.dp,
-                leading = {
-                    SheetButton(
-                        stringResource(R.string.recipe_cancel),
-                        appText(17f, colors.text, FontWeight.SemiBold),
-                        Modifier.testTag(cancelTag),
-                        onClick = onDismiss,
-                    )
-                },
-                trailing =
-                    confirm?.let {
-                        {
-                            SheetButton(
-                                it.text,
-                                appText(17f, if (it.enabled) colors.text else colors.textTertiary, FontWeight.SemiBold),
-                                Modifier.testTag(it.tag),
-                                enabled = it.enabled,
-                                onClick = it.onClick,
-                            )
-                        }
-                    },
-            )
-        },
-        foot = foot,
-        content = content,
-    )
 }
 
 /** A field with no box of its own, on a page's card: [label] names it, [placeholder] shows while it is empty. */

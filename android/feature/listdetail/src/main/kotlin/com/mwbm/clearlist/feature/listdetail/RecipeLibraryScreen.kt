@@ -287,7 +287,7 @@ internal fun RecipeLibraryContent(
         modifier.imePadding(),
         "recipe-library",
         bar = {
-            RecipeBar("recipe-library", onBack) {
+            RecipeBar(null, "recipe-library", onBack) {
                 Box {
                     StyleIconButton("plus", add, { menu = true }, Modifier.testTag("recipes-add"))
                     ContextMenu(

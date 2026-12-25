@@ -3,9 +3,9 @@ package com.mwbm.clearlist.feature.listdetail
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -64,9 +64,7 @@ class KitchenScreenshotTest(
                             Kitchen.Reuse(UUID(0, 2).toString(), "Lemon pasta", true, listOf("lemons"), 1),
                         ),
                 )
-            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                kitchenSections(ui) {}
-            }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { KitchenSections(ui) {} }
         }
 
     @Test

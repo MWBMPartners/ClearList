@@ -181,62 +181,77 @@
     <string name="import_photo_footer">A PDF or a picture of a recipe. It\'s read on this device; nothing is sent. Check what was read before saving.</string>
     <!-- ViewsRecipeImport.swift:180. OWNER REVIEW -->
     <string name="import_no_text">No text could be read from that. Try a clearer picture, or paste the text.</string>
-    <!-- ViewsMealPlanPage.swift:132. OWNER REVIEW -->
-    <string name="plan_week_to">%1$s to %2$s</string>
-    <!-- ViewsMealPlanPage.swift:136. OWNER REVIEW -->
-    <string name="plan_previous">Previous week</string>
-    <!-- ViewsMealPlanPage.swift:143. OWNER REVIEW -->
-    <string name="plan_next">Next week</string>
-    <!-- ViewsMealPlanPage.swift:146. OWNER REVIEW -->
-    <string name="plan_this_week">This Week</string>
-    <!-- ViewsMealPlanPage.swift:169. OWNER REVIEW -->
-    <string name="plan_add_meal">Add Meal</string>
-    <!-- ViewsMealPlanPage.swift:172. OWNER REVIEW -->
-    <string name="plan_add_on">Add a meal on %1$s</string>
-    <!-- ViewsMealPlanPage.swift:175. OWNER REVIEW -->
-    <string name="plan_nothing">Nothing planned</string>
-    <!-- ViewsMealPlanPage.swift:231. OWNER REVIEW -->
-    <string name="plan_today">Today, %1$s</string>
-    <!-- ViewsMealPlanPage.swift:187. OWNER REVIEW -->
-    <string name="plan_you_cook">You cook</string>
-    <!-- ViewsMealPlanPage.swift:187. OWNER REVIEW -->
-    <string name="plan_cooks">%1$s cooks</string>
-    <!-- ViewsMealPlanPage.swift:187. OWNER REVIEW -->
-    <string name="plan_eaten">Eaten</string>
-    <!-- ViewsMealPlanPage.swift:203. OWNER REVIEW -->
-    <string name="plan_change">Change…</string>
     <!-- ViewsMealPlanPage.swift:204. OWNER REVIEW -->
-    <string name="plan_earlier">Move a Day Earlier</string>
-    <!-- ViewsMealPlanPage.swift:205. OWNER REVIEW -->
-    <string name="plan_later">Move a Day Later</string>
-    <!-- ViewsMealPlanPage.swift:206. OWNER REVIEW -->
-    <string name="plan_remove_menu">Remove…</string>
-    <!-- ViewsMealPlanPage.swift:210. OWNER REVIEW -->
-    <string name="plan_more_for">More for %1$s</string>
-    <!-- ViewsMealPlanPage.swift:80. OWNER REVIEW -->
-    <string name="plan_remove_title">Remove this meal?</string>
-    <!-- ViewsMealPlanPage.swift:82. OWNER REVIEW -->
-    <string name="plan_remove_confirm">Remove Meal</string>
-    <!-- ViewsMealPlanPage.swift:108. OWNER REVIEW -->
-    <string name="plan_details">Tasks, People and Budget</string>
-    <!-- ViewsMealPlanPage.swift:246. OWNER REVIEW -->
-    <string name="plan_shopping">Shopping</string>
-    <!-- ViewsMealPlanPage.swift:238. OWNER REVIEW -->
-    <string name="plan_make_list">Make Shopping List…</string>
-    <!-- ViewsMealPlanPage.swift:238. OWNER REVIEW -->
-    <string name="plan_update_list">Update Shopping List…</string>
+    <string name="plan_week_to">%1$s to %2$s</string>
+    <!-- ViewsMealPlanPage.swift:85. OWNER REVIEW -->
+    <string name="plan_previous">Previous week</string>
+    <!-- ViewsMealPlanPage.swift:86. OWNER REVIEW -->
+    <string name="plan_next">Next week</string>
+    <!-- ViewsMealPlanPage.swift:202. OWNER REVIEW -->
+    <string name="plan_this_week">This Week</string>
+    <!-- ViewsMealPlanPage.swift:202. OWNER REVIEW -->
+    <string name="plan_next_week">Next Week</string>
+    <!-- ViewsMealPlanPage.swift:202. OWNER REVIEW -->
+    <string name="plan_last_week">Last Week</string>
+    <!-- ViewsMealPlanPage.swift:202. OWNER REVIEW -->
+    <string name="plan_week_of">Week of %1$s</string>
+    <!-- ViewsMealPlanPage.swift:207. OWNER REVIEW -->
+    <string name="plan_back">Back to This Week</string>
+    <!-- ViewsMealSheets.swift:124. OWNER REVIEW -->
+    <string name="plan_add_meal">Add Meal</string>
     <!-- ViewsMealPlanPage.swift:248. OWNER REVIEW -->
+    <string name="plan_add_on">Add a meal on %1$s</string>
+    <!-- ViewsMealPlanPage.swift:229. OWNER REVIEW -->
+    <string name="plan_nothing">Nothing planned</string>
+    <!-- ViewsMealPlanPage.swift:269. OWNER REVIEW -->
+    <string name="plan_today">Today, %1$s</string>
+    <!-- ViewsMealPlanPage.swift:295. OWNER REVIEW -->
+    <string name="plan_you_cook">you cook</string>
+    <!-- ViewsMealPlanPage.swift:295. OWNER REVIEW -->
+    <string name="plan_cooks">%1$s cooks</string>
+    <!-- ViewsMealPlanPage.swift:294. OWNER REVIEW -->
+    <string name="plan_serves">serves %1$d</string>
+    <!-- ViewsMealPlanPage.swift:295. OWNER REVIEW -->
+    <string name="plan_eaten">eaten</string>
+    <!-- ViewsMealPlanPage.swift:309. OWNER REVIEW -->
+    <string name="plan_earlier">Move a Day Earlier</string>
+    <!-- ViewsMealPlanPage.swift:310. OWNER REVIEW -->
+    <string name="plan_later">Move a Day Later</string>
+    <!-- ViewsMealPlanPage.swift:311. OWNER REVIEW -->
+    <string name="plan_remove_menu">Remove…</string>
+    <!-- ViewsMealPlanPage.swift:105. OWNER REVIEW -->
+    <string name="plan_remove_title">Remove this meal?</string>
+    <!-- ViewsMealPlanPage.swift:107. OWNER REVIEW -->
+    <string name="plan_remove_confirm">Remove Meal</string>
+    <!-- ViewsMealPlanPage.swift:174. OWNER REVIEW -->
+    <string name="plan_details">Tasks, People and Budget</string>
+    <!-- ViewsMealPlanPage.swift:327. OWNER REVIEW -->
+    <string name="plan_shopping">Shopping</string>
+    <!-- ViewsMealPlanPage.swift:331. OWNER REVIEW -->
+    <string name="plan_nothing_left">Nothing left to buy</string>
+    <!-- ViewsMealPlanPage.swift:331. OWNER REVIEW -->
+    <plurals name="plan_to_buy">
+        <item quantity="one">%1$d thing to buy</item>
+        <item quantity="other">%1$d things to buy</item>
+    </plurals>
+    <!-- ViewsMealPlanPage.swift:341. OWNER REVIEW -->
+    <string name="plan_make_list">Make Shopping List</string>
+    <!-- ViewsMealPlanPage.swift:341. OWNER REVIEW -->
+    <string name="plan_update_list">Update Shopping List</string>
+    <!-- ViewsMealPlanPage.swift:327. OWNER REVIEW -->
     <string name="plan_shopping_hint">Plan a meal from a recipe to make a shopping list from it.</string>
     <!-- UtilitiesCookSession.swift:403. OWNER REVIEW -->
     <string name="recipe_start_cooking">Start Cooking</string>
-    <!-- ViewsMealPlanPage.swift:113. OWNER REVIEW -->
-    <string name="plan_cook_meal">Cook Today\'s Meal</string>
-    <!-- ViewsMealPlanPage.swift:113. OWNER REVIEW -->
-    <string name="plan_cook_slot">Cook Today\'s %1$s</string>
-    <!-- ViewsMealPlanPage.swift:152. OWNER REVIEW -->
+    <!-- ViewsMealPlanPage.swift:166. OWNER REVIEW -->
     <string name="plan_cook_nothing">That recipe has no steps to follow, or can\'t be opened now.</string>
-    <!-- ViewsMealPlanPage.swift:153. OWNER REVIEW -->
+    <!-- ViewsMealPlanPage.swift:167. OWNER REVIEW -->
     <string name="plan_cook_left_out">A recipe that can\'t be opened, or has no steps, was left out.</string>
+    <!-- ViewsMealPlanPage.swift:279. OWNER REVIEW -->
+    <string name="plan_cook">Cook</string>
+    <!-- ViewsMealPlanPage.swift:287. OWNER REVIEW -->
+    <string name="plan_cook_today_meal">Cook today\'s meal</string>
+    <!-- ViewsMealPlanPage.swift:287. OWNER REVIEW -->
+    <string name="plan_cook_today_slot">Cook today\'s %1$s</string>
     <!-- ViewsMealSheets.swift:20. OWNER REVIEW -->
     <string name="meal_breakfast">Breakfast</string>
     <!-- ViewsMealSheets.swift:21. OWNER REVIEW -->
@@ -247,59 +262,61 @@
     <string name="meal_snack">Snack</string>
     <!-- ViewsMealSheets.swift:24. OWNER REVIEW -->
     <string name="meal_other">Other</string>
-    <!-- ViewsMealSheets.swift:108. OWNER REVIEW -->
+    <!-- ViewsMealSheets.swift:124. OWNER REVIEW -->
     <string name="meal_replace_title">Replace Meal</string>
-    <!-- ViewsMealSheets.swift:117. OWNER REVIEW -->
+    <!-- ViewsMealSheets.swift:209. OWNER REVIEW -->
     <string name="meal_add">Add</string>
-    <!-- ViewsMealSheets.swift:117. OWNER REVIEW -->
+    <!-- ViewsMealSheets.swift:120. OWNER REVIEW -->
+    <string name="meal_add_to_plan">Add to Meal Plan</string>
+    <!-- ViewsMealSheets.swift:354. OWNER REVIEW -->
     <string name="meal_replace_button">Replace</string>
-    <!-- ViewsMealSheets.swift:150. OWNER REVIEW -->
-    <string name="meal_add_from">Add from</string>
-    <!-- ViewsMealSheets.swift:63. OWNER REVIEW -->
-    <string name="meal_from_recipes">Recipes</string>
-    <!-- ViewsMealSheets.swift:63. OWNER REVIEW -->
-    <string name="meal_from_favourites">Favourites</string>
-    <!-- ViewsMealSheets.swift:63. OWNER REVIEW -->
-    <string name="meal_from_name">By Name</string>
-    <!-- ViewsMealSheets.swift:156. OWNER REVIEW -->
-    <string name="meal_name">Meal name, e.g. Leftovers</string>
-    <!-- ViewsMealSheets.swift:164. OWNER REVIEW -->
+    <!-- ViewsMealSheets.swift:207. OWNER REVIEW -->
+    <string name="meal_name">Meal name</string>
+    <!-- ViewsMealSheets.swift:203. OWNER REVIEW -->
+    <string name="meal_name_hint">e.g. Leftovers</string>
+    <!-- ViewsMealSheets.swift:181. OWNER REVIEW -->
     <string name="meal_search">Search recipes</string>
-    <!-- ViewsMealSheets.swift:166. OWNER REVIEW -->
-    <string name="meal_no_recipes">No recipes here.</string>
-    <!-- ViewsMealSheets.swift:191. OWNER REVIEW -->
-    <string name="meal_plan_label">Plan</string>
-    <!-- ViewsMealSheets.swift:192. OWNER REVIEW -->
-    <string name="meal_new_plan">New meal plan</string>
-    <!-- ViewsMealSheets.swift:198. OWNER REVIEW -->
-    <string name="meal_day">Day</string>
+    <!-- ViewsMealSheets.swift:178. OWNER REVIEW -->
+    <string name="meal_your_recipes">Your recipes</string>
     <!-- ViewsMealSheets.swift:201. OWNER REVIEW -->
-    <string name="meal_meal">Meal</string>
+    <string name="meal_something_else">Something else</string>
+    <!-- ViewsMealSheets.swift:184. OWNER REVIEW -->
+    <string name="meal_nothing_matches">Nothing matches.</string>
+    <!-- ViewsMealSheets.swift:191. OWNER REVIEW -->
+    <string name="meal_favourite">Favourite</string>
+    <!-- ViewsMealSheets.swift:157. OWNER REVIEW -->
+    <string name="meal_plan_label">Plan</string>
+    <!-- ViewsMealSheets.swift:166. OWNER REVIEW -->
+    <string name="meal_day">Day</string>
+    <!-- ViewsMealSheets.swift:39. OWNER REVIEW -->
+    <string name="meal_servings">Servings</string>
     <!-- ViewsMealSheets.swift:40. OWNER REVIEW -->
-    <string name="meal_servings_written">Servings: as written</string>
-    <!-- ViewsMealSheets.swift:297. OWNER REVIEW -->
+    <string name="meal_serves">Serves %1$d</string>
+    <!-- ViewsMealSheets.swift:40. OWNER REVIEW -->
+    <string name="meal_as_written">As written</string>
+    <!-- ViewsMealSheets.swift:362. OWNER REVIEW -->
+    <string name="meal_meal">Meal</string>
+    <!-- ViewsMealSheets.swift:307. OWNER REVIEW -->
     <string name="meal_gone_title">Meal Not Available</string>
-    <!-- ViewsMealSheets.swift:297. OWNER REVIEW -->
+    <!-- ViewsMealSheets.swift:307. OWNER REVIEW -->
     <string name="meal_gone">It was removed.</string>
-    <!-- ViewsMealSheets.swift:298. OWNER REVIEW -->
+    <!-- ViewsMealSheets.swift:308. OWNER REVIEW -->
     <string name="meal_close">Close</string>
-    <!-- ViewsMealSheets.swift:327. OWNER REVIEW -->
+    <!-- ViewsMealSheets.swift:391. OWNER REVIEW -->
     <string name="meal_others">Others can see</string>
-    <!-- ViewsMealSheets.swift:344. OWNER REVIEW -->
+    <!-- ViewsMealSheets.swift:340. OWNER REVIEW -->
     <string name="meal_who">Who cooks</string>
-    <!-- ViewsMealSheets.swift:345. OWNER REVIEW -->
+    <!-- ViewsMealSheets.swift:342. OWNER REVIEW -->
     <string name="meal_nobody">Nobody</string>
     <!-- ViewsMealSheets.swift:355. OWNER REVIEW -->
-    <string name="meal_replace">Replace…</string>
-    <!-- ViewsMealSheets.swift:357. OWNER REVIEW -->
-    <string name="meal_repeat">Repeat on Other Days…</string>
-    <!-- ViewsMealSheets.swift:359. OWNER REVIEW -->
+    <string name="meal_repeat">Repeat on Other Days</string>
+    <!-- ViewsMealSheets.swift:356. OWNER REVIEW -->
     <string name="meal_remove">Remove</string>
-    <!-- ViewsMealSheets.swift:393. OWNER REVIEW -->
+    <!-- ViewsMealSheets.swift:386. OWNER REVIEW -->
     <string name="meal_private_gone">Its recipe is private, or no longer there.</string>
-    <!-- ViewsMealSheets.swift:402. OWNER REVIEW -->
+    <!-- ViewsMealSheets.swift:408. OWNER REVIEW -->
     <string name="meal_open_recipe">Open Recipe</string>
-    <!-- ViewsMealSheets.swift:464. OWNER REVIEW -->
+    <!-- ViewsMealSheets.swift:463. OWNER REVIEW -->
     <string name="meal_repeat_title">Repeat</string>
     <!-- ViewsMealSheets.swift:258. OWNER REVIEW -->
     <string name="share_question">What can people on this plan see?</string>
@@ -357,11 +374,6 @@
     <string name="shop_unknown">Dietary and allergen information is unknown for: %1$s.</string>
     <!-- ViewsShoppingSheet.swift:267. OWNER REVIEW -->
     <string name="shop_nothing_added">Nothing was added. %1$s</string>
-    <!-- ViewsMealPlanPage.swift:186. OWNER REVIEW -->
-    <plurals name="plan_servings">
-        <item quantity="one">%1$d serving</item>
-        <item quantity="other">%1$d servings</item>
-    </plurals>
     <!-- ViewsShoppingSheet.swift:71. OWNER REVIEW -->
     <string name="shop_others_see">Others on this list will see these changes.</string>
     <!-- ViewsShoppingSheet.swift:70. OWNER REVIEW -->

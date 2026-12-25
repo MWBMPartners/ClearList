@@ -8,7 +8,10 @@ import com.mwbm.clearlist.core.featureslogic.MealShopping
 import com.mwbm.clearlist.core.featureslogic.MealWeek
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.LocalProjectLink
 import com.mwbm.clearlist.core.model.ProjectLayout
+import com.mwbm.clearlist.core.model.ProjectRole
 import com.mwbm.clearlist.core.model.Recipe
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.RecipeWire
@@ -178,6 +181,28 @@ class CookingEntryViewModelTest : ViewModelTestBase() {
             screen.store.edit(plan.key) { saveItem(item.copy(isChecked = true)) }
             advanceUntilIdle()
             assertEquals(emptyList<PlanMeal>(), checkNotNull(vm.state.value).cookToday)
+        }
+
+    @Test
+    fun `a shopping list says how much is still to buy`() =
+        runTest {
+            val screen = kitchen()
+            val list = screen.repository.createList(ClearList(name = "Groceries"))
+            screen.store.edit(list.key) {
+                saveItem(ListItem(id = id(91), name = "Lentils"))
+                saveItem(ListItem(id = id(92), name = "Lemons", isChecked = true))
+            }
+            screen.store.edit(plan.key) {
+                saveList(
+                    plan.copy(
+                        projectLinks =
+                            listOf(
+                                LocalProjectLink(role = ProjectRole.SHOPPING, kind = LocalProjectLink.Kind.LIST, target = list.id),
+                            ),
+                    ),
+                )
+            }
+            assertEquals(listOf(PlanList(list.id, "Groceries", 1)), checkNotNull(planPage(screen).state.value).shoppingLists)
         }
 
     @Test

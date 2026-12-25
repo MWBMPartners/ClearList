@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.listdetail
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -45,7 +43,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.cooking.CookingLauncher
@@ -57,9 +54,7 @@ import com.mwbm.clearlist.core.designsystem.component.MenuEntry
 import com.mwbm.clearlist.core.designsystem.component.PageAction
 import com.mwbm.clearlist.core.designsystem.component.PageButton
 import com.mwbm.clearlist.core.designsystem.component.PageCard
-import com.mwbm.clearlist.core.designsystem.component.PageChevron
 import com.mwbm.clearlist.core.designsystem.component.PageNote
-import com.mwbm.clearlist.core.designsystem.component.PageRow
 import com.mwbm.clearlist.core.designsystem.component.PageScreen
 import com.mwbm.clearlist.core.designsystem.component.PageSection
 import com.mwbm.clearlist.core.designsystem.component.PageStepper
@@ -76,7 +71,6 @@ import com.mwbm.clearlist.core.featureslogic.CookPayload
 import com.mwbm.clearlist.core.featureslogic.CookingDish
 import com.mwbm.clearlist.core.featureslogic.CookingRequest
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
-import com.mwbm.clearlist.core.featureslogic.Kitchen
 import com.mwbm.clearlist.core.featureslogic.RecipeDocument
 import com.mwbm.clearlist.core.featureslogic.RecipeHue
 import com.mwbm.clearlist.core.featureslogic.RecipeLineText
@@ -392,7 +386,7 @@ internal fun RecipeContent(
             modifier,
             "recipe-page",
             bar = {
-                RecipeBar("recipe-page", onBack) {
+                RecipeBar(null, "recipe-page", onBack) {
                     if (mine != null) RecipeButtons(mine, document, onFavourite, onEdit, onDelete, onAddToPlan, onCookAtSetTime)
                 }
             },
@@ -408,8 +402,8 @@ internal fun RecipeContent(
                 ui.gone -> RecipeNotice(stringResource(R.string.recipe_gone_title), stringResource(R.string.recipe_gone_body))
                 document != null -> {
                     RecipeBody(ui, document, wanted ?: document.servings, onWanted, onAddIngredients, onResolve)
-                    RecipeReuse(kitchen, onOpenRecipe)
-                    RecipeSmallPrint(ui, document, kitchen)
+                    KitchenSections(kitchen, onOpenRecipe)
+                    RecipeSmallPrint(ui, document)
                 }
                 ui.unreadable != null -> {
                     val why =
@@ -702,44 +696,13 @@ private fun RecipeDietary(
     }
 }
 
-/** "Use up what you bought": saved recipes that would. */
-@Composable
-private fun RecipeReuse(
-    kitchen: KitchenUi,
-    onOpen: (UUID) -> Unit,
-) {
-    if (kitchen.reuse.isEmpty()) return
-    PageSection(stringResource(R.string.kitchen_use_up)) {
-        for (found in kitchen.reuse) {
-            PageRow(
-                if (found.planned) stringResource(R.string.kitchen_on_plan, found.name) else found.name,
-                Modifier
-                    .clickable(role = Role.Button) { onOpen(UUID.fromString(found.id)) }
-                    .semantics(mergeDescendants = true) {}
-                    .testTag("kitchen-reuse-${found.name}"),
-                detail = stringResource(R.string.kitchen_uses, Kitchen.andList(found.shared), Kitchen.ago(found.days)),
-                trailing = { PageChevron() },
-            )
-        }
-    }
-}
-
-/** The price estimate, the times, who wrote it and where it came from. */
+/** The times, who wrote it and where it came from. */
 @Composable
 private fun RecipeSmallPrint(
     ui: RecipeUi,
     document: RecipeDocument,
-    kitchen: KitchenUi,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        kitchen.estimate?.let { estimate ->
-            val amount = MinorUnits.text(estimate.minor, estimate.currency, LocalLocale.current.platformLocale)
-            PageNote(
-                stringResource(R.string.kitchen_about, amount) + ". " +
-                    stringResource(R.string.kitchen_estimate_detail, estimate.priced, estimate.of, Kitchen.age(estimate.oldestDays)),
-                Modifier.testTag("kitchen-estimate"),
-            )
-        }
         if (document.dietary.isEmpty() && !ui.dietaryWithheld) {
             PageNote(stringResource(R.string.recipe_allergens_unstated), Modifier.testTag("recipe-dietary"))
         }

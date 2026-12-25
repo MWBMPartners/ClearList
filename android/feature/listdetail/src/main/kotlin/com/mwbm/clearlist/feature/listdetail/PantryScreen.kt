@@ -253,7 +253,7 @@ internal fun PantryContent(
     // Used up is kept, so that what was bought before isn't taken to be there; it isn't shown.
     val noted = page.noted.filterNot { it.gone }
     val listName = ui.groceries?.name ?: stringResource(R.string.shop_default_name)
-    PageScreen(modifier, "pantry", bar = { RecipeBar("pantry", onBack) }) {
+    PageScreen(modifier, "pantry", bar = { RecipeBar(null, "pantry", onBack) }) {
         PageTitle(
             stringResource(R.string.pantry_title),
             detail = stringResource(if (page.isReady) R.string.pantry_estimate else R.string.pantry_only_noted),
