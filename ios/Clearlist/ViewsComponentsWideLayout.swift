@@ -83,6 +83,24 @@ final class OpenListColumn {
     }
 }
 
+/// The column a narrow Lists shows, and what the split view reports of it (`$column.reported`). A key path into this state and
+/// never a `Binding(get:set:)`: the split view misses a change it reads through a closure, so a list opened by a link, a widget
+/// or a notification stayed unseen behind Lists, with the tab bar gone.
+struct ReportedColumn {
+    var shown = NavigationSplitViewColumn.sidebar
+    let list = OpenListColumn()
+    /// How many times the split view has said that the list was left.
+    private(set) var timesLeft = 0
+
+    var reported: NavigationSplitViewColumn {
+        get { shown }
+        set {
+            shown = newValue
+            if newValue == .sidebar && list.inside == 0 { timesLeft += 1 }
+        }
+    }
+}
+
 extension View {
     /// Marks this screen as opened inside the open list, for as long as it is on screen. Every screen a list's own screen can
     /// push needs it (`OpenListColumnTests`), or Back from it closes the list.

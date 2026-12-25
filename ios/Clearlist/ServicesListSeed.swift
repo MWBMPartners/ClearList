@@ -27,6 +27,8 @@ enum UITestListSeed {
         for (index, seed) in lists.enumerated() {
             let used = Date(timeIntervalSinceNow: -seed.daysAgo * 86_400 - Double(index) * 60)
             let list = ClearList(name: seed.name, emoji: seed.emoji, listType: seed.type, createdAt: used, updatedAt: used)
+            // A test that opens a list by link says which id it has.
+            if seed.name == "Bike Repairs", let id = UserDefaults.standard.string(forKey: "clearlist.uiTestLinkedList").flatMap(UUID.init) { list.id = id }
             AccountDataMigration.bindNewPersonalList(list)
             context.insert(list)
         }

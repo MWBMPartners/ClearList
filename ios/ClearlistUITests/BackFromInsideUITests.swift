@@ -5,10 +5,10 @@ import XCTest
 /// now and then opened a second time over itself.
 final class BackFromInsideUITests: PortraitUITestCase {
     @MainActor
-    private func launch(start: String = "lists", trip: Bool = false) -> XCUIApplication {
+    private func launch(start: String = "lists", trip: Bool = false, more: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9", "-clearlist.defaultListType", "grocery",
-                               "-clearlist.v2.shell", "YES", "-clearlist.v2.startScreen", start]
+                               "-clearlist.v2.shell", "YES", "-clearlist.v2.startScreen", start] + more
         if trip {
             app.launchArguments += ["-clearlist.uiTestSeedTrip", "YES", "-clearlist.uiTestSeedTripHub", "YES", "-clearlist.uiTestSeedPlaces", "YES",
                                     "-clearlist.uiTestSeedWeather", "stub", "-clearlist.uiTestSeedTravel", "stub", "-clearlist.uiTestMapStub", "YES"]
@@ -51,6 +51,33 @@ final class BackFromInsideUITests: PortraitUITestCase {
             back(app)
             assertOnLists(app, "Round \(round): the trip was open once")
         }
+    }
+
+    /// A widget, a notification and Siri open a list as a link does. Some were once left unseen behind Lists, with the tab bar
+    /// gone: the first after a launch, or the next one after Back.
+    @MainActor
+    func testALinkOpensItsListInAnOpenAppAndFromClosed() throws {
+        let id = UUID().uuidString, link = try XCTUnwrap(URL(string: "clearlist://list?id=\(id)"))
+        let seed = ["-clearlist.uiTestSeedLists", "YES", "-clearlist.uiTestLinkedList", id]
+        let app = launch(more: seed)
+        XCTAssertTrue(app.listRow("Garden Jobs").waitForExistence(timeout: 10))
+        for round in 1...3 {
+            XCUIDevice.shared.system.open(link)
+            // iOS may ask first.
+            let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"].firstMatch
+            if allow.waitForExistence(timeout: 3) { allow.tap() }
+            XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 10), "Link \(round) opens the list")
+            XCTAssertTrue(app.navigationBars["Bike Repairs"].exists, "Link \(round)")
+            back(app)
+            assertOnLists(app, "Link \(round): the list was open once")
+            XCTAssertTrue(app.buttons["Folders"].firstMatch.waitForExistence(timeout: 5), "The tab bar is back")
+        }
+        // Started by the link, on the lists that are there.
+        app.launchArguments.removeLast(seed.count)
+        app.open(link)
+        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 20), "The link opens the app on the list")
+        back(app)
+        assertOnLists(app, "The list was open once")
     }
 
     /// The Back button's menu goes from a stop straight to Lists, and the trip can be opened again.

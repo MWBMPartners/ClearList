@@ -93,6 +93,20 @@ struct OpenListColumnTests {
         #expect(!column.listDisappeared())
     }
 
+    /// The split view's own report closes the list only when nothing is open inside it; what the app asks for never does.
+    @Test func onlyTheSplitViewsReportLeavesTheList() {
+        var column = ReportedColumn()
+        column.shown = .detail
+        column.shown = .sidebar
+        column.reported = .detail
+        #expect(column.timesLeft == 0)
+        column.reported = .sidebar
+        #expect(column.timesLeft == 1 && column.shown == .sidebar)
+        _ = column.list.insideChanged(by: 1)
+        column.reported = .sidebar
+        #expect(column.timesLeft == 1)
+    }
+
     /// Every screen a list's own screens can push says it is inside the list, or Back from it would close the list. The trip's
     /// stops and days say so themselves.
     @Test func everyScreenOpenedInsideAListSaysSo() throws {
