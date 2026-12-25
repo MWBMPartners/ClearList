@@ -3,9 +3,8 @@
 Internal testing is Google Play's equivalent of TestFlight's internal group: up to 100 people you list by email
 install from the Play Store. Builds are made on the Mac. GitHub Actions is the fallback and uses the same script.
 
-**ClearList V2 is off in testing builds for now** (`offerV2=false` in `version.properties`), until the server has
-V2's database changes (section 4). Testers still get the new tab layout. Once `offerV2=true`, testers find V2 at
-Settings ▸ ClearList V2 Preview, and **no such build may be promoted to production:** Play ships the same file.
+**Testing builds offer ClearList V2** (`offerV2=true` in `version.properties`). Testers find it at
+Settings ▸ ClearList V2 Preview. **No such build may be promoted to production:** Play ships the same file.
 
 ## 1. Every release
 
@@ -90,22 +89,11 @@ on a private repository, don't add the secrets; build on the Mac. Then add:
 GitHub only shows the **Run workflow** button once the workflow file is also on `main`. After that:
 `gh workflow run android-play.yml --ref <branch> -f app=phone -f upload=true`.
 
-## 4. The server, before testers turn V2 on
+## 4. The server
 
-The live database does not have V2's changes. With V2 offered, a tester could have **their backup stop**: the
-server refuses a whole batch that names a column it doesn't know. So `offerV2` stays `false` until the steps below
-are done. Then set it to `true`, run `bump`, commit, build and upload.
-
-Nothing here has been run. It changes the live service, so it needs the owner's go-ahead at the time.
-
-- **Project:** `awflqeelefizohkgcopn`. **Runbook:** `supabase/ROLLOUT.md` ▸ "Review and apply the migration plan",
-  "Step A" and "Undoing the V2 migrations". Never include `20260927200000_drop_unused_legacy_schema`.
-- **First:** run the runbook's `db push --linked --include-all --dry-run`. Its output is the true list.
-- **Expected from the runbook's notes:** `20261221100000`, `20261223100000` to `20270101100000`, and
-  `20270104100000` to `20270110100000`. `20270103100000` has no recorded state; the dry run will show it.
-- **Order:** push one group at a time, saving the replaced functions first, as "Undoing the V2 migrations" says.
-- **When:** just after the daily backup (about 03:22 UTC), with every new AI switch left off.
-- **Still open:** the runbook asks for the current App Store iPhone app to be tried against a test copy first.
+V2's database changes are live since 25 December 2026, and so are the Smart Inbox and Ask ClearList
+(`supabase/ROLLOUT.md` has the record and how to undo it). That is why V2 is offered to testers. V2's small
+changes to `parse-receipt` and `trip-ai` are not deployed.
 
 ## 5. What testers should be told
 

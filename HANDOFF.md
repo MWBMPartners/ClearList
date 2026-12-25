@@ -1,8 +1,10 @@
-# Handoff: Android is set up for Play internal testing (25 December 2026)
+# Handoff: Android Play internal testing, on `clearlist-v2` (25 December 2026)
 
-Branch `claude/android-play-testing` (from `clearlist-v2`). No pull request yet. Nothing uploaded; live server untouched.
-- **Built and checked:** signed phone and watch bundles with a throwaway key; `./gradlew check` green except `HomeStatesScreenshotTest.cards`, which also fails on the untouched base (#43).
-- **Next:** the owner's Play, Google Cloud and Supabase steps (#41, `android/docs/PLAY_TESTING.md`), then the server changes (#42), then `offerV2=true`.
+Branch `clearlist-v2` (work done on `claude/android-play-testing`). No pull request. Nothing uploaded to any store.
+- **Set up:** releases from the Mac (`android/scripts/play-testing.sh`), upload key, package `ltd.mwbmpartners.clearlist`, V2 offered to testers.
+- **Failing tests, also on the untouched branch:** 43 in app, widget and analytics (#44). The rest of `./gradlew check` passed.
+- **Next:** the owner's Play Console steps, then a second Google sign-in client for Play's signing key (#41, `android/docs/PLAY_TESTING.md`).
+- **Waiting on the owner:** whether to upload iOS build 16 to TestFlight (5 UI tests failed on it).
 - **Standards that apply to this change:** B1, B2, B4, B6, B11, B12, B13, B14. Decisions: `docs/decisions/`.
 
 ---
