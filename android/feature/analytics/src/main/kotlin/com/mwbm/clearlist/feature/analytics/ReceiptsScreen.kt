@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.analytics
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,9 +11,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -30,9 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -132,8 +131,8 @@ internal fun ReceiptsFrame(
                 }
                 actions.onScanReceipt?.let { BarButton("camera.fill", stringResource(R.string.scan_receipt), it) }
             }
-            SearchField(state.query, actions.onSearch)
         },
+        foot = { SearchField(state.query, actions.onSearch) },
         scroll = scroll,
     ) {
         if (!state.loaded) return@PageScreen
@@ -223,7 +222,7 @@ private fun BillsRow(
     }
 }
 
-/** The search field (iOS `.searchable(prompt: "Search stores or items")`): iOS 26's capsule under the large title. */
+/** The search field (iOS `.searchable(prompt: "Search stores or items")`), at the page's foot as Recipes has it. */
 @Composable
 private fun SearchField(
     query: String,
@@ -231,12 +230,6 @@ private fun SearchField(
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
-    val fill =
-        if (tokens.darkMode) {
-            Color.White.copy(alpha = 0.125f).compositeOver(colors.canvas)
-        } else {
-            Color.Black.copy(alpha = 0.075f).compositeOver(colors.canvas)
-        }
     val style = appText(17f, colors.text)
     BasicTextField(
         value = query,
@@ -246,14 +239,18 @@ private fun SearchField(
         cursorBrush = SolidColor(colors.accent),
         modifier =
             Modifier
-                .padding(horizontal = 16.dp)
                 .fillMaxWidth()
-                .height(44.dp)
                 .testTag(AnalyticsTags.RECEIPTS_SEARCH),
         decorationBox = { field ->
             Row(
-                Modifier.fillMaxSize().background(fill, StyleMetrics.Capsule).padding(start = 13.dp, end = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                // Rimmed: a grey fill alone is lost on a grey page.
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .background(colors.surface, StyleMetrics.Capsule)
+                    .border(1.dp, colors.separator, StyleMetrics.Capsule)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Symbol("magnifyingglass", 17f, colors.textSecondary)

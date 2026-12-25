@@ -448,6 +448,8 @@ class StringResourcesTest {
                 "editor_details_footer" to "People on a shared plan see dietary and allergen notes only if you choose to share them.",
                 "editor_remove_ingredient" to "\"Remove \\(label)\"",
                 "editor_remove_step" to "\"Remove \\(label)\"",
+                "import_text_footer" to "Paste the whole recipe. It's read on this device; nothing is sent. ",
+                "import_remove_page" to "\"Remove \\(label)\"",
                 "lists_about_paused" to " AI reading is paused. ClearList tries again another day.",
                 "lists_about_unavailable" to " Reading isn't available just now.",
                 "lists_about_failed" to " Some lists couldn't be read. ClearList tries again another day.",

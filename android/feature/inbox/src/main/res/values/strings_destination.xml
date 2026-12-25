@@ -181,13 +181,20 @@
     <string name="inbox_choosing_unavailable">Choosing where to save isn\'t available just now.</string>
     <!-- UtilitiesInboxDestination.swift:264 -->
     <string name="inbox_no_calendar_app">No calendar app was found on this phone.</string>
-    <!-- A new list from "Save To" (API_CONTRACT §22). OWNER REVIEW. -->
+    <!-- ViewsInboxDestination.swift:198. OWNER REVIEW -->
     <string name="inbox_new_list">New List…</string>
+    <!-- ViewsInboxDestination.swift:365. OWNER REVIEW -->
     <string name="inbox_new_list_named">New List “%1$s”</string>
+    <!-- ViewsInboxDestination.swift:370. OWNER REVIEW -->
     <string name="inbox_list_name">List name</string>
+    <!-- ViewsInboxDestination.swift:312. OWNER REVIEW -->
     <string name="inbox_make_list">Make List</string>
+    <!-- UtilitiesInboxDestination.swift:247. OWNER REVIEW -->
     <string name="inbox_new_list_suggested">New list “%1$s”</string>
+    <!-- UtilitiesInboxDestination.swift:248. OWNER REVIEW -->
     <string name="inbox_none_fit">None of your lists fit this.</string>
+    <!-- ViewsInboxDestination.swift:176. OWNER REVIEW -->
     <string name="inbox_make_new_list">Make New List</string>
+    <!-- ViewsInboxDestination.swift:179. OWNER REVIEW -->
     <string name="inbox_make_new_list_to">Make new list “%1$s” and save to it</string>
 </resources>

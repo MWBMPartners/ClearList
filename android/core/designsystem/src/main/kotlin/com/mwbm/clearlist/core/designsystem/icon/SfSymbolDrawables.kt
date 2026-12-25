@@ -334,8 +334,10 @@ internal val sfSymbolsNotDrawn: Map<String, String> =
         "doc" to "Import Booking's chosen-file icon (ViewsBookingImportView.swift:241): Android draws doc.text",
         "doc.richtext" to "Choose PDF's icon (ViewsBookingImportView.swift:265): Android draws doc.text",
         "envelope.open" to "Trip ▸ More ▸ Import Booking… (ViewsTripRootView.swift:353): Android draws envelope",
+        "line.3.horizontal" to "A row's grip (ViewsComponentsPageKit.swift, `RowGrip`): Android draws its own three lines (Reorder.kt)",
         "location.fill" to "The half-folded Shopping Mode's focus panel (ViewsShoppingModeView.swift:626)",
         "photo" to "The half-folded scanners' photo area (ViewsComponentsScannerCamera.swift:439); Choose Photo uses another symbol",
         "suitcase.rolling" to "Share ▸ Import into a Trip (ShareView.swift:214): Android draws suitcase",
         "tray.and.arrow.down" to "Settings ▸ Smart Filing (ViewsInboxSettingsSection.swift): Android draws tray",
+        "xmark.bin" to "At Home's Used Up (ViewsPantry.swift): Android draws trash",
     )

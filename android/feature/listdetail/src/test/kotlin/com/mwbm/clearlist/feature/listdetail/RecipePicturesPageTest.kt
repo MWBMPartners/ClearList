@@ -126,7 +126,7 @@ class RecipePicturesPageTest {
         state = state.copy(ai = false, working = true)
         show()
         compose.onNodeWithText("on this device; nothing is sent", substring = true).assertExists()
-        compose.onNodeWithText("Reading the pages").assertExists()
+        compose.onNodeWithText("Reading the pages…").assertExists()
     }
 }
 

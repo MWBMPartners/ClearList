@@ -167,17 +167,17 @@
     <string name="import_text_label">Recipe text</string>
     <!-- ViewsRecipeImport.swift:115. OWNER REVIEW -->
     <string name="import_continue">Continue</string>
-    <!-- ViewsRecipeImport.swift:119. OWNER REVIEW -->
+    <!-- ViewsRecipeImport.swift:65. OWNER REVIEW -->
     <string name="import_text_footer">Paste the whole recipe. It\'s read on this device; nothing is sent. You can check it before saving.</string>
     <!-- ViewsRecipeImport.swift:126. OWNER REVIEW -->
     <string name="import_choose_photo">Choose Photos</string>
     <!-- ViewsRecipeImport.swift:130. OWNER REVIEW -->
     <string name="import_choose_file">Choose a File</string>
-    <!-- ViewsRecipeImport.swift:134. OWNER REVIEW -->
-    <string name="import_reading">Reading</string>
-    <!-- ViewsRecipeImport.swift:136. OWNER REVIEW -->
+    <!-- ViewsRecipeImport.swift:210. OWNER REVIEW -->
+    <string name="import_reading">Reading the page…</string>
+    <!-- ServicesRecipePages.swift:67. OWNER REVIEW -->
     <string name="import_photo_footer">Take a picture of every page or side, in order. They\'re read together on this device; nothing is sent. Check what was read before saving.</string>
-    <!-- ViewsRecipeImport.swift:180. OWNER REVIEW -->
+    <!-- ServicesRecipePages.swift:71. OWNER REVIEW -->
     <string name="import_no_text">No recipe could be read from that. Try clearer pictures, or paste the text.</string>
     <!-- ViewsMealPlanPage.swift:204. OWNER REVIEW -->
     <string name="plan_week_to">%1$s to %2$s</string>
@@ -450,9 +450,9 @@
     <string name="editor_timer_for" tools:ignore="PluralsCandidate">Timer for step %1$d, %2$s</string>
     <!-- ViewsRecipeEditor.swift:201. OWNER REVIEW -->
     <string name="editor_add_timer_to" tools:ignore="PluralsCandidate">Add a timer to step %1$d</string>
-    <!-- ViewsRecipeEditor.swift:119. OWNER REVIEW -->
+    <!-- ViewsComponentsPageKit.swift:557. OWNER REVIEW -->
     <string name="editor_remove_ingredient" tools:ignore="PluralsCandidate">Remove ingredient %1$d</string>
-    <!-- ViewsRecipeEditor.swift:119. OWNER REVIEW -->
+    <!-- ViewsComponentsPageKit.swift:557. OWNER REVIEW -->
     <string name="editor_remove_step" tools:ignore="PluralsCandidate">Remove step %1$d</string>
     <!-- ViewsRecipeImport.swift:123. OWNER REVIEW -->
     <string name="import_text_example">Tomato Pasta, 200 g spaghetti…</string>
@@ -470,20 +470,34 @@
     <string name="shop_add_count" tools:ignore="PluralsCandidate">Add %1$d to %2$s</string>
     <!-- ViewsShoppingSheet.swift:132. OWNER REVIEW -->
     <string name="shop_update_count" tools:ignore="PluralsCandidate">Update %1$s (%2$d)</string>
-    <!-- A recipe from its pictures (API_CONTRACT §21; new on Android and iOS; OWNER REVIEW). -->
+    <!-- ServicesRecipePages.swift:66. OWNER REVIEW -->
     <string name="import_photo_footer_ai">Take a picture of every page or side, in order. AI reads them together as one recipe, and you can check it before saving.</string>
+    <!-- ViewsOCRScanSheet.swift:153. OWNER REVIEW -->
     <string name="import_take_photo">Take a Photo</string>
+    <!-- ViewsRecipeImport.swift:179. OWNER REVIEW -->
     <string name="import_page">Page %1$d</string>
+    <!-- ViewsComponentsPageKit.swift:557. OWNER REVIEW -->
     <string name="import_remove_page">Remove page %1$d</string>
+    <!-- ServicesRecipePages.swift:68. OWNER REVIEW -->
     <string name="import_pages_full">That\'s the most pages one recipe can have.</string>
-    <string name="import_pages_dropped">Only the first %1$d pages were kept.</string>
+    <!-- ServicesRecipePages.swift:69. OWNER REVIEW -->
+    <string name="import_pages_dropped" tools:ignore="PluralsCandidate">Only the first %1$d pages were kept.</string>
+    <!-- ServicesRecipePages.swift:70. OWNER REVIEW -->
     <string name="import_unopened">That couldn\'t be opened. Try another picture or file.</string>
-    <string name="import_reading_pages">Reading the pages</string>
+    <!-- ViewsRecipeImport.swift:219. OWNER REVIEW -->
+    <string name="import_reading_pages">Reading the pages…</string>
+    <!-- ServicesAIScanNotice.swift:35. OWNER REVIEW -->
     <string name="import_ai_notice_message">ClearList sends these photos to Anthropic, our AI provider, to read them. We remove the personal details we can, but some may still be shared. By continuing, you agree to this. You can change this in Settings.</string>
+    <!-- ServicesRecipePages.swift:74. OWNER REVIEW -->
     <string name="import_note_ai">Read with AI. Check it before saving.</string>
+    <!-- ServicesRecipePages.swift:75. OWNER REVIEW -->
     <string name="import_note_ai_name">The name wasn\'t on the pages, so this one is a suggestion.</string>
+    <!-- ServicesRecipePages.swift:76. OWNER REVIEW -->
     <string name="import_note_ai_unclear">Some of it couldn\'t be read, so check that nothing is missing.</string>
+    <!-- ServicesRecipePages.swift:82. OWNER REVIEW -->
     <string name="import_note_limit">You\'ve used this month\'s AI recipe readings, so your phone read these pages. Check everything.</string>
+    <!-- ServicesRecipePages.swift:83. OWNER REVIEW -->
     <string name="import_note_offline">There\'s no connection, so your phone read these pages. Check everything.</string>
+    <!-- ServicesRecipePages.swift:84. OWNER REVIEW -->
     <string name="import_note_failed">The AI couldn\'t read these pages, so your phone did. Check everything.</string>
 </resources>

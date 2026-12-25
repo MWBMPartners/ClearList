@@ -326,7 +326,7 @@ private fun LinedColumn(
                     at += y
                     y += gap
                 }
-                row.place(0, y)
+                row.placeRelative(0, y)
                 y += row.height
             }
             lines = at
