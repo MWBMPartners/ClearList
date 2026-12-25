@@ -14,6 +14,8 @@ The owner's decision: receipts and recipes always go to Receipts and Recipes, wi
 
 How good it is, on made-up and saved test data, not on real people: the suggested list was right 91.2% of the time when it suggested one (36% of 2,874 filings); what it then filed by itself was right 93% of the time over 470 test people. From a link's address alone the wider kind was right 85.2% of the time when given (94.1% of 187 links).
 
+**Checked:** on iOS 27.2 and 26.5, on a build with less memory than a phone gives it, the unit tests of the inbox and its learning and the screen tests of the inbox, its question and its calendar; on Android the inbox's store, screens and pictures, and the same learning cases as the iPhone (`supabase/tests/filing-pattern-vectors.json`); the pages looked at in all five styles, light, dark and at the largest text; the server's tests that use the changed code. **Not done:** a real phone, Android on any device, the real Haiku reading a link, the full suites.
+
 ## 25 December 2026, evening: every item has a small outline picture
 
 The owner's request, for both phones. The look, chosen from samples: plain black outlines, white in dark mode, the same in all five styles.
