@@ -297,9 +297,7 @@ class IosSettingsSourcesTest {
      * Android's group page is its own route (docs/widgets/DESIGN.md W21), so `clearlist://group` leaves its request here; the inbox's push-tap request is ShellViewModel's, so `clearlist://inbox` leaves its own flag.
      */
     private val androidOnly: Set<String> =
-        setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys + inboxChoiceKeys +
-            // iOS's Pictures Next to Items (ServicesItemIcons.swift), in `ios/` once the item pictures are merged.
-            AppSetting.ITEM_PICTURES.key
+        setOf("clearlist.openGroupID", "clearlist.openInboxLink") + projectKeys + inboxChoiceKeys
 
     /** iOS's choice journal and learner (ServicesInboxDestinationAPI.swift), in `ios/` once v2/inbox-ios is merged. */
     private val inboxChoiceKeys: Set<String>

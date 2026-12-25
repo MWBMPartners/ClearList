@@ -180,696 +180,676 @@ fun ClearlistAppShell(
     onDarkModeChanged: (Boolean) -> Unit = {},
 ) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
-    val pictures by viewModel.pictures.collectAsStateWithLifecycle()
     val gate by viewModel.gate.collectAsStateWithLifecycle()
     val dark = theme.isDark(isSystemInDarkTheme())
     LaunchedEffect(dark) { onDarkModeChanged(dark) }
     // The grocery split's sheet (holiday plan M9.9): `:feature:bills` has it, `:feature:receipts` can't reach it, so the review asks for it
     // through here; Receipt details asks for it by `onSplit`.
     val grocerySplitHost = remember { GrocerySplitHost { request, onClosed -> GrocerySplitSheet(request, onClosed) } }
-    CompositionLocalProvider(LocalItemPictures provides pictures) {
-        ClearlistTheme(style = theme.style, darkMode = dark) {
-            when (val current = gate) {
-                Gate.SignIn -> SignInScreen(hiltViewModel(), onContinueWithoutSigningIn = viewModel::continueWithoutSigningIn)
-                is Gate.Main ->
-                    key(current.lease.generation) {
-                        CompositionLocalProvider(LocalGrocerySplitHost provides grocerySplitHost) {
-                            LaunchedEffect(current.lease.generation) { viewModel.accountShown(current.lease) }
-                            val openListId by viewModel.openListId.collectAsStateWithLifecycle()
-                            val notice by viewModel.joinNotice.collectAsStateWithLifecycle()
-                            val recipeNotice by viewModel.recipeNotice.collectAsStateWithLifecycle()
-                            val watchRefusal by viewModel.watchRefusal.collectAsStateWithLifecycle()
-                            val pendingLink by viewModel.pendingLink.collectAsStateWithLifecycle()
-                            val linkNotice by viewModel.linkNotice.collectAsStateWithLifecycle()
-                            // The New List sheet while it shows: a new presentation each time it opens (iOS
-                            // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet.
-                            var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
-                            // The folder a new list goes into, when its page asked for the list.
-                            var newListFolder by rememberSaveable { mutableStateOf<String?>(null) }
-                            val onNewList = {
-                                newListFolder = null
-                                newListPresentation = UUID.randomUUID().toString()
-                            }
-                            // New Project while it shows: the group it goes into ("" for none) and the showing's key.
-                            var newProject by rememberSaveable { mutableStateOf<String?>(null) }
-                            val onNewProject = { group: UUID? -> newProject = "${group ?: ""}|${UUID.randomUUID()}" }
-                            // Why a new project stayed outside its group (iOS `GroupPage.errorText`).
-                            var projectNotice by rememberSaveable { mutableStateOf<String?>(null) }
-                            // Settings while it shows (iOS `showSettings`, ViewsHomeView.swift:352-354), from Home's toolbar.
-                            var settingsShown by rememberSaveable { mutableStateOf(false) }
-                            // The Smart Inbox's sheet (iOS `showInbox`, ViewsHomeView.swift:51), opened from its toolbar icon, which shows
-                            // once smart filing is on or the inbox holds something.
-                            var inboxShown by rememberSaveable { mutableStateOf(false) }
-                            val inboxChrome by hiltViewModel<InboxChromeViewModel>().chrome.collectAsStateWithLifecycle()
-                            val homeInbox =
-                                remember(inboxChrome) {
-                                    HomeInbox(inboxChrome.shown, inboxChrome.badge, inboxChrome.value) {
-                                        inboxShown =
-                                            true
-                                    }
-                                }
-                            val navController = rememberNavController()
-                            val v2 by viewModel.v2.collectAsStateWithLifecycle()
-                            val resources = LocalResources.current
-                            // Decided once, and kept: the graph's start never moves under a running app.
-                            val startHome = rememberSaveable { viewModel.launchTab() == ShellTab.HOME }
-                            // The template whose screen asked to start a list from it (its banner's Start List).
-                            var templateStartId by rememberSaveable { mutableStateOf<String?>(null) }
-                            // The group Share Group opens the share sheet for (a group's root shares as a list does, docs/groups/DESIGN.md D7).
-                            var shareGroupId by remember { mutableStateOf<UUID?>(null) }
-                            // The receipt scanner while it shows (iOS `showReceiptScanner` on Analytics and Receipts): a new
-                            // showing each time it opens.
-                            var receiptScan by rememberSaveable { mutableStateOf<String?>(null) }
-                            val onScanReceipt = { receiptScan = UUID.randomUUID().toString() }
-                            // Split a Bill on Receipts (iOS `showBillScanner` there), the personal bills (its Bills row), and a saved
-                            // bill's claim screen, which opens once the scanner has closed (holiday plan M7).
-                            var billScan by rememberSaveable { mutableStateOf<String?>(null) }
-                            var personalBills by rememberSaveable { mutableStateOf(false) }
-                            var savedBill by rememberSaveable { mutableStateOf<String?>(null) }
-                            var openedBill by rememberSaveable { mutableStateOf<String?>(null) }
-                            // Buy Again while it shows (iOS `showBuyAgain` on Home and on a receipt's screen), over whichever tab
-                            // opened it.
-                            var buyAgain by rememberSaveable(stateSaver = BuyAgainRequest.Saver) { mutableStateOf<BuyAgainRequest?>(null) }
-                            // The grocery split sheet over Receipt details (iOS `splitRequest` there), kept over a configuration change; the
-                            // review's is shown by the review itself.
-                            val splitShowing = hiltViewModel<GrocerySplitShowing>()
-                            val grocerySplit = splitShowing.request(current.lease.generation)
-                            // Export Data while it shows (iOS `showExportSheet` on Analytics): a new showing each time it opens.
-                            var export by rememberSaveable { mutableStateOf<String?>(null) }
-                            // An archived trip, opened from the Archive: its screens with nothing to change (iOS `ArchivedListDetailView`).
-                            var archivedTrip by rememberSaveable { mutableStateOf<String?>(null) }
-                            // A list asked for from outside (a notification's tap, a widget, a link, a shortcut) is what the
-                            // person wants to see. These sheets are windows of their own over every screen, so the list would
-                            // open behind whichever was up: they go first. (iOS pushes the list under its sheet: Settings stays
-                            // up over it until closed, while New List goes, docs/ios-reference/notification-tap.)
-                            // A tapped Smart Inbox alert (iOS `openInboxRequest`, ViewsHomeView.swift:390): the sheet opens, once.
-                            val inboxRequest by viewModel.openInbox.collectAsStateWithLifecycle()
-                            val closeSheets = {
-                                settingsShown = false
-                                inboxShown = false
-                                newListPresentation = null
-                                newProject = null
-                                templateStartId = null
-                                receiptScan = null
-                                billScan = null
-                                openedBill = null
-                                buyAgain = null
-                                export = null
-                            }
-                            LaunchedEffect(inboxRequest) {
-                                if (inboxRequest != null) {
-                                    closeSheets()
-                                    inboxShown = true
-                                    viewModel.inboxOpened()
-                                }
-                            }
-                            // The widget links that open a surface rather than a list (docs/widgets/DESIGN.md W21): the receipt
-                            // scanner, the Smart Inbox (only once smart filing is on, as iOS), and a group's page (the router has
-                            // already checked the account can read it).
-                            val scannerLink by viewModel.openReceiptScanner.collectAsStateWithLifecycle()
-                            val inboxLink by viewModel.openInboxLink.collectAsStateWithLifecycle()
-                            val groupLink by viewModel.openGroupId.collectAsStateWithLifecycle()
-                            LaunchedEffect(scannerLink) {
-                                if (scannerLink) {
-                                    closeSheets()
-                                    ShellTab.LISTS.select(navController)
-                                    onScanReceipt()
-                                    viewModel.widgetLinkHandled(AppSetting.OPEN_RECEIPT_SCANNER)
-                                }
-                            }
-                            LaunchedEffect(inboxLink, inboxChrome.shown) {
-                                if (inboxLink) {
-                                    if (inboxChrome.shown) {
-                                        closeSheets()
-                                        ShellTab.LISTS.select(navController)
-                                        inboxShown = true
-                                    }
-                                    viewModel.widgetLinkHandled(AppSetting.OPEN_INBOX)
-                                }
-                            }
-                            val todayLink by viewModel.openToday.collectAsStateWithLifecycle()
-                            LaunchedEffect(todayLink) {
-                                if (todayLink) {
-                                    closeSheets()
-                                    ShellTab.HOME.select(navController)
-                                    viewModel.widgetLinkHandled(AppSetting.OPEN_TODAY)
-                                }
-                            }
-                            LaunchedEffect(groupLink) {
-                                if (groupLink.isNotEmpty()) {
-                                    closeSheets()
-                                    ShellTab.GROUPS.select(navController)
-                                    navController.navigate(GroupsGroupRoute(groupLink)) { launchSingleTop = true }
-                                    viewModel.widgetLinkHandled(AppSetting.OPEN_GROUP_ID)
-                                }
-                            }
-                            val openRecipe = { id: UUID, name: String?, servings: Int? ->
-                                navController.navigate(RecipePageRoute(id.toString(), name.orEmpty(), servings ?: 0)) {
-                                    launchSingleTop =
+    ShellTheme(viewModel, theme.style, dark) {
+        when (val current = gate) {
+            Gate.SignIn -> SignInScreen(hiltViewModel(), onContinueWithoutSigningIn = viewModel::continueWithoutSigningIn)
+            is Gate.Main ->
+                key(current.lease.generation) {
+                    CompositionLocalProvider(LocalGrocerySplitHost provides grocerySplitHost) {
+                        LaunchedEffect(current.lease.generation) { viewModel.accountShown(current.lease) }
+                        val openListId by viewModel.openListId.collectAsStateWithLifecycle()
+                        val notice by viewModel.joinNotice.collectAsStateWithLifecycle()
+                        val recipeNotice by viewModel.recipeNotice.collectAsStateWithLifecycle()
+                        val watchRefusal by viewModel.watchRefusal.collectAsStateWithLifecycle()
+                        val pendingLink by viewModel.pendingLink.collectAsStateWithLifecycle()
+                        val linkNotice by viewModel.linkNotice.collectAsStateWithLifecycle()
+                        // The New List sheet while it shows: a new presentation each time it opens (iOS
+                        // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet.
+                        var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
+                        // The folder a new list goes into, when its page asked for the list.
+                        var newListFolder by rememberSaveable { mutableStateOf<String?>(null) }
+                        val onNewList = {
+                            newListFolder = null
+                            newListPresentation = UUID.randomUUID().toString()
+                        }
+                        // New Project while it shows: the group it goes into ("" for none) and the showing's key.
+                        var newProject by rememberSaveable { mutableStateOf<String?>(null) }
+                        val onNewProject = { group: UUID? -> newProject = "${group ?: ""}|${UUID.randomUUID()}" }
+                        // Why a new project stayed outside its group (iOS `GroupPage.errorText`).
+                        var projectNotice by rememberSaveable { mutableStateOf<String?>(null) }
+                        // Settings while it shows (iOS `showSettings`, ViewsHomeView.swift:352-354), from Home's toolbar.
+                        var settingsShown by rememberSaveable { mutableStateOf(false) }
+                        // The Smart Inbox's sheet (iOS `showInbox`, ViewsHomeView.swift:51), opened from its toolbar icon, which shows
+                        // once smart filing is on or the inbox holds something.
+                        var inboxShown by rememberSaveable { mutableStateOf(false) }
+                        val inboxChrome by hiltViewModel<InboxChromeViewModel>().chrome.collectAsStateWithLifecycle()
+                        val homeInbox =
+                            remember(inboxChrome) {
+                                HomeInbox(inboxChrome.shown, inboxChrome.badge, inboxChrome.value) {
+                                    inboxShown =
                                         true
                                 }
                             }
-                            val openGroup = { id: UUID, route: Any ->
-                                viewModel.opened(id)
-                                navController.navigate(route) { launchSingleTop = true }
-                            }
-                            // V2: "Ask ClearList…" from a list, a project or a launcher shortcut. Nothing here sends a question. V1 never
-                            // makes the view model, so it never asks the server whether Ask is there.
-                            val ask = if (v2) hiltViewModel<AskViewModel>(key = "shell-ask") else null
-                            // Where "Add as Item Instead" goes: the list or project Ask was opened on; "" for a shortcut.
-                            var askTarget by rememberSaveable { mutableStateOf("") }
-                            val askOffered = ask?.offered?.collectAsStateWithLifecycle()?.value == true
-                            val openAsk: (UUID) -> (() -> Unit)? = { id ->
-                                ask?.takeIf { askOffered }?.let { model ->
-                                    {
-                                        askTarget = id.toString()
-                                        model.openOn(id)
-                                    }
-                                }
-                            }
-                            val askLink by viewModel.askLink.collectAsStateWithLifecycle()
-                            LaunchedEffect(askLink, ask) {
-                                val words = askLink ?: return@LaunchedEffect
-                                if (ask != null) {
-                                    closeSheets()
-                                    askTarget = ""
-                                    ask.openShortcut(words)
-                                }
-                                viewModel.askLinkHandled()
-                            }
-                            // Cooking covers the app (iOS's full-screen cover): nothing under it is read or touched.
-                            val cookingRequest by viewModel.cooking.collectAsStateWithLifecycle()
-                            val cooking = cookingRequest.takeIf { v2 }
-                            LaunchedEffect(cooking?.id) { if (cooking != null) closeSheets() }
-                            val cookingBar: @Composable () -> Unit = {
-                                CookingBar(hiltViewModel<CookingBarViewModel>(), viewModel::openCooking)
-                            }
-                            // V2's camera and add button, for the screens whose modules don't know the Smart Inbox.
-                            val smartCapture = remember { InboxSmartCapture { settingsShown = true } }
-                            CompositionLocalProvider(LocalSmartCapture provides smartCapture.takeIf { v2 }) {
-                                MainShell(
-                                    navController = navController,
-                                    modifier = if (cooking != null) Modifier.clearAndSetSemantics {} else Modifier,
-                                    cookingBar = cookingBar.takeIf { v2 },
-                                    openListId = openListId,
-                                    onNewList = onNewList,
-                                    startHome = startHome,
-                                    onOpened = viewModel::opened,
-                                    dashboard = { openList, goToLists, tabBar ->
-                                        DashboardScreen(
-                                            hiltViewModel<DashboardViewModel>(),
-                                            hiltViewModel<HomeViewModel>(),
-                                            hiltViewModel<AskViewModel>(),
-                                            onOpenList = openList,
-                                            onOpenSettings = { settingsShown = true },
-                                            onGoToLists = goToLists,
-                                            tabBar = tabBar,
-                                            inbox = homeInbox,
-                                            onGoToGroups = { ShellTab.GROUPS.select(navController) },
-                                            onShare = { shareGroupId = it },
-                                            onOpenRecipe = { openRecipe(it, null, null) },
-                                            balancesSheet = { id, shared, onDismiss ->
-                                                BalancesSheet(BalanceScope.list(id, shared), onDismiss)
-                                            },
-                                            askReview = { review, onSaved, onDismiss -> AskReviewSheet(review, onSaved, onDismiss) },
-                                            onOpenReceipts = { opening ->
-                                                val receipt = opening.receiptId
-                                                navController.navigate(
-                                                    if (receipt ==
-                                                        null
-                                                    ) {
-                                                        ReceiptsRoute(opening.search)
-                                                    } else {
-                                                        ReceiptRoute(receipt.toString())
-                                                    },
-                                                ) { launchSingleTop = true }
-                                            },
-                                        )
-                                    },
-                                    groups = { tabBar ->
-                                        GroupsHomeScreen(
-                                            hiltViewModel<GroupsHomeViewModel>(),
-                                            onOpenGroup = { openGroup(it, GroupsGroupRoute(it.toString())) },
-                                            tabBar = tabBar,
-                                            onOpenProject = {
-                                                viewModel.opened(it)
-                                                navController.openList(it)
-                                            },
-                                            onNewProject = { onNewProject(null) }.takeIf { v2 },
-                                            onShare = { shareGroupId = it },
-                                        )
-                                    },
-                                    insights = { section, openReceipts, openBasketTracker, onBack ->
-                                        val analytics = hiltViewModel<AnalyticsViewModel>()
-                                        // The section asked for, once: the person's own pick stays after that.
-                                        var chosen by rememberSaveable { mutableStateOf(false) }
-                                        LaunchedEffect(analytics) {
-                                            if (!chosen) {
-                                                AnalyticsSection.entries.firstOrNull { it.raw == section }?.let(
-                                                    analytics::selectSection,
-                                                )
-                                            }
-                                            chosen = true
-                                        }
-                                        AnalyticsScreen(
-                                            analytics,
-                                            onOpenReceipts = openReceipts,
-                                            onScanReceipt = onScanReceipt,
-                                            tabBar = {},
-                                            onExport = { export = UUID.randomUUID().toString() },
-                                            onOpenBasketTracker = openBasketTracker,
-                                            onBack = onBack,
-                                        )
-                                    },
-                                    home = { openList, tabBar ->
-                                        val home = hiltViewModel<HomeViewModel>()
-                                        HomeScreen(
-                                            home,
-                                            onOpenList = { openList(it.id) },
-                                            // There is no Analytics tab: Lists' search finds Insights.
-                                            onShowInsights = { navController.navigate(InsightsRoute()) { launchSingleTop = true } },
-                                            onNewList = onNewList,
-                                            tabBar = tabBar,
-                                            onShowSettings = { settingsShown = true },
-                                            inbox = homeInbox,
-                                            onOpenArchivedTrip = { archivedTrip = it.toString() },
-                                            onShowRecipes =
-                                                {
-                                                    navController.navigate(
-                                                        RecipesRoute,
-                                                    ) { launchSingleTop = true }
-                                                }.takeIf { v2 },
-                                            onShowReceipts =
-                                                {
-                                                    navController.navigate(
-                                                        ReceiptsRoute(),
-                                                    ) { launchSingleTop = true }
-                                                }.takeIf { v2 },
-                                            // Into the list Home offers it for (iOS `firstGroceryList`, less any list waiting out a delete).
-                                            onBuyAgain = {
-                                                home.state.value.content.primaryWritableList
-                                                    ?.let { buyAgain = BuyAgainRequest.FromHome(it.id) }
-                                            },
-                                        )
-                                    },
-                                    group = { route, folders, onBack ->
-                                        RouteId(route, onBack) { groupId ->
-                                            val openList = { id: UUID ->
-                                                viewModel.opened(id)
-                                                navController.openList(id)
-                                            }
-                                            ListRowsHost(hiltViewModel<HomeViewModel>(folders), onOpenList = { openList(it.id) }) { rows ->
-                                                GroupScreen(
-                                                    groupId,
-                                                    onClose = onBack,
-                                                    onNewList = {
-                                                        onNewList()
-                                                        newListFolder = groupId.toString()
-                                                    },
-                                                    onShare = { shareGroupId = it },
-                                                    folders = hiltViewModel<GroupsHomeViewModel>(folders),
-                                                    listRows = rows,
-                                                    onNewProject = { onNewProject(groupId) }.takeIf { v2 },
-                                                    activitySheet = { entries, onDismiss -> ActivityFeedSheet(entries, onDismiss) },
-                                                )
-                                            }
-                                        }
-                                    },
-                                    list = { route, onBack ->
-                                        // Home opens lists by their UUID.
-                                        RouteId(route, onBack) { listId ->
-                                            // A trip or a stop opens the trip's screens on the trip's root (iOS `openListColumn`,
-                                            // ViewsHomeView.swift:243-252); any other list its own.
-                                            val listOrTrip: @Composable () -> Unit = {
-                                                ListOrTrip(
-                                                    listId,
-                                                    trip = { rootId ->
-                                                        TripRoot(
-                                                            rootId,
-                                                            onBack = onBack,
-                                                            // The bill screens of a trip's nodes (seams review S1); a stop's bills are its own list's.
-                                                            billScanner = { id, shared, onSaved, onDismiss ->
-                                                                BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })
-                                                            },
-                                                            billsSheet = { id, shared, lists, onDismiss ->
-                                                                BillsSheet(BillScope(id, shared), onDismiss, lists, tripRoot = rootId)
-                                                            },
-                                                            billSheet = { billId, id, shared, onDismiss ->
-                                                                BillClaimSheet(BillRef(billId, id, shared), onDismiss)
-                                                            },
-                                                            // Balances over the whole trip, Add Expense on its root, and a tapped payment's route (M8 §9.2, §9.10).
-                                                            balancesSheet = { root, shared, focus, onDismiss ->
-                                                                TripBalancesSheet(root, shared, onDismiss, focus)
-                                                            },
-                                                            expenseSheet = { id, shared, onDismiss ->
-                                                                QuickExpenseSheet(QuickExpenseRequest(id, shared), onDismiss)
-                                                            },
-                                                            settlementRoute = { ids, onOpen -> SettlementAlertEffect(ids, true, onOpen) },
-                                                            v2 = v2,
-                                                            checklist = { id, onClose -> TripChecklist(id, onClose) },
-                                                            onOpenCopy = {
-                                                                viewModel.opened(it)
-                                                                navController.pushList(it)
-                                                            },
-                                                        )
-                                                    },
-                                                    list = {
-                                                        ListDetailScreen(
-                                                            hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> {
-                                                                it.create(
-                                                                    listId,
-                                                                )
-                                                            },
-                                                            onBack = onBack,
-                                                            onStartFromTemplate = { templateStartId = listId.toString() },
-                                                            onViewInsights = {
-                                                                navController.navigate(InsightsRoute(AnalyticsSection.SPENDING.raw))
-                                                            },
-                                                            onAsk = openAsk(listId),
-                                                            // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
-                                                            callerPresenting = templateStartId == listId.toString(),
-                                                            runningLow = { id, add -> if (v2) RunningLowHints(id, add) },
-                                                            addToTripSheet = { id, onDismiss -> AddToTripSheet(id, onDismiss) },
-                                                            billScanner = { id, shared, onSaved, onDismiss ->
-                                                                BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })
-                                                            },
-                                                            billsSheet = {
-                                                                id,
-                                                                shared,
-                                                                onDismiss,
-                                                                ->
-                                                                BillsSheet(BillScope(id, shared), onDismiss)
-                                                            },
-                                                            balancesSheet = { id, shared, focus, onDismiss ->
-                                                                BalancesSheet(BalanceScope.list(id, shared), onDismiss, focus)
-                                                            },
-                                                            expenseSheet = { id, shared, onDismiss ->
-                                                                QuickExpenseSheet(QuickExpenseRequest(id, shared), onDismiss)
-                                                            },
-                                                            settlementRoute = {
-                                                                id,
-                                                                onOpen,
-                                                                ->
-                                                                SettlementAlertEffect(listOf(id), true, onOpen)
-                                                            },
-                                                            billSheet = {
-                                                                billId,
-                                                                id,
-                                                                shared,
-                                                                onDismiss,
-                                                                ->
-                                                                BillClaimSheet(BillRef(billId, id, shared), onDismiss)
-                                                            },
-                                                        )
-                                                    },
-                                                )
-                                            }
-                                            if (v2) {
-                                                ProjectDestination(
-                                                    listId,
-                                                    onBack = onBack,
-                                                    onOpenList = {
-                                                        viewModel.opened(it)
-                                                        navController.pushList(it)
-                                                    },
-                                                    onShare = { shareGroupId = it },
-                                                    onOpenRecipe = openRecipe,
-                                                    reviewsDinner = true,
-                                                    onAsk = openAsk(listId),
-                                                    content = listOrTrip,
-                                                )
-                                            } else {
-                                                listOrTrip()
-                                            }
-                                        }
-                                    },
-                                    recipes = { onBack ->
-                                        RecipeLibraryScreen(
-                                            onBack = onBack,
-                                            onOpenRecipe = { openRecipe(it, null, null) },
-                                            onOpenPlan = {
-                                                viewModel.opened(it)
-                                                navController.pushList(it)
-                                            },
-                                            onOpenInbox = { inboxShown = true }.takeIf { inboxChrome.shown },
-                                        )
-                                    },
-                                    recipe = { route, onBack ->
-                                        RouteId(route.recipeId, onBack) { recipeId ->
-                                            RecipeScreen(
-                                                recipeId,
-                                                onBack = onBack,
-                                                sharedName = route.name.ifEmpty { null },
-                                                servings = route.servings.takeIf { it > 0 },
-                                                // Pushed, so Back returns to the recipe it was suggested on.
-                                                onOpenRecipe = { navController.navigate(RecipePageRoute(it.toString(), "", 0)) },
-                                            )
-                                        }
-                                    },
-                                    listsTab = { homeEntry, openList ->
-                                        val home = hiltViewModel<HomeViewModel>(homeEntry)
-                                        ListsTabEffects(home) { id ->
-                                            closeSheets()
-                                            openList(id)
-                                        }
-                                    },
-                                    sheets = { entry, openList ->
-                                        // The "Start List" prompt over the template's screen; Start opens the new list in its place
-                                        // (iOS sets `openListID`, ViewsListDetailView.swift:518).
-                                        shareGroupId?.let { id ->
-                                            ShareListSheet(
-                                                shareListViewModel(id),
-                                                onDismiss = { shareGroupId = null },
-                                                onLeave = { shareGroupId = null },
-                                            )
-                                        }
-                                        templateStartId?.let(Ids::parse)?.let { templateId ->
-                                            StartFromTemplatePrompt(
-                                                hiltViewModel<HomeViewModel>(entry),
-                                                templateId,
-                                                onStarted = { openList(it.id) },
-                                                onDismiss = { templateStartId = null },
-                                            )
-                                        }
-                                        // Settings over Home, with a view model of its own made from Home's entry.
-                                        if (settingsShown) {
-                                            SettingsSheet(
-                                                settingsViewModel(entry),
-                                                onDismiss = { settingsShown = false },
-                                                onOpenInsights = {
-                                                    settingsShown = false
-                                                    navController.navigate(InsightsRoute()) { launchSingleTop = true }
-                                                },
-                                            )
-                                        }
-                                        // A list or trip opens on Home once the sheet has closed; a receipt on the Analytics tab, over Receipts.
-                                        if (inboxShown) {
-                                            InboxSheetHost(
-                                                InboxOpeners(
-                                                    openList = openList,
-                                                    openReceipt = { id ->
-                                                        // Insights opens over this tab, with Receipts above it.
-                                                        navController.navigate(InsightsRoute()) { launchSingleTop = true }
-                                                        navController.navigate(ReceiptsRoute()) { launchSingleTop = true }
-                                                        navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true }
-                                                    },
-                                                    openRecipe = { id: UUID -> openRecipe(id, null, null) }.takeIf { v2 },
-                                                    bookingSheet = inboxBookingSheet.takeIf { v2 },
-                                                    learnedRules = inboxLearnedRules.takeIf { v2 },
-                                                ),
-                                                onDismiss = { inboxShown = false },
-                                                viewModel = hiltViewModel(entry),
-                                            )
-                                        }
-                                        // Over whatever the Lists tab shows, so it can slide away over the list it opens.
-                                        newListPresentation?.let { presentation ->
-                                            val filing = hiltViewModel<HomeViewModel>(entry)
-                                            val scope = rememberCoroutineScope()
-                                            NewListSheet(
-                                                hiltViewModel<NewListViewModel>(entry),
-                                                presentation,
-                                                onOpenList = { list ->
-                                                    val folder = newListFolder?.let(Ids::parse)
-                                                    if (folder == null) {
-                                                        openList(list.id)
-                                                    } else {
-                                                        // It opens once it is in the folder.
-                                                        scope.launch {
-                                                            filing.fileNewList(list, folder)
-                                                            openList(list.id)
-                                                        }
-                                                    }
-                                                },
-                                                onDismiss = { newListPresentation = null },
-                                            )
-                                        }
-                                    },
-                                    // The Basket Tracker (M11f, its Insights card shown once a basket exists, as iOS's is).
-                                    basketTracker = { openBasket, onBack ->
-                                        BasketTrackerScreen(
-                                            hiltViewModel<BasketTrackerViewModel>(),
-                                            onBack = onBack,
-                                            onOpenBasket = openBasket,
-                                        )
-                                    },
-                                    basket = { route, onBack ->
-                                        // Baskets open by their UUID.
-                                        RouteId(route, onBack) { basketId ->
-                                            BasketDetailScreen(
-                                                hiltViewModel<BasketDetailViewModel, BasketDetailViewModel.Factory> { it.create(basketId) },
-                                                onBack = onBack,
-                                            )
-                                        }
-                                    },
-                                    receipts = { search, openReceipt, onBack ->
-                                        val receipts = hiltViewModel<ReceiptsViewModel>()
-                                        // The words asked for, once: what the person types stays after that.
-                                        var searched by rememberSaveable { mutableStateOf(false) }
-                                        LaunchedEffect(receipts) {
-                                            if (!searched && search.isNotEmpty()) receipts.search(search)
-                                            searched = true
-                                        }
-                                        ReceiptsScreen(
-                                            receipts,
-                                            onBack = onBack,
-                                            onOpenReceipt = openReceipt,
-                                            onScanReceipt = onScanReceipt,
-                                            onSplitBill = { billScan = UUID.randomUUID().toString() },
-                                            onOpenBills = { personalBills = true },
-                                        )
-                                    },
-                                    receipt = { route, onBack ->
-                                        // Receipts open by their UUID.
-                                        RouteId(route, onBack) { receiptId ->
-                                            ReceiptDetailScreen(
-                                                hiltViewModel<ReceiptDetailViewModel, ReceiptDetailViewModel.Factory> {
-                                                    it.create(
-                                                        receiptId,
-                                                    )
-                                                },
-                                                onBack = onBack,
-                                                onBuyAgain = { buyAgain = BuyAgainRequest.FromReceipt(it.id) },
-                                                onSplit = { splitShowing.show(current.lease.generation, it) },
-                                            )
-                                        }
-                                    },
-                                )
-                            }
-                            archivedTrip?.let(Ids::parse)?.let { id ->
-                                key(id) {
-                                    TripRoot(
-                                        id,
-                                        onBack = { archivedTrip = null },
-                                        readOnly = true,
-                                        v2 = v2,
-                                        checklist = { list, onClose -> TripChecklist(list, onClose) },
-                                    )
-                                }
-                            }
-                            // ClearList V2: "Added to <place> · Undo" after the Smart Inbox files something, over the app (the inbox's sheet
-                            // shows its own). The box takes no touches.
-                            if (v2 && cooking == null) {
-                                Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomCenter) {
-                                    InboxFiledNoticeHost(Modifier.padding(bottom = FILED_NOTICE_BOTTOM))
-                                }
-                            }
-                            // Over whichever tab opened it, as iOS's sheet covers the tab bar. A receipt read ends in its review,
-                            // where it's saved (M11c).
-                            receiptScan?.let { showing ->
-                                key(showing) {
-                                    ReceiptScanner(onDismiss = { receiptScan = null })
-                                }
-                            }
-                            // Over whichever tab opened it, as iOS's sheets cover the tab bar.
-                            billScan?.let { showing ->
-                                key(showing) {
-                                    BillScanner(
-                                        BillScope(null, false),
-                                        onDismiss = {
-                                            billScan = null
-                                            savedBill?.let { openedBill = it }
-                                            savedBill = null
-                                        },
-                                        onBillSaved = { savedBill = it.encode() },
-                                    )
-                                }
-                            }
-                            if (personalBills) {
-                                Box(Modifier.fillMaxSize()) { PersonalBillsScreen(onBack = { personalBills = false }) }
-                            }
-                            openedBill?.let(BillRef::decode)?.let { ref ->
-                                key(ref) { BillClaimSheet(ref, onDismiss = { openedBill = null }) }
-                            }
-                            buyAgain?.let { request -> key(request) { BuyAgainSheet(request, onDismiss = { buyAgain = null }) } }
-                            grocerySplit?.let { request -> key(request) { GrocerySplitSheet(request, onClosed = splitShowing::closed) } }
-                            export?.let { showing -> key(showing) { ExportSheet(onDismiss = { export = null }) } }
-                            newProject?.let { showing ->
-                                val group = Ids.parse(showing.substringBefore('|'))
-                                key(showing) {
-                                    ProjectSheet(
-                                        projectSheetViewModel(null, group, showing),
-                                        onDismiss = { newProject = null },
-                                        onCreated = { made ->
-                                            val problem = made.groupProblem
-                                            if (problem == null) {
-                                                viewModel.opened(made.id)
-                                                navController.openList(made.id)
-                                            } else {
-                                                projectNotice =
-                                                    resources.getString(ListDetailR.string.project_outside_group, made.name, problem)
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                            projectNotice?.let {
-                                OkAlert(stringResource(ListDetailR.string.project_new_title), it, onDismiss = { projectNotice = null })
-                            }
-                            notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
-                            pendingLink?.let { pending ->
-                                LinkConfirmationDialog(
-                                    summary = pending.summary,
-                                    confirmLabel = LinkConfirmationCopy.button(pending),
-                                    onConfirm = { viewModel.confirmPendingLink(pending) },
-                                    onCancel = viewModel::cancelPendingLink,
-                                )
-                            }
-                            linkNotice?.let { notice ->
-                                val body =
-                                    when (notice) {
-                                        LinkWriteNotice.LIST_MISSING -> R.string.list_not_on_device
-                                        LinkWriteNotice.VIEW_ONLY -> R.string.list_view_only
-                                        LinkWriteNotice.LOOKUP_FAILED -> R.string.list_link_failed
-                                    }
-                                OkAlert(
-                                    stringResource(R.string.list_not_on_device_title),
-                                    stringResource(body),
-                                    onDismiss = viewModel::dismissLinkNotice,
-                                )
-                            }
-                            recipeNotice?.let { RecipeNoticeDialog(it, onDismiss = viewModel::dismissRecipeNotice) }
-                            watchRefusal?.let { WatchRefusalDialog(it, onDismiss = viewModel::watchRefusalSeen) }
-                            ShortcutReplies(viewModel)
-                            DisplayNamePromptHost(viewModel.joinNamePrompter)
-                            SharedBookingHost(viewModel)
-                            if (ask != null) {
-                                ShellAsk(
-                                    ask,
-                                    target = Ids.parse(askTarget),
-                                    onOpenList = {
-                                        viewModel.opened(it)
-                                        navController.openList(it)
-                                    },
-                                )
-                            }
-                            if (cooking != null) {
-                                CookingHost(hiltViewModel<CookingViewModel>(), cooking, viewModel::closeCooking)
+                        val navController = rememberNavController()
+                        val v2 by viewModel.v2.collectAsStateWithLifecycle()
+                        val resources = LocalResources.current
+                        // Decided once, and kept: the graph's start never moves under a running app.
+                        val startHome = rememberSaveable { viewModel.launchTab() == ShellTab.HOME }
+                        // The template whose screen asked to start a list from it (its banner's Start List).
+                        var templateStartId by rememberSaveable { mutableStateOf<String?>(null) }
+                        // The group Share Group opens the share sheet for (a group's root shares as a list does, docs/groups/DESIGN.md D7).
+                        var shareGroupId by remember { mutableStateOf<UUID?>(null) }
+                        // The receipt scanner while it shows (iOS `showReceiptScanner` on Analytics and Receipts): a new
+                        // showing each time it opens.
+                        var receiptScan by rememberSaveable { mutableStateOf<String?>(null) }
+                        val onScanReceipt = { receiptScan = UUID.randomUUID().toString() }
+                        // Split a Bill on Receipts (iOS `showBillScanner` there), the personal bills (its Bills row), and a saved
+                        // bill's claim screen, which opens once the scanner has closed (holiday plan M7).
+                        var billScan by rememberSaveable { mutableStateOf<String?>(null) }
+                        var personalBills by rememberSaveable { mutableStateOf(false) }
+                        var savedBill by rememberSaveable { mutableStateOf<String?>(null) }
+                        var openedBill by rememberSaveable { mutableStateOf<String?>(null) }
+                        // Buy Again while it shows (iOS `showBuyAgain` on Home and on a receipt's screen), over whichever tab
+                        // opened it.
+                        var buyAgain by rememberSaveable(stateSaver = BuyAgainRequest.Saver) { mutableStateOf<BuyAgainRequest?>(null) }
+                        // The grocery split sheet over Receipt details (iOS `splitRequest` there), kept over a configuration change; the
+                        // review's is shown by the review itself.
+                        val splitShowing = hiltViewModel<GrocerySplitShowing>()
+                        val grocerySplit = splitShowing.request(current.lease.generation)
+                        // Export Data while it shows (iOS `showExportSheet` on Analytics): a new showing each time it opens.
+                        var export by rememberSaveable { mutableStateOf<String?>(null) }
+                        // An archived trip, opened from the Archive: its screens with nothing to change (iOS `ArchivedListDetailView`).
+                        var archivedTrip by rememberSaveable { mutableStateOf<String?>(null) }
+                        // A list asked for from outside (a notification's tap, a widget, a link, a shortcut) is what the
+                        // person wants to see. These sheets are windows of their own over every screen, so the list would
+                        // open behind whichever was up: they go first. (iOS pushes the list under its sheet: Settings stays
+                        // up over it until closed, while New List goes, docs/ios-reference/notification-tap.)
+                        // A tapped Smart Inbox alert (iOS `openInboxRequest`, ViewsHomeView.swift:390): the sheet opens, once.
+                        val inboxRequest by viewModel.openInbox.collectAsStateWithLifecycle()
+                        val closeSheets = {
+                            settingsShown = false
+                            inboxShown = false
+                            newListPresentation = null
+                            newProject = null
+                            templateStartId = null
+                            receiptScan = null
+                            billScan = null
+                            openedBill = null
+                            buyAgain = null
+                            export = null
+                        }
+                        LaunchedEffect(inboxRequest) {
+                            if (inboxRequest != null) {
+                                closeSheets()
+                                inboxShown = true
+                                viewModel.inboxOpened()
                             }
                         }
+                        // The widget links that open a surface rather than a list (docs/widgets/DESIGN.md W21): the receipt
+                        // scanner, the Smart Inbox (only once smart filing is on, as iOS), and a group's page (the router has
+                        // already checked the account can read it).
+                        val scannerLink by viewModel.openReceiptScanner.collectAsStateWithLifecycle()
+                        val inboxLink by viewModel.openInboxLink.collectAsStateWithLifecycle()
+                        val groupLink by viewModel.openGroupId.collectAsStateWithLifecycle()
+                        LaunchedEffect(scannerLink) {
+                            if (scannerLink) {
+                                closeSheets()
+                                ShellTab.LISTS.select(navController)
+                                onScanReceipt()
+                                viewModel.widgetLinkHandled(AppSetting.OPEN_RECEIPT_SCANNER)
+                            }
+                        }
+                        LaunchedEffect(inboxLink, inboxChrome.shown) {
+                            if (inboxLink) {
+                                if (inboxChrome.shown) {
+                                    closeSheets()
+                                    ShellTab.LISTS.select(navController)
+                                    inboxShown = true
+                                }
+                                viewModel.widgetLinkHandled(AppSetting.OPEN_INBOX)
+                            }
+                        }
+                        val todayLink by viewModel.openToday.collectAsStateWithLifecycle()
+                        LaunchedEffect(todayLink) {
+                            if (todayLink) {
+                                closeSheets()
+                                ShellTab.HOME.select(navController)
+                                viewModel.widgetLinkHandled(AppSetting.OPEN_TODAY)
+                            }
+                        }
+                        LaunchedEffect(groupLink) {
+                            if (groupLink.isNotEmpty()) {
+                                closeSheets()
+                                ShellTab.GROUPS.select(navController)
+                                navController.navigate(GroupsGroupRoute(groupLink)) { launchSingleTop = true }
+                                viewModel.widgetLinkHandled(AppSetting.OPEN_GROUP_ID)
+                            }
+                        }
+                        val openRecipe = { id: UUID, name: String?, servings: Int? ->
+                            navController.navigate(RecipePageRoute(id.toString(), name.orEmpty(), servings ?: 0)) { launchSingleTop = true }
+                        }
+                        val openGroup = { id: UUID, route: Any ->
+                            viewModel.opened(id)
+                            navController.navigate(route) { launchSingleTop = true }
+                        }
+                        // V2: "Ask ClearList…" from a list, a project or a launcher shortcut. Nothing here sends a question. V1 never
+                        // makes the view model, so it never asks the server whether Ask is there.
+                        val ask = if (v2) hiltViewModel<AskViewModel>(key = "shell-ask") else null
+                        // Where "Add as Item Instead" goes: the list or project Ask was opened on; "" for a shortcut.
+                        var askTarget by rememberSaveable { mutableStateOf("") }
+                        val askOffered = ask?.offered?.collectAsStateWithLifecycle()?.value == true
+                        val openAsk: (UUID) -> (() -> Unit)? = { id ->
+                            ask?.takeIf { askOffered }?.let { model ->
+                                {
+                                    askTarget = id.toString()
+                                    model.openOn(id)
+                                }
+                            }
+                        }
+                        val askLink by viewModel.askLink.collectAsStateWithLifecycle()
+                        LaunchedEffect(askLink, ask) {
+                            val words = askLink ?: return@LaunchedEffect
+                            if (ask != null) {
+                                closeSheets()
+                                askTarget = ""
+                                ask.openShortcut(words)
+                            }
+                            viewModel.askLinkHandled()
+                        }
+                        // Cooking covers the app (iOS's full-screen cover): nothing under it is read or touched.
+                        val cookingRequest by viewModel.cooking.collectAsStateWithLifecycle()
+                        val cooking = cookingRequest.takeIf { v2 }
+                        LaunchedEffect(cooking?.id) { if (cooking != null) closeSheets() }
+                        val cookingBar: @Composable () -> Unit = {
+                            CookingBar(hiltViewModel<CookingBarViewModel>(), viewModel::openCooking)
+                        }
+                        // V2's camera and add button, for the screens whose modules don't know the Smart Inbox.
+                        val smartCapture = remember { InboxSmartCapture { settingsShown = true } }
+                        CompositionLocalProvider(LocalSmartCapture provides smartCapture.takeIf { v2 }) {
+                            MainShell(
+                                navController = navController,
+                                modifier = if (cooking != null) Modifier.clearAndSetSemantics {} else Modifier,
+                                cookingBar = cookingBar.takeIf { v2 },
+                                openListId = openListId,
+                                onNewList = onNewList,
+                                startHome = startHome,
+                                onOpened = viewModel::opened,
+                                dashboard = { openList, goToLists, tabBar ->
+                                    DashboardScreen(
+                                        hiltViewModel<DashboardViewModel>(),
+                                        hiltViewModel<HomeViewModel>(),
+                                        hiltViewModel<AskViewModel>(),
+                                        onOpenList = openList,
+                                        onOpenSettings = { settingsShown = true },
+                                        onGoToLists = goToLists,
+                                        tabBar = tabBar,
+                                        inbox = homeInbox,
+                                        onGoToGroups = { ShellTab.GROUPS.select(navController) },
+                                        onShare = { shareGroupId = it },
+                                        onOpenRecipe = { openRecipe(it, null, null) },
+                                        balancesSheet = { id, shared, onDismiss ->
+                                            BalancesSheet(BalanceScope.list(id, shared), onDismiss)
+                                        },
+                                        askReview = { review, onSaved, onDismiss -> AskReviewSheet(review, onSaved, onDismiss) },
+                                        onOpenReceipts = { opening ->
+                                            val receipt = opening.receiptId
+                                            navController.navigate(
+                                                if (receipt == null) ReceiptsRoute(opening.search) else ReceiptRoute(receipt.toString()),
+                                            ) { launchSingleTop = true }
+                                        },
+                                    )
+                                },
+                                groups = { tabBar ->
+                                    GroupsHomeScreen(
+                                        hiltViewModel<GroupsHomeViewModel>(),
+                                        onOpenGroup = { openGroup(it, GroupsGroupRoute(it.toString())) },
+                                        tabBar = tabBar,
+                                        onOpenProject = {
+                                            viewModel.opened(it)
+                                            navController.openList(it)
+                                        },
+                                        onNewProject = { onNewProject(null) }.takeIf { v2 },
+                                        onShare = { shareGroupId = it },
+                                    )
+                                },
+                                insights = { section, openReceipts, openBasketTracker, onBack ->
+                                    val analytics = hiltViewModel<AnalyticsViewModel>()
+                                    // The section asked for, once: the person's own pick stays after that.
+                                    var chosen by rememberSaveable { mutableStateOf(false) }
+                                    LaunchedEffect(analytics) {
+                                        if (!chosen) {
+                                            AnalyticsSection.entries.firstOrNull { it.raw == section }?.let(
+                                                analytics::selectSection,
+                                            )
+                                        }
+                                        chosen = true
+                                    }
+                                    AnalyticsScreen(
+                                        analytics,
+                                        onOpenReceipts = openReceipts,
+                                        onScanReceipt = onScanReceipt,
+                                        tabBar = {},
+                                        onExport = { export = UUID.randomUUID().toString() },
+                                        onOpenBasketTracker = openBasketTracker,
+                                        onBack = onBack,
+                                    )
+                                },
+                                home = { openList, tabBar ->
+                                    val home = hiltViewModel<HomeViewModel>()
+                                    HomeScreen(
+                                        home,
+                                        onOpenList = { openList(it.id) },
+                                        // There is no Analytics tab: Lists' search finds Insights.
+                                        onShowInsights = { navController.navigate(InsightsRoute()) { launchSingleTop = true } },
+                                        onNewList = onNewList,
+                                        tabBar = tabBar,
+                                        onShowSettings = { settingsShown = true },
+                                        inbox = homeInbox,
+                                        onOpenArchivedTrip = { archivedTrip = it.toString() },
+                                        onShowRecipes = { navController.navigate(RecipesRoute) { launchSingleTop = true } }.takeIf { v2 },
+                                        onShowReceipts =
+                                            {
+                                                navController.navigate(
+                                                    ReceiptsRoute(),
+                                                ) { launchSingleTop = true }
+                                            }.takeIf { v2 },
+                                        // Into the list Home offers it for (iOS `firstGroceryList`, less any list waiting out a delete).
+                                        onBuyAgain = {
+                                            home.state.value.content.primaryWritableList
+                                                ?.let { buyAgain = BuyAgainRequest.FromHome(it.id) }
+                                        },
+                                    )
+                                },
+                                group = { route, folders, onBack ->
+                                    RouteId(route, onBack) { groupId ->
+                                        val openList = { id: UUID ->
+                                            viewModel.opened(id)
+                                            navController.openList(id)
+                                        }
+                                        ListRowsHost(hiltViewModel<HomeViewModel>(folders), onOpenList = { openList(it.id) }) { rows ->
+                                            GroupScreen(
+                                                groupId,
+                                                onClose = onBack,
+                                                onNewList = {
+                                                    onNewList()
+                                                    newListFolder = groupId.toString()
+                                                },
+                                                onShare = { shareGroupId = it },
+                                                folders = hiltViewModel<GroupsHomeViewModel>(folders),
+                                                listRows = rows,
+                                                onNewProject = { onNewProject(groupId) }.takeIf { v2 },
+                                                activitySheet = { entries, onDismiss -> ActivityFeedSheet(entries, onDismiss) },
+                                            )
+                                        }
+                                    }
+                                },
+                                list = { route, onBack ->
+                                    // Home opens lists by their UUID.
+                                    RouteId(route, onBack) { listId ->
+                                        // A trip or a stop opens the trip's screens on the trip's root (iOS `openListColumn`,
+                                        // ViewsHomeView.swift:243-252); any other list its own.
+                                        val listOrTrip: @Composable () -> Unit = {
+                                            ListOrTrip(
+                                                listId,
+                                                trip = { rootId ->
+                                                    TripRoot(
+                                                        rootId,
+                                                        onBack = onBack,
+                                                        // The bill screens of a trip's nodes (seams review S1); a stop's bills are its own list's.
+                                                        billScanner = { id, shared, onSaved, onDismiss ->
+                                                            BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })
+                                                        },
+                                                        billsSheet = { id, shared, lists, onDismiss ->
+                                                            BillsSheet(BillScope(id, shared), onDismiss, lists, tripRoot = rootId)
+                                                        },
+                                                        billSheet = { billId, id, shared, onDismiss ->
+                                                            BillClaimSheet(BillRef(billId, id, shared), onDismiss)
+                                                        },
+                                                        // Balances over the whole trip, Add Expense on its root, and a tapped payment's route (M8 §9.2, §9.10).
+                                                        balancesSheet = { root, shared, focus, onDismiss ->
+                                                            TripBalancesSheet(root, shared, onDismiss, focus)
+                                                        },
+                                                        expenseSheet = { id, shared, onDismiss ->
+                                                            QuickExpenseSheet(QuickExpenseRequest(id, shared), onDismiss)
+                                                        },
+                                                        settlementRoute = { ids, onOpen -> SettlementAlertEffect(ids, true, onOpen) },
+                                                        v2 = v2,
+                                                        checklist = { id, onClose -> TripChecklist(id, onClose) },
+                                                        onOpenCopy = {
+                                                            viewModel.opened(it)
+                                                            navController.pushList(it)
+                                                        },
+                                                    )
+                                                },
+                                                list = {
+                                                    ListDetailScreen(
+                                                        hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> {
+                                                            it.create(
+                                                                listId,
+                                                            )
+                                                        },
+                                                        onBack = onBack,
+                                                        onStartFromTemplate = { templateStartId = listId.toString() },
+                                                        onViewInsights = {
+                                                            navController.navigate(InsightsRoute(AnalyticsSection.SPENDING.raw))
+                                                        },
+                                                        onAsk = openAsk(listId),
+                                                        // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
+                                                        callerPresenting = templateStartId == listId.toString(),
+                                                        runningLow = { id, add -> if (v2) RunningLowHints(id, add) },
+                                                        addToTripSheet = { id, onDismiss -> AddToTripSheet(id, onDismiss) },
+                                                        billScanner = { id, shared, onSaved, onDismiss ->
+                                                            BillScanner(BillScope(id, shared), onDismiss, { onSaved(it.id) })
+                                                        },
+                                                        billsSheet = {
+                                                            id,
+                                                            shared,
+                                                            onDismiss,
+                                                            ->
+                                                            BillsSheet(BillScope(id, shared), onDismiss)
+                                                        },
+                                                        balancesSheet = { id, shared, focus, onDismiss ->
+                                                            BalancesSheet(BalanceScope.list(id, shared), onDismiss, focus)
+                                                        },
+                                                        expenseSheet = { id, shared, onDismiss ->
+                                                            QuickExpenseSheet(QuickExpenseRequest(id, shared), onDismiss)
+                                                        },
+                                                        settlementRoute = { id, onOpen -> SettlementAlertEffect(listOf(id), true, onOpen) },
+                                                        billSheet = {
+                                                            billId,
+                                                            id,
+                                                            shared,
+                                                            onDismiss,
+                                                            ->
+                                                            BillClaimSheet(BillRef(billId, id, shared), onDismiss)
+                                                        },
+                                                    )
+                                                },
+                                            )
+                                        }
+                                        if (v2) {
+                                            ProjectDestination(
+                                                listId,
+                                                onBack = onBack,
+                                                onOpenList = {
+                                                    viewModel.opened(it)
+                                                    navController.pushList(it)
+                                                },
+                                                onShare = { shareGroupId = it },
+                                                onOpenRecipe = openRecipe,
+                                                reviewsDinner = true,
+                                                onAsk = openAsk(listId),
+                                                content = listOrTrip,
+                                            )
+                                        } else {
+                                            listOrTrip()
+                                        }
+                                    }
+                                },
+                                recipes = { onBack ->
+                                    RecipeLibraryScreen(
+                                        onBack = onBack,
+                                        onOpenRecipe = { openRecipe(it, null, null) },
+                                        onOpenPlan = {
+                                            viewModel.opened(it)
+                                            navController.pushList(it)
+                                        },
+                                        onOpenInbox = { inboxShown = true }.takeIf { inboxChrome.shown },
+                                    )
+                                },
+                                recipe = { route, onBack ->
+                                    RouteId(route.recipeId, onBack) { recipeId ->
+                                        RecipeScreen(
+                                            recipeId,
+                                            onBack = onBack,
+                                            sharedName = route.name.ifEmpty { null },
+                                            servings = route.servings.takeIf { it > 0 },
+                                            // Pushed, so Back returns to the recipe it was suggested on.
+                                            onOpenRecipe = { navController.navigate(RecipePageRoute(it.toString(), "", 0)) },
+                                        )
+                                    }
+                                },
+                                listsTab = { homeEntry, openList ->
+                                    val home = hiltViewModel<HomeViewModel>(homeEntry)
+                                    ListsTabEffects(home) { id ->
+                                        closeSheets()
+                                        openList(id)
+                                    }
+                                },
+                                sheets = { entry, openList ->
+                                    // The "Start List" prompt over the template's screen; Start opens the new list in its place
+                                    // (iOS sets `openListID`, ViewsListDetailView.swift:518).
+                                    shareGroupId?.let { id ->
+                                        ShareListSheet(
+                                            shareListViewModel(id),
+                                            onDismiss = { shareGroupId = null },
+                                            onLeave = { shareGroupId = null },
+                                        )
+                                    }
+                                    templateStartId?.let(Ids::parse)?.let { templateId ->
+                                        StartFromTemplatePrompt(
+                                            hiltViewModel<HomeViewModel>(entry),
+                                            templateId,
+                                            onStarted = { openList(it.id) },
+                                            onDismiss = { templateStartId = null },
+                                        )
+                                    }
+                                    // Settings over Home, with a view model of its own made from Home's entry.
+                                    if (settingsShown) {
+                                        SettingsSheet(
+                                            settingsViewModel(entry),
+                                            onDismiss = { settingsShown = false },
+                                            onOpenInsights = {
+                                                settingsShown = false
+                                                navController.navigate(InsightsRoute()) { launchSingleTop = true }
+                                            },
+                                        )
+                                    }
+                                    // A list or trip opens on Home once the sheet has closed; a receipt on the Analytics tab, over Receipts.
+                                    if (inboxShown) {
+                                        InboxSheetHost(
+                                            InboxOpeners(
+                                                openList = openList,
+                                                openReceipt = { id ->
+                                                    // Insights opens over this tab, with Receipts above it.
+                                                    navController.navigate(InsightsRoute()) { launchSingleTop = true }
+                                                    navController.navigate(ReceiptsRoute()) { launchSingleTop = true }
+                                                    navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true }
+                                                },
+                                                openRecipe = { id: UUID -> openRecipe(id, null, null) }.takeIf { v2 },
+                                                bookingSheet = inboxBookingSheet.takeIf { v2 },
+                                                learnedRules = inboxLearnedRules.takeIf { v2 },
+                                            ),
+                                            onDismiss = { inboxShown = false },
+                                            viewModel = hiltViewModel(entry),
+                                        )
+                                    }
+                                    // Over whatever the Lists tab shows, so it can slide away over the list it opens.
+                                    newListPresentation?.let { presentation ->
+                                        val filing = hiltViewModel<HomeViewModel>(entry)
+                                        val scope = rememberCoroutineScope()
+                                        NewListSheet(
+                                            hiltViewModel<NewListViewModel>(entry),
+                                            presentation,
+                                            onOpenList = { list ->
+                                                val folder = newListFolder?.let(Ids::parse)
+                                                if (folder == null) {
+                                                    openList(list.id)
+                                                } else {
+                                                    // It opens once it is in the folder.
+                                                    scope.launch {
+                                                        filing.fileNewList(list, folder)
+                                                        openList(list.id)
+                                                    }
+                                                }
+                                            },
+                                            onDismiss = { newListPresentation = null },
+                                        )
+                                    }
+                                },
+                                // The Basket Tracker (M11f, its Insights card shown once a basket exists, as iOS's is).
+                                basketTracker = { openBasket, onBack ->
+                                    BasketTrackerScreen(hiltViewModel<BasketTrackerViewModel>(), onBack = onBack, onOpenBasket = openBasket)
+                                },
+                                basket = { route, onBack ->
+                                    // Baskets open by their UUID.
+                                    RouteId(route, onBack) { basketId ->
+                                        BasketDetailScreen(
+                                            hiltViewModel<BasketDetailViewModel, BasketDetailViewModel.Factory> { it.create(basketId) },
+                                            onBack = onBack,
+                                        )
+                                    }
+                                },
+                                receipts = { search, openReceipt, onBack ->
+                                    val receipts = hiltViewModel<ReceiptsViewModel>()
+                                    // The words asked for, once: what the person types stays after that.
+                                    var searched by rememberSaveable { mutableStateOf(false) }
+                                    LaunchedEffect(receipts) {
+                                        if (!searched && search.isNotEmpty()) receipts.search(search)
+                                        searched = true
+                                    }
+                                    ReceiptsScreen(
+                                        receipts,
+                                        onBack = onBack,
+                                        onOpenReceipt = openReceipt,
+                                        onScanReceipt = onScanReceipt,
+                                        onSplitBill = { billScan = UUID.randomUUID().toString() },
+                                        onOpenBills = { personalBills = true },
+                                    )
+                                },
+                                receipt = { route, onBack ->
+                                    // Receipts open by their UUID.
+                                    RouteId(route, onBack) { receiptId ->
+                                        ReceiptDetailScreen(
+                                            hiltViewModel<ReceiptDetailViewModel, ReceiptDetailViewModel.Factory> { it.create(receiptId) },
+                                            onBack = onBack,
+                                            onBuyAgain = { buyAgain = BuyAgainRequest.FromReceipt(it.id) },
+                                            onSplit = { splitShowing.show(current.lease.generation, it) },
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                        archivedTrip?.let(Ids::parse)?.let { id ->
+                            key(id) {
+                                TripRoot(
+                                    id,
+                                    onBack = { archivedTrip = null },
+                                    readOnly = true,
+                                    v2 = v2,
+                                    checklist = { list, onClose -> TripChecklist(list, onClose) },
+                                )
+                            }
+                        }
+                        // ClearList V2: "Added to <place> · Undo" after the Smart Inbox files something, over the app (the inbox's sheet
+                        // shows its own). The box takes no touches.
+                        if (v2 && cooking == null) {
+                            Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomCenter) {
+                                InboxFiledNoticeHost(Modifier.padding(bottom = FILED_NOTICE_BOTTOM))
+                            }
+                        }
+                        // Over whichever tab opened it, as iOS's sheet covers the tab bar. A receipt read ends in its review,
+                        // where it's saved (M11c).
+                        receiptScan?.let { showing ->
+                            key(showing) {
+                                ReceiptScanner(onDismiss = { receiptScan = null })
+                            }
+                        }
+                        // Over whichever tab opened it, as iOS's sheets cover the tab bar.
+                        billScan?.let { showing ->
+                            key(showing) {
+                                BillScanner(
+                                    BillScope(null, false),
+                                    onDismiss = {
+                                        billScan = null
+                                        savedBill?.let { openedBill = it }
+                                        savedBill = null
+                                    },
+                                    onBillSaved = { savedBill = it.encode() },
+                                )
+                            }
+                        }
+                        if (personalBills) {
+                            Box(Modifier.fillMaxSize()) { PersonalBillsScreen(onBack = { personalBills = false }) }
+                        }
+                        openedBill?.let(BillRef::decode)?.let { ref -> key(ref) { BillClaimSheet(ref, onDismiss = { openedBill = null }) } }
+                        buyAgain?.let { request -> key(request) { BuyAgainSheet(request, onDismiss = { buyAgain = null }) } }
+                        grocerySplit?.let { request -> key(request) { GrocerySplitSheet(request, onClosed = splitShowing::closed) } }
+                        export?.let { showing -> key(showing) { ExportSheet(onDismiss = { export = null }) } }
+                        newProject?.let { showing ->
+                            val group = Ids.parse(showing.substringBefore('|'))
+                            key(showing) {
+                                ProjectSheet(
+                                    projectSheetViewModel(null, group, showing),
+                                    onDismiss = { newProject = null },
+                                    onCreated = { made ->
+                                        val problem = made.groupProblem
+                                        if (problem == null) {
+                                            viewModel.opened(made.id)
+                                            navController.openList(made.id)
+                                        } else {
+                                            projectNotice =
+                                                resources.getString(ListDetailR.string.project_outside_group, made.name, problem)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                        projectNotice?.let {
+                            OkAlert(stringResource(ListDetailR.string.project_new_title), it, onDismiss = { projectNotice = null })
+                        }
+                        notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
+                        pendingLink?.let { pending ->
+                            LinkConfirmationDialog(
+                                summary = pending.summary,
+                                confirmLabel = LinkConfirmationCopy.button(pending),
+                                onConfirm = { viewModel.confirmPendingLink(pending) },
+                                onCancel = viewModel::cancelPendingLink,
+                            )
+                        }
+                        linkNotice?.let { notice ->
+                            val body =
+                                when (notice) {
+                                    LinkWriteNotice.LIST_MISSING -> R.string.list_not_on_device
+                                    LinkWriteNotice.VIEW_ONLY -> R.string.list_view_only
+                                    LinkWriteNotice.LOOKUP_FAILED -> R.string.list_link_failed
+                                }
+                            OkAlert(
+                                stringResource(R.string.list_not_on_device_title),
+                                stringResource(body),
+                                onDismiss = viewModel::dismissLinkNotice,
+                            )
+                        }
+                        recipeNotice?.let { RecipeNoticeDialog(it, onDismiss = viewModel::dismissRecipeNotice) }
+                        watchRefusal?.let { WatchRefusalDialog(it, onDismiss = viewModel::watchRefusalSeen) }
+                        ShortcutReplies(viewModel)
+                        DisplayNamePromptHost(viewModel.joinNamePrompter)
+                        SharedBookingHost(viewModel)
+                        if (ask != null) {
+                            ShellAsk(
+                                ask,
+                                target = Ids.parse(askTarget),
+                                onOpenList = {
+                                    viewModel.opened(it)
+                                    navController.openList(it)
+                                },
+                            )
+                        }
+                        if (cooking != null) {
+                            CookingHost(hiltViewModel<CookingViewModel>(), cooking, viewModel::closeCooking)
+                        }
                     }
-            }
+                }
         }
     }
+}
+
+/** The app's style, light or dark, and whether its items show their pictures. */
+@Composable
+private fun ShellTheme(
+    viewModel: ShellViewModel,
+    style: ClearlistStyle,
+    dark: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val pictures by viewModel.pictures.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalItemPictures provides pictures) { ClearlistTheme(style = style, darkMode = dark, content = content) }
 }
 
 /** Ask ClearList opened from outside Home: its sheet, and the card's review screens. */
