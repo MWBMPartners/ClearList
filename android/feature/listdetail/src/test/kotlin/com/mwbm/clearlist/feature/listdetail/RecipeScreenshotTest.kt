@@ -99,37 +99,68 @@ class RecipeScreenshotTest(
             RecipeContent(RecipeUi(soup.name, mine = soup, document = document), 6, {}, {}, {}, {}, {}, {}, {}, {}, {})
         }
 
-    @Test
-    fun week() =
-        capture("recipe-week") {
-            val days = (21..27).map { "2026-12-$it" }
+    private val days = (21..27).map { "2026-12-$it" }
 
-            fun meal(
-                day: String,
-                slot: MealShopping.Slot,
-                name: String,
-            ) = PlanMeal(
-                MealPlanner.Meal(ListItem(id = UUID.randomUUID(), name = name), PlannedMeal(day, slot, 4)),
-                name,
-                MealPlanner.Source.None,
+    private fun meal(
+        day: String,
+        slot: MealShopping.Slot,
+        name: String,
+        eaten: Boolean = false,
+    ) = PlanMeal(
+        MealPlanner.Meal(
+            ListItem(id = UUID.randomUUID(), name = name, isChecked = eaten),
+            PlannedMeal(day, slot, 4, link = name),
+        ),
+        name,
+        MealPlanner.Source.Mine(soup),
+        canCook = true,
+    )
+
+    private fun weekUi(): PlanUi {
+        val today =
+            listOf(
+                meal("2026-12-22", MealShopping.Slot.LUNCH, "Overnight oats with stewed plums", eaten = true),
+                meal("2026-12-22", MealShopping.Slot.DINNER, "Lemon lentil soup"),
             )
-            MealPlanContent(
-                PlanUi(
-                    plan,
-                    days,
-                    "2026-12-22",
-                    listOf(
-                        meal("2026-12-22", MealShopping.Slot.LUNCH, "Overnight oats with stewed plums"),
-                        meal("2026-12-22", MealShopping.Slot.DINNER, "Lemon lentil soup"),
-                        meal("2026-12-24", MealShopping.Slot.DINNER, "Leftovers"),
-                    ),
-                    emptyList(),
-                    emptyList(),
-                    canEdit = true,
-                ),
-                PlanActions({}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}),
-            )
+        return PlanUi(
+            plan,
+            days,
+            "2026-12-22",
+            today + meal("2026-12-24", MealShopping.Slot.DINNER, "Leftovers"),
+            emptyList(),
+            listOf(PlanList(UUID(0, 1), "This week shopping", 3)),
+            canEdit = true,
+            cookToday = today.takeLast(1),
+        )
+    }
+
+    private val actions = PlanActions({}, {}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {})
+
+    @Test
+    fun week() = capture("recipe-week") { MealPlanContent(weekUi(), actions) }
+
+    @Test
+    fun addMeal() =
+        capture("meal-add") {
+            val recipes = listOf(soup, Recipe(name = "Overnight oats with stewed plums", isFavourite = true))
+            AddMealContent(AddMealUi(plans = listOf(plan), recipes = recipes, loaded = true), plan.id, {}, { _, _ -> }, day = days[0])
         }
+
+    @Test
+    fun addRecipe() =
+        capture("meal-add-recipe") {
+            AddMealContent(AddMealUi(recipes = listOf(soup), loaded = true), plan.id, {}, { _, _ -> }, soup.id, 4)
+        }
+
+    @Test
+    fun meal() =
+        capture("meal") {
+            val ui = weekUi()
+            MealContent(ui, ui.meals[1], {}, {}, {}, { _, _, _ -> }, {}, {}, {})
+        }
+
+    @Test
+    fun repeatMeal() = capture("meal-repeat") { RepeatMealContent(days, days[0], {}, {}) }
 
     @Test
     fun shopping() =

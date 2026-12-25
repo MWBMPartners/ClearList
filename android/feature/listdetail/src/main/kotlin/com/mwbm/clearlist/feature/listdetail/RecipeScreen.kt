@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -398,7 +400,9 @@ internal fun RecipeContent(
                     onResolve,
                     onStartCooking,
                 )
-                kitchenSections(kitchen, onOpenRecipe)
+                item(key = "kitchen") {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { KitchenSections(kitchen, onOpenRecipe) }
+                }
             }
             ui.unreadable != null ->
                 item {

@@ -477,8 +477,9 @@ class StringResourcesTest {
                 "list_private_footer" to
                     "A private list's name and items are left out when the AI suggests a list. " +
                     "It still gets suggestions from what you file there, worked out on this iPhone.",
-                // iOS joins the estimate's two sentences with +, and lists the names inside the interpolation.
-                "kitchen_estimate_detail" to "ingredients have a price on your receipts, one of each as last paid. ",
+                // iOS joins the estimate's two sentences, broken mid-sentence, with +, and lists the names inside the interpolation.
+                "kitchen_about" to "PageNote(\"About \\(",
+                "kitchen_estimate_detail" to "price on your receipts, one of each as last paid. Oldest price from ",
                 "kitchen_uses" to "Uses more of the \\(shared.formatted",
                 // Cooking writes these around a count, a list of names or two pieces of equipment (UtilitiesCookSession.swift:470,
                 // ViewsCookingEntry.swift:340, ViewsCookingScreen.swift:366).

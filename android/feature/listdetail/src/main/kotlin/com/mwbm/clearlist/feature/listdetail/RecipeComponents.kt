@@ -90,15 +90,7 @@ internal fun RecipeScaffold(
             .imePadding()
             .testTag(tag),
     ) {
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StyleIconButton("chevron.left", stringResource(R.string.list_back), onBack, Modifier.testTag("$tag-back"))
-            BasicText(title, Modifier.weight(1f).semantics { heading() }, style = appText(17f, colors.text, FontWeight.SemiBold))
-            actions()
-        }
+        RecipeBar(title, tag, onBack, actions)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 Modifier.widthIn(max = 720.dp).fillMaxSize().navigationBarsPadding(),
@@ -108,6 +100,29 @@ internal fun RecipeScaffold(
                 content = content,
             )
         }
+    }
+}
+
+/** A page's bar: back, its title and what it can do. */
+@Composable
+internal fun RecipeBar(
+    title: String,
+    tag: String,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StyleIconButton("chevron.left", stringResource(R.string.list_back), onBack, Modifier.testTag("$tag-back"))
+        BasicText(
+            title,
+            Modifier.weight(1f).semantics { heading() },
+            style = appText(17f, ClearlistTheme.colors.text, FontWeight.SemiBold),
+        )
+        actions()
     }
 }
 
@@ -446,32 +461,8 @@ internal fun RecipeSheetContent(
     bottom: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = ClearlistTheme.colors
     Column(Modifier.fillMaxSize().imePadding().testTag(tag)) {
-        SheetBar(
-            title,
-            height = 56.dp,
-            leading = {
-                SheetButton(
-                    stringResource(R.string.recipe_cancel),
-                    appText(17f, colors.text, FontWeight.SemiBold),
-                    Modifier.testTag(cancelTag),
-                    onClick = onDismiss,
-                )
-            },
-            trailing =
-                confirm?.let {
-                    {
-                        SheetButton(
-                            it.text,
-                            appText(17f, if (it.enabled) colors.text else colors.textTertiary, FontWeight.SemiBold),
-                            Modifier.testTag(it.tag),
-                            enabled = it.enabled,
-                            onClick = it.onClick,
-                        )
-                    }
-                },
-        )
+        RecipeSheetBar(title, cancelTag, onDismiss, confirm)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier
@@ -486,6 +477,41 @@ internal fun RecipeSheetContent(
         }
         bottom?.invoke()
     }
+}
+
+/** Cancel, the title and perhaps [confirm]. */
+@Composable
+internal fun RecipeSheetBar(
+    title: String,
+    cancelTag: String,
+    onDismiss: () -> Unit,
+    confirm: SheetConfirm? = null,
+) {
+    val colors = ClearlistTheme.colors
+    SheetBar(
+        title,
+        height = 56.dp,
+        leading = {
+            SheetButton(
+                stringResource(R.string.recipe_cancel),
+                appText(17f, colors.text, FontWeight.SemiBold),
+                Modifier.testTag(cancelTag),
+                onClick = onDismiss,
+            )
+        },
+        trailing =
+            confirm?.let {
+                {
+                    SheetButton(
+                        it.text,
+                        appText(17f, if (it.enabled) colors.text else colors.textTertiary, FontWeight.SemiBold),
+                        Modifier.testTag(it.tag),
+                        enabled = it.enabled,
+                        onClick = it.onClick,
+                    )
+                }
+            },
+    )
 }
 
 /** A value that opens something to change it (a day's picker). */
