@@ -229,6 +229,19 @@ public data class NewListForm(
             )
         }
 
+        /**
+         * The form for a list made to save something to (API_CONTRACT §22): grocery for shopping, else the kind its name
+         * suggests, else general. Never a trip, which is an itinerary and not a list to keep things on.
+         */
+        public fun forSaving(
+            name: String,
+            grocery: Boolean,
+            defaultAccentHex: String,
+        ): NewListForm {
+            val start = start(if (grocery) ListType.GROCERY else ListType.GENERAL, defaultAccentHex)
+            return if (grocery || ListKind.suggested(name)?.id == "trip") start.copy(name = name) else start.typing(name)
+        }
+
         /** Swift `trimmingCharacters(in: .whitespacesAndNewlines)`: Unicode spaces and separators, tab, line breaks and NEL. */
         public fun trimmed(text: String): String = SwiftText.trimmed(text)
     }

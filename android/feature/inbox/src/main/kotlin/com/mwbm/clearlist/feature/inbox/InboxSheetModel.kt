@@ -220,7 +220,7 @@ public object InboxSheetModel {
         }
 
     /**
-     * Decided more than 24 hours ago. What was filed by itself stays for its week, as "Filed by Itself This Week" says it
+     * Decided more than 24 hours ago. What was filed by itself stays for its week, as its own section says it
      * can be undone below. A row with no date stays.
      */
     private fun hasLeft(

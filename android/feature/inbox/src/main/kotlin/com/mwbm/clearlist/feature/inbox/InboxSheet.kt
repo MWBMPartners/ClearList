@@ -246,6 +246,12 @@ public interface InboxHost {
 
     public fun finishListReview() {}
 
+    /** A list to save something to, made before the choice is sent (§22); its id. */
+    public suspend fun makeList(
+        name: String,
+        grocery: Boolean,
+    ): String? = null
+
     /** Where an `item.save` might go, ranked with why. */
     public suspend fun saveModel(action: InboxActionRow): InboxSaveModel? = null
 

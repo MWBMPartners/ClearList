@@ -23,6 +23,7 @@ object DestinationSamples {
     val DAYS_OUT = InboxSamples.id(402)
     val HOME = InboxSamples.id(403)
     val GARDEN = InboxSamples.id(404)
+    val MADE = InboxSamples.id(407)
 
     val containers =
         listOf(
@@ -133,7 +134,21 @@ class ChoosingHost(
     val gaveUp = ArrayList<String>()
     val resumed = ArrayList<String>()
 
-    override suspend fun choiceModel(action: InboxActionRow) = model
+    /** Lists made for an item, by name and whether for shopping. */
+    val made = ArrayList<Pair<String, Boolean>>()
+
+    override suspend fun choiceModel(action: InboxActionRow) =
+        model.copy(
+            containers = model.containers + made.map { DestinationContainer(DestinationSamples.MADE, it.first, "list") },
+        )
+
+    override suspend fun makeList(
+        name: String,
+        grocery: Boolean,
+    ): String {
+        made += name to grocery
+        return DestinationSamples.MADE
+    }
 
     override suspend fun choose(
         action: InboxActionRow,

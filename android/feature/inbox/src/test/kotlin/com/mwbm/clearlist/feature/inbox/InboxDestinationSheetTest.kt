@@ -6,12 +6,15 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,6 +23,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxChoiceProblem
 import com.mwbm.clearlist.core.data.inbox.InboxStoreState
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.Destination
+import com.mwbm.clearlist.core.featureslogic.DestinationContainer
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
 import com.mwbm.clearlist.core.network.inbox.InboxApiError
 import org.junit.Assert.assertEquals
@@ -175,6 +179,42 @@ class InboxDestinationSheetTest {
         compose.waitForIdle()
         compose.onNodeWithTag(inboxNoteTag(InboxSamples.id(1401))).assertTextEquals("You're offline. Try again when you're connected.")
         assertEquals(1, host.chosen.size)
+    }
+
+    private fun nothingFound() = ChoosingHost(DestinationSamples.model(suggestion = null))
+
+    @Test
+    fun `with no suggestion, New List makes one list and saves there, and another try uses it`() {
+        val host = nothingFound()
+        host.outcome = InboxChoiceOutcome.Refused(InboxChoiceProblem.Failed(InboxApiError.Offline))
+        show(proposed(), host)
+        compose.onNodeWithTag(inboxNewListTag(id)).assertTextContains("New List…").performClick()
+        compose.onNodeWithTag(INBOX_PICKER_NEW_LIST_TAG).assertIsSelected()
+        compose.onNodeWithTag(INBOX_PICKER_SAVE_TAG).assertTextContains("Make List").assertIsNotEnabled()
+        compose.onNodeWithTag(INBOX_PICKER_LIST_NAME_TAG).performTextInput(" Gigs ")
+        compose.onNodeWithTag(INBOX_PICKER_SAVE_TAG).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(inboxSuggestionTag(id)).assertTextContains("Your choice").assertTextContains("Gigs")
+        compose.onNodeWithTag(inboxSaveToTag(id)).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("Gigs" to false), host.made)
+        val saved = Destination(false, "list", DestinationSamples.MADE) to null
+        assertEquals(listOf(saved, saved), host.chosen)
+    }
+
+    @Test
+    fun `while searching, the new list takes the words unless a place has that name`() {
+        val many = (1..9).map { DestinationContainer(InboxSamples.id(500 + it), "Shelf $it", "list") }
+        val host = ChoosingHost(DestinationSamples.model().copy(containers = many))
+        show(proposed(), host)
+        compose.onNodeWithTag(inboxChangeTag(id)).performClick()
+        compose.onNodeWithTag(INBOX_PICKER_SEARCH_TAG).performTextInput("shelf 1")
+        compose.onNodeWithTag(INBOX_PICKER_NEW_LIST_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(INBOX_PICKER_SEARCH_TAG).performTextReplacement("Gigs")
+        compose.onNodeWithTag(INBOX_PICKER_NEW_LIST_TAG).assertTextContains("New List “Gigs”").performClick()
+        compose.onNodeWithTag(INBOX_PICKER_SAVE_TAG).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("Gigs" to false), host.made)
     }
 
     // Rows filed by a rule without asking are listed for a week.

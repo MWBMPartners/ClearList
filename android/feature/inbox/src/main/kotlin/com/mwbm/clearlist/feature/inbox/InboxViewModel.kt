@@ -44,6 +44,7 @@ import com.mwbm.clearlist.core.data.inbox.InboxUploadTrigger
 import com.mwbm.clearlist.core.data.inbox.ListAboutReader
 import com.mwbm.clearlist.core.data.inbox.RecipeStore
 import com.mwbm.clearlist.core.featureslogic.Destination
+import com.mwbm.clearlist.core.featureslogic.NewListForm
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.inbox.InboxActionRow
 import com.mwbm.clearlist.core.network.inbox.InboxApiError
@@ -136,7 +137,7 @@ public class InboxViewModel
         private val receipts: ReceiptStore,
         private val recipes: RecipeStore,
         private val rules: InboxRulesApi,
-        listRepository: ListRepository,
+        private val listRepository: ListRepository,
         private val outbox: InboxOutbox,
         private val settings: AppSettings,
         private val sidecars: InboxSidecarReader,
@@ -314,6 +315,15 @@ public class InboxViewModel
                     record: CaptureLocationStore.Record,
                     keep: Boolean,
                 ): Unit = store.keepCapturePlace(record, keep)
+
+                override suspend fun makeList(
+                    name: String,
+                    grocery: Boolean,
+                ): String? {
+                    val form = NewListForm.forSaving(name, grocery, settings[AppSetting.DEFAULT_ACCENT_HEX])
+                    val (list, _) = form.newList(null, emptyList()) ?: return null
+                    return listRepository.createList(list).id.toString()
+                }
 
                 override suspend fun saveModel(action: InboxActionRow) = store.saveModel(action)
 
