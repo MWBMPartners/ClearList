@@ -281,7 +281,7 @@ internal fun RecipeLibraryContent(
             Way("recipes-add-hand", stringResource(R.string.recipes_add_hand), "pencil", onWrite),
             Way("recipes-add-link", stringResource(R.string.recipes_way_link), "link") { onImport(RecipeWay.LINK) },
             Way("recipes-add-text", stringResource(R.string.recipes_way_text), "doc.on.clipboard") { onImport(RecipeWay.TEXT) },
-            Way("recipes-add-photo", stringResource(R.string.recipes_way_photo), "photo") { onImport(RecipeWay.PHOTO) },
+            Way("recipes-add-photo", stringResource(R.string.recipes_way_photo), "photo.on.rectangle.angled") { onImport(RecipeWay.PHOTO) },
             onOpenInbox?.let { Way("recipes-add-inbox", stringResource(R.string.recipes_add_inbox), "tray", it) },
         )
     val add = stringResource(R.string.recipes_add)
