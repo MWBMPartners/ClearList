@@ -45,6 +45,11 @@ struct PantryStore {
 
     func save(_ entry: Pantry.Entry) { write(Pantry.saving(entry, to: entries())) }
 
+    /// "Still have it" or "Used up", said today of something the app worked out.
+    func say(_ name: String, gone: Bool, day: String) {
+        write(Pantry.saying(name, gone: gone, day: day, id: UUID().uuidString.lowercased(), in: entries()))
+    }
+
     func remove(_ id: String) { write(entries().filter { $0.id != id }) }
 
     /// Account deletion: this account's entries go; another account's stay.

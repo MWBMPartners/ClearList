@@ -1,0 +1,33 @@
+{
+ "about": "What a person probably still has at home, from how often they tick things off. Read by ClearlistTests/AtHomeTests.swift and Android's AtHomeVectorsTest.kt: a failing case is fixed in both apps in one change. `bought` holds how many days before `today` each was ticked off. Made-up data.",
+ "today": "2026-12-25",
+ "pages": [
+  {"name": "five weekly things: ready", "stock": {"milk": [2, 9, 16, 23], "bread": [6, 13, 20, 27], "eggs": [1, 11, 21, 31], "rice": [12, 42, 72, 102], "coffee": [8, 15, 22, 29]}, "entries": [],
+   "ready": true, "enough": ["eggs", "milk", "rice"], "low": ["bread", "coffee"], "noted": []},
+  {"name": "four things with a habit: nothing is said", "stock": {"milk": [2, 9, 16, 23], "bread": [6, 13, 20, 27], "eggs": [1, 11, 21, 31], "rice": [12, 42, 72, 102]}, "entries": [],
+   "ready": false, "enough": [], "low": [], "noted": []},
+  {"name": "three days, an uneven habit, a habit that is over and water don't count", "stock": {"milk": [2, 9, 16], "bread": [1, 2, 30, 31, 90], "tea": [30, 37, 44, 51], "water": [1, 8, 15, 22], "eggs": [1, 11, 21, 31], "rice": [12, 42, 72, 102], "coffee": [8, 15, 22, 29]}, "entries": [],
+   "ready": false, "enough": [], "low": [], "noted": []},
+  {"name": "egg and eggs are one habit", "stock": {"milk": [2, 9, 16, 23], "bread": [6, 13, 20, 27], "eggs": [1, 21], "egg": [11, 31], "rice": [12, 42, 72, 102], "coffee": [8, 15, 22, 29]}, "entries": [],
+   "ready": true, "enough": ["eggs", "milk", "rice"], "low": ["bread", "coffee"], "noted": []},
+  {"name": "used up holds until it is bought again", "stock": {"milk": [2, 9, 16, 23], "bread": [6, 13, 20, 27], "eggs": [1, 11, 21, 31], "rice": [12, 42, 72, 102], "coffee": [8, 15, 22, 29]},
+   "entries": [{"id": "1", "name": "Rice", "day": "2026-12-20", "gone": true}, {"id": "2", "name": "Milk", "day": "2026-12-20", "gone": true}],
+   "ready": true, "enough": ["eggs", "milk"], "low": ["bread", "coffee"], "noted": []},
+  {"name": "what they note stands in for the estimate, until they next buy it", "stock": {"milk": [2, 9, 16, 23], "bread": [6, 13, 20, 27], "eggs": [1, 11, 21, 31], "rice": [12, 42, 72, 102], "coffee": [8, 15, 22, 29]},
+   "entries": [{"id": "1", "name": "Bread", "day": "2026-12-25"}, {"id": "2", "name": "Eggs", "quantity": "6", "day": "2026-12-20"}, {"id": "3", "name": "Saffron", "day": "2026-12-01"}],
+   "ready": true, "enough": ["eggs", "milk", "rice"], "low": ["coffee"], "noted": ["Bread", "Saffron"]},
+  {"name": "notes alone show without an estimate", "stock": {}, "entries": [{"id": "3", "name": "Saffron", "day": "2026-12-01"}],
+   "ready": false, "enough": [], "low": [], "noted": ["Saffron"]}
+ ],
+ "recipes": [
+  {"name": "the habit and a fresh note count, a low thing and an old note don't", "page": 5, "ingredients": ["Egg", "rice", "bread", "coffee", "saffron", "water", "basil"],
+   "enough": {"egg": "Bought yesterday, usually lasts 10 days", "rice": "Bought 12 days ago, usually lasts 30 days", "bread": "Noted today"}, "toBuy": 3, "summary": "3 things to buy"},
+  {"name": "everything", "page": 0, "ingredients": ["eggs", "milk", "water"],
+   "enough": {"egg": "Bought yesterday, usually lasts 10 days", "milk": "Bought 2 days ago, usually lasts 7 days"}, "toBuy": 0, "summary": "You likely have everything"},
+  {"name": "not ready: a note is still said, nothing is counted", "page": 6, "ingredients": ["eggs", "milk"], "enough": {}, "toBuy": null, "summary": null}
+ ],
+ "saying": [
+  {"name": "used up replaces a note", "entries": [{"id": "1", "name": "Rice", "day": "2026-12-20"}], "say": "rice", "gone": true, "left": [{"name": "rice", "gone": true}]},
+  {"name": "still have it replaces used up", "entries": [{"id": "1", "name": "Rice", "day": "2026-12-20", "gone": true}, {"id": "2", "name": "Oil", "day": "2026-12-20"}], "say": "rice", "gone": false, "left": [{"name": "Oil", "gone": false}, {"name": "rice", "gone": false}]}
+ ]
+}

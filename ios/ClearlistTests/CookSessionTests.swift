@@ -199,7 +199,7 @@ private let second = "a/s3"
         #expect(rig.engine.state?.events.count == 2)
     }
 
-    @Test func alertsAskPermissionAtTheFirstTimerAndSayOnlyThatTimeIsUp() async {
+    @Test func alertsAskPermissionAtTheFirstTimerAndSayWhatItWasFor() async {
         let rig = Rig()
         rig.alone()
         #expect(rig.asked == 0)
@@ -207,8 +207,8 @@ private let second = "a/s3"
         await rig.engine.tap(.started, step: first)
         #expect(rig.asked == 1)
         let request = rig.center.request(CookAlert.prefix + first)
-        #expect(request?.content.title == "Cooking timer")
-        #expect(request?.content.body == "A timer is up. Check the food.")
+        #expect(request?.content.title == "Time's up: Simmer the sauce")
+        #expect(request?.content.body == "Pasta. Check the food.")
         #expect((request?.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval == 600)
         rig.phone.wait(100)
         rig.relaunch()
@@ -298,7 +298,7 @@ private let second = "a/s3"
     }
 
     @Test func noWordsSayFoodIsReadyByItself() {
-        let words = [CookingText.alertTitle, CookingText.alertBody, CookingText.timeUp, CookingText.allDone,
+        let words = [CookingText.alertBody(""), CookingText.timeUp, CookingText.allDone,
                      CookingText.ended, CookingText.noSchedule] + [CookPlan.Status.blocked, .ready, .running, .paused, .done]
             .map(CookingText.status) + [CookingText.spoken(0), CookingText.clock(0)]
         for text in words {

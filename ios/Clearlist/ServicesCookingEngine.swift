@@ -349,6 +349,14 @@ final class CookingEngine {
         save()
     }
 
+    /// Alone only: how long a step's timer is, or a timer for a step without one.
+    func setTimer(_ step: String, minutes: Int) {
+        guard var state, !state.isShared, let index = state.payload.steps.firstIndex(where: { $0.id == step }) else { return }
+        state.payload.steps[index].minutes = min(max(1, minutes), CookPlan.maxMinutes)
+        self.state = state
+        save()
+    }
+
     // MARK: Syncing
 
     /// Sends what is queued and reads what others did. One at a time; a call made meanwhile runs again after.
@@ -472,8 +480,8 @@ final class CookingEngine {
         changed?(state, now)
         for alert in CookAlert.wanted(state, now: now) {
             let content = UNMutableNotificationContent()
-            content.title = CookingText.alertTitle
-            content.body = CookingText.alertBody
+            content.title = alert.title
+            content.body = alert.body
             content.sound = .default
             content.userInfo = [Self.openKey: true, Self.stepKey: String(alert.id.dropFirst(CookAlert.prefix.count))]
             content.categoryIdentifier = Self.alertCategory
