@@ -276,6 +276,7 @@ class IosSettingsSourcesTest {
             "clearlist.uiTestSeedInboxNothingFound" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedInboxFailsOnceEmpty" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedCalendar" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedShopping" to "iOS UI-test launch flag",
             // ViewsAskEntry.swift:88 (G4): the Siri intent's words, left for the app to put in the Ask field. Android's launcher
             // shortcut opens `clearlist://ask`, so its request never leaves the process.
             "clearlist.ask.open" to "clearlist://ask (ShellViewModel request)",

@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -477,7 +478,7 @@ public fun InboxSheetContent(
     var answeringOffer by remember { mutableStateOf(false) }
     // Said after the card has gone.
     var offerAnnouncement by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
+    val resources = LocalResources.current
     // An Undo takes events out of the calendar: what is kept is read again.
     LaunchedEffect(state.calendarNotes) { calendar.refresh() }
     InboxCalendarAskDialog(state.calendarAsk, host::answerCalendarAsk)
@@ -566,7 +567,7 @@ public fun InboxSheetContent(
                                         try {
                                             host.answerOffer(offer, yes)
                                             offerAnnouncement =
-                                                context.getString(
+                                                resources.getString(
                                                     if (yes) R.string.inbox_offer_announce_yes else R.string.inbox_offer_announce_no,
                                                 )
                                         } finally {
