@@ -117,6 +117,11 @@ public class AskViewModel
             unavailableFlow.value = null
         }
 
+        /** The box's Ask button: the receipts answer first, else Ask ClearList opens with the words. */
+        public fun askFirst(text: String) {
+            viewModelScope.launch { home.askFirst(text) }
+        }
+
         /** "Add as Item Instead" where there is no box: into [listId], which is the screen's to choose. */
         public fun add(
             text: String,

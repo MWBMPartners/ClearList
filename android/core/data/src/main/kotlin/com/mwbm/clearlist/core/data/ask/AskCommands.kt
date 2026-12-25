@@ -63,6 +63,12 @@ public data class AskCommandCard(
 
         public data object Dismiss : Press
 
+        /** Receipts, searched for these words, or one of them ([AskReceipts]). */
+        public data class Receipts(
+            val search: String = "",
+            val receiptId: UUID? = null,
+        ) : Press
+
         /** A booking into a trip, tapped ([AskActions.moveBooking]). */
         public data class MoveBooking(
             val itemId: String,
@@ -79,6 +85,9 @@ public data class AskCommandCard(
     public data class Row(
         val text: AskText,
         val listId: UUID? = null,
+        /** An amount, at the other end of the line. */
+        val amount: String? = null,
+        val receiptId: UUID? = null,
     )
 }
 

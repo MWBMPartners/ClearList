@@ -74,7 +74,8 @@ class ClearlistIconsTest {
         // 293 with V2 projects' Add Link (link.badge.plus), then cooking's and recipes' own (book.closed is in both), and
         // applewatch, checkmark.square.fill and square, which the iOS screens now name, and 310 with Ask ClearList's two.
         // 314 with V2 lists' four: tray.full, arrow.right.square, line.3.horizontal.decrease.circle and text.badge.checkmark.
-        assertEquals(314, ClearlistIcons.symbols.size)
+        // 315 with the Receipts section's receipt.
+        assertEquals(315, ClearlistIcons.symbols.size)
     }
 
     @Test

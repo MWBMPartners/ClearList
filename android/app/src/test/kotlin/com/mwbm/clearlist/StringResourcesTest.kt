@@ -448,6 +448,8 @@ class StringResourcesTest {
                 "editor_details_footer" to "People on a shared plan see dietary and allergen notes only if you choose to share them.",
                 "editor_remove_ingredient" to "\"Remove \\(label)\"",
                 "editor_remove_step" to "\"Remove \\(label)\"",
+                "import_text_footer" to "Paste the whole recipe. It's read on this device; nothing is sent. ",
+                "import_remove_page" to "\"Remove \\(label)\"",
                 "lists_about_paused" to " AI reading is paused. ClearList tries again another day.",
                 "lists_about_unavailable" to " Reading isn't available just now.",
                 "lists_about_failed" to " Some lists couldn't be read. ClearList tries again another day.",
@@ -563,9 +565,20 @@ class StringResourcesTest {
                 "checkbox_action_uncollect" to "\"Double-tap to uncollect\"",
                 // VoiceOver's hints, worded to follow TalkBack's "Double-tap to" (M14a).
                 "archive_row_hint" to ".accessibilityHint(\"Shows the list's items\")",
+                // Answers from the receipts: iOS puts them together from these pieces.
+                "ask_receipts_none" to "\"No receipts\\(about)\"",
+                "ask_receipts_spent" to "\"\\(total.asCurrency) spent\\(about)\"",
+                "ask_receipts_bought" to "\"Bought\\(about)\"",
+                "ask_receipts_at" to "\" at \\(quoted(question.store))\"",
+                "ask_receipts_on" to "? \"on\" : \"for\"",
+                "ask_receipts_for" to "? \"on\" : \"for\"",
+                "ask_receipts_when" to "\" \\(${'$'}0.words)\"",
+                "ask_receipts_paid" to "(\"Paid with\", receipt.paymentMethod)",
+                "ask_receipts_address" to "(\"Address\", receipt.storeAddress)",
+                "ask_receipts_notes" to "(\"Notes\", receipt.notes)",
                 // A receipt's card as one line (FL2-S7): iOS interpolates the verified tail, TalkBack takes it whole.
                 "receipt_spoken" to
-                    "\\(receipt.storeName), \\(receipt.receiptDate.formatted(date: .long, time: .omitted)), \\(receipt.itemCount) item, " +
+                    "\\(receipt.storeName), \\(receipt.receiptDate.formatted(date: .long, time: .omitted)), \\(items(receipt)), " +
                     "\\(receipt.total.asCurrency)",
                 "receipt_spoken_verified" to "\\(receipt.isFullyVerified ? \", verified\" : \"\")",
                 "receipt_shows_hint" to ".accessibilityHint(\"Shows the receipt\")",

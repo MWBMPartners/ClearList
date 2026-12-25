@@ -170,6 +170,8 @@ public data class InboxChoiceModel(
     val preselect: Boolean,
     /** Who it is from, as the learner remembers it: what a suggestion may quote. */
     val sender: String? = null,
+    /** Trips are among the places offered: a booking, or a thing of any kind. */
+    val takesTrips: Boolean = dated,
 ) {
     /** Nothing is preselected, or even shown, when the person asked to be asked. */
     val suggestion: DestinationSuggestion? get() = if (level == "ask") null else suggestions.firstOrNull()

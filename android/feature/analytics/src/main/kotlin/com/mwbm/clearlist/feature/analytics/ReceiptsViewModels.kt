@@ -14,8 +14,10 @@ import com.mwbm.clearlist.core.data.PersonalBillStore
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptDetail
+import com.mwbm.clearlist.core.featureslogic.ReceiptSearch
 import com.mwbm.clearlist.core.featureslogic.ReceiptSort
 import com.mwbm.clearlist.core.featureslogic.ReceiptsHistory
+import com.mwbm.clearlist.core.featureslogic.record
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.LoyaltyCard
@@ -103,19 +105,24 @@ public class ReceiptsViewModel
         private val query = MutableStateFlow("")
         private val sort = MutableStateFlow(ReceiptSort.DEFAULT)
 
+        /** Each receipt with what it can be found by, read once as they change rather than on every key. */
+        private val receiptTexts =
+            store.receipts().map { receipts -> receipts to receipts.associate { it.id to ReceiptSearch.text(it.record()) } }
+
         public val state: StateFlow<ReceiptsState> =
             combine(
-                store.receipts(),
+                receiptTexts,
                 query,
                 sort,
                 settings.flow(AppSetting.CURRENCY_CODE),
                 bills.count(),
-            ) { receipts, text, order, currency, billCount ->
+            ) { read, text, order, currency, billCount ->
+                val (receipts, texts) = read
                 ReceiptsState(
                     billCount = billCount,
                     loaded = true,
                     all = receipts,
-                    shown = ReceiptsHistory.filtered(receipts, text, order),
+                    shown = ReceiptsHistory.filtered(receipts, text, order, texts),
                     query = text,
                     sort = order,
                     month = ReceiptsHistory.monthSummary(receipts, clock.instant(), AnalyticsCalendar()),
@@ -123,7 +130,7 @@ public class ReceiptsViewModel
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ReceiptsState())
 
-        /** The search field (iOS `.searchable(prompt: "Search stores or items")`). */
+        /** The search field (iOS `.searchable(prompt: "Search stores or items")`); also what a question about receipts asked for. */
         public fun search(text: String) {
             query.value = text
         }

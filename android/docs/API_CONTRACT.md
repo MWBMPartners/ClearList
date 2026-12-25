@@ -4042,4 +4042,4 @@ Edge function `assistant`, migration `20270111100000_recipe_pictures`; NOT deplo
 
 ## 22. A new list from the Smart Inbox (V2; no server change)
 
-"Save To" offers a new list. The app makes the list on the device first, then sends the ordinary choice, `kind: "list"` with its id: the server takes a list it hasn't seen yet (`checked: false`, §15). A second try uses the same list, never another. For `item.save` with no suggested place, the first of the reading's `belongs` names the list that is suggested; one tap makes it and saves there.
+"Save To" offers a new list. The app makes the list on the device first, then sends the ordinary choice, `kind: "list"` with its id: the server takes a list it hasn't seen yet (`checked: false`, §15). A second try uses the same list, never another. For `item.save` with no suggested place other than recently used ones, and no list of that name, the first of the reading's `belongs` names the list that is suggested; one tap makes it and saves there.

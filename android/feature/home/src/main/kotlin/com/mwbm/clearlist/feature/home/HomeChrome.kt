@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -95,6 +96,7 @@ public const val NEW_LIST_TAG: String = "new-list"
 public const val INBOX_BUTTON_TAG: String = "inbox-button"
 public const val INBOX_BADGE_TAG: String = "inbox-badge"
 public const val RECIPES_BUTTON_TAG: String = "recipes-button"
+public const val RECEIPTS_BUTTON_TAG: String = "receipts-button"
 
 /**
  * What Home's toolbar shows of the Smart Inbox (iOS `inboxButton`). Nothing, as today's toolbar, unless [shown]: smart filing is on, or
@@ -185,33 +187,35 @@ internal fun HomeTopBar(
     onShowSettings: () -> Unit,
     inbox: HomeInbox = HomeInbox.Hidden,
     onShowRecipes: (() -> Unit)? = null,
+    onShowReceipts: (() -> Unit)? = null,
 ) {
     val tokens = ClearlistTheme.tokens
     val style = tokens.style
     val colors = tokens.colors
     val archiveLabel = stringResource(R.string.home_archived_lists, archivedCount)
     val settingsLabel = stringResource(R.string.home_settings)
-    Row(
-        Modifier
-            .statusBarsPadding()
-            .fillMaxWidth()
-            .height(TOOLBAR_HEIGHT)
-            .padding(start = 20.dp, end = if (style == ClearlistStyle.NATIVE) 16.dp else 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val content: @Composable (titleModifier: Modifier) -> Unit = { titleModifier ->
         tokens.metrics.home.toolbarTitle?.let { title ->
             // Ledger's title is the app's name, set once in the design system.
             val text = stringResource(if (style == ClearlistStyle.LEDGER) DesignR.string.app_name else R.string.home_title)
             BasicText(
                 text,
-                Modifier.semantics { heading() },
+                titleModifier.semantics { heading() },
                 style = AppFont.app(title.size, title.weight).copy(color = colors.text),
                 maxLines = 1,
             )
         }
-        Spacer(Modifier.weight(1f))
         if (style == ClearlistStyle.NATIVE) {
-            NativeToolbarGroup(archivedCount, archiveLabel, settingsLabel, onShowArchive, onShowSettings, inbox, onShowRecipes)
+            NativeToolbarGroup(
+                archivedCount,
+                archiveLabel,
+                settingsLabel,
+                onShowArchive,
+                onShowSettings,
+                inbox,
+                onShowRecipes,
+                onShowReceipts,
+            )
         } else {
             // With V2's Recipes button there can be five: closer together, so they and the title fit a 320 dp screen.
             val spacing = if (onShowRecipes == null) TOOLBAR_SPACING else TIGHT_TOOLBAR_SPACING
@@ -223,12 +227,32 @@ internal fun HomeTopBar(
                 onShowRecipes?.let {
                     StyleIconButton("book", stringResource(R.string.home_recipes), it, Modifier.testTag(RECIPES_BUTTON_TAG))
                 }
+                onShowReceipts?.let {
+                    StyleIconButton("receipt", stringResource(R.string.home_receipts), it, Modifier.testTag(RECEIPTS_BUTTON_TAG))
+                }
                 if (archivedCount > 0) {
                     StyleIconButton("archivebox", archiveLabel, onShowArchive, badge = style == ClearlistStyle.COMPACT)
                 }
                 StyleIconButton("slider.horizontal.3", settingsLabel, onShowSettings)
             }
         }
+    }
+    val bar = Modifier.statusBarsPadding().fillMaxWidth()
+    val native = style == ClearlistStyle.NATIVE
+    // V2's two buttons make up to six: narrower margins, and where they still don't fit beside the title, under it.
+    if (onShowReceipts != null) {
+        FlowRow(
+            bar.heightIn(min = TOOLBAR_HEIGHT).padding(start = 16.dp, end = 16.dp),
+            horizontalArrangement = Arrangement.End,
+            itemVerticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.Center,
+        ) { content(Modifier.weight(1f)) }
+    } else {
+        Row(
+            bar.height(TOOLBAR_HEIGHT).padding(start = 20.dp, end = if (native) 16.dp else 20.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) { content(Modifier.weight(1f)) }
     }
 }
 
@@ -242,6 +266,7 @@ private fun NativeToolbarGroup(
     onShowSettings: () -> Unit,
     inbox: HomeInbox,
     onShowRecipes: (() -> Unit)?,
+    onShowReceipts: (() -> Unit)?,
 ) {
     val colors = ClearlistTheme.colors
     val shape: Shape = StyleMetrics.Capsule
@@ -257,6 +282,9 @@ private fun NativeToolbarGroup(
         if (inbox.shown) InboxToolbarButton(inbox, native = true)
         onShowRecipes?.let {
             Box(Modifier.testTag(RECIPES_BUTTON_TAG)) { NativeToolbarButton("book", stringResource(R.string.home_recipes), it) }
+        }
+        onShowReceipts?.let {
+            Box(Modifier.testTag(RECEIPTS_BUTTON_TAG)) { NativeToolbarButton("receipt", stringResource(R.string.home_receipts), it) }
         }
         if (archivedCount > 0) NativeToolbarButton("archivebox", archiveLabel, onShowArchive)
         NativeToolbarButton("slider.horizontal.3", settingsLabel, onShowSettings)

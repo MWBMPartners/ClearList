@@ -65,6 +65,8 @@ internal data class HomeActions(
     val inbox: HomeInbox = HomeInbox.Hidden,
     /** ClearList V2's recipes; null hides the button (iOS `recipes-button`). */
     val onShowRecipes: (() -> Unit)? = null,
+    /** ClearList V2's receipts; null hides the button (iOS `receipts-button`). */
+    val onShowReceipts: (() -> Unit)? = null,
     val onTogglePin: (ClearList) -> Unit = {},
     val onTogglePermanent: (ClearList) -> Unit = {},
     val onArchive: (ClearList, String?) -> Unit = { _, _ -> },
@@ -132,6 +134,7 @@ public fun HomeScreen(
     inbox: HomeInbox = HomeInbox.Hidden,
     onShowRecipes: (() -> Unit)? = null,
     onShowInsights: (() -> Unit)? = null,
+    onShowReceipts: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // iOS's calendar scan each time Home shows (a list opened over it and closed again included).
@@ -149,6 +152,7 @@ public fun HomeScreen(
             inbox,
             onShowRecipes,
             onShowInsights,
+            onShowReceipts,
         ) {
             homeActions(viewModel, onOpenList).copy(
                 onNewList = onNewList,
@@ -156,6 +160,7 @@ public fun HomeScreen(
                 onShowSettings = onShowSettings,
                 inbox = inbox,
                 onShowRecipes = onShowRecipes,
+                onShowReceipts = onShowReceipts,
                 onBuyAgain = onBuyAgain,
                 onOpenArchivedTrip = onOpenArchivedTrip,
                 onShowInsights = onShowInsights,
@@ -385,6 +390,7 @@ internal fun HomeScreen(
                         actions.onShowSettings,
                         actions.inbox,
                         actions.onShowRecipes,
+                        actions.onShowReceipts,
                     )
                     if (style == ClearlistStyle.NATIVE) NativeLargeTitle() else Spacer(Modifier.height(SEARCH_TOP_GAP))
                     HomeSearchField(state.query, actions.onSearch)

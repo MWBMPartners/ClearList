@@ -49,6 +49,7 @@ MIRRORED = {
     "list.bullet.clipboard",
     "checklist",
     "arrow.up.right.square",
+    "receipt": "receipt_long",
     "rectangle.portrait.and.arrow.right",
     "figure.run",
     "questionmark.circle.fill",

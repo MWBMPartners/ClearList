@@ -39,12 +39,26 @@ public class AskHome(
     /** A list a command asked to open; the screen says when it has ([opened]). */
     public val openRequest: StateFlow<UUID?> = openFlow.asStateFlow()
 
+    private val receiptsFlow = MutableStateFlow<AskCommandCard.Press.Receipts?>(null)
+
+    /** Receipts to open over Home; the screen says when it has ([receiptsOpened]). */
+    public val receiptsRequest: StateFlow<AskCommandCard.Press.Receipts?> = receiptsFlow.asStateFlow()
+
     private val commands = AskCommands(actions)
+    private val receipts = AskReceipts(actions)
+
+    /** The keyboard stays for the next item, but not over an answer (iOS `keepsTyping`). */
+    public val keepsTyping: Boolean
+        get() = cardFlow.value?.rows.isNullOrEmpty() && sessionFlow.value == null && receiptsFlow.value == null
 
     public val available: Boolean get() = AskConsent.offersAsk(statusFlow.value)
 
     public fun opened() {
         openFlow.value = null
+    }
+
+    public fun receiptsOpened() {
+        receiptsFlow.value = null
     }
 
     /** The account changed: nothing of the last one stays on screen. */
@@ -53,6 +67,7 @@ public class AskHome(
         cardFlow.value = null
         sessionFlow.value = null
         openFlow.value = null
+        receiptsFlow.value = null
     }
 
     public suspend fun refresh() {
@@ -90,6 +105,12 @@ public class AskHome(
         }
         val input = actions.commandInput(records, text, listId)
         val outcome = NativeCommand.read(input)
+        if (AskRouting.mayBeReceipts(outcome)) {
+            receipts.result(text, available)?.let {
+                show(it, text)
+                return true
+            }
+        }
         when (val route = AskRouting.route(text, outcome, available)) {
             AskRouting.Route.Add -> return addPlain(if (spoken) ItemNameSplitting.names(text) else listOf(text), listId)
             AskRouting.Route.Ask -> ask(text)
@@ -99,6 +120,24 @@ public class AskHome(
             }
         }
         return true
+    }
+
+    /** The Ask button: what the person's own receipts answer needs no AI. */
+    public suspend fun askFirst(text: String): Boolean {
+        val found = receipts.result(text, askAvailable = true)
+        if (found == null || found.opens) return ask(text)
+        show(found, text)
+        return true
+    }
+
+    private fun show(
+        found: AskReceipts.Found,
+        text: String,
+    ) {
+        val add = AskCommandCard.Button(AskText(AskWord.ADD_AS_ITEM), AskCommandCard.Press.AddAsItem)
+        cardFlow.value = found.card.copy(text = text, buttons = found.card.buttons + add)
+        // Only what is seen changes, and Back undoes it: it just opens.
+        if (found.opens) receiptsFlow.value = AskCommandCard.Press.Receipts()
     }
 
     /** Quick add, as it has always worked (a typed amount), with an Undo. */

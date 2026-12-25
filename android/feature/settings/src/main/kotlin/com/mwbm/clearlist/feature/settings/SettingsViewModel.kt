@@ -559,6 +559,17 @@ public class SettingsViewModel
         public fun forgetAiChoice() {
             receiptAi.forgetAiChoice()
             updateReceiptAi { it.copy(aiChoiceRemembered = receiptAi.isAiChoiceRemembered()) }
+            // Reading recipes from pictures is agreed on the server too (V2). Best effort.
+            val client = asks.current()?.takeIf { v2Switch.isOffered } ?: return
+            viewModelScope.launch {
+                withContext(NonCancellable) {
+                    try {
+                        client.recipeConsent(version = null)
+                    } catch (_: AskFailure) {
+                        // The notice shows again here either way.
+                    }
+                }
+            }
         }
 
         private fun updateReceiptAi(change: (ReceiptAiRows) -> ReceiptAiRows) {

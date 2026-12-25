@@ -22,7 +22,7 @@ class ReceiptSplitSourcesTest {
 
     @Test
     fun `the words are iOS's`() {
-        assertTrue(detail.contains("Label(\"Split This Receipt…\", systemImage: \"person.2\")"))
+        assertTrue(detail.contains("PageAction(\"Split This Receipt…\", symbol: \"person.2\""))
         assertEquals("Split This Receipt…", strings["receipt_detail_split"])
         assertTrue(sheet.contains(".navigationTitle(\"Split With\")"))
         assertEquals("Split With", strings["receipt_split_with"])
@@ -48,8 +48,8 @@ class ReceiptSplitSourcesTest {
 
     @Test
     fun `the button sits between Buy Again and Delete, where a list can take the split`() {
-        val actions = detail.substringAfter("Label(\"Buy Again…\"")
-        assertTrue(actions.indexOf("if !splitLists.isEmpty {") in 0 until actions.indexOf("Button(role: .destructive)"))
+        val actions = detail.substringAfter("PageAction(\"Buy Again…\"")
+        assertTrue(actions.indexOf("if !splitLists.isEmpty {") in 0 until actions.indexOf("PageAction(\"Delete Receipt\""))
         // (The iOS review passes the store explicitly, `bills: .shared`, instead of a nonisolated default argument.)
         val eligible = Regex("""splitLists = GrocerySplitFlow\.eligibleLists\(storedLists, receipt: splitReceipt(, bills: \.shared)?\)""")
         assertTrue(eligible.containsMatchIn(detail))

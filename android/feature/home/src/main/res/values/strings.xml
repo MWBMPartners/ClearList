@@ -20,6 +20,7 @@
     <string name="home_inbox">Inbox</string>
     <!-- ClearList V2's recipes (ViewsHomeView.swift:557). OWNER REVIEW -->
     <string name="home_recipes">Recipes</string>
+    <string name="home_receipts">Receipts</string>
     <!-- The row a search for Insights finds (ViewsHomeView.swift:1080). OWNER REVIEW. -->
     <string name="home_search_insights">Insights</string>
     <string name="new_list_label">New List</string>
