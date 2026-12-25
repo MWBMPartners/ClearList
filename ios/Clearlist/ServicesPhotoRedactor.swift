@@ -94,7 +94,7 @@ nonisolated final class PreparedPhoto: @unchecked Sendable {
 
     /// The upload for `plan`: every run and every barcode painted on a copy of the bitmap, encoded with the
     /// existing upload encoder. Throws `.boxNotFound` when a run has no word-level box, `.paintFailed` otherwise.
-    func painted(_ plan: RedactPlan) async throws -> RedactedUpload {
+    func painted(_ plan: RedactPlan, maxBytes: Int = 4_194_304) async throws -> RedactedUpload {
         let jpegSource = try await Task.detached(priority: .userInitiated) { () throws -> UIImage in
             let font: (CGFloat) -> CTFont = { UIFont.monospacedSystemFont(ofSize: $0, weight: .bold) as CTFont }
             let brackets = RedactionPainter.bracketsAvailable(font: font(12))
@@ -118,7 +118,7 @@ nonisolated final class PreparedPhoto: @unchecked Sendable {
             }
             return UIImage(cgImage: painted)
         }.value
-        guard let jpeg = await jpegSource.receiptUploadJPEG() else { throw PhotoRedactionFailure.paintFailed }
+        guard let jpeg = await jpegSource.receiptUploadJPEG(maxBytes: maxBytes) else { throw PhotoRedactionFailure.paintFailed }
         return RedactedUpload(jpeg: jpeg, ocrText: lines.joined(separator: "\n"),
                               attachment: RedactionAttachment(digest: plan.digest))
     }
@@ -143,12 +143,12 @@ nonisolated final class PreparedPhoto: @unchecked Sendable {
 /// Read, plan, paint and send one photo (IMAGE_REDACTION.md §4.1). The caller sends the upload and maps its own
 /// errors; any failure here means the photo was not sent.
 enum PhotoRedaction {
-    static func scan<T>(image: UIImage, send: (RedactedUpload) async throws -> T) async throws -> T {
+    static func scan<T>(image: UIImage, maxBytes: Int = 4_194_304, send: (RedactedUpload) async throws -> T) async throws -> T {
         let prepared = try await PreparedPhoto.read(image)
         return try await RedactionFlow.run(
             lines: prepared.lines,
             plan: { try await SupabaseManager.shared.redactPlan(lines: $0) },
-            paint: { try await prepared.painted($0) },
+            paint: { try await prepared.painted($0, maxBytes: maxBytes) },
             send: send)
     }
 

@@ -514,7 +514,7 @@ extension View {
     }
 }
 
-// MARK: - Moving rows
+// MARK: - Taking away and moving rows
 
 /// Rows moved by their grips: the row follows the finger, and trades places with the next once halfway over it.
 @MainActor @Observable
@@ -539,6 +539,23 @@ final class RowMover {
     }
 
     fileprivate func end() { (moving, offset, passed) = (nil, 0, 0) }
+}
+
+/// The minus at the start of a row that can go.
+struct RowRemove: View {
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "minus.circle.fill").appFont(size: 20)
+                .symbolRenderingMode(.palette).foregroundStyle(.white, .red)
+                .frame(minWidth: 30, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Remove \(label)")
+    }
 }
 
 struct RowGrip: View {

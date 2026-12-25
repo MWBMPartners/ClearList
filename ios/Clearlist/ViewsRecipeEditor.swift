@@ -6,7 +6,7 @@
 //  in order where it stands (the owner, 25 December 2026). Whatever filled it (typing, a link, pasted text, a photo),
 //  nothing is saved until the person taps Save. Words are OWNER REVIEW.
 //
-//  Identifiers: `recipe-form-title`, `recipe-form-servings`, `recipe-form-prep`, `recipe-form-cook`,
+//  Identifiers: `recipe-form-note`, `recipe-form-title`, `recipe-form-servings`, `recipe-form-prep`, `recipe-form-cook`,
 //  `recipe-form-ingredient-<n>`, `recipe-form-add-ingredient`, `recipe-form-step-<n>`, `recipe-form-step-timer-<n>`,
 //  `recipe-form-step-minutes-<n>`, `recipe-form-add-step`, `recipe-form-remove-ingredient-<n>`, `recipe-form-remove-step-<n>`,
 //  `recipe-form-step-same-<n>`, `recipe-form-step-after-<n>`, `recipe-form-step-after-<n>-<m>`,
@@ -20,6 +20,8 @@ struct RecipeEditorSheet: View {
     /// The recipe being edited; nil makes one.
     let recipe: Recipe?
     let base: RecipeDocument
+    /// What to know about how it was filled in.
+    var note: String?
     var onSave: (Recipe) -> Void = { _ in }
 
     @Environment(\.modelContext) private var modelContext
@@ -38,10 +40,11 @@ struct RecipeEditorSheet: View {
     /// The row being typed in.
     @FocusState private var typing: UUID?
 
-    init(recipe: Recipe? = nil, base: RecipeDocument = RecipeDocument(), form: RecipeForm? = nil,
+    init(recipe: Recipe? = nil, base: RecipeDocument = RecipeDocument(), form: RecipeForm? = nil, note: String? = nil,
          onSave: @escaping (Recipe) -> Void = { _ in }) {
         self.recipe = recipe
         self.base = base
+        self.note = note
         self.onSave = onSave
         var start = form ?? RecipeForm(base, tags: recipe?.tags ?? [], notes: recipe?.notes ?? "")
         if recipe == nil && form == nil && base.ingredients.isEmpty {
@@ -56,6 +59,7 @@ struct RecipeEditorSheet: View {
         NavigationStack {
             PageScroll {
                 if let errorText { PageNote(errorText, isWarning: true) }
+                if let note { PageNote(note).accessibilityIdentifier("recipe-form-note") }
                 PageCard {
                     TextField("Recipe title", text: $form.title, axis: .vertical)
                         .appFont(size: theme.style == .compact ? 18 : 21, weight: theme.style == .ledger ? .regular : .bold)
@@ -108,26 +112,15 @@ struct RecipeEditorSheet: View {
 
     // MARK: Rows added, taken away and moved where they stand
 
-    private func remove(_ label: String, _ identifier: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: "minus.circle.fill").appFont(size: 20)
-                .symbolRenderingMode(.palette).foregroundStyle(.white, .red)
-                .frame(minWidth: 30, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Remove \(label)")
-        .accessibilityIdentifier(identifier)
-    }
-
     private var ingredients: some View {
         PageSection("Ingredients") {
             ForEach($form.ingredients) { $line in
                 let index = form.ingredients.firstIndex { $0.id == line.id } ?? 0
                 HStack(spacing: 4) {
-                    remove("ingredient \(index + 1)", "recipe-form-remove-ingredient-\(index + 1)") {
+                    RowRemove(label: "ingredient \(index + 1)") {
                         withAnimation { form.ingredients.removeAll { $0.id == line.id } }
                     }
+                    .accessibilityIdentifier("recipe-form-remove-ingredient-\(index + 1)")
                     TextField("e.g. 200 g flour", text: $line.text, axis: .vertical)
                         .appFont(size: Theme.current.bodySize)
                         .focused($typing, equals: line.id)
@@ -156,10 +149,11 @@ struct RecipeEditorSheet: View {
                 let index = form.steps.firstIndex { $0.id == step.id } ?? 0
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 4) {
-                        remove("step \(index + 1)", "recipe-form-remove-step-\(index + 1)") {
+                        RowRemove(label: "step \(index + 1)") {
                             withAnimation { form.setSteps(StepOrder.removing(form.stepRows, index)) }
                             moveNotice = nil
                         }
+                        .accessibilityIdentifier("recipe-form-remove-step-\(index + 1)")
                         TextField("Step \(index + 1)", text: $step.text, axis: .vertical)
                             .appFont(size: theme.bodySize)
                             .focused($typing, equals: step.id)
