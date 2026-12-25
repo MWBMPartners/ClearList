@@ -477,6 +477,7 @@
     <string name="import_remove_page">Remove page %1$d</string>
     <string name="import_pages_full">That\'s the most pages one recipe can have.</string>
     <string name="import_pages_dropped">Only the first %1$d pages were kept.</string>
+    <string name="import_unopened">That couldn\'t be opened. Try another picture or file.</string>
     <string name="import_reading_pages">Reading the pages</string>
     <string name="import_ai_notice_message">ClearList sends these photos to Anthropic, our AI provider, to read them. We remove the personal details we can, but some may still be shared. By continuing, you agree to this. You can change this in Settings.</string>
     <string name="import_note_ai">Read with AI. Check it before saving.</string>

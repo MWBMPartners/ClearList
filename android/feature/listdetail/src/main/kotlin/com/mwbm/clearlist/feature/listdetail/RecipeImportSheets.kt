@@ -145,8 +145,10 @@ internal data class ImportState(
     val working: Boolean = false,
     /** The link's own failure, in the words it gives. */
     val failure: String? = null,
-    /** No text could be read from the pictures, or one of them couldn't be opened. */
+    /** No text could be read from the pictures. */
     val unreadable: Boolean = false,
+    /** A picture or file chosen couldn't be opened. */
+    val unopened: Boolean = false,
     val draft: RecipeDraft? = null,
     val pictures: List<RecipePicture> = emptyList(),
     /** Pictures chosen are still being made into pages. */
@@ -228,14 +230,14 @@ public class RecipeImportFlowViewModel
                 for (uri in uris) {
                     val room = MAX_PICTURES - current.value.pictures.size
                     val found = files.read(uri, room, ::page)
-                    if (found == 0) current.update { it.copy(unreadable = true) }
+                    if (found == 0) current.update { it.copy(unopened = true) }
                     if (found > room) current.update { it.copy(dropped = true) }
                 }
             }
         }
 
         private fun add(pages: suspend () -> Unit) {
-            current.update { it.copy(adding = true, unreadable = false, dropped = false) }
+            current.update { it.copy(adding = true, unreadable = false, unopened = false, dropped = false) }
             launch {
                 adds.withLock { pages() }
                 current.update { it.copy(adding = false) }
@@ -249,7 +251,7 @@ public class RecipeImportFlowViewModel
                 return
             }
             val picture = withContext(Dispatchers.Default) { RecipePicture.of(photo) }
-            current.update { if (picture == null) it.copy(unreadable = true) else it.copy(pictures = it.pictures + picture) }
+            current.update { if (picture == null) it.copy(unopened = true) else it.copy(pictures = it.pictures + picture) }
         }
 
         internal fun move(
@@ -260,14 +262,15 @@ public class RecipeImportFlowViewModel
         }
 
         internal fun remove(id: UUID) {
-            current.update { it.copy(pictures = it.pictures.filter { page -> page.id != id }, dropped = false, unreadable = false) }
+            current.update { val left = it.pictures.filter { page -> page.id != id }
+                it.copy(pictures = left, dropped = false, unreadable = false, unopened = false) }
         }
 
         /** "Read Recipe". The first AI reading on this account waits for the notice. */
         internal fun read() {
             val state = current.value
             if (state.working || state.adding || state.noticePending || state.pictures.isEmpty()) return
-            current.update { it.copy(working = true, unreadable = false) }
+            current.update { it.copy(working = true, unreadable = false, unopened = false) }
             opened()
             launch {
                 status?.join()
@@ -574,7 +577,10 @@ internal fun RecipeImportFields(
     onText: (String) -> Unit,
     pages: RecipePageActions,
 ) {
-    val failure = state.failure ?: stringResource(R.string.import_no_text).takeIf { state.unreadable }
+    val failure =
+        state.failure
+            ?: stringResource(R.string.import_unopened).takeIf { state.unopened }
+            ?: stringResource(R.string.import_no_text).takeIf { state.unreadable }
     failure?.let { PageNote(it, Modifier.testTag("recipe-import-failure"), warning = true) }
     when (way) {
         RecipeWay.LINK ->

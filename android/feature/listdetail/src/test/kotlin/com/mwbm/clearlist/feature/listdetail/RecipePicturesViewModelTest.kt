@@ -179,7 +179,7 @@ class RecipePicturesViewModelTest : ViewModelTestBase() {
 
             fileSizes["file://broken"] = 0
             vm.addFiles(listOf(Uri.parse("file://broken")))
-            assertTrue(vm.settled().unreadable)
+            assertTrue(vm.settled().unopened)
 
             vm.reset()
             assertTrue(
