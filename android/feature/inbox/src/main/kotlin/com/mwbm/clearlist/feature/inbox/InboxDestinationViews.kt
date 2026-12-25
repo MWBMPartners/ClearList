@@ -669,6 +669,8 @@ private fun PickerField(
     onChange: (String) -> Unit,
 ) {
     val colors = ClearlistTheme.colors
+    // Where a style's field colour is the sheet's own (Native light, Soft), the field takes the card colour to be seen.
+    val fill = if (colors.field == colors.canvas) colors.surface else colors.field
     BasicTextField(
         value = value,
         onValueChange = onChange,
@@ -679,7 +681,7 @@ private fun PickerField(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .background(colors.field, RoundedCornerShape(ClearlistTheme.metrics.fieldRadius))
+                .background(fill, RoundedCornerShape(ClearlistTheme.metrics.fieldRadius))
                 .padding(horizontal = 12.dp, vertical = 12.dp)
                 .semantics { contentDescription = hint }
                 .testTag(tag),
