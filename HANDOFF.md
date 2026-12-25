@@ -2,7 +2,7 @@
 
 Branch `clearlist-v2` (work done on `claude/android-play-testing`). No pull request. Nothing uploaded to any store.
 - **Set up:** releases from the Mac (`android/scripts/play-testing.sh`), upload key, package `ltd.mwbmpartners.clearlist`, V2 offered to testers.
-- **The 43 failing tests in app, widget and analytics (#44) are fixed** (25 December, night): old pictures recorded again, and three faults behind them put right (`docs/clearlist-v2/PROGRESS.md`). `./gradlew check` has not been run again as a whole.
+- **The 43 failing tests in app, widget and analytics (#44) are fixed** (25 December, night): old pictures recorded again, and three faults behind them put right (`docs/clearlist-v2/PROGRESS.md`). `./gradlew check` has run as a whole since, from a fresh copy; what it found is fixed.
 - **Next:** the owner's Play Console steps, then a second Google sign-in client for Play's signing key (#41, `android/docs/PLAY_TESTING.md`).
 - **Waiting on the owner:** whether to upload iOS build 16 to TestFlight (5 UI tests failed on it).
 - **Standards that apply to this change:** B1, B2, B4, B6, B11, B12, B13, B14. Decisions: `docs/decisions/`.

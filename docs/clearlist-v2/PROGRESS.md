@@ -2,6 +2,35 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 25 December 2026, late night: V2 checked from a fresh copy
+
+The owner asked whether anything had been overwritten today, and for a clean version. The branch was cloned again from GitHub and built from nothing.
+
+**Nothing was overwritten.** Every commit made today is in the branch, no push was forced, and `main` is fully contained in it. Lance's changes are all there: 61 files as they were, 6 with only later additions.
+
+What the clean build and the whole checks found, all put right:
+- **iPhone, receipts search:** "shop", "shops" and "time" were dropped from every question, not only after "last" or "latest" as on Android. A shared case covers it.
+- **Android, Smart Inbox:** the spoken answer after "file these by itself?" could be in the old language after a language change (found by lint).
+- **Android, tests:** 14 pictures at the largest text were from before items' pictures kept one size, and the settings list didn't know an iPhone test flag.
+- **Server, tests:** the test relay's rule still said only the general reading may answer at length.
+- **iPhone, tests:** four depended on what ran before them or on a fast computer.
+
+Known differences, left as they are:
+- The iPhone's version is still 1.0; Android's is 2.0.0-alpha.
+- The live server is one step behind the branch on purpose: `20270112100000` and its `inbox-worker` wait for the owner's yes. A dry run on 25 December lists that one migration and nothing else.
+- `parse-receipt` and `trip-ai` are still their V1 versions on the server; V2 works with them.
+
+| Check | First run | After the fixes |
+| --- | --- | --- |
+| iPhone release build for a real phone | Built, every part at build 17 | The same app code but for the search fix, now build 18 |
+| iPhone unit tests | 3,020 of 3,021 | The one passes |
+| iPhone screen tests of what changed today | 94 of 97 (2 more need a wide screen) | The three pass, on iOS 26.5 and 27.2 |
+| Android `check`, whole, and the release build | 12,529 of 12,583, 44 skipped, 10 failed; lint 1 error | All pass; the release's keep rules hold |
+| Server tests of what changed today | 1,588 of 1,589 | The one passes |
+| Website | 64 of 64 | |
+
+Not run again: the screen tests of trips, bookings, bills, maps and weather, whose code hasn't changed since they passed this morning; the style tour's pictures beyond the inbox and Settings. Not tried: a real phone, and a link read by the real Haiku. The release build's keep check ran out of memory when the whole check ran in the same Gradle process beside an iPhone build; alone it passes.
+
 ## 25 December 2026, night: receipts and recipes save themselves, and the inbox learns where the rest goes
 
 The owner's decision: receipts and recipes always go to Receipts and Recipes, with no tap; and no "Always Do This" after one item, because people have several lists of the same kind. The app learns what separates them and asks once it is sure.
