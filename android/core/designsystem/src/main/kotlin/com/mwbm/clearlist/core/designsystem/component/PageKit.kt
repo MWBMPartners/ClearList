@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -429,7 +430,7 @@ public fun PageRow(
 public fun PageField(
     title: String,
     modifier: Modifier = Modifier,
-    control: @Composable () -> Unit,
+    control: @Composable RowScope.() -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
     FlowRow(

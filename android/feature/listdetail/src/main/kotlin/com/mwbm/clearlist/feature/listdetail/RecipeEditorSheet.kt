@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -714,7 +714,8 @@ private fun NumberRow(
             onChange,
             label,
             tag,
-            Modifier.width(110.dp * LocalDensity.current.fontScale),
+            // The rest of its line, so the number is at the end beside its name or under it.
+            Modifier.weight(1f).widthIn(min = 110.dp * LocalDensity.current.fontScale),
             placeholder = prompt,
             style =
                 AppFont

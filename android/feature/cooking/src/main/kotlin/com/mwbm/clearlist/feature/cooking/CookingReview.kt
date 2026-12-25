@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -367,7 +368,7 @@ private fun QuestionRow(
                     onAnswer { it.copy(minutes = minutes) }
                 },
                 Modifier
-                    .width(112.dp)
+                    .width(112.dp * LocalDensity.current.fontScale)
                     .clip(shape)
                     .background(if (tokens.style == ClearlistStyle.TINT) colors.surface else colors.field, shape)
                     .heightIn(min = 48.dp)

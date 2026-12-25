@@ -90,7 +90,13 @@ class RecipeScreenshotTest(
                     meals = mapOf(plan.id to 3),
                     times = mapOf(soup.id to "45 min"),
                     toBuy = mapOf(soup.id to 2, oats.id to 0),
-                    home = AtHome.Page(isReady = true),
+                    home =
+                        AtHome.Page(
+                            listOf("rolled oats", "plums", "red lentils").map {
+                                AtHome.Thing(it, "", AtHome.Thing.Level.ENOUGH, 2, 14, "2026-12-20")
+                            },
+                            isReady = true,
+                        ),
                 ),
                 {},
                 {},

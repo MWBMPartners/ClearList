@@ -413,12 +413,17 @@
     </plurals>
     <!-- ViewsRecipeLibrary.swift:212. OWNER REVIEW -->
     <string name="recipes_new_plan_detail">Plan this week’s meals</string>
-    <!-- ViewsRecipeLibrary.swift:217. OWNER REVIEW -->
+    <!-- UtilitiesAtHome.swift:52. OWNER REVIEW -->
     <plurals name="recipes_likely_have">
         <item quantity="one">%1$d thing you likely have</item>
         <item quantity="other">%1$d things you likely have</item>
     </plurals>
-    <!-- ViewsRecipeLibrary.swift:217. OWNER REVIEW -->
+    <!-- UtilitiesAtHome.swift:53. OWNER REVIEW -->
+    <plurals name="recipes_running_low">
+        <item quantity="one">%1$d thing running low</item>
+        <item quantity="other">%1$d things running low</item>
+    </plurals>
+    <!-- UtilitiesAtHome.swift:54. OWNER REVIEW -->
     <string name="recipes_noted">What you noted</string>
     <!-- ViewsRecipePage.swift:277. OWNER REVIEW -->
     <string name="recipe_cook_set_time">Cook for a Set Time…</string>

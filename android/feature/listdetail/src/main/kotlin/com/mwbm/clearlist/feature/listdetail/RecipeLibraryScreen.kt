@@ -452,12 +452,13 @@ private fun RecipeTiles(
         }
         if (ui.home.isShown) {
             val things = ui.home.enough.size
+            val low = ui.home.low.size
             PageTile(
                 stringResource(R.string.pantry_title),
-                if (ui.home.isReady) {
-                    pluralStringResource(R.plurals.recipes_likely_have, things, things)
-                } else {
-                    stringResource(R.string.recipes_noted)
+                when {
+                    things > 0 -> pluralStringResource(R.plurals.recipes_likely_have, things, things)
+                    low > 0 -> pluralStringResource(R.plurals.recipes_running_low, low, low)
+                    else -> stringResource(R.string.recipes_noted)
                 },
                 tile.testTag("recipes-pantry"),
                 onHome,
