@@ -604,4 +604,39 @@
     <string name="home_quick_add_voice">Add by voice</string>
     <!-- ViewsComponentsDictationButton.swift:50. OWNER REVIEW. -->
     <string name="home_quick_add_voice_stop">Stop voice input</string>
+    <!-- Answers from the receipts on this phone (iOS ServicesAskReceipts.swift:45-129). -->
+    <string name="ask_receipts_opened">Opened Receipts</string>
+    <string name="ask_receipts_none">No receipts</string>
+    <plurals name="ask_receipts_count">
+        <item quantity="one">%1$d receipt</item>
+        <item quantity="other">%1$d receipts</item>
+    </plurals>
+    <string name="ask_receipts_spent">%1$s spent</string>
+    <string name="ask_receipts_bought">Bought</string>
+    <string name="ask_receipts_at">%1$s at “%2$s”</string>
+    <string name="ask_receipts_on">%1$s on “%2$s”</string>
+    <string name="ask_receipts_for">%1$s for “%2$s”</string>
+    <string name="ask_receipts_when">%1$s %2$s</string>
+    <string name="ask_receipts_on_one">On 1 receipt</string>
+    <plurals name="ask_receipts_added_up">
+        <item quantity="one">Added up from %1$d receipt</item>
+        <item quantity="other">Added up from %1$d receipts</item>
+    </plurals>
+    <plurals name="ask_receipts_from">
+        <item quantity="one">From %1$d receipt</item>
+        <item quantity="other">From %1$d receipts</item>
+    </plurals>
+    <string name="ask_receipts_quantity">%1$d × %2$s</string>
+    <string name="ask_receipts_subtotal">Subtotal</string>
+    <string name="ask_receipts_tax">Tax/VAT</string>
+    <string name="ask_receipts_total">Total</string>
+    <string name="ask_receipts_paid">Paid with: %1$s</string>
+    <string name="ask_receipts_address">Address: %1$s</string>
+    <string name="ask_receipts_notes">Notes: %1$s</string>
+    <string name="ask_receipts_shop_day">%1$s, %2$s</string>
+    <string name="ask_receipts_price">%1$s: %2$s</string>
+    <string name="ask_receipts_last_bought">%1$s, last bought on %2$s</string>
+    <string name="ask_receipts_it_cost">It cost</string>
+    <string name="ask_open_receipts">Open Receipts</string>
+    <string name="ask_open_receipt">Open Receipt</string>
 </resources>

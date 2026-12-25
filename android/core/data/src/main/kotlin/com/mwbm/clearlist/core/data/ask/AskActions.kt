@@ -1,6 +1,8 @@
 package com.mwbm.clearlist.core.data.ask
 
+import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.data.AnalyticsStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListRepository
@@ -28,6 +30,7 @@ import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.featureslogic.NativeCommand
 import com.mwbm.clearlist.core.featureslogic.ProjectEdits
+import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.TickOutcome
 import com.mwbm.clearlist.core.featureslogic.TripTime
 import com.mwbm.clearlist.core.featureslogic.TripTree
@@ -48,6 +51,7 @@ import com.mwbm.clearlist.core.network.AuthClient
 import kotlinx.coroutines.flow.first
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Calendar
 import java.util.Locale
@@ -116,7 +120,24 @@ public class AskActions(
     private val locale: () -> Locale = Locale::getDefault,
     /** The account's private lists (A13): Ask takes one only when the person picks it. */
     private val listAbout: () -> ListAboutReader? = { null },
+    /** This device's receipts, which [AskReceipts] answers from; null where there are none to read. */
+    private val receiptStore: AnalyticsStore? = null,
 ) {
+    /** Every receipt with its lines, newest first. */
+    internal suspend fun receipts(): List<Receipt> = receiptStore?.receipts()?.first().orEmpty()
+
+    /** An amount as the person reads it, in the app's currency. */
+    internal suspend fun money(): (Double) -> String {
+        val code = settings.flow(AppSetting.CURRENCY_CODE).first()
+        val locale = locale()
+        return { CurrencyFormat.asCurrency(it, code, locale) }
+    }
+
+    internal fun today(): LocalDate = now().atZone(zone()).toLocalDate()
+
+    /** 1 Sunday to 7 Saturday. */
+    internal fun firstWeekday(): Int = Calendar.getInstance(locale()).firstDayOfWeek
+
     public suspend fun privateIds(): Set<String> = listAbout()?.leftOutIds().orEmpty()
 
     public fun locksKnown(): Boolean = listAbout()?.locksKnown() ?: true

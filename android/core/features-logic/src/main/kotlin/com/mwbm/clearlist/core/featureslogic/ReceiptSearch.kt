@@ -124,8 +124,11 @@ public object ReceiptSearch {
         }
         // "Receipts for milk" is a search. "Keep the receipt for Tom" and "receipt book" aren't, unless a receipt has all of it.
         val looksUp =
-            asked || latest || span != null ||
-                words.firstOrNull()?.startsWith("receipt") == true && (words.size == 1 || words[1] in NARROWS)
+            asked ||
+                latest ||
+                span != null ||
+                words.firstOrNull()?.startsWith("receipt") == true &&
+                (words.size == 1 || words[1] in NARROWS)
         var any = mutableListOf<String>()
         var store = mutableListOf<String>()
         var item = mutableListOf<String>()
@@ -276,8 +279,7 @@ public object ReceiptSearch {
     }
 
     /** Added in pennies, so 0.1 and 0.2 make 0.3. */
-    public fun sum(amounts: List<Double>): Double =
-        CurrencyFormat.sum(amounts.filter { it.isFinite() && abs(it) < ReceiptAmount.LIMIT })
+    public fun sum(amounts: List<Double>): Double = CurrencyFormat.sum(amounts.filter { it.isFinite() && abs(it) < ReceiptAmount.LIMIT })
 
     /** Each thing once, with all of it added up. */
     private fun merged(all: List<Line>): List<Line> {
@@ -346,10 +348,44 @@ public object ReceiptSearch {
     private val finds =
         phrases(
             listOf(
-                "show me", "show", "find me", "find", "open up", "open", "look up", "look for", "search for", "search", "bring up",
-                "pull up", "go to", "take me to", "get me", "see", "view", "list", "where is", "wheres", "where are", "what is", "whats",
-                "what was", "do i have", "do we have", "have i got", "have we got", "is there", "are there", "how many", "how much was",
-                "how much is", "what is on", "whats on", "what was on", "what did i buy on", "what did i get on",
+                "show me",
+                "show",
+                "find me",
+                "find",
+                "open up",
+                "open",
+                "look up",
+                "look for",
+                "search for",
+                "search",
+                "bring up",
+                "pull up",
+                "go to",
+                "take me to",
+                "get me",
+                "see",
+                "view",
+                "list",
+                "where is",
+                "wheres",
+                "where are",
+                "what is",
+                "whats",
+                "what was",
+                "do i have",
+                "do we have",
+                "have i got",
+                "have we got",
+                "is there",
+                "are there",
+                "how many",
+                "how much was",
+                "how much is",
+                "what is on",
+                "whats on",
+                "what was on",
+                "what did i buy on",
+                "what did i get on",
                 "how much did i spend on",
             ),
         )
@@ -371,34 +407,79 @@ public object ReceiptSearch {
             ): List<Lead> = (texts.toList() + texts.map { it.replace(" i ", " we ") }).map { Lead(kind, it.split(' '), tail) }
             (
                 leads(
-                    Question.Kind.SPENT, null,
-                    "how much did i spend", "how much have i spent", "how much i spent", "how much i have spent", "how much do i spend",
-                    "how much money did i spend", "how much money have i spent", "what did i spend", "what have i spent",
-                    "what do i spend", "how much was spent", "total spent", "total spend",
+                    Question.Kind.SPENT,
+                    null,
+                    "how much did i spend",
+                    "how much have i spent",
+                    "how much i spent",
+                    "how much i have spent",
+                    "how much do i spend",
+                    "how much money did i spend",
+                    "how much money have i spent",
+                    "what did i spend",
+                    "what have i spent",
+                    "what do i spend",
+                    "how much was spent",
+                    "total spent",
+                    "total spend",
                 ) +
                     leads(
-                        Question.Kind.BOUGHT, null,
-                        "what did i buy", "what have i bought", "what did i purchase", "what i bought", "show me what i bought",
+                        Question.Kind.BOUGHT,
+                        null,
+                        "what did i buy",
+                        "what have i bought",
+                        "what did i purchase",
+                        "what i bought",
+                        "show me what i bought",
                         "show what i bought",
                     ) +
                     leads(
-                        Question.Kind.LAST_BOUGHT, null,
-                        "when did i last buy", "when did i last purchase", "when did i last get", "when did i buy", "when did i purchase",
-                        "when was the last time i bought", "when was the last time i got", "last time i bought", "where did i last buy",
-                        "where did i buy", "where did i purchase", "where have i bought", "have i bought", "did i buy",
+                        Question.Kind.LAST_BOUGHT,
+                        null,
+                        "when did i last buy",
+                        "when did i last purchase",
+                        "when did i last get",
+                        "when did i buy",
+                        "when did i purchase",
+                        "when was the last time i bought",
+                        "when was the last time i got",
+                        "last time i bought",
+                        "where did i last buy",
+                        "where did i buy",
+                        "where did i purchase",
+                        "where have i bought",
+                        "have i bought",
+                        "did i buy",
                     ) +
                     leads(
-                        Question.Kind.LAST_VISIT, null,
-                        "when did i last go to", "when did i last shop at", "when did i last shop in", "when did i last visit",
-                        "when was i last at", "when was i last in", "when was the last time i went to",
-                        "when was the last time i shopped at", "last time i went to",
+                        Question.Kind.LAST_VISIT,
+                        null,
+                        "when did i last go to",
+                        "when did i last shop at",
+                        "when did i last shop in",
+                        "when did i last visit",
+                        "when was i last at",
+                        "when was i last in",
+                        "when was the last time i went to",
+                        "when was the last time i shopped at",
+                        "last time i went to",
                     ) +
                     leads(Question.Kind.PRICE, null, "how much did i pay for", "what did i pay for", "how much have i paid for") +
                     leads(Question.Kind.PRICE, "cost", "how much did", "how much do", "how much does", "what did", "what do", "what does") +
                     leads(
-                        Question.Kind.PRICE, null,
-                        "how much was", "how much were", "how much is", "how much are", "what was the price of", "what is the price of",
-                        "whats the price of", "what was the cost of", "what is the cost of", "price of", "cost of",
+                        Question.Kind.PRICE,
+                        null,
+                        "how much was",
+                        "how much were",
+                        "how much is",
+                        "how much are",
+                        "what was the price of",
+                        "what is the price of",
+                        "whats the price of",
+                        "what was the cost of",
+                        "what is the cost of",
+                        "price of",
+                        "cost of",
                     )
             ).sortedByDescending { it.lead.size }
         }
@@ -410,7 +491,8 @@ public object ReceiptSearch {
         )
 
     /** Said of any shop, so they narrow nothing. */
-    private val generic = wordSet("shopping grocery groceries food shop shops store stores supermarket supermarkets everything stuff things")
+    private val generic =
+        wordSet("shopping grocery groceries food shop shops store stores supermarket supermarkets everything stuff things")
 
     // Days
 

@@ -101,8 +101,21 @@ object HomeModule {
         purchases: PurchaseHistoryStore,
         clock: Clock,
         lists: Lazy<ListAboutReader>,
+        receipts: AnalyticsStore,
     ): AskActions =
-        AskActions(store, repository, engine, auth, settings, rememberedEmoji, customItems, purchases, clock, listAbout = lists::get)
+        AskActions(
+            store,
+            repository,
+            engine,
+            auth,
+            settings,
+            rememberedEmoji,
+            customItems,
+            purchases,
+            clock,
+            listAbout = lists::get,
+            receiptStore = receipts,
+        )
 
     /** The assistant for whoever is signed in; none when nobody is. */
     @Provides

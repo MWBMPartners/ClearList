@@ -28,7 +28,10 @@ data class ListRoute(
 
 /** Receipts, pushed on the Analytics tab (iOS `ReceiptsHistoryView`; M11). */
 @Serializable
-data object ReceiptsRoute
+data class ReceiptsRoute(
+    /** What its search starts with: the words of a question about receipts. */
+    val search: String = "",
+)
 
 /** A receipt, pushed over Receipts (iOS `ReceiptDetailView`). [receiptId] as Receipts navigates to it. */
 @Serializable
@@ -149,6 +152,8 @@ fun ShellTab.select(navController: NavHostController) {
     navController.popBackStack<InsightsRoute>(inclusive = true)
     navController.popBackStack<RecipesRoute>(inclusive = true)
     navController.popBackStack<RecipePageRoute>(inclusive = true)
+    navController.popBackStack<ReceiptsRoute>(inclusive = true)
+    navController.popBackStack<ReceiptRoute>(inclusive = true)
     if (contains(navController.currentDestination)) return
     navController.navigate(graph) {
         popUpTo(navController.graph.findStartDestination().id) { saveState = true }

@@ -251,6 +251,7 @@ internal val sfSymbolDrawables: Map<String, Int> =
         "popcorn" to R.drawable.ic_sym_theaters,
         "questionmark.circle" to R.drawable.ic_sym_help,
         "questionmark.circle.fill" to R.drawable.ic_sym_help_fill,
+        "receipt" to R.drawable.ic_sym_receipt_long,
         "rectangle.badge.plus" to R.drawable.ic_sym_playlist_add,
         "rectangle.portrait.and.arrow.right" to R.drawable.ic_sym_logout,
         "rectangle.stack.badge.plus" to R.drawable.ic_sym_library_add,
