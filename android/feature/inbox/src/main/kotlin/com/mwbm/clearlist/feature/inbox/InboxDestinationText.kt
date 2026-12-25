@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.featureslogic.CancelBy
 import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.featureslogic.DestinationLearning
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
+import com.mwbm.clearlist.core.featureslogic.FilingPatterns
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.LocalTime
@@ -138,6 +139,10 @@ internal object InboxDestinationText {
             val count = (suggestion.count ?: DestinationLearning.THRESHOLD).toString()
             val format = if (suggestion.by == "sender") R.string.inbox_reason_learned_sender else R.string.inbox_reason_learned_type
             return context.getString(format, count)
+        }
+        if (suggestion.reason == "pattern") {
+            val count = (suggestion.count ?: FilingPatterns.HINT).toString()
+            return context.getString(R.string.inbox_reason_pattern, count, suggestion.words.orEmpty().joinToString(", "))
         }
         return context.getString(
             when (suggestion.reason) {

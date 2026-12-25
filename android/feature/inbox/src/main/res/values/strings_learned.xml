@@ -17,13 +17,16 @@
     <string name="inbox_filed_bills">Bills</string>
     <!-- UtilitiesInboxLearned.swift:102, :112. OWNER REVIEW -->
     <string name="inbox_learned_scope_sender">%1$s from %2$s</string>
-    <string name="inbox_learned_files">ClearList may file a booking, receipt or recipe by itself when every check passes. These always wait for you: events, table bookings, shared places, changes, cancellations, payments, links, sensitive items and anything unclear.</string>
-    <string name="inbox_learned_waits">Nothing files by itself, whatever ClearList has learned. Every item waits for you to approve it. Places you usually choose are still suggested.</string>
+    <!-- UtilitiesInboxLearned.swift:124. OWNER REVIEW -->
+    <string name="inbox_learned_files">ClearList may file a booking, receipt or recipe by itself when every check passes. These wait for you unless you said yes to filing things like them: events, table bookings, shared places, changes, cancellations, payments, links, sensitive items and anything unclear.</string>
+    <!-- UtilitiesInboxLearned.swift:125. OWNER REVIEW -->
+    <string name="inbox_learned_waits">Receipts, recipes and things you said yes to are filed by themselves. Everything else waits for you to approve it. Places you usually choose are still suggested.</string>
     <!-- ViewsInboxLearned.swift:31. OWNER REVIEW -->
     <string name="inbox_learned_auto">Let ClearList File by Itself</string>
     <!-- ViewsInboxLearned.swift:34, UtilitiesInboxLearned.swift:121. OWNER REVIEW -->
     <string name="inbox_learned_auto_rules">Let Learned Rules File by Themselves</string>
-    <string name="inbox_learned_rules_wait">Anything a learned rule would file waits for you. ClearList may still file other bookings, receipts and recipes by itself when every check passes. Places you usually choose are still suggested.</string>
+    <!-- UtilitiesInboxLearned.swift:121. OWNER REVIEW -->
+    <string name="inbox_learned_rules_wait">Anything a learned rule would file waits for you. ClearList may still file other bookings, receipts, recipes and things you said yes to by itself. Places you usually choose are still suggested.</string>
     <!-- ViewsInboxLearned.swift:31. OWNER REVIEW -->
     <string name="inbox_learned_places">Places You Usually Choose</string>
     <string name="inbox_learned_kept">Kept only on this phone. They are suggested, never filed without you.</string>
@@ -35,4 +38,19 @@
     <string name="inbox_learned_more" tools:ignore="PluralsCandidate">And %1$d more</string>
     <string name="inbox_learned_see">See What I\'ve Learned</string>
     <string name="inbox_learned_dismiss">Dismiss</string>
+    <!-- ViewsInboxLearned.swift:135. OWNER REVIEW: filing by itself, once agreed. -->
+    <string name="inbox_offer_title">File These by Itself?</string>
+    <!-- ViewsInboxLearned.swift:116 -->
+    <string name="inbox_offer_detail" tools:ignore="PluralsCandidate">The last %1$d went to %2$s. ClearList can put the next ones there without asking.</string>
+    <!-- ViewsInboxLearned.swift:117 -->
+    <string name="inbox_offer_shared">Other people see this list.</string>
+    <!-- ViewsInboxLearned.swift:123 -->
+    <string name="inbox_offer_yes">Yes, File Them</string>
+    <!-- ViewsInboxLearned.swift:127 -->
+    <string name="inbox_offer_no">Not Now</string>
+    <!-- ViewsInboxLearned.swift:148 -->
+    <string name="inbox_offer_announce_yes">ClearList files these by itself now</string>
+    <string name="inbox_offer_announce_no">ClearList keeps asking</string>
+    <!-- ViewsInboxSheet.swift:255 -->
+    <string name="inbox_offer_said_yes">You said yes to: %1$s</string>
 </resources>

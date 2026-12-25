@@ -18,14 +18,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.data.inbox.InboxFinding
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
+import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.styledCard
@@ -110,15 +108,12 @@ public fun LazyListScope.inboxHeadsUpItems(
 
 @Composable
 private fun InboxHeadsUpHeader() {
-    BasicText(
-        stringResource(R.string.inbox_headsup_title).uppercase(),
+    StyleSectionTitle(
+        stringResource(R.string.inbox_headsup_title),
         Modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 17.dp, bottom = 8.dp)
-            .testTag(INBOX_HEADSUP_HEADER_TAG)
-            .semantics { heading() },
-        style = appText(12f, ClearlistTheme.colors.textSecondary, FontWeight.SemiBold).copy(letterSpacing = 0.5.sp),
-        maxLines = 1,
+            .testTag(INBOX_HEADSUP_HEADER_TAG),
     )
 }
 

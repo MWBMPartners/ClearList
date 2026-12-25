@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.network.inbox.InboxAutonomy
 import com.mwbm.clearlist.core.network.inbox.InboxRule
 import com.mwbm.clearlist.core.network.inbox.InboxRulesText
 import org.junit.Assert.assertEquals
@@ -100,7 +101,7 @@ class InboxSettingsScreenTest {
             assertTrue("$id is missing", present(id))
         }
         assertTrue(!present("inbox-settings-note") && !present("inbox-notify-note") && !present("inbox-settings-data-note"))
-        compose.onNodeWithText("Things you send to ClearList are read", substring = true).assertExists()
+        compose.onNodeWithText("Receipts and recipes are saved in their own sections", substring = true).assertExists()
     }
 
     @Test
@@ -241,7 +242,7 @@ class InboxSettingsScreenTest {
     @Test
     fun `automation off says rules only suggest`() {
         showRules(InboxSettingsSamples.rules.copy(automation = false))
-        compose.onNodeWithText("Automatic filing is off, so rules only suggest. You confirm each item.").assertExists()
+        compose.onNodeWithText("These rules only suggest while automatic filing is off.").assertExists()
     }
 
     @Test
@@ -250,6 +251,38 @@ class InboxSettingsScreenTest {
         tag("inbox-rules-empty").assertExists()
         compose.onNodeWithText("No Rules Yet").assertExists()
         assertTrue(!present("inbox-rules-reset-all"))
+    }
+
+    /** V2 says what it learned above, so the server's rules are only shown once there are some. */
+    @Test
+    fun `filed by itself has a bin, and no empty rules card`() {
+        val stopped = mutableListOf<String>()
+        val state = FilingState(agreed = listOf(AgreedRow("a1", "T-Shirt from Nike", "Gym")))
+        compose.showSettings(ClearlistStyle.NATIVE, dark = false) {
+            InboxRulesPage(
+                InboxSettingsSamples.empty,
+                InboxRulesActions(),
+                onBack = {},
+                learned = filingSections(state, FilingActions(stop = { stopped += it })),
+            )
+        }
+        tag("filing-agreed-a1").assertExists()
+        compose.onNodeWithContentDescription("Ask again about T-Shirt from Nike").performScrollTo().performClick()
+        assertEquals(listOf("a1"), stopped)
+        assertTrue(!present("inbox-rules-empty"))
+    }
+
+    /** Receipts and recipes are saved by themselves until "Always ask" is chosen for them. */
+    @Test
+    fun `receipts offer only to file by itself or ask`() {
+        compose.showSettings(ClearlistStyle.NATIVE, dark = false) {
+            InboxLevelsContent(listOf(InboxAutonomy("receipt", null, canFile = true)), failed = false, { _, _ -> }, {})
+        }
+        compose.onNodeWithText("File by itself", useUnmergedTree = true).assertExists()
+        tag("inbox-level-receipt").performClick()
+        compose.onNodeWithText("Always ask").assertExists()
+        compose.onNodeWithText("Suggest").assertDoesNotExist()
+        compose.onNodeWithText("Not set").assertDoesNotExist()
     }
 
     @Test

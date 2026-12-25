@@ -30,12 +30,14 @@
     <string name="inbox_settings_retention_note">ClearList removes the originals and text you shared after this time. Records already filed stay in ClearList.</string>
     <string name="inbox_settings_delete">Delete Smart Inbox Data</string>
     <string name="inbox_settings_withdraw">Withdraw Consent</string>
+    <!-- ViewsInboxSettingsSection.swift:125. OWNER REVIEW -->
+    <string name="inbox_settings_footer_on">Receipts and recipes are saved in their own sections. The rest is proposed for you to confirm, until you tell ClearList to file things like it by itself. You can undo any of it.</string>
     <!-- ViewsInboxSettingsSection.swift:122-123 -->
-    <string name="inbox_settings_footer_on">Things you send to ClearList are read and proposed for you to confirm. Automatic filing only covers low-risk items, and you can undo any of it.</string>
     <string name="inbox_settings_footer_off">Send a booking, receipt, recipe or link to ClearList and have it filed for you. Off by default.</string>
     <!-- ViewsInboxSettingsSection.swift:29-30 (approved by the owner on 20 Dec 2026, with the Privacy Policy #smart-inbox), :123 -->
     <string name="inbox_settings_consent_title">Let ClearList Read What You Send?</string>
-    <string name="inbox_settings_consent_message">ClearList sends what you share with Smart Inbox to Anthropic, our AI provider, to read and sort it. We remove the personal details we can, but some may still be shared, including any health or other sensitive details. Nothing is filed until you confirm it, unless you turn on automatic filing. By agreeing, you consent to this. You can change this in Settings.</string>
+    <!-- ViewsInboxSettingsSection.swift:30. OWNER REVIEW -->
+    <string name="inbox_settings_consent_message">ClearList sends what you share with Smart Inbox to Anthropic, our AI provider, to read and sort it. We remove the personal details we can, but some may still be shared, including any health or other sensitive details. Receipts and recipes are saved in their own sections, and things you\'ve told ClearList to file by itself go where you said. Nothing else is filed until you confirm it, unless you turn on automatic filing. By agreeing, you consent to this. You can change this in Settings.</string>
     <string name="inbox_settings_consent_agree">Agree and Turn On</string>
     <!-- ViewsInboxSettingsSection.swift:135, :31 -->
     <string name="inbox_settings_delete_title">Delete Smart Inbox Data?</string>
@@ -56,7 +58,8 @@
     <string name="inbox_rules_empty_message">When you file the same kind of item the same way a few times, ClearList suggests a rule here.</string>
     <!-- ViewsInboxRulesView.swift:56-57 -->
     <string name="inbox_rules_footer_on">Rules only file things by themselves while automatic filing is on. Sensitive items, payments, shared lists and anything unclear always wait for you.</string>
-    <string name="inbox_rules_footer_off">Automatic filing is off, so rules only suggest. You confirm each item.</string>
+    <!-- ViewsInboxRulesView.swift:63. OWNER REVIEW -->
+    <string name="inbox_rules_footer_off">These rules only suggest while automatic filing is off.</string>
     <!-- ViewsInboxRulesView.swift:61, :88-92 -->
     <string name="inbox_rules_reset_all">Reset All Rules</string>
     <string name="inbox_rules_reset_all_title">Reset All Rules?</string>

@@ -33,6 +33,7 @@ import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.ItemIconLibrary
+import com.mwbm.clearlist.core.featureslogic.ThingKinds
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListType
 import java.util.concurrent.ConcurrentHashMap
@@ -47,12 +48,26 @@ public object ItemIcons {
     public fun library(context: Context): ItemIconLibrary =
         loaded ?: synchronized(this) {
             loaded ?: ItemIconLibrary(
-                context.assets
-                    .open("item-icons.txt")
-                    .bufferedReader()
-                    .use { it.readText() },
+                asset(context, "item-icons.txt"),
             ).also { loaded = it }
         }
+
+    @Volatile private var loadedKinds: ThingKinds? = null
+
+    /** What the inbox knows things by (assets/kinds.txt, iOS's file). */
+    public fun kinds(context: Context): ThingKinds =
+        loadedKinds ?: synchronized(this) {
+            loadedKinds ?: ThingKinds(asset(context, "kinds.txt"), library(context)).also { loadedKinds = it }
+        }
+
+    private fun asset(
+        context: Context,
+        name: String,
+    ): String =
+        context.assets
+            .open(name)
+            .bufferedReader()
+            .use { it.readText() }
 
     private val paths = ConcurrentHashMap<String, List<Path>>()
 

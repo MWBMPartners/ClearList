@@ -15,6 +15,7 @@ import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.inbox.FileByHand
 import com.mwbm.clearlist.core.data.inbox.FileByHandActions
 import com.mwbm.clearlist.core.data.inbox.FileByHandOutcome
+import com.mwbm.clearlist.core.data.inbox.FilingOffer
 import com.mwbm.clearlist.core.data.inbox.InboxActionKind
 import com.mwbm.clearlist.core.data.inbox.InboxAppCapture
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
@@ -272,6 +273,13 @@ public class InboxViewModel
                 ) = store.choose(action, destination, inGroup, payload)
 
                 override suspend fun resume(action: InboxActionRow) = store.resume(action)
+
+                override suspend fun answerOffer(
+                    offer: FilingOffer,
+                    yes: Boolean,
+                ) = store.answer(offer, yes)
+
+                override fun filedAbout(row: InboxRow) = store.filedAbout(row)
 
                 override suspend fun giveUp(action: InboxActionRow) = store.giveUp(action)
 

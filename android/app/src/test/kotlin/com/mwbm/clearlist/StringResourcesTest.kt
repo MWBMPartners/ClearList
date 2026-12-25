@@ -691,7 +691,7 @@ class StringResourcesTest {
                 "purpose_note" to "the iPhone's sentence names the iPhone",
                 "purpose_note_shared" to "the iPhone's sentence names the iPhone",
                 "filing_footer" to "the iPhone's sentence names the iPhone",
-                "filing_remove" to "the iPhone's button to remove a rule is a bin icon",
+                "filing_itself_footer" to "the iPhone's sentence names the iPhone",
                 "place_search" to "the button that searches the typed name; the iPhone pushes its search page",
                 "details_mark_read" to "the iPhone shows no mark for a value read by AI",
                 "details_mark_code" to "the iPhone names only a code's link (ViewsItemDetails.swift:154)",

@@ -35,6 +35,9 @@ public class ItemIconLibrary(
     private val openings = HashMap<String, Picture>()
     private val byName = HashMap<String, Picture>()
 
+    /** Where each name is in the file. */
+    private val places = HashMap<String, Int>()
+
     /** The most words in a phrase. */
     private var longest = 1
     private val shown = ConcurrentHashMap<String, String>()
@@ -45,6 +48,7 @@ public class ItemIconLibrary(
             if (fields.size != 3) continue
             val picture = Picture(fields[0], fields[2])
             byName[picture.name] = picture
+            places[picture.name] = rows.size
             // A stand-in for a whole aisle has no phrases: it is never an item's own picture.
             for (phrase in fields[1].split(',').filter { it.isNotEmpty() }) {
                 when (phrase.last()) {
@@ -57,6 +61,11 @@ public class ItemIconLibrary(
             rows += picture
         }
     }
+
+    /** Where a name is in the file, and what the thing called exactly [phrase] (as [words] leaves it) is: for [ThingKinds]. */
+    internal fun placeOf(name: String): Int? = places[name]
+
+    internal fun placeCalled(phrase: String): Int? = phrases[phrase]?.let { places[it.name] }
 
     /**
      * An item's drawing on a list of [type]: its name's, else its aisle's on a list of things to buy, pack or give, and a
@@ -139,7 +148,7 @@ public class ItemIconLibrary(
             AisleCategory.OTHER -> "Anything"
         }
 
-    private companion object {
+    internal companion object {
         /** The rest of a name after one of these describes the thing: "beans in tomato sauce", "card for Sam". */
         val CUTS = setOf("in", "with", "for", "from", "without")
 

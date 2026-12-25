@@ -54,12 +54,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.CaptureLocationStore
 import com.mwbm.clearlist.core.data.inbox.FileByHandActions
+import com.mwbm.clearlist.core.data.inbox.FilingOffer
 import com.mwbm.clearlist.core.data.inbox.InboxActionKind
 import com.mwbm.clearlist.core.data.inbox.InboxApplier
 import com.mwbm.clearlist.core.data.inbox.InboxBookingAnswering
@@ -93,6 +93,7 @@ import com.mwbm.clearlist.core.designsystem.component.PrivateListsSheet
 import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
@@ -220,6 +221,15 @@ public interface InboxHost {
     ): InboxChoiceOutcome = InboxChoiceOutcome.Refused(InboxChoiceProblem.Unavailable)
 
     public suspend fun resume(action: InboxActionRow): InboxChoiceOutcome = InboxChoiceOutcome.Done()
+
+    /** V2: "Yes, File Them" or "Not Now" to what the store offers to file by itself. */
+    public suspend fun answerOffer(
+        offer: FilingOffer,
+        yes: Boolean,
+    ) {}
+
+    /** The pattern something in the row was filed by, in words. */
+    public fun filedAbout(row: InboxRow): String? = null
 
     /** The item `item.set_details` is for, as it is here now (§19.6). */
     public suspend fun detailTarget(item: UUID): InboxDetailTarget? = null
@@ -464,6 +474,10 @@ public fun InboxSheetContent(
     val captureActions = capture?.let { rememberInboxCaptureActions(it) }
     val captureState = capture?.state?.collectAsStateWithLifecycle()?.value ?: InboxCaptureState.Idle
     val calendar = rememberInboxCalendar(host)
+    var answeringOffer by remember { mutableStateOf(false) }
+    // Said after the card has gone.
+    var offerAnnouncement by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     // An Undo takes events out of the calendar: what is kept is read again.
     LaunchedEffect(state.calendarNotes) { calendar.refresh() }
     InboxCalendarAskDialog(state.calendarAsk, host::answerCalendarAsk)
@@ -524,7 +538,7 @@ public fun InboxSheetContent(
             }
             // An empty inbox may only be one that couldn't be read, so it says so and can be pulled down too.
             val refreshFailed = state.lastError != null
-            if (groups.isEmpty() && headsUp.isEmpty() && learned.isEmpty() && !offersLists) {
+            if (groups.isEmpty() && headsUp.isEmpty() && learned.isEmpty() && !offersLists && state.offer == null) {
                 PullToRefreshBox(
                     isRefreshing = state.isRefreshing,
                     onRefresh = { scope.launch { host.refresh() } },
@@ -543,6 +557,25 @@ public fun InboxSheetContent(
                 ) {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                         if (refreshFailed) item(key = "refresh-error") { RefreshError() }
+                        state.offer?.let { offer ->
+                            item(key = "filing-offer") {
+                                FilingOfferCard(offer, answeringOffer) { yes ->
+                                    if (answeringOffer) return@FilingOfferCard
+                                    answeringOffer = true
+                                    scope.launch {
+                                        try {
+                                            host.answerOffer(offer, yes)
+                                            offerAnnouncement =
+                                                context.getString(
+                                                    if (yes) R.string.inbox_offer_announce_yes else R.string.inbox_offer_announce_no,
+                                                )
+                                        } finally {
+                                            answeringOffer = false
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         inboxHeadsUpItems(
                             headsUp,
                             canOpen = { host.canOpenHeadsUp(it) || (openers.openRecipe != null && it.link.kind == "recipe") },
@@ -590,7 +623,7 @@ public fun InboxSheetContent(
                             }
                         }
                         if (filed.isNotEmpty()) {
-                            item(key = "filed-by-itself") { FiledByItself(filed) }
+                            item(key = "filed-by-itself") { FiledByItself(filed, host::filedAbout) }
                         }
                         for ((group, rows) in groups) {
                             item(key = "header-${group.name}") { SectionHeader(group.title) }
@@ -619,6 +652,7 @@ public fun InboxSheetContent(
                 }
             }
         }
+        offerAnnouncement?.let { Announcement(it) }
         state.filed?.let { notice ->
             InboxFiledNoticeBar(notice, host::undoFiled, host::dismissFiled, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
         }
@@ -635,11 +669,17 @@ public fun InboxSheetContent(
 
 @Composable
 private fun SectionHeader(text: String) {
-    BasicText(
-        text.uppercase(),
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 17.dp, bottom = 8.dp).semantics { heading() },
-        style = appText(12f, ClearlistTheme.colors.textSecondary, FontWeight.SemiBold).copy(letterSpacing = 0.5.sp),
-        maxLines = 1,
+    StyleSectionTitle(text, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 17.dp, bottom = 8.dp))
+}
+
+/** A polite live region, read when [said] appears (iOS posts an accessibility announcement). */
+@Composable
+private fun Announcement(said: String) {
+    Box(
+        Modifier.size(1.dp).semantics {
+            liveRegion = LiveRegionMode.Polite
+            contentDescription = said
+        },
     )
 }
 
@@ -692,7 +732,10 @@ private fun InboxEmptyState(modifier: Modifier) {
 
 /** What was filed without asking in the last week, from what the inbox already holds. Each can be undone below. */
 @Composable
-private fun FiledByItself(rows: List<InboxRow>) {
+private fun FiledByItself(
+    rows: List<InboxRow>,
+    about: (InboxRow) -> String?,
+) {
     Column(Modifier.fillMaxWidth().testTag(INBOX_FILED_BY_ITSELF_TAG)) {
         SectionHeader(stringResource(R.string.inbox_filed_by_itself))
         for (row in rows) {
@@ -703,6 +746,13 @@ private fun FiledByItself(rows: List<InboxRow>) {
                 maxLines = titleLines(largeText()),
                 overflow = TextOverflow.Ellipsis,
             )
+            about(row)?.let {
+                BasicText(
+                    stringResource(R.string.inbox_offer_said_yes, it),
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                    style = appText(13f, ClearlistTheme.colors.textSecondary),
+                )
+            }
         }
     }
 }
@@ -922,8 +972,9 @@ internal fun InboxRowView(
                         ui.working = false
                     }
                 },
+                // V2 asks by itself, once the person's own filing has shown what to ask.
                 onAlways =
-                    if (host.supportsRules) {
+                    if (host.supportsRules && !choosing.canChoose) {
                         {
                             scope.launch {
                                 ui.working = true
@@ -997,14 +1048,7 @@ internal fun InboxRowView(
         ui.note?.let { note ->
             BasicText(note, Modifier.testTag(inboxNoteTag(id)), style = appText(13f, WarningText.color()))
         }
-        ui.announcement?.let { said ->
-            Box(
-                Modifier.size(1.dp).semantics {
-                    liveRegion = LiveRegionMode.Polite
-                    contentDescription = said
-                },
-            )
-        }
+        ui.announcement?.let { Announcement(it) }
     }
     reviewing?.let { (action, request) ->
         openers.bookingSheet?.invoke(request, host.bookingAnswering(action)) {

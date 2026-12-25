@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import com.mwbm.clearlist.core.data.inbox.InboxSelfFiling
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.WarningText
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
@@ -50,8 +51,15 @@ internal fun InboxLevelsContent(
     val rows: List<@Composable (RowPosition) -> Unit> =
         levels.map { row ->
             { position ->
-                // "File by itself" only where the server says it can; "" is not set.
-                val choices = listOfNotNull("", "ask", "suggest", "auto".takeIf { row.canFile || row.level == "auto" })
+                // "File by itself" only where the server says it can; "" is not set. Receipts and recipes are saved by
+                // themselves unless they are to ask.
+                val saved = row.type in InboxSelfFiling.types.values
+                val choices =
+                    if (saved) {
+                        listOfNotNull("", "ask", row.level?.takeIf { it != "ask" && it.isNotEmpty() })
+                    } else {
+                        listOfNotNull("", "ask", "suggest", "auto".takeIf { row.canFile || row.level == "auto" })
+                    }
                 MenuPickerRow(
                     position,
                     stringResource(inboxTypeLabel(row.type)),
@@ -59,7 +67,7 @@ internal fun InboxLevelsContent(
                     null,
                     choices,
                     row.level.orEmpty(),
-                    { stringResource(levelName(it)) },
+                    { stringResource(levelName(if (saved && it.isEmpty()) "auto" else it)) },
                     { onPick(row.type, it.ifEmpty { null }) },
                 )
             }

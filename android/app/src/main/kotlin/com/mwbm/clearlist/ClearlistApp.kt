@@ -130,8 +130,8 @@ class ClearlistApp : Application() {
         inboxAccounts.follow()
         // And the inbox is read about every four hours while the app is closed, while there is smart filing and an account.
         followInboxRefresh()
-        // The items' pictures, read before a list first asks for one (iOS `ItemIcons.load`).
-        scope.launch(Dispatchers.IO) { ItemIcons.library(this@ClearlistApp) }
+        // The items' pictures and kinds, read before a list or the inbox first asks (iOS `ItemIcons.load`).
+        scope.launch(Dispatchers.IO) { ItemIcons.kinds(this@ClearlistApp) }
         // A Smart Inbox export left in the cache when the app was closed with the share sheet open (it holds the person's data).
         scope.launch(Dispatchers.IO) {
             removeStaleInboxExports(this@ClearlistApp)

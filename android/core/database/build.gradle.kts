@@ -41,6 +41,8 @@ val sharedVectors =
     rootProject.layout.projectDirectory.files(
         "../ios/ClearlistTests/TripAISnapshotVectors.json",
         "../supabase/tests/inbox-reconcile-guard-cases.json",
+        "../android/core/designsystem/src/main/assets/kinds.txt",
+        "../android/core/designsystem/src/main/assets/item-icons.txt",
     )
 tasks.withType<Test>().configureEach {
     inputs.files(sharedVectors).withPropertyName("sharedVectors").withPathSensitivity(PathSensitivity.RELATIVE)

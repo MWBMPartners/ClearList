@@ -215,14 +215,10 @@ internal fun InboxRulesPage(
                 )
             }
     }
-    val sections =
-        mutableListOf(
-            FormSection(
-                null,
-                rows,
-                footer = stringResource(if (state.automation) R.string.inbox_rules_footer_on else R.string.inbox_rules_footer_off),
-            ),
-        )
+    val footer = stringResource(if (state.automation) R.string.inbox_rules_footer_on else R.string.inbox_rules_footer_off)
+    val sections = mutableListOf<FormSection>()
+    // V2 says what it learned above, so these are only shown once there are some.
+    if (learned.isEmpty() || state.rules.isNotEmpty() || state.message != null) sections += FormSection(null, rows, footer = footer)
     if (state.rules.isNotEmpty()) {
         val resetAllTitle = stringResource(R.string.inbox_rules_reset_all)
         sections +=

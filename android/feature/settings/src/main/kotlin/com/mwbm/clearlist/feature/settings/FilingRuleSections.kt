@@ -1,13 +1,16 @@
 package com.mwbm.clearlist.feature.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -16,10 +19,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -33,6 +39,7 @@ import com.mwbm.clearlist.core.designsystem.MinTouch
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.PillChip
+import com.mwbm.clearlist.core.designsystem.component.Symbol
 import com.mwbm.clearlist.core.designsystem.component.appText
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.featureslogic.Destination
@@ -43,7 +50,15 @@ import com.mwbm.clearlist.feature.inbox.R as InboxR
 // Learned Rules for things of any kind (ClearList V2 A12, UNI-03; iOS `FilingRuleSections`, ViewsFilingRules.swift): where
 // things like this usually go, the rules the person wrote or accepted, each removable, and a reset. Kept on this phone only.
 
+/** A pattern the person said yes to: in words, and its place's name. */
+internal data class AgreedRow(
+    val id: String,
+    val about: String,
+    val place: String?,
+)
+
 internal data class FilingState(
+    val agreed: List<AgreedRow> = emptyList(),
     /** Each learned place with the words it was learned under. */
     val learned: List<Pair<DestinationRule, String>> = emptyList(),
     val rules: List<StoredFilingRule> = emptyList(),
@@ -58,6 +73,8 @@ internal data class FilingState(
 )
 
 internal class FilingActions(
+    /** "Ask again about …". */
+    val stop: (String) -> Unit = {},
     val accept: (DestinationRule) -> Unit = {},
     val forget: (String) -> Unit = {},
     val remove: (String) -> Unit = {},
@@ -80,6 +97,29 @@ internal fun filingSections(
             ?.name
             .orEmpty()
     val sections = mutableListOf<FormSection>()
+    if (state.agreed.isNotEmpty()) {
+        sections +=
+            FormSection(
+                stringResource(InboxR.string.filing_itself),
+                state.agreed.map { rule ->
+                    { position ->
+                        FilingRow(
+                            position,
+                            rule.about,
+                            rule.place,
+                            note = null,
+                            tag = "filing-agreed-${rule.id}",
+                            removing = stringResource(InboxR.string.filing_ask_again, rule.about),
+                            removeTag = "filing-stop-${rule.id}",
+                            remove = { actions.stop(rule.id) },
+                        )
+                    }
+                },
+                footer = stringResource(InboxR.string.filing_itself_footer),
+                rowKeys = state.agreed.map { "agreed:" + it.id },
+                styledHeader = true,
+            )
+    }
     if (state.learned.isNotEmpty()) {
         sections +=
             FormSection(
@@ -114,6 +154,7 @@ internal fun filingSections(
                     }
                 },
                 rowKeys = state.learned.map { "learned:" + it.first.key },
+                styledHeader = true,
             )
     }
     if (state.keptUnder.isNotEmpty()) {
@@ -122,29 +163,21 @@ internal fun filingSections(
                 stringResource(InboxR.string.filing_words),
                 state.keptUnder.map { kept ->
                     { position ->
-                        FormRow(position, vertical = 12.dp) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Column(
-                                    Modifier.semantics(mergeDescendants = true) {}.testTag("filing-words-${kept.list}"),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    BasicText(kept.name, style = appText(17f, ClearlistTheme.colors.text, FontWeight.SemiBold))
-                                    BasicText(kept.words.joinToString(", "), style = appText(15f, ClearlistTheme.colors.text))
-                                }
-                                RuleButton(
-                                    stringResource(InboxR.string.inbox_learned_forget),
-                                    destructive = true,
-                                    enabled = true,
-                                    tag = "filing-words-forget-${kept.list}",
-                                    spoken = stringResource(InboxR.string.filing_words_forget_spoken, kept.name),
-                                    onClick = { actions.forgetWords(kept.items) },
-                                )
-                            }
-                        }
+                        FilingRow(
+                            position,
+                            kept.name,
+                            place = null,
+                            note = kept.words.joinToString(", "),
+                            tag = "filing-words-${kept.list}",
+                            removing = stringResource(InboxR.string.filing_words_forget_spoken, kept.name),
+                            removeTag = "filing-words-forget-${kept.list}",
+                            remove = { actions.forgetWords(kept.items) },
+                        )
                     }
                 },
                 footer = stringResource(InboxR.string.filing_words_footer),
                 rowKeys = state.keptUnder.map { "words:" + it.list },
+                styledHeader = true,
             )
     }
     listAboutWords(state.about, actions.changeAbout, actions.editAbout)?.let { sections += it }
@@ -152,26 +185,16 @@ internal fun filingSections(
         state.rules
             .map<StoredFilingRule, @Composable (com.mwbm.clearlist.core.designsystem.component.FormRowPosition) -> Unit> { rule ->
                 { position ->
-                    FormRow(position, vertical = 12.dp) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            RuleWords(
-                                stringResource(InboxR.string.filing_about, rule.about),
-                                name(rule.target),
-                                stringResource(
-                                    if (rule.origin == "written") InboxR.string.filing_written else InboxR.string.filing_accepted,
-                                ),
-                                "filing-rule-${rule.id}",
-                            )
-                            RuleButton(
-                                stringResource(InboxR.string.filing_remove),
-                                destructive = true,
-                                enabled = true,
-                                tag = "filing-remove-${rule.id}",
-                                spoken = stringResource(InboxR.string.filing_remove_spoken, rule.about),
-                                onClick = { actions.remove(rule.id) },
-                            )
-                        }
-                    }
+                    FilingRow(
+                        position,
+                        stringResource(InboxR.string.filing_about, rule.about),
+                        name(rule.target),
+                        stringResource(if (rule.origin == "written") InboxR.string.filing_written else InboxR.string.filing_accepted),
+                        tag = "filing-rule-${rule.id}",
+                        removing = stringResource(InboxR.string.filing_remove_spoken, rule.about),
+                        removeTag = "filing-remove-${rule.id}",
+                        remove = { actions.remove(rule.id) },
+                    )
                 }
             }.toMutableList()
     rows += { position -> FormRow(position, vertical = 12.dp) { Column(Modifier.weight(1f)) { AddRule(state.targets, actions.write) } } }
@@ -183,9 +206,54 @@ internal fun filingSections(
             stringResource(InboxR.string.filing_your_rules),
             rows,
             footer = stringResource(InboxR.string.filing_footer),
+            styledHeader = true,
         )
     return sections
 }
+
+/** What a rule is about, where it sends things, and a bin: beside it, or under it at the largest text, where it would break a name. */
+@Composable
+private fun FilingRow(
+    position: com.mwbm.clearlist.core.designsystem.component.FormRowPosition,
+    title: String,
+    place: String?,
+    note: String?,
+    tag: String,
+    removing: String,
+    removeTag: String,
+    remove: () -> Unit,
+) {
+    val words: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier.semantics(mergeDescendants = true) {}.testTag(tag), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BasicText(title, style = appText(17f, ClearlistTheme.colors.text, FontWeight.SemiBold))
+            if (place != null) BasicText(place, style = appText(15f, ClearlistTheme.colors.text))
+            if (note != null) BasicText(note, style = appText(13f, formSecondaryText()))
+        }
+    }
+    val bin: @Composable () -> Unit = {
+        Box(
+            Modifier
+                .size(MinTouch)
+                .clickable(role = Role.Button, onClick = remove)
+                .semantics { contentDescription = removing }
+                .testTag(removeTag),
+            contentAlignment = Alignment.Center,
+        ) { Symbol("trash", 17f, ClearlistTheme.tokens.system.red) }
+    }
+    FormRow(position, vertical = 12.dp) {
+        if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) {
+            Column(Modifier.weight(1f)) {
+                words(Modifier.fillMaxWidth())
+                bin()
+            }
+        } else {
+            words(Modifier.weight(1f))
+            bin()
+        }
+    }
+}
+
+private const val LARGE_FONT_SCALE = 1.5f
 
 @Composable
 private fun RuleWords(

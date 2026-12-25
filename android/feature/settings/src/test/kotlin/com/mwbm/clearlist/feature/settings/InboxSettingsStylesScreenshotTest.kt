@@ -9,16 +9,22 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.inbox.StoredFilingRule
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.featureslogic.Destination
+import com.mwbm.clearlist.core.featureslogic.DestinationContainer
 import com.mwbm.clearlist.core.featureslogic.DestinationRule
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,6 +98,36 @@ class InboxSettingsStylesScreenshotTest(
                     rules = listOf(DestinationRule("type:event", "type", Destination(true), 3)),
                 )
             InboxRulesPage(InboxSettingsSamples.empty, InboxRulesActions(), onBack = {}, learned = inboxLearnedSections(state, {}, {}))
+        }
+
+    /** ClearList V2: what the person said yes to, with its bin. */
+    @Test
+    fun filedByItself() = shoot("rules-filed", filedPage())
+
+    /** The same at the largest text, once each style: the bin goes under the words. */
+    @Test
+    fun filedByItselfLarge() {
+        assumeFalse(dark)
+        shoot("rules-filed-large") {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) { filedPage()() }
+        }
+    }
+
+    private fun filedPage(): @Composable () -> Unit =
+        {
+            val state =
+                FilingState(
+                    agreed =
+                        listOf(
+                            AgreedRow("a", "T-Shirt from Abercrombie & Fitch", "Summer"),
+                            AgreedRow("b", "Trainers from Marlow", "Gym"),
+                        ),
+                    rules = listOf(StoredFilingRule("r", "written", type = "tiles", target = "home")),
+                    places = listOf(DestinationContainer("home", "Bathroom", "list")),
+                )
+            val sections = filingSections(state, FilingActions())
+            InboxRulesPage(InboxSettingsSamples.empty, InboxRulesActions(), onBack = {}, learned = sections)
         }
 
     @Test

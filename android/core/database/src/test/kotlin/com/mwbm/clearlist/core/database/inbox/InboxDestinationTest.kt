@@ -31,8 +31,10 @@ import com.mwbm.clearlist.core.data.inbox.takesDestination
 import com.mwbm.clearlist.core.featureslogic.Destination
 import com.mwbm.clearlist.core.featureslogic.DestinationSuggestion
 import com.mwbm.clearlist.core.featureslogic.ItemFacts
+import com.mwbm.clearlist.core.featureslogic.ItemIconLibrary
 import com.mwbm.clearlist.core.featureslogic.PlaceMatch
 import com.mwbm.clearlist.core.featureslogic.StoredCancelBy
+import com.mwbm.clearlist.core.featureslogic.ThingKinds
 import com.mwbm.clearlist.core.featureslogic.bookingSaid
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.GroupLayout
@@ -44,6 +46,7 @@ import com.mwbm.clearlist.core.network.inbox.InboxApi
 import com.mwbm.clearlist.core.network.inbox.InboxAutonomy
 import com.mwbm.clearlist.core.network.inbox.InboxStateReply
 import com.mwbm.clearlist.core.network.inbox.InboxTransport
+import com.mwbm.clearlist.testing.iossources.IosSources
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -67,6 +70,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
+import java.time.Instant
 import java.util.UUID
 import kotlin.io.path.createTempDirectory
 
@@ -79,6 +83,10 @@ import kotlin.io.path.createTempDirectory
 class InboxDestinationTest {
     private val phones = mutableListOf<InboxPhone>()
     private val roots = mutableListOf<File>()
+    private val kinds by lazy {
+        fun asset(name: String) = IosSources.read("../android/core/designsystem/src/main/assets/$name")
+        ThingKinds(asset("kinds.txt"), ItemIconLibrary(asset("item-icons.txt")))
+    }
 
     @After
     fun close() {
@@ -87,12 +95,13 @@ class InboxDestinationTest {
     }
 
     /** The choice RPCs in memory: one item per action, with the states, claims and answers of §15. */
-    private class ChoiceServer : InboxTransport {
+    internal class ChoiceServer : InboxTransport {
         class Row(
             val kind: String,
             var payload: JsonObject,
             var apply: JsonObject? = null,
             val details: JsonObject? = null,
+            var match: JsonObject? = null,
         ) {
             val id: UUID = UUID.randomUUID()
             val importId: UUID = UUID.randomUUID()
@@ -129,12 +138,24 @@ class InboxDestinationTest {
             payload: JsonObject,
             apply: JsonObject? = null,
             details: JsonObject? = null,
-        ): Row = Row(kind, payload, apply, details).also { rows[it.id.toString()] = it }
+            match: JsonObject? = null,
+        ): Row = Row(kind, payload, apply, details, match).also { rows[it.id.toString()] = it }
 
         private fun choseTrip(r: Row) = (r.destination?.get("kind") as? JsonPrimitive)?.contentOrNull in listOf("trip", "newTrip")
 
+        /** When each row last changed, one second after another. */
+        private val stamps = HashMap<UUID, Pair<String, Int>>()
+
+        private fun updated(r: Row): String {
+            val version = "${r.state} ${r.version}"
+            if (stamps[r.id]?.first != version) stamps[r.id] = version to (stamps.values.maxOfOrNull { it.second } ?: 0) + 1
+            return Instant.parse("2026-12-18T09:20:00Z").plusSeconds(stamps.getValue(r.id).second.toLong()).toString()
+        }
+
         private fun action(r: Row): JsonObject =
             obj(
+                "updated_at" to text(updated(r)),
+                "match" to (r.match ?: JsonNull),
                 "id" to text(r.id.toString()),
                 "import_id" to text(r.importId.toString()),
                 "kind" to text(r.kind),
@@ -276,9 +297,12 @@ class InboxDestinationTest {
                     if (row == null) return refuse("not_found")
                     if (row.version != (body["p_version"] as JsonPrimitive).intOrNull) return refuse("stale_version")
                     val corrected = body["p_payload"] as? JsonObject
-                    if (applies && string("p_decision") == "correct" && corrected != null) {
-                        row.payload = corrected
-                        row.apply = null
+                    val decision = string("p_decision")
+                    if (applies && (decision == "confirm" || (decision == "correct" && corrected != null))) {
+                        corrected?.let {
+                            row.payload = it
+                            row.apply = null
+                        }
                         row.state = "approved"
                     } else {
                         row.state = "dismissed"
@@ -298,7 +322,7 @@ class InboxDestinationTest {
         }
     }
 
-    private inner class Rig(
+    internal inner class Rig(
         val scope: TestScope,
     ) {
         val phone = InboxPhone(scope).also { phones += it }
@@ -343,6 +367,7 @@ class InboxDestinationTest {
                     clock = { phone.now },
                     zone = { phone.zone },
                     calendar = additions,
+                    kinds = { kinds },
                 )
         }
 
@@ -414,6 +439,136 @@ class InboxDestinationTest {
     private fun done(outcome: InboxChoiceOutcome): InboxChoiceOutcome.Done = assertIs(outcome)
 
     private fun askedAgain(reason: String) = InboxChoiceOutcome.Refused(InboxChoiceProblem.AskedAgain(reason))
+
+    // MARK: Receipts and recipes are saved by themselves
+
+    private fun receipt() =
+        obj(
+            "new_ids" to obj("receipt" to text(UUID.randomUUID().toString()), "items" to array(text(UUID.randomUUID().toString()))),
+            "merchant" to text("Corner Shop"),
+            "purchased_on" to text("2026-12-01"),
+            "currency" to text("GBP"),
+            "total_minor" to number(350),
+            "items" to array(obj("name" to text("Milk"), "total_minor" to number(350))),
+        )
+
+    private val recipe =
+        obj(
+            "new_ids" to obj("recipe" to text(UUID.randomUUID().toString())),
+            "title" to text("Leek pie"),
+            "ingredients" to array(text("3 leeks")),
+            "steps" to array(text("Bake it.")),
+        )
+
+    private fun match(json: String) = Json.parseToJsonElement(json).jsonObject
+
+    private fun ChoiceServer.state(id: UUID) = rows.getValue(id.toString()).state
+
+    @Test
+    fun receiptsAndRecipesAreSavedWithoutATapAndNothingElseIs() =
+        runTest {
+            val rig = Rig(this)
+            rig.server.applies = true
+            // What the server says of nearly everything it can't file itself is no reason to ask.
+            val paid =
+                rig.server
+                    .add(
+                        "receipt.create",
+                        receipt(),
+                        match = match("""{"policy_reasons":["low_evidence","not_opted_in"],"field_flags":[]}"""),
+                    ).id
+            val pie =
+                rig.server
+                    .add("recipe.create", recipe, match = match("""{"policy_reasons":["no_action"],"field_flags":[],"show_both":true}"""))
+                    .id
+            val link =
+                rig.server
+                    .add(
+                        "list.add_link",
+                        obj(
+                            "new_ids" to obj("item" to text(UUID.randomUUID().toString())),
+                            "url" to text("https://example.com/a"),
+                            "title" to text("A page"),
+                        ),
+                    ).id
+            rig.store.refresh()
+
+            assertEquals(listOf("applied", "applied", "proposed"), listOf(paid, pie, link).map { rig.server.state(it) })
+            assertEquals(listOf("Corner Shop"), rig.phone.allReceipts().map { it.storeName })
+            assertEquals(listOf("Leek pie"), rig.phone.allRecipes().map { it.name })
+            val place =
+                rig.store.state.value.filed
+                    ?.place
+            assertTrue(place == InboxFiledPlace.Receipts || place == InboxFiledPlace.Recipes)
+            // They are listed as filed without asking, and Undo leaves them undone.
+            val actions =
+                rig.store.state.value.rows
+                    .flatMap { it.actions }
+            val byItself = actions.filter { it.policy == JsonPrimitive("auto") }.map { it.id }
+            assertEquals(setOf(paid.toString(), pie.toString()), byItself.toSet())
+            rig.store.undo(rig.action(paid))
+            rig.store.refresh()
+            assertEquals("undone", rig.server.state(paid))
+            assertTrue(rig.phone.allReceipts().isEmpty())
+        }
+
+    @Test
+    fun aReceiptAPersonShouldLookAtFirstWaits() =
+        runTest {
+            val rig = Rig(this)
+            rig.server.applies = true
+            val ids =
+                listOf(
+                    """{"policy_reasons":["possible_duplicate"]}""",
+                    """{"policy_reasons":["validation_failed"],"field_flags":["total_minor"]}""",
+                    """{"possible_amendment":true}""",
+                    """{"policy_reasons":["rule_dismiss"]}""",
+                ).map { rig.server.add("receipt.create", receipt(), match = match(it)).id }
+            rig.store.refresh()
+
+            assertEquals(List(ids.size) { "proposed" }, ids.map { rig.server.state(it) })
+            assertEquals(0, rig.server.count("inbox_decide"))
+        }
+
+    /** "Always ask" is kept to, also while the levels can't be read, and with ClearList V2 off nothing changes. */
+    @Test
+    fun receiptsWaitWhereThePersonSaysSo() =
+        runTest {
+            val rig = Rig(this)
+            rig.server.applies = true
+            val id = rig.server.add("receipt.create", receipt()).id
+            rig.server.levels = """[{"type":"receipt","level":"ask","can_file":true}]"""
+            rig.store.refresh()
+            rig.server.levels = "[]"
+            rig.server.failures["inbox_autonomy"] = IOException("offline")
+            rig.store.refresh()
+            rig.v2 = false
+            rig.store.refresh()
+            assertEquals("proposed", rig.server.state(id))
+            assertEquals(0, rig.server.count("inbox_decide"))
+            rig.v2 = true
+            // Offline when it is confirmed, it is saved the next time.
+            rig.server.failures["inbox_decide"] = IOException("offline")
+            rig.store.refresh()
+            assertEquals("proposed", rig.server.state(id))
+            rig.store.refresh()
+            assertEquals("applied", rig.server.state(id))
+        }
+
+    /** A refresh that is refused something reads again by asking itself to: it never waits for itself. */
+    @Test
+    fun aRefusalDuringARefreshDoesNotHangTheInbox() =
+        runTest {
+            val rig = Rig(this)
+            rig.server.applies = true
+            val row = rig.server.add("receipt.create", receipt())
+            rig.server.onCall = { if (it == "inbox_autonomy") row.version += 1 }
+            rig.store.refresh()
+            assertEquals("proposed", row.state)
+            rig.server.onCall = null
+            rig.store.refresh()
+            assertEquals("applied", row.state)
+        }
 
     // MARK: Bookings and the filed notice (V2 G8, G1)
 
