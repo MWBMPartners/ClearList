@@ -83,4 +83,24 @@ private func at(_ day: String, _ minute: Int) -> Date { TripTime.instant(day: da
         // The day's order is normalised: sort orders are 0…n−1 again.
         #expect(TripPlanEdits.plans(of: stop, on: day).map(\.sortOrder).sorted() == [0, 1])
     }
+
+    @Test func eachCardKnowsItsPlaceInItsOwnDay() throws {
+        let (context, stop) = try makeStop()
+        let a = add(PlanDraft(name: "A", startMinute: 540), day: day, to: stop, in: context)
+        let b = add(PlanDraft(name: "B", startMinute: 600), day: day, to: stop, in: context)
+        let c = add(PlanDraft(name: "C", startMinute: 660), day: day, to: stop, in: context)
+        let alone = add(PlanDraft(name: "D"), day: days[2], to: stop, in: context)
+        let idea = add(PlanDraft(name: "E"), day: nil, to: stop, in: context)
+        let cards = TripPlanOps(context: context, stop: stop, lists: [stop]).cardActions(days: days)
+        func can(_ item: ListItem) -> [Bool] {
+            let actions = cards(item) {}
+            return [actions.moveEarlier != nil, actions.moveLater != nil, actions.setTime != nil]
+        }
+        #expect(can(a) == [false, true, true])
+        #expect(can(b) == [true, true, true])
+        #expect(can(c) == [true, false, true])
+        #expect(can(alone) == [false, false, true])
+        #expect(can(idea) == [false, false, false])
+        #expect(cards(a) {}.stops.isEmpty && cards(a) {}.days == days)
+    }
 }

@@ -275,6 +275,7 @@ private struct DayPage: View {
                     .listRowInsets(EdgeInsets())
             }
             let aiRows = TripAIPlacement.rows(plans: plans.map(TripPlanEdits.timedPlan), drafts: suggestions, day: day)
+            let actions = ops.cardActions(days: TripTree.days(of: stop, in: lists))
             let offsets = Dictionary(plans.enumerated().map { ($1.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
             ForEach(aiRows) { aiRow in
               if case .draft(let draft) = aiRow {
@@ -288,7 +289,7 @@ private struct DayPage: View {
                 VStack(spacing: 0) {
                     PlanRailRow(item: item, zone: zone, accent: accent, access: access, railWidth: railWidth,
                                 overlap: overlaps[item.id.uuidString], tapGate: tapGate,
-                                actions: ops.actions(for: item, days: TripTree.days(of: stop, in: lists)) { open(item) })
+                                actions: actions(item) { open(item) })
                     if let minutes = free[item.id.uuidString] {
                         FreeTimeRow(id: item.id, minutes: minutes, railWidth: railWidth)
                     }

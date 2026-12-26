@@ -160,6 +160,9 @@ struct TripChannelSubscription: ViewModifier {
 
 // MARK: - Plan edits for the cards
 
+/// What a plan's card can do, and opening it.
+typealias CardActions = (ListItem, @escaping () -> Void) -> PlanActions
+
 @MainActor
 struct TripPlanOps {
     let context: ModelContext
@@ -240,25 +243,37 @@ struct TripPlanOps {
         }
     }
 
-    func actions(for item: ListItem, days: [String], open: @escaping () -> Void) -> PlanActions {
+    /// Makes each card's actions. What a page's cards share (the other stops, a day's order) is worked out once, so make
+    /// one of these for a page, each time it is drawn.
+    func cardActions(days: [String]) -> CardActions {
         let others = TripTree.tree(rootID: stop.treeRootID, in: lists).filter { $0.id != stop.id && $0.isStop }
-        let sameDay = item.dayDate.map { TripPlanEdits.plans(of: stop, on: $0) } ?? []
-        let index = sameDay.firstIndex { $0.id == item.id }
-        return PlanActions(
-            open: open,
-            toggleCheck: { toggleCheck(item) },
-            toggleCrossOut: { toggleCrossOut(item) },
-            moveToDay: { moveToDay(item, $0) },
-            moveToIdeas: { moveToDay(item, nil) },
-            moveToStop: { moveToStop(item, $0) },
-            delete: { delete(item) },
-            days: days,
-            stops: others,
-            moveEarlier: index.flatMap { $0 > 0 ? { shift(item, by: -1) } : nil },
-            moveLater: index.flatMap { $0 < sameDay.count - 1 ? { shift(item, by: 1) } : nil },
-            setTime: item.dayDate == nil ? nil : { setTime(item, $0) },
-            today: TripToday.day(in: days, zone: zone),
-            movesAsCopy: !engine.canRemove(item, from: stop))
+        let today = TripToday.day(in: days, zone: zone)
+        var orders: [String: [UUID]] = [:]
+        func order(_ day: String) -> [UUID] {
+            if let known = orders[day] { return known }
+            let order = TripPlanEdits.plans(of: stop, on: day).map(\.id)
+            orders[day] = order
+            return order
+        }
+        return { item, open in
+            let sameDay = item.dayDate.map(order) ?? []
+            let index = sameDay.firstIndex(of: item.id)
+            return PlanActions(
+                open: open,
+                toggleCheck: { toggleCheck(item) },
+                toggleCrossOut: { toggleCrossOut(item) },
+                moveToDay: { moveToDay(item, $0) },
+                moveToIdeas: { moveToDay(item, nil) },
+                moveToStop: { moveToStop(item, $0) },
+                delete: { delete(item) },
+                days: days,
+                stops: others,
+                moveEarlier: index.flatMap { $0 > 0 ? { shift(item, by: -1) } : nil },
+                moveLater: index.flatMap { $0 < sameDay.count - 1 ? { shift(item, by: 1) } : nil },
+                setTime: item.dayDate == nil ? nil : { setTime(item, $0) },
+                today: today,
+                movesAsCopy: !engine.canRemove(item, from: stop))
+        }
     }
 }
 

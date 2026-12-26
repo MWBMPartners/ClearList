@@ -60,6 +60,30 @@ import Testing
         #expect(held(kept, keptItem) == 6)
     }
 
+    /// The choices of an item kept in several lists are under the id its rows share, which may be no row's own.
+    @Test func aSharedItemsChoicesLastWhileAnyRowShowsIt() throws {
+        let context = ModelContext(try inMemory(ClearList.self))
+        let list = ClearList(name: "Cupboard"), thing = UUID(), rows = [ListItem(name: "Jam"), ListItem(name: "Jam")]
+        context.insert(list)
+        for row in rows {
+            context.insert(row)
+            row.list = list
+            row.sameItemID = thing
+        }
+        try context.save()
+        for key in keys(list: list.id, item: thing) { defaults.set("words", forKey: key) }
+
+        context.delete(rows[0])
+        try context.save()
+        ListLocalData.sweep(in: context, defaults: defaults)
+        #expect(held(list.id, thing) == 4)
+
+        context.delete(rows[1])
+        try context.save()
+        ListLocalData.sweep(in: context, defaults: defaults)
+        #expect(held(list.id, thing) == 3, "the list's own choices stay")
+    }
+
     @Test func anAccountSwitchTakesPendingAndDeliveredItemReminders() async {
         let center = FakeNotificationCenter()
         let service = NotificationService(center: center)

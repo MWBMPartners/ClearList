@@ -101,7 +101,7 @@ struct TripOverviewView: View {
     private var notInAStop: some View {
         let plans = Self.sortedPlans(TripPlanEdits.plans(of: node))
         if !plans.isEmpty {
-            let ops = TripPlanOps(context: modelContext, stop: node, lists: lists)
+            let ops = TripPlanOps(context: modelContext, stop: node, lists: lists), actions = ops.cardActions(days: [])
             Text("Not in a Stop")
                 .appFont(size: 15, weight: .semibold)
                 .foregroundStyle(.secondary)
@@ -111,7 +111,7 @@ struct TripOverviewView: View {
                 .accessibilityIdentifier("trip-not-in-stop")
             ForEach(plans, id: \.id) { item in
                 PlanCard(item: item, zone: ops.zone, accent: accent, access: access,
-                         actions: ops.actions(for: item, days: []) { detailItem = item }, tapGate: tapGate)
+                         actions: actions(item) { detailItem = item }, tapGate: tapGate)
                     .padding(.bottom, 8)
             }
         }

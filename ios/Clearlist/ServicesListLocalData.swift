@@ -15,6 +15,17 @@ enum ListLocalData {
     private static let listPrefixes = ["clearlist.listDetails.", "clearlist.purpose.suggested.", "clearlist.dateReminders.list."]
     private static let itemPrefixes = ["clearlist.dateReminders.item.", "clearlist.dateReminders.hold."]
 
+    /// The ids something is held for.
+    private static func held(_ defaults: UserDefaults) -> (lists: [UUID], items: [UUID]) {
+        let keys = defaults.dictionaryRepresentation().keys, store = DateReminderStore(defaults: defaults)
+        func ids(_ prefixes: [String]) -> [UUID] {
+            keys.compactMap { key in prefixes.first(where: key.hasPrefix).flatMap { UUID(uuidString: String(key.dropFirst($0.count))) } }
+        }
+        let items = ids(itemPrefixes) + store.since.keys.compactMap { UUID(uuidString: $0) }
+            + store.ledger.keys.compactMap { UUID(uuidString: String($0.prefix { $0 != "." })) }
+        return (ids(listPrefixes), Array(Set(items)))
+    }
+
     /// Forgets all that is held for the lists and items `goes` says are gone.
     private static func forget(lists listGoes: (UUID) -> Bool, items itemGoes: (UUID) -> Bool, defaults: UserDefaults) {
         for key in defaults.dictionaryRepresentation().keys {
@@ -39,9 +50,15 @@ enum ListLocalData {
 
     /// Forgets what no list or item in the store answers to any more: deleted here, on another device or by the server.
     /// An item's choices last while any row shows it. An empty store is one that hasn't loaded, so nothing is forgotten.
+    /// It runs after every edit, so only the lists and items something is held for are read.
     static func sweep(in context: ModelContext, defaults: UserDefaults = .standard) {
-        guard let lists = try? context.fetch(FetchDescriptor<ClearList>()), !lists.isEmpty,
-              let items = try? context.fetch(FetchDescriptor<ListItem>()) else { return }
+        let (heldLists, heldItems) = held(defaults)
+        guard !heldLists.isEmpty || !heldItems.isEmpty,
+              let count = try? context.fetchCount(FetchDescriptor<ClearList>()), count > 0,
+              let lists = try? context.fetch(FetchDescriptor<ClearList>(predicate: #Predicate { heldLists.contains($0.id) })),
+              let items = try? context.fetch(FetchDescriptor<ListItem>(predicate: #Predicate { item in
+                  if heldItems.contains(item.id) { true } else if let same = item.sameItemID { heldItems.contains(same) } else { false }
+              })) else { return }
         let liveLists = Set(lists.map(\.id))
         let liveItems = Set(items.map(\.id)).union(items.compactMap(\.sameItemID))
         forget(lists: { !liveLists.contains($0) }, items: { !liveItems.contains($0) }, defaults: defaults)

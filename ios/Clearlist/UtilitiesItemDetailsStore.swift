@@ -52,7 +52,16 @@ nonisolated struct ItemDetailSnapshot: Codable, Equatable, Sendable {
 }
 
 extension ListItem {
-    var detailReading: ItemFacts.Reading { ItemFacts.read(factsJSON) }
+    /// A list asks for every item's details each time it is drawn, so what a text says is worked out once.
+    var detailReading: ItemFacts.Reading {
+        guard let text = factsJSON, !text.isEmpty else { return .none }
+        if let known = Self.readings[text] { return known }
+        if Self.readings.count >= 1000 { Self.readings.removeAll() }
+        let reading = ItemFacts.read(text)
+        Self.readings[text] = reading
+        return reading
+    }
+    private static var readings: [String: ItemFacts.Reading] = [:]
 
     /// The details as they can be shown and changed; empty when there are none.
     var details: ItemFacts {

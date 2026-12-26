@@ -43,6 +43,19 @@ import Testing
         #expect(item.factsJSON == "")
     }
 
+    @Test func detailsReadTwiceFollowTheText() {
+        let item = ListItem(name: "Coat"), other = ListItem(name: "Scarf")
+        #expect(item.setDetail(label: "Size", value: .text("M")))
+        let first = item.details
+        #expect(item.details == first)
+        #expect(item.setDetail(id: first.fields.first?.id, label: "Size", value: .text("L")))
+        #expect(item.details.fields.map(\.value) == [.text("L")])
+        other.factsJSON = item.factsJSON
+        #expect(other.details == item.details)
+        item.factsJSON = "{"
+        #expect(item.detailReading == .damaged && other.details.fields.count == 1)
+    }
+
     @Test func aNewerValueIsNeverWrittenOver() {
         let item = ListItem(name: "Coat")
         item.factsJSON = #"{"v":2,"odd":true}"#

@@ -328,6 +328,7 @@ struct StopAgendaView: View {
         let byVotes = StopAgendaVotes.byVotes(showsVotes, ideas: ideas, node: node, votes: votes)
         let view = current
         let allDays = days
+        let cards = ops.cardActions(days: allDays)
         return ScrollView {
             // Laid out whole, never lazily (1.47): see the file's header.
             VStack(alignment: .leading, spacing: 8) {
@@ -343,15 +344,15 @@ struct StopAgendaView: View {
                     AgendaSection(name: "ideas") {
                         ideasHeader(count: ideas.count, byVotes: byVotes)
                     } content: {
-                        ideasBody(ideas, showsVotes: showsVotes)
+                        ideasBody(ideas, showsVotes: showsVotes, cards: cards)
                     }
                     .id("ideas")
                 }
                 if case .day(let day) = view {
-                    daySection(day, weather: weather, tracksTop: false, ideas: access.canEdit ? ideas : [])
+                    daySection(day, weather: weather, tracksTop: false, cards: cards, ideas: access.canEdit ? ideas : [])
                     attribution(weather)
                 } else if view == .all {
-                    ForEach(days, id: \.self) { daySection($0, weather: weather, tracksTop: $0 == days.first) }
+                    ForEach(days, id: \.self) { daySection($0, weather: weather, tracksTop: $0 == days.first, cards: cards) }
                     attribution(weather)
                 }
                 Color.clear.frame(height: 8)
@@ -374,7 +375,7 @@ struct StopAgendaView: View {
         .scrollIndicators(.hidden)
     }
 
-    @ViewBuilder private func ideasBody(_ ideas: [ListItem], showsVotes: Bool) -> some View {
+    @ViewBuilder private func ideasBody(_ ideas: [ListItem], showsVotes: Bool, cards: @escaping CardActions) -> some View {
         // A tip about dragging, so only for someone who can drag.
         if ideas.isEmpty, access.allowsDrag {
             Text("Ideas without a day go here. Drag one onto a day to plan it.")
@@ -382,7 +383,7 @@ struct StopAgendaView: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 16)
         }
-        ForEach(ideas, id: \.id) { card($0, idea: true, showsVotes: showsVotes) }
+        ForEach(ideas, id: \.id) { card($0, actions: cards, idea: true, showsVotes: showsVotes) }
         // AI suggestions with no time (or a day this stop no longer has), under their own label (AI trips I2).
         let suggestions = TripAIPlacement.ideaDrafts(TripAIScreen.drafts(trip: node.treeRootID, stop: node.id), days: days)
         if !suggestions.isEmpty {
@@ -400,7 +401,8 @@ struct StopAgendaView: View {
     /// One day's header, plans and travel gaps; in All the first day's header also tells when the Ideas leave the top.
     /// Today starts with Now and next (F4 §1); an empty day offers up to three of `ideas`, one tap each (F4 §3). The
     /// section carries the day's scroll id (`day-<day>`), so All knows which day is under the header.
-    private func daySection(_ day: String, weather: StopWeather, tracksTop: Bool, ideas: [ListItem] = []) -> some View {
+    private func daySection(_ day: String, weather: StopWeather, tracksTop: Bool, cards: @escaping CardActions,
+                            ideas: [ListItem] = []) -> some View {
         let plans = TripPlanEdits.plans(of: node, on: day)
         let offered = plans.isEmpty
             ? IdeaSuggestions.pick(query: "", ideas: ideas, name: { $0.name }, crossedOut: { $0.isCrossedOut }) : []
@@ -452,7 +454,7 @@ struct StopAgendaView: View {
                     aiRow(draft)
                 case .plan(let id):
                     if let plan = byID[id] {
-                        card(plan, idea: false)
+                        card(plan, actions: cards, idea: false)
                         // The next live plan, which skips crossed-out ones (the A to C gap across a crossed-out B).
                         if let next = gapTo[plan.id.uuidString].flatMap({ byID[$0] }) {
                             TravelGapSlot(from: plan, to: next, stop: node, zone: zone, tripDays: tripDays, canEdit: access.canEdit,
@@ -484,9 +486,9 @@ struct StopAgendaView: View {
             && TripPlanEdits.plans(of: node).isEmpty
     }
 
-    private func card(_ item: ListItem, idea: Bool, showsVotes: Bool = false) -> some View {
+    private func card(_ item: ListItem, actions: CardActions, idea: Bool, showsVotes: Bool = false) -> some View {
         PlanCard(item: item, zone: zone, accent: accent, access: access,
-                 actions: ops.actions(for: item, days: days) { detailItem = item }, isIdea: idea,
+                 actions: actions(item) { detailItem = item }, isIdea: idea,
                  vote: idea && showsVotes && !item.isCrossedOut ? vote(for: item) : nil, tapGate: tapGate)
             .modifier(PlanDraggable(id: item.id, enabled: access.allowsDrag))
             .padding(.horizontal, 16)
