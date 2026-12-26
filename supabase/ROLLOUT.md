@@ -2967,7 +2967,8 @@ Then `supabase migration repair --status reverted 20270109100000 --linked`.
 
 ## A shared link is described (`20270112100000_inbox_link_described`)
 
-**Status: NOT applied, and the `inbox-worker` that uses it is not deployed. Both need the owner's yes.** One function,
+**Status: applied to production on 26 December 2026 (02:57 UTC), and `inbox-worker` (version 12, commit `d40475278`) is deployed since the same
+minute, with the owner's yes.** One function,
 `inbox_reserve_if_free(uuid, uuid)`, for the service role only: it takes an AI task when one is free now, and otherwise changes nothing,
 so a link is filed whether or not it can be described. No table, no column, no flag.
 

@@ -17,7 +17,7 @@ What the clean build and the whole checks found, all put right:
 
 Known differences, left as they are:
 - The iPhone's version is still 1.0; Android's is 2.0.0-alpha.
-- The live server is one step behind the branch on purpose: `20270112100000` and its `inbox-worker` wait for the owner's yes. A dry run on 25 December lists that one migration and nothing else.
+- The live server was one step behind the branch when this was checked. Since 26 December 2026, 02:57 UTC, it isn't: with the owner's yes, `20270112100000` is applied and its `inbox-worker` (version 12) is deployed. The deployed `inbox-worker` is the same as the branch, file for file. Of the migrations, only step B (`20260927200000`) is still to come, on purpose.
 - `parse-receipt` and `trip-ai` are still their V1 versions on the server; V2 works with them.
 
 | Check | First run | After the fixes |
@@ -38,8 +38,8 @@ The owner's decision: receipts and recipes always go to Receipts and Recipes, wi
 - **Receipts and recipes are saved by themselves,** when the app is open or next opened. One waits only if it may repeat something they have, if a figure on it couldn't be checked, or if its type is set to "Always ask".
 - **"Always Do This" is gone from V2** (V1 keeps it). The phone remembers, for each thing the person put somewhere, what it was, its wider kind (33 everyday groups in `kinds.txt`: clothes, plants, days out…), who makes or sells it, whom it is for and what one would keep it under. So "T-shirts from one shop go to Summer, from another to Gym" is told apart, and so is anything that isn't a link.
 - **From the second alike it suggests that list first. After five in a row, with none elsewhere, it asks:** "The last 5 went to Summer. ClearList can put the next ones there without asking." If some went elsewhere before, it takes eight. One correction and it asks again; "Not Now" waits for five more. All of it is on the phone, with no AI and no cost, and is listed in Learned Rules.
-- **Built, not live: a shared link is read by Haiku** (migration `20270112100000`, `inbox-worker`), so the phone knows what a page sells, by whom and for whom. A link never waits for it, and it isn't counted towards the monthly 40. About 0.05p a link, 0.21p at the most.
-- **Built, not live: a restaurant's bill is saved to Receipts as well** (`inbox-worker`). Until then it only offers an expense or a split.
+- **A shared link is read by Haiku, live since 26 December 2026** (migration `20270112100000`, `inbox-worker`), so the phone knows what a page sells, by whom and for whom. A link never waits for it, and it isn't counted towards the monthly 40. About 0.05p a link, 0.21p at the most.
+- **A restaurant's bill is saved to Receipts as well, live since 26 December 2026** (`inbox-worker`). Before, it only offered an expense or a split.
 
 How good it is, on made-up and saved test data, not on real people: the suggested list was right 91.2% of the time when it suggested one (36% of 2,874 filings); what it then filed by itself was right 93% of the time over 470 test people. From a link's address alone the wider kind was right 85.2% of the time when given (94.1% of 187 links).
 
