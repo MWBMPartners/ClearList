@@ -25,4 +25,16 @@ class BaselineProfileGenerator {
             reachHome()
             openStarterList()
         }
+
+    /** V2's pages. Not in the start-up profile: they don't belong first in the dex. */
+    @Test
+    fun v2Pages() =
+        rule.collect(packageName = PACKAGE_NAME) {
+            pressHome()
+            startActivityAndWait()
+            reachHome()
+            turnOnV2()
+            openStarterList()
+            visitPages()
+        }
 }

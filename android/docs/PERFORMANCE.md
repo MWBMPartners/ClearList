@@ -53,7 +53,8 @@ Its report is `app/build/reports/r8/release/keeps.txt`; for M14c's build it read
 ## 3. Baseline profile
 
 `:baselineprofile` (`com.android.test` on `:app`, the `androidx.baselineprofile` plugin 1.5.0, Macrobenchmark and UI Automator) has two classes:
-- `BaselineProfileGenerator`: a cold start, "Continue Without Signing In" on a fresh install, Home with the starter Groceries, opening it, scrolling, back. Signed out, so nothing reaches the backend.
+- `BaselineProfileGenerator`: two journeys, signed out, so nothing reaches the backend. The first is the start-up: a cold start, "Continue Without Signing In" on a fresh install, the starter Groceries, opening it, adding Milk the first time, scrolling, back. The second (since 26 December 2026) switches ClearList V2 on in Settings and opens an item's details, Recipes, Receipts, Folders, Home, Settings and New List; it isn't in the start-up profile.
+- The Smart Inbox shows only to someone signed in, so no journey reaches it: `app/src/main/baseline-prof.txt` names its package by hand.
 - `StartupBenchmarks`: cold start to Home and opening Groceries, each without compilation and with the profile.
 
 The app applies the consumer side (`dexLayoutOptimization` puts the start-up profile's classes first in the dex) and ships `androidx.profileinstaller` 1.4.1, which installs the profile on phones that don't get it from Play. Nothing is generated during a build (`automaticGenerationDuringBuild = false`): the profile is generated on a device and committed, and every release build after that ships it. The plugin adds two build types to `:app`, `nonMinifiedRelease` (for generating) and `benchmarkRelease` (for measuring; minified, so `verifyBenchmarkReleaseR8Keeps` runs for it too), both signed with the debug key; `check` doesn't build or run them.
@@ -62,7 +63,7 @@ The app applies the consumer side (`dexLayoutOptimization` puts the start-up pro
 
 ```sh
 adb uninstall ltd.mwbmpartners.clearlist   # a fresh install, so the journey starts at the sign-in gate (this deletes the emulator's app data)
-./gradlew :app:generateBaselineProfile
+./gradlew :app:generateBaselineProfile -Pclearlist.v2Offered=true   # without it Settings has no V2 switch and the second journey stops
 ```
 
 It builds `:app`'s `nonMinifiedRelease` and `:baselineprofile`'s test APK, installs both, runs `BaselineProfileGenerator` and writes `app/src/release/generated/baselineProfiles/baseline-prof.txt` and `startup-prof.txt`. Check both are non-empty and mention `com/mwbm/clearlist`, then commit them. (Skipping the uninstall works too: the journey also starts from a signed-out Home that has Groceries; a signed-in account or a renamed Groceries makes it fail with "Home didn't show Groceries".) Then:
@@ -74,6 +75,8 @@ It builds `:app`'s `nonMinifiedRelease` and `:baselineprofile`'s test APK, insta
 ```
 
 The second measures cold start and opening a list with and without the profile (on an emulator only the comparison means anything; the results are in the test output and `baselineprofile/build/outputs/connected_android_test_additional_output/`). Don't run a bare `./gradlew connectedCheck` with a device attached: it would run `:baselineprofile`'s journeys too, which replace the installed app. Generating also runs `StartupBenchmarks` once and reports its four tests as failed: they are assumption failures (`MacrobenchmarkRule` skips itself while a profile is collected), and the build passes.
+
+**Generated again (2026-12-26)**, for V2: the first profile was older than Folders, the inbox and the item rows, and had no rule for any of them. Same device, from a fresh install; the run took 11.5 minutes. `baseline-prof.txt` has 46,107 rules, 16,026 of them the app's; `startup-prof.txt`, the first journey's, 40,447. Measured on the emulator against the October profile, the same app otherwise, three rounds each in turn with nothing else running: a cold start took a median of 712 ms against 762 (24 starts each; two rounds of three were quicker, one was level), and the slowest 1% of frames while touring the tabs and Recipes 73 ms against 77 (9 tours each; graphics there are software, so frames say little). It adds 4 KB to the app.
 
 **Generated (2026-10-31, iteration 112)** on `ClearList_Pixel_9_API_37` (API 37, arm64, software rendering) from a fresh install, `--max-workers=3`. The journey ran as written: UI Automator found "Continue Without Signing In", `list-Groceries` and the way back, and the run took 3.5 minutes. `baseline-prof.txt` has 31,925 rules, 6,339 of them the app's (`com/mwbm/clearlist`), most in `:core:data`, `:feature:listdetail`, `:feature:home`, `:core:features-logic`, Hilt's graph (`di/`), Room's DAOs and the shell. `startup-prof.txt` is the same file, as the whole journey counts as start-up (`includeInStartupProfile = true`), so opening a list's classes sit in the first dex too. On a fresh install the starter Groceries is empty, so the journey (and `StartupBenchmarks`' list opening) opens an empty list: the rows' code isn't in the profile (§6).
 
@@ -137,5 +140,5 @@ The grep and the crash buffer were empty across the run, and again for a second 
 ## 6. Left for later
 
 - Measure on a real phone: `StartupBenchmarks` without `suppressErrors`, and the main thread's wait for the secrets' Keystore decryption with a session stored (§4); the emulator's numbers decide nothing.
-- The journeys open an empty Groceries. Adding a few items first (typed into `add-item`) would put the rows' code in the profile and make the list-opening benchmark representative; regenerate after, preferably on a phone.
+- Generate the profile again after a change to what opens first, or a new page people open often, preferably on a phone.
 - (Done, simplification B1) `io.ktor:ktor-client-*` was declared by `:core:network` but no code used it (the client is OkHttp itself); it is removed, and Credits' library list no longer shows it.

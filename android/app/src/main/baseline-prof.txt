@@ -1,0 +1,3 @@
+# The Smart Inbox shows only to someone signed in, which BaselineProfileGenerator's journeys never are.
+HSPLcom/mwbm/clearlist/feature/inbox/**->**(**)**
+Lcom/mwbm/clearlist/feature/inbox/**;

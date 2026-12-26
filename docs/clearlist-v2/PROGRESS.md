@@ -2,6 +2,17 @@
 
 **To resume:** read this file, then [PLAN.md](PLAN.md) for the requirement and [ARCHITECTURE.md](ARCHITECTURE.md) for the decision behind it. Take the first unfinished row.
 
+## 26 December 2026: a smaller iPhone app, and less work on both phones
+
+The owner asked for a smaller, quicker app with nothing lost, and for icons that look the same.
+
+- **iPhone, the five app icons:** they had an invisible grain, which doesn't compress. Each shape now has one colour and the edges are as they were; no pixel moved by more than 8 of 255. Packed for iPhone and iPad they take 1.1 MB instead of 16.5.
+- **iPhone, less work,** old and new timed on the same optimised build in the simulator: the tidy-up after an edit (30 lists, 1,500 items) 54 ms to 2; a trip page of 60 plans, each time it is drawn, 18 ms to 2; the details of 50 items, each time a list is drawn, 2.4 ms to 0.2.
+- **Android, the start-up profile** was from October and knew nothing of Folders, the inbox or the item rows. The new one covers V2's pages (`android/docs/PERFORMANCE.md` §3): a cold start about 7% quicker on the emulator.
+- **Left alone:** compiling the iPhone app for size (5 MB smaller, but slower in places), and taking Android's receipt and barcode readers from Google Play services (about 8 MB less to download, but nothing to scan with until they arrive, or without those services). The V1 pages go after V2's release.
+
+**Checked:** 71 iPhone unit tests, the 36 screen tests of trips, travel, item details and trip set-up (iOS 27.2 or 26.5), Android's release build with its keep check. **Not done:** a real phone.
+
 ## 25 December 2026, late night: V2 checked from a fresh copy
 
 The owner asked whether anything had been overwritten today, and for a clean version. The branch was cloned again from GitHub and built from nothing.
